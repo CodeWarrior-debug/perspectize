@@ -1,6 +1,6 @@
 # Bible Passage Content — Answers Needed Before a Plan Can Be Written
 
-Status: **all blockers resolved (2026-09-22) — ready for `superpowers:writing-plans`.** Q22 is consciously deferred; the ⚠️ items ride on their recommendations.
+Status: **one open blocker (Q23 sub-question); all others resolved (2026-09-22).** Q22 is consciously deferred; the ⚠️ items ride on their recommendations.
 Companion to: [`2026-09-19-bible-passage-frontend-design.md`](./2026-09-19-bible-passage-frontend-design.md) (PR #396)
 Also reconciles: the `design_handoff_bible_passage_activity` HTML prototype + README (Activity-table interlinear design), and new product asks (passage-length cap, "% through Scripture", Bible Gateway version picker, historic commentary links).
 
@@ -45,6 +45,7 @@ Questions are tagged:
 | Q20 | Mobile behaviour? | Card list already replaces the grid < 860px; passage modal must work there | ⚠️ |
 | Q21 | Add-content: autodetect and/or type picker? | **Answered** — one input, autodetect, editable type chip. PR C2 | ✅ |
 | Q22 | Separate Catholic content type for deuterocanon? | **Deferred**, leaning one-type-plus-`canon`. Safe to defer — see Q22 | 🕒 |
+| Q23 | Optional passage title in the Item cell | `name` stays the canonical reference; add a nullable `display_title`. **Open: who may edit it** | 🚧 |
 
 ---
 
@@ -493,6 +494,37 @@ In a contiguous 66-book numbering, Daniel 12's last verse is immediately followe
 2. Avoid `protestant*` naming where canon-neutral naming costs the same.
 
 Everything else waits until deuterocanon is actually wanted.
+
+### Q23. Optional passage title 🚧
+
+Requested: each passage may carry an **optional title**, occupying the slot the YouTube video's name uses in the Item cell.
+
+The complication is that this field behaves differently from its YouTube counterpart. `content.name` for a video is the video's *actual* title — authoritative, externally sourced, not a matter of opinion. A passage has **no authoritative title**; "Genesis 1:1–3" might reasonably be called "Creation", "The Beginning", or "In the Beginning God Created". And per Q5 the passage row is **shared** — everyone who writes on that range gets the same row — so a title stored in `name` is shared mutable state with no owner. First-writer-wins silently decides what everyone else sees.
+
+A second, quieter problem: `ContentSearchFieldTitle` searches `name`. If `name` becomes "Creation Account", searching "Genesis" no longer finds the passage.
+
+**Recommendation: keep `name` canonical, add the title as a separate nullable column.**
+
+| Field | Value | Why |
+|---|---|---|
+| `content.name` | the canonical reference, e.g. `Genesis 1:1–3`, **generated from the ordinals** | satisfies `NOT NULL`, keeps title-search working on book names, stable and identical for every user, never conflicts. Same generator family as the Q5 URL key. |
+| `content.display_title` *(new, nullable)* | the optional user-supplied title | additive; absent for every other content type; no migration risk beyond one nullable column |
+
+Item cell rendering:
+- **title present** → `display_title` as the bold title, reference as the subtitle line
+- **title absent** → reference as the title, first verse's text as the subtitle (the handoff's original design)
+
+The reference is therefore **always visible**, whichever branch renders. That is the key property: it means a poor or idiosyncratic title can never hide what the passage actually is, which substantially de-risks letting the field be shared.
+
+**Open sub-question — who may set or change it?** This is the part that genuinely needs a decision, because the row is shared:
+
+- **(a) Creator + admins.** Whoever first created the passage row (`added_by_user_id`, per Q6) names it; others cannot change it. Predictable, but arbitrary — the first person to write on John 3:16 permanently names it for everyone.
+- **(b) Anyone (wiki-style).** Any signed-in user can edit it. Self-correcting, and low-harm because the reference is always shown beneath. Needs no new permission concept.
+- **(c) Per-user title.** Store it on the perspective rather than the content, so each person sees their own framing. No conflict at all, but it is then not really "the passage's title", and `Perspective` has no title field today (it has `labels`, `description`, `category`, `customFields` — none of them a title).
+
+*Not recommended: putting the title directly in `name`.* It breaks title search on book names, makes the canonical identity mutable, and gives one user silent control over what everyone else sees.
+
+**Answer:** ☐ (a) creator + admins ☐ (b) anyone, wiki-style ☐ (c) per-user on the perspective ☐ other: ______
 
 ---
 
