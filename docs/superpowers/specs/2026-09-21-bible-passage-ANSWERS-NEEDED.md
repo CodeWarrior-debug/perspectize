@@ -25,7 +25,7 @@ Questions are tagged:
 | Q1 | How many PRs / what order? | Split into 6 sequenced PRs (A, B, C, C2, D, E); plan covers A–C2 | 🚧 |
 | Q2 | Is Strong's interlinear in scope? | **Answered — YES.** Spike green: BSB publisher ships public-domain word alignment | ✅ |
 | Q3 | Inline row expansion vs modal? | **Answered** — modal (`ActivityDetailsModal`); AG Grid Community has no master/detail | ✅ |
-| Q4 | Per-content-type columns? | No. Keep one column set; reuse existing columns, don't add Length/Perspectives variants | 🚧 |
+| Q4 | Per-content-type columns? | **Answered — one column set** *(for now; revisit if the mixed view proves awkward)* | ✅ |
 | Q5 | How are passage rows deduped? | **Answered** — version-less Bible Gateway URL in `url` as the key, ordinals as identity | ✅ |
 | Q6 | Who owns a lazily-created passage row? | The triggering user (mirror `CreateClaim`); no system-user sentinel | 🚧 |
 | Q7 | Do we store verse ordinals as columns? | Yes — `verse_start_id`/`verse_end_id` on `content`, needed for overlap queries | 🚧 |
@@ -34,12 +34,12 @@ Questions are tagged:
 | Q10 | Category + Tags for a passage — where from? | Tags derived from `bible_book` (testament + division); Category reuses existing user/Wikidata flow | ⚠️ |
 | Q11 | "Length" for a passage? | Verse count, not word count. Reuse `length`/`length_units` columns | ⚠️ |
 | Q12 | Perspectives count as a grid column? | No — it is lazy-loaded today for perf reasons; leave it in the modal | ⚠️ |
-| Q13 | Soft/hard passage render caps? | Soft collapse > 1 chapter-ish; hard cap → link out. Make it config, not a constant | 🚧 |
-| Q14 | "% through Scripture" — unit and interactivity? | Read-only position bar with OT/NT split; text shows ordinals, not tiny percentages | 🚧 |
+| Q13 | Soft/hard passage render caps? | **Answered** — two-tier 30 / 150, as configuration not constants | ✅ |
+| Q14 | "% through Scripture" — unit and interactivity? | **Answered** — read-only bar + ordinal label; percentage only in the tooltip | ✅ |
 | Q15 | Bible Gateway — which versions, persisted? | 10-version picker, preference in `localStorage`, `rel="noopener"` new tab | ⚠️ |
 | Q16 | Versification mismatch on outbound links? | Warn-and-link for known-divergent books; never silently mis-link | 🚧 |
 | Q17 | Commentary links — which, per-verse or per-chapter? | Per-chapter links, 4–5 commentaries, static coverage table to hide dead links | ⚠️ |
-| Q18 | Seed data: scripted fetch or manual download? | **Manual download, normalized once, committed** — see §6 | 🚧 |
+| Q18 | Seed data: scripted fetch or manual download? | **Answered for A–C** (verse text 4.3 MB, committed). Alignment file **deferred to PR E** | ✅ |
 | Q19 | How is seed data loaded into the DB? | A Go seeder command, **not** a migration | 🚧 |
 | Q20 | Mobile behaviour? | Card list already replaces the grid < 860px; passage modal must work there | ⚠️ |
 | Q21 | Add-content: autodetect and/or type picker? | One input, autodetect, type shown as an editable chip. New PR C2 | 🚧 |
@@ -142,7 +142,7 @@ Options:
 
 ---
 
-### Q4. Per-content-type columns 🚧
+### Q4. Per-content-type columns ✅
 
 The handoff's table replaces **Duration** with **Length (N words)** and **Views/Likes** with **Perspectives**. Every screenshot shows the table *filtered to Bible Passage*, which quietly dodges the real question: **what does the table look like when a YouTube video and a Bible passage are both on screen?** — which is the default, unfiltered view.
 
@@ -150,7 +150,7 @@ The table today has one global column set with a 4-tier responsive reveal, and c
 
 **Recommendation: no per-type columns.** Keep one column set. Passage rows render empty in Views/Likes/Channel (exactly as `CLAIM` rows do today) and populate Duration via Q11. If a type-specific view is genuinely wanted later, the honest version is a saved view/preset, not row-dependent columns.
 
-**Answer:** ☐ no per-type columns (rec) ☐ type-aware columns ☐ other: ______
+**Answer:** ☑ **one column set, for now** — passage rows leave Views/Likes/Channel empty as CLAIM rows already do. Recorded as a *deliberately revisitable* decision: if the mixed unfiltered view proves awkward in practice, the next step is a saved view/preset, **not** row-dependent column visibility.
 
 ---
 
@@ -290,7 +290,7 @@ Below 860px the AG Grid instance is **not rendered at all** — `ActivityCardLis
 
 ## 5. New product asks
 
-### Q13. Long-passage cap 🚧
+### Q13. Long-passage cap ✅
 
 You asked: past a certain length, don't render the passage — link to Bible Gateway instead. The spec's version was softer (">~50 verses render collapsed with 'Show full passage'").
 
@@ -306,9 +306,9 @@ Why configuration rather than a hard-coded number: today BSB is CC0 and the cap 
 
 Open sub-question: for the 31–150 band, collapse to first-N-verses or a fixed pixel height? **Rec: first N verses** — a pixel height cuts mid-sentence.
 
-**Answer:** ☐ thresholds above (rec) ☐ different numbers: ______ ☐ single hard cap only
+**Answer:** ☑ **two-tier 30 / 150**, expressed as configuration rather than constants, so the cap can become a legal limit if a licensed translation is ever added.
 
-### Q14. "% through Scripture" 🚧
+### Q14. "% through Scripture" ✅
 
 The model makes this almost free — the verse ordinal *is* the position. One correction worth making before it gets built into a label:
 
@@ -325,7 +325,7 @@ That matters because it exposes the real problem: **at verse granularity the per
 - **Interactive or decorative?** A draggable slider implies navigation — drag to jump to another passage. That is a genuinely nice feature and a much larger one (it needs ordinal→reference resolution, a preview affordance and its own mobile story). **Rec: read-only in this phase**, designed so a later drag handle is additive.
 - **Where does it live?** **Rec: the passage modal only.** Not a grid column — it is a visualization, not a value, and the grid already has a column-visibility fragility problem (Q4).
 
-**Answer:** ☐ read-only bar + ordinal label (rec) ☐ percentage label anyway ☐ interactive slider now ☐ other: ______
+**Answer:** ☑ **read-only position bar + ordinal label.** Percentage appears only in the tooltip, at 2 decimals. A draggable handle stays possible later — design the component so it is additive rather than a rewrite.
 
 ### Q15. Bible Gateway version picker ⚠️
 
@@ -497,7 +497,7 @@ This gives reproducible builds, an offline-capable CI, a reviewable license trai
 
 A note on where this differs from the raw research: the source research recommended SCRIPTED FETCH for several datasets, on the grounds that the URLs are stable static files. That is true and worth knowing — it means step 1 above can be a `curl` rather than a browser download, whichever is easier. The recommendation here is not about *how the bytes arrive once*; it is that **the normalized result gets committed** rather than re-fetched at seed or build time.
 
-### Q18. Per-dataset decisions
+### Q18. Per-dataset decisions ✅
 
 | Dataset | Source | License | Recommendation |
 |---|---|---|---|
@@ -512,7 +512,32 @@ A note on where this differs from the raw research: the source research recommen
 | **Berean Interlinear** (English alignment) | official downloads are PDF/Word only; third-party e-Sword modules | unclear | **Spike first, do not plan an import** (Q2). No confirmed structured export exists. |
 | **Matthew Henry / Calvin full text** | CCEL (PDF/HTML) | PD | **Do not ingest.** Link out (Q17). Listed only so nobody rediscovers it as a "quick win" — it is a parsing project. |
 
-**⚠️ New open question from the Q2 spike (2026-09-22).** The interlinear alignment dataset is **not** verse-scale — it is roughly one row per Hebrew/Greek source word across the whole Bible (order 10⁵–10⁶ rows; the publisher's `.xlsx` is ~55MB). The "normalize once and commit" pattern above was sized for 31,102 verses and may not survive that. Decide before PR E: **commit the normalized file** (simplest, but a large blob in git forever), **git-LFS**, or **attach it to a GitHub release and have the seeder download it** (keeps the repo small, reintroduces a fetch step). Recommendation leans to a **release asset with a checked-in SHA-256**, since it preserves reproducibility without the repo cost — but this needs a real size measurement first, not a guess.
+**✅ Resolved 2026-09-22 — measured, then split.** Actual sizes from the publisher:
+
+| File | Size | Needed by |
+|---|---|---|
+| `bsb.txt` (verse text) | **4.3 MB** | PRs A–C |
+| `bsb.xlsx` (verse text) | 2.4 MB | — |
+| `bsb_tables.tsv` (word alignment) | **85.5 MB**, ~440k rows | **PR E only** |
+| `bsb_tables.xlsx` | 55.5 MB | — |
+
+**For PRs A–C the question is settled:** the verse text is 4.3 MB raw and smaller once normalized — normalize once and commit, exactly as the pattern above describes.
+
+**The alignment file is deferred to PR E.** Both destinations are the same either way — the data becomes a Postgres table:
+
+```
+bible_word
+  verse_id       FK → bible_verse          span_group    groups continuation rows
+  bsb_sort       English reading order     source_word / translit / strongs
+  source_sort    Hebrew/Greek order        parsing_short / parsing_full
+  language       heb | grc                 english_span  (NULL on continuation rows)
+```
+
+~440k rows indexed on `verse_id` — unremarkable for Postgres, and the TSV is never read again after seeding. So the only open question is **how the source file travels from bereanbible.com to the seeder**: committed (needs pruning — dropping the ~20 unused variant/footnote/crossref columns and gzipping should land in single-digit MB), git-LFS, or a GitHub release asset fetched against a checked-in SHA-256. **Rejected:** having the seeder download live from bereanbible.com on every run, which makes environment setup depend on third-party uptime.
+
+Decide this when PR E is planned, against a measured post-prune size rather than an estimate. Nothing in A–C2 touches it.
+
+**Original note that prompted the measurement:** The interlinear alignment dataset is **not** verse-scale — it is roughly one row per Hebrew/Greek source word across the whole Bible (order 10⁵–10⁶ rows; the publisher's `.xlsx` is ~55MB). The "normalize once and commit" pattern above was sized for 31,102 verses and may not survive that. Decide before PR E: **commit the normalized file** (simplest, but a large blob in git forever), **git-LFS**, or **attach it to a GitHub release and have the seeder download it** (keeps the repo small, reintroduces a fetch step). Recommendation leans to a **release asset with a checked-in SHA-256**, since it preserves reproducibility without the repo cost — but this needs a real size measurement first, not a guess.
 
 Two obligations fall out of this table that are easy to miss: **CC BY attribution** for any morphology data (needs a visible credit line, not just a code comment), and the fact that **BSB's public-domain status should be re-read from the source page** before we assert it in user-facing copy.
 
