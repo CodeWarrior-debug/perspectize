@@ -1,6 +1,6 @@
 # Bible Passage Content — Answers Needed Before a Plan Can Be Written
 
-Status: **one open blocker (Q23 sub-question); all others resolved (2026-09-22).** Q22 is consciously deferred; the ⚠️ items ride on their recommendations.
+Status: **all blockers resolved (2026-09-22) — ready for `superpowers:writing-plans`.** Q22 is consciously deferred; the ⚠️ items ride on their recommendations. Q22 is consciously deferred; the ⚠️ items ride on their recommendations.
 Companion to: [`2026-09-19-bible-passage-frontend-design.md`](./2026-09-19-bible-passage-frontend-design.md) (PR #396)
 Also reconciles: the `design_handoff_bible_passage_activity` HTML prototype + README (Activity-table interlinear design), and new product asks (passage-length cap, "% through Scripture", Bible Gateway version picker, historic commentary links).
 
@@ -45,7 +45,7 @@ Questions are tagged:
 | Q20 | Mobile behaviour? | Card list already replaces the grid < 860px; passage modal must work there | ⚠️ |
 | Q21 | Add-content: autodetect and/or type picker? | **Answered** — one input, autodetect, editable type chip. PR C2 | ✅ |
 | Q22 | Separate Catholic content type for deuterocanon? | **Deferred**, leaning one-type-plus-`canon`. Safe to defer — see Q22 | 🕒 |
-| Q23 | Optional passage title in the Item cell | `name` stays the canonical reference; add a nullable `display_title`. **Open: who may edit it** | 🚧 |
+| Q23 | Optional passage title in the Item cell | **Answered** — `name` stays canonical; nullable `display_title`, **first-write-wins** while NULL | ✅ |
 
 ---
 
@@ -495,7 +495,7 @@ In a contiguous 66-book numbering, Daniel 12's last verse is immediately followe
 
 Everything else waits until deuterocanon is actually wanted.
 
-### Q23. Optional passage title 🚧
+### Q23. Optional passage title ✅
 
 Requested: each passage may carry an **optional title**, occupying the slot the YouTube video's name uses in the Item cell.
 
@@ -522,9 +522,24 @@ The reference is therefore **always visible**, whichever branch renders. That is
 - **(b) Anyone (wiki-style).** Any signed-in user can edit it. Self-correcting, and low-harm because the reference is always shown beneath. Needs no new permission concept.
 - **(c) Per-user title.** Store it on the perspective rather than the content, so each person sees their own framing. No conflict at all, but it is then not really "the passage's title", and `Perspective` has no title field today (it has `labels`, `description`, `category`, `customFields` — none of them a title).
 
-*Not recommended: putting the title directly in `name`.* It breaks title search on book names, makes the canonical identity mutable, and gives one user silent control over what everyone else sees.
+**Answer:** ☑ **Anyone may set it while it is empty; once populated it is locked.** A *challenge system* for contesting an already-set title is future work — logged in [`FEATURE_BACKLOG.md`](../../../FEATURE_BACKLOG.md), not in scope here.
 
-**Answer:** ☐ (a) creator + admins ☐ (b) anyone, wiki-style ☐ (c) per-user on the perspective ☐ other: ______
+This is first-write-wins, and it is a good fit: no new permission concept, no edit wars, and a clean seam for the challenge system to slot into later. Three implementation consequences the plan must carry:
+
+1. **The write must be atomic and conditional**, or two users racing both believe they set it:
+   ```sql
+   UPDATE content SET display_title = $1
+    WHERE id = $2 AND display_title IS NULL
+   ```
+   Zero rows affected means someone else won. **Return the winning title rather than an error** — the user's intent (this passage should have a title) was satisfied, just not with their words. A raw failure here would read as a bug. This is the same race-safety concern as the find-or-create in Q5.
+
+2. **The affordance is state-dependent**, so the UI has two distinct modes: an "Add a title" control while `display_title IS NULL`, and plain read-only text once set. The control should say that titles are set once, or the lock will read as a bug the first time someone tries to correct a typo.
+
+3. **Admin override ⚠️ — recommended, flag if unwanted.** Without one, a typo or an abusive title is permanent until the challenge system exists, which is unscheduled. Suggest allowing admins to clear `display_title` back to `NULL` (which reopens it to anyone) rather than granting them direct edit rights — a smaller privilege that composes with the first-write-wins rule instead of bypassing it.
+
+**States needing tests:** empty + signed in (affordance shown), empty + submitting, populated (read-only, no affordance), **race lost** (another user set it between load and submit — the winning title is displayed), title set during creation via the C2 add flow, and admin clear-back-to-empty if adopted.
+
+*Not recommended: putting the title directly in `name`.* It breaks title search on book names, makes the canonical identity mutable, and gives one user silent control over what everyone else sees.
 
 ---
 

@@ -566,3 +566,36 @@ At current traffic this is fine. At real scale (many requests per second from th
 **Priority:** Low — not worth the complexity at current (Sevalla-hosted, low-traffic) scale. Revisit if/when request volume from authenticated users grows meaningfully.
 
 **Source:** Dev discussion (2026-09-10), during PR #356 (issue #246 userID-spoofing fix) — question about whether `auth.RequireAuth`'s context lookup or the upstream middleware's DB call would ever become a cost concern.
+
+---
+
+## Challenge System for Community-Set Fields
+
+**Type:** Product × Community moderation
+
+Some fields are community-owned rather than externally authoritative. The first
+case is the optional title on a Bible passage (see Q23 in
+`docs/superpowers/specs/2026-09-21-bible-passage-ANSWERS-NEEDED.md`): a passage
+`content` row is shared by everyone who writes a perspective on that verse
+range, and a passage has no authoritative title the way a YouTube video does —
+"Genesis 1:1–3" might reasonably be called "Creation" or "The Beginning".
+
+The interim rule shipped with the passage work is **first-write-wins**: anyone
+signed in may set the title while it is `NULL`, after which it is locked.
+That deliberately avoids edit wars, but it has no recourse — a poor or mistaken
+title is permanent (admin override aside).
+
+**What to do:** a challenge system letting a user contest an already-populated
+community field, proposing an alternative with a rationale, resolved by some
+combination of voting, the original setter's response, or moderator review.
+
+Worth designing generically rather than per-field, since the same shape will
+apply to other shared values (passage tags, category assignments, and any
+future community-maintained metadata).
+
+**Priority:** Deferred — not needed until enough passages exist for contested
+titles to be a real problem. The interim first-write-wins rule is the cheap
+placeholder.
+
+**Source:** Dev discussion (2026-09-22), while settling Q23 during Bible passage
+planning.
