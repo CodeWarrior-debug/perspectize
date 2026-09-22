@@ -2,6 +2,8 @@
 
 Status: draft for review. **Design only — nothing is built.** Roadmap: GSD Phase 20 (`.planning/ROADMAP.md`). Implementation plan comes later via `superpowers:writing-plans`.
 
+> **Blocked on open decisions.** See [`2026-09-21-bible-passage-ANSWERS-NEEDED.md`](./2026-09-21-bible-passage-ANSWERS-NEEDED.md), which reconciles this spec with the Activity-table design handoff and the later product asks (passage-length cap, "% through Scripture", Bible Gateway version picker, commentary links). The five open questions at the bottom of this document are folded in there. A plan should not be written until its 🚧 items are answered.
+
 ## Problem
 
 Users should write perspectives on Bible verses and passages, and passages should connect to existing content (e.g. a Grace to You sermon on Mark 4:1-20). Today content is URL-based (`content` table, unique URL, `response` JSONB) and has no notion of Scripture. We need (a) a data model the frontend can query, (b) a way to display passage text, and (c) UI to create and browse passage content.

@@ -1,0 +1,471 @@
+# Bible Passage Content — Answers Needed Before a Plan Can Be Written
+
+Status: **open — blocking `superpowers:writing-plans`.**
+Companion to: [`2026-09-19-bible-passage-frontend-design.md`](./2026-09-19-bible-passage-frontend-design.md) (PR #396)
+Also reconciles: the `design_handoff_bible_passage_activity` HTML prototype + README (Activity-table interlinear design), and new product asks (passage-length cap, "% through Scripture", Bible Gateway version picker, historic commentary links).
+
+## Why this document exists
+
+The spec in PR #396 is a **backend-shaped data-model design**. The design handoff is a **frontend-shaped interaction design**. They were produced independently and they do not agree — the handoff assumes capabilities the spec never scoped (word-level Strong's interlinear, inline row expansion, per-type columns), and the spec assumes constraints the handoff ignores (BSB-only, no commentary, no translation switcher). Layered on top are four new product asks that neither document covers.
+
+Writing an implementation plan now would mean inventing answers to ~30 open decisions and burying them in task steps where they are expensive to reverse. This document surfaces them instead. **Every question has a recommendation** — if you agree with all of them, reply "take the recs" and the plan gets written from them.
+
+Questions are tagged:
+- 🚧 **BLOCKING** — the plan cannot be written without an answer.
+- ⚠️ **SHAPING** — a default exists, but the answer changes task breakdown significantly.
+- 💬 **DEFERRABLE** — can be answered during implementation.
+
+---
+
+## 0. Decision summary
+
+| # | Question | Recommendation | Tag |
+|---|---|---|---|
+| Q1 | How many PRs / what order? | Split into 5 sequenced PRs; this spec covers A–C only | 🚧 |
+| Q2 | Is Strong's interlinear in scope? | **Cut it from this phase.** Separate spec, gated on a data feasibility spike | 🚧 |
+| Q3 | Inline row expansion vs modal? | Modal (`ActivityDetailsModal` pattern) — AG Grid Community cannot do master/detail | 🚧 |
+| Q4 | Per-content-type columns? | No. Keep one column set; reuse existing columns, don't add Length/Perspectives variants | 🚧 |
+| Q5 | How are passage rows deduped? | Synthetic canonical URL in the existing `url` column → reuse `GetOrCreateByURL` | 🚧 |
+| Q6 | Who owns a lazily-created passage row? | The triggering user (mirror `CreateClaim`); no system-user sentinel | 🚧 |
+| Q7 | Do we store verse ordinals as columns? | Yes — `verse_start_id`/`verse_end_id` on `content`, needed for overlap queries | 🚧 |
+| Q8 | Does the passage page/route ship now? | No. Modal only in this phase | ⚠️ |
+| Q9 | Where does the shared book table live? | `data/bible/books.json` at repo root, consumed by Go and TS, test-asserted | ⚠️ |
+| Q10 | Category + Tags for a passage — where from? | Tags derived from `bible_book` (testament + division); Category reuses existing user/Wikidata flow | ⚠️ |
+| Q11 | "Length" for a passage? | Verse count, not word count. Reuse `length`/`length_units` columns | ⚠️ |
+| Q12 | Perspectives count as a grid column? | No — it is lazy-loaded today for perf reasons; leave it in the modal | ⚠️ |
+| Q13 | Soft/hard passage render caps? | Soft collapse > 1 chapter-ish; hard cap → link out. Make it config, not a constant | 🚧 |
+| Q14 | "% through Scripture" — unit and interactivity? | Read-only position bar with OT/NT split; text shows ordinals, not tiny percentages | 🚧 |
+| Q15 | Bible Gateway — which versions, persisted? | 10-version picker, preference in `localStorage`, `rel="noopener"` new tab | ⚠️ |
+| Q16 | Versification mismatch on outbound links? | Warn-and-link for known-divergent books; never silently mis-link | 🚧 |
+| Q17 | Commentary links — which, per-verse or per-chapter? | Per-chapter links, 4–5 commentaries, static coverage table to hide dead links | ⚠️ |
+| Q18 | Seed data: scripted fetch or manual download? | **Manual download, normalized once, committed** — see §6 | 🚧 |
+| Q19 | How is seed data loaded into the DB? | A Go seeder command, **not** a migration | 🚧 |
+| Q20 | Mobile behaviour? | Card list already replaces the grid < 860px; passage modal must work there | ⚠️ |
+
+---
+
+## 1. Scope and sequencing 🚧
+
+**Q1. How should this be split?**
+
+As written, spec + handoff + new asks is somewhere around 8–12k lines of change across two stacks, a 31,102-row seed dataset, and an unsolved data-licensing question. That is not one PR and not one plan.
+
+**Recommendation — five sequenced units, each independently shippable:**
+
+| PR | Contents | Depends on |
+|---|---|---|
+| **A. Reference data** | `data/bible/` files + provenance README, `bible_book`/`bible_verse` migration, Go seeder command, TS `bibleStructure.ts`, parity test | — |
+| **B. Backend content type** | `BIBLE_PASSAGE` enum, canonical-URL dedupe, verse-ordinal columns, `passageText`/`bibleBooks` queries, `createContentFromPassage` mutation | A |
+| **C. Frontend display** | `parseReference`/`formatReference`, `PassagePicker`, `PassageText`, type icon in `typeCellRenderer` + `activityItemCellRenderer`, passage section in `ActivityDetailsModal` | B |
+| **D. Outbound links** | Bible Gateway version picker, commentary links, "% through Scripture" bar | C |
+| **E. Interlinear** | Strong's data — *only if* the feasibility spike in Q2 comes back green | separate spec |
+
+**This document, and the plan it unblocks, should cover A–C.** D is small and well-understood enough to fold into C if you prefer. E should not be planned until the data question is settled.
+
+**Answer:** ☐ take the rec ☐ other: ______
+
+---
+
+## 2. Design handoff vs. spec — direct contradictions
+
+### Q2. Is the Strong's interlinear in scope? 🚧
+
+The handoff's centrepiece — hover an English word, see its Hebrew/Greek lemma, transliteration, Strong's number and gloss; chips below; a dashed connector line between the English word and its chip — is **not mentioned anywhere in the spec**, which explicitly lists cross-references and commentary as out of scope.
+
+The prototype hand-tagged **two passages** (Genesis 1:1–3, John 3:16–17) and prints an apology for the other three. That is the whole problem in miniature. Hovering an **English** word requires a **word-level alignment between the English translation and the original-language text**, and the source research (§6) came back clear on this:
+
+> **No open dataset provides English-translation word alignment.** OpenScriptures/MorphHB (OSIS XML, CC BY 4.0) and STEPBible TAHOT/TAGNT (TSV, CC BY 4.0) both give original-language words in **original word order**, tagged with Strong's number, lemma, morphology and a short contextual **gloss**. Neither says "BSB word #7 in this verse is Greek word #4." That mapping does not exist in them.
+
+So there are three genuinely different features hiding behind one mock:
+
+1. **Original-language word list per verse** (the chips row) — **feasible today** from OSHB/STEPBible alone. No English alignment needed. This is most of the handoff's visual payload.
+2. **Tap an English word → its Strong's entry** (the inline dotted underlines and the connector line) — **blocked** on alignment data.
+3. **Strong's definitions** for the tooltip body — easy; the 1890 dictionary is public domain (`openscriptures/strongs`, JSON), though the repo's own packaging license needs a LICENSE-file check.
+
+There is, however, one real lead. The **Berean Interlinear** is architecturally a *reverse* interlinear — original word order, with an English gloss attached per original word — and it belongs to the **same Berean family as the BSB we plan to display**. So an alignment plausibly exists in principle. What could not be confirmed is a **structured export**: the official downloads page offers it only as PDF/Word, and third-party packagings are e-Sword modules (SQLite/proprietary containers), not clean JSON/TSV.
+
+**Recommendation: cut all of it from this phase**, and replace the vague worry with a sharply-scoped spike.
+
+- **Spike (timeboxed, ≤1 day), one question:** *can we obtain Berean Interlinear data as structured rows (original word, Strong's, morphology, English gloss, verse ref) under a license we can use?*
+  - **Green** → feature 2 becomes a normal plan, but note the constraint the research flags: the alignment holds against **the interlinear's own word order**, so the inline-hover UI works cleanly only if the rendered English is the Berean rendering word-for-word, not independently typeset prose.
+  - **Red** → ship **feature 1 only** (chips + Strong's definitions, no inline English underlines and no connector line). Honest, useful, and buildable from CC BY data.
+- Either way, **do not** put option 3 on the table: hand-tagging Scripture is a multi-year curation project, and the prototype's two tagged passages are a demo, not a head start.
+
+**Answer:** ☐ cut + spike (rec) ☐ chips-only now, skip the spike ☐ in scope now — accept the data risk ☐ other: ______
+
+---
+
+### Q3. Inline row expansion — not available 🚧
+
+The handoff's interaction is "click the Item cell → the row expands and a panel appears beneath it." **AG Grid Master/Detail is an Enterprise feature.** Verified: `frontend/package.json` pins `@ag-grid-community/*` at `32.3.9` with no `@ag-grid-enterprise/*` package anywhere, and `frontend/CLAUDE.md` forbids adding AG Grid packages ad hoc.
+
+Options:
+- **(a) Modal.** `ActivityDetailsModal.svelte` already opens on Item-cell click for every content type today. Add a passage section to it. Zero new interaction patterns, works in the mobile card list for free.
+- **(b) Full-width row hack.** Inject a synthetic "detail" row into the row data on expand and give it a full-width cell renderer. Doable in Community, but it fights sorting, filtering, pagination and row IDs — every one of which this table uses heavily.
+- **(c) Buy AG Grid Enterprise.** A licensing/cost decision, not an engineering one.
+
+**Recommendation: (a) modal.** The handoff's visual design for the panel (typography, badges, spacing) transfers to the modal essentially unchanged; only the container differs. It also sidesteps the fact that the grid is replaced entirely by `ActivityCardList.svelte` below 860px, where an "expand the row" interaction has no host.
+
+**Answer:** ☐ modal (rec) ☐ full-width row ☐ price out Enterprise ☐ other: ______
+
+---
+
+### Q4. Per-content-type columns 🚧
+
+The handoff's table replaces **Duration** with **Length (N words)** and **Views/Likes** with **Perspectives**. Every screenshot shows the table *filtered to Bible Passage*, which quietly dodges the real question: **what does the table look like when a YouTube video and a Bible passage are both on screen?** — which is the default, unfiltered view.
+
+The table today has one global column set with a 4-tier responsive reveal, and column visibility is controlled in **two places that must stay in sync** (`hide:` in the colDef and the `setColumnsVisible()` responsive `$effect`, which wins on `gridReady`). Making visibility also depend on the row mix would be a third input into an already fragile mechanism.
+
+**Recommendation: no per-type columns.** Keep one column set. Passage rows render empty in Views/Likes/Channel (exactly as `CLAIM` rows do today) and populate Duration via Q11. If a type-specific view is genuinely wanted later, the honest version is a saved view/preset, not row-dependent columns.
+
+**Answer:** ☐ no per-type columns (rec) ☐ type-aware columns ☐ other: ______
+
+---
+
+### Q5–Q7 are in §3. Other handoff/spec mismatches, for the record:
+
+| Handoff says | Spec says | Recommendation |
+|---|---|---|
+| Mixed BSB *and* KJV text across sample rows; a translation badge per row | BSB only, "the frontend does not expose a choice" | **BSB only on-platform**; every other translation is an *outbound Bible Gateway link* (Q15). This resolves the contradiction cleanly and is also the cheapest answer to your 10-version ask. |
+| Translation badge pill "BSB · public domain (CC0)" | Copyright/attribution line required | Keep the badge; it *is* the attribution line. Make it non-optional in `PassageText`. |
+| "37 words" in the screenshot, "24 words" in the README for the same passage | no length concept | See Q11 — use verse count, which is unambiguous and already computed from the model. |
+| `Date Added` column | rows are created lazily | It means "when the first person wrote on this passage", which is defensible but reads oddly for Scripture. Keep the column (it is global), just do not draw attention to it. |
+| Book-with-cross icon, hand-built SVG | — | Use the project's existing icon approach rather than the prototype's inline SVG. 💬 |
+
+---
+
+## 3. Backend gaps 🚧
+
+Verified against `main` (the spec's assumptions have drifted in a few places).
+
+### Q5. How do two users writing on `John 3:16–18` land on the same row? 🚧
+
+`content_type` is a **plain `varchar`** — no Postgres enum, no CHECK constraint. Adding `bible_passage` needs **no DDL at all** for the type itself. That is the good news.
+
+The bad news: dedupe. YouTube gets atomic find-or-create free via `GetOrCreateByURL` → `ON CONFLICT (url)` against the `content_unique_url` constraint. `url` is nullable and Postgres permits many NULLs, so passage rows with `url = NULL` would silently duplicate — two users picking the same range would get two content rows and their perspectives would never meet, which is the single thing this whole model exists to prevent.
+
+Options:
+- **(a) Synthetic canonical URL** in the existing `url` column (e.g. `bible:john/3:16-18`, normalized). Reuses the existing unique index, `GetOrCreateByURL`, and the race-safety work already done there. **Zero new constraints.** Risk: normalization must be exact, or you get duplicates anyway — so the canonical string must be generated from the verse ordinals, never from user input.
+- **(b) New unique constraint** on `(verse_start_id, verse_end_id)` + a new `GetOrCreateByVerseRange` repository method. Cleaner semantically, more code, needs a partial index (the pair is NULL for every non-passage row).
+- **(c) Service-layer check-then-insert.** Race-prone. This is precisely what `GetOrCreateByURL` was built to avoid. Not recommended.
+
+**Recommendation: (a), with the canonical string derived from the ordinals.** Note the spec proposed `/bible/<book-slug>/<chapter>:<verses>` — a path, which reads like a route and invites someone to treat it as one. Prefer an unambiguous non-route scheme like `bible:` so nobody mistakes it for a link.
+
+**Answer:** ☐ (a) synthetic URL (rec) ☐ (b) range constraint ☐ other: ______
+
+### Q6. Who is `added_by_user_id` on a lazily-created passage row? 🚧
+
+It is `NOT NULL`, and there is **no system/sentinel user anywhere in the schema**. "Lazily created" still requires an owner.
+
+**Recommendation: the triggering user**, exactly as `CreateClaimInput` does. First person to write on `John 3:16` is recorded as having added it. Introducing a sentinel user is a schema-wide change with auth/permission blast radius, for cosmetic benefit.
+
+Worth confirming there is no UI that says "added by X" in a way that would read as a claim of authorship over Scripture. 💬
+
+**Answer:** ☐ triggering user (rec) ☐ system user ☐ other: ______
+
+### Q7. Verse ordinals as real columns? 🚧
+
+The spec's core promise — "a perspective on John 3:16 appears on the John 3:1–21 page and vice versa" — is a **range-overlap query**. That is not answerable from a synthetic URL string; it needs numeric columns.
+
+**Recommendation: add `verse_start_id int NULL, verse_end_id int NULL` to `content`**, plus an index supporting overlap. Two sub-questions:
+- **Index type:** a plain btree on `(verse_start_id, verse_end_id)` handles the common "small range overlaps" case adequately at our scale; a GiST index on `int4range(verse_start_id, verse_end_id, '[]')` is the textbook answer and scales better. **Rec: btree now**, note GiST as the upgrade path — we will have far fewer passage rows than verses for a long time.
+- **`content_passage` table:** the spec mentions it in one sentence for sermon→passage links, with no design. That is a *different* relationship (one sermon, many passages) from a passage row's own identity. **Rec: defer it to PR E/the sermon-import work** — nothing in A–C needs it, and designing it now without the import flow would be guesswork.
+
+Also note: `ContentSortBy` contains YouTube-shaped keys (`VIEW_COUNT`, `PUBLISHED_AT`, `CHANNEL_TITLE`) with no type guarding — sorting a passage-filtered list by those returns nulls. Pre-existing wart shared with `CLAIM`; **not** in scope to fix, but the plan should not pretend it does not exist. 💬
+
+**Migration number:** `000022` is claimed by the in-flight YouTube rename (PR #394, not yet merged). Take **`000023`** and re-check at execution time per CLAUDE.md. That PR also renames `YOUTUBE` → `YOUTUBE_VIDEO`; write the plan to rebase cleanly onto either state.
+
+**Answer:** ☐ ordinal columns + btree, defer `content_passage` (rec) ☐ other: ______
+
+---
+
+## 4. Frontend gaps ⚠️
+
+### Q8. Does a canonical passage route ship in this phase?
+
+**No route in the app gives any content item its own URL today** — all content detail is modal-based; the only dynamic route in the entire app is `messages/[threadId]`. The spec's `/bible/[book]/[ref]/+page.svelte` would therefore be a genuinely new pattern, and its open question about colons in SvelteKit params is real.
+
+**Recommendation: no route this phase.** Ship the modal (Q3). A shareable passage URL is a good idea and a clean follow-up, but it drags in SEO, server-side loading and a URL-shape decision that nothing in A–C depends on.
+
+**Answer:** ☐ modal only (rec) ☐ route too ☐ other: ______
+
+### Q9. Where does the shared book table live? ⚠️
+
+The spec's strongest single idea: **one JSON file consumed by both the Go reference parser and the TS utilities, so they cannot drift.** It never says where.
+
+**Recommendation: `data/bible/books.json` at the repo root** (not under `backend/` or `frontend/`, since neither owns it), with a `data/bible/README.md` recording provenance and license for every file in there. Go embeds it via `go:embed`; TS imports it directly. A test in each stack asserts parity with the seeded DB, as the spec already requires.
+
+Also flagged by the spec: check whether `frontend/src/lib/utils/references.ts` collides. It is about perspective refs, not Scripture — name the new one `bible.ts` and there is no conflict. 💬
+
+**Answer:** ☐ `data/bible/` (rec) ☐ other: ______
+
+### Q10. Category and Tags for a passage ⚠️
+
+The handoff shows Category = "Creation"/"Salvation" and Tags = "Old Testament, Torah". Neither has a source. `bible_book` as specced has only `id, name, testament, chapterCount, aliases` — no genre/division, so "Torah" is not derivable.
+
+**Recommendation:**
+- **Tags:** add a `division` column to `bible_book` (Torah / History / Wisdom / Major Prophets / Minor Prophets / Gospels / Acts / Pauline Epistles / General Epistles / Apocalyptic) and derive tags as `[testament, division]`. Cheap, static, and makes the Tags column meaningful immediately.
+- **Category:** do **not** invent a Scripture taxonomy. Reuse the existing user/Wikidata category flow unchanged — a passage gets a category the same way a video does. "Creation"/"Salvation" in the mock are just categories a user picked.
+
+**Answer:** ☐ derive tags from division, reuse category flow (rec) ☐ other: ______
+
+### Q11. What is a passage's "Length"? ⚠️
+
+The handoff says word count, and contradicts itself (37 words in the screenshot, 24 in the README, same passage). Word count is also translation-dependent, which conflicts with the spec's "content identity is translation-agnostic" decision — the *identity* would be stable but the *displayed length* would change if the translation ever did.
+
+**Recommendation: verse count.** `length = verse_end_id - verse_start_id + 1`, `length_units = 'verses'`. Translation-independent, derivable from the model with no text at all, reuses the existing columns and the existing Duration column's formatter with a units branch. Genesis 1:1–3 → "3 verses".
+
+**Answer:** ☐ verse count (rec) ☐ word count ☐ leave blank ☐ other: ______
+
+### Q12. Perspectives as a grid column? ⚠️
+
+`perspectiveCount` exists end-to-end already — but it is deliberately **not** in `LIST_CONTENT`. It lives only in `GET_CONTENT_AGGREGATES`, fetched lazily when the details modal opens, because it is an aggregate over the perspectives table. Putting it in the list query means computing it for every row of every page.
+
+**Recommendation: leave it lazy.** The modal shows it (it already does). If a grid column is genuinely wanted, that is its own piece of work with its own perf story — batching/DataLoader on the resolver, measured — and it applies to all content types, not just passages.
+
+**Answer:** ☐ leave lazy (rec) ☐ add to list query — accept the perf work ☐ other: ______
+
+### Q20. Mobile ⚠️
+
+Below 860px the AG Grid instance is **not rendered at all** — `ActivityCardList.svelte` replaces it. The handoff is desktop-only (min-width ~1040px with horizontal scroll) and says nothing about small screens.
+
+**Recommendation:** the passage modal must work at phone width (it is the same modal that already works today), the card list gets the passage icon and reference as its title, and `PassagePicker` uses native `<select>` on small screens as the spec already says. The "% through Scripture" bar (Q14) needs a compact variant.
+
+**Answer:** ☐ as above (rec) ☐ other: ______
+
+---
+
+## 5. New product asks
+
+### Q13. Long-passage cap 🚧
+
+You asked: past a certain length, don't render the passage — link to Bible Gateway instead. The spec's version was softer (">~50 verses render collapsed with 'Show full passage'").
+
+Both are right, for different lengths. Recommendation: **two thresholds, both configuration, not constants:**
+
+| Range | Behaviour |
+|---|---|
+| ≤ 30 verses (roughly a chapter) | render in full |
+| 31–150 verses | render collapsed to the first ~10 verses + "Show full passage" |
+| > 150 verses (multi-chapter, whole books) | **do not render text at all** — show the reference, the verse count, the position bar, and an outbound link |
+
+Why configuration rather than a hard-coded number: today BSB is CC0 and the cap is purely a UX/performance judgement. The moment anyone adds a licensed translation, the cap becomes a **legal** limit (typical publisher terms cap quotation at a few hundred verses and a percentage of the work). Building it as a policy value now means that change is a config edit rather than a re-architecture.
+
+Open sub-question: for the 31–150 band, collapse to first-N-verses or a fixed pixel height? **Rec: first N verses** — a pixel height cuts mid-sentence.
+
+**Answer:** ☐ thresholds above (rec) ☐ different numbers: ______ ☐ single hard cap only
+
+### Q14. "% through Scripture" 🚧
+
+The model makes this almost free — the verse ordinal *is* the position. One correction worth making before it gets built into a label:
+
+**The arithmetic in your example is off by about 30×.** With 31,102 verses, one verse is `1/31102` = **0.0032%**, not 0.0001%. Genesis 1:1–5 is **0.0032% → 0.0161%**. (0.0001 is roughly the *fraction* 1/31102 ≈ 0.0000322 misread as a percentage.)
+
+That matters because it exposes the real problem: **at verse granularity the percentage is always a rounding artefact.** Any sane rounding shows "0.0%" for most of Genesis, and four decimal places on a UI label reads like a bug.
+
+**Recommendation: keep the position idea, drop the percentage as the primary display.**
+- A **read-only horizontal position bar** spanning all 31,102 verses, with the passage drawn as a highlighted segment. Mark the **OT/NT boundary** (OT = 23,145 verses, NT = 7,957 — to be confirmed against the seeded data rather than trusted from folklore) and tick the book boundaries. For a 3-verse passage the segment is sub-pixel, so enforce a minimum visible width with a marker.
+- Text label in **ordinals, not percent**: `Verses 1–5 of 31,102 · Genesis (book 1 of 66)`. Ordinals are exact, human-meaningful, and never round to zero.
+- If you want a percentage, put it in the tooltip at 2 decimals, and consider a **per-testament** denominator too (`0.02% through the Old Testament`), which is less vanishingly small.
+
+**Two sub-questions:**
+- **Interactive or decorative?** A draggable slider implies navigation — drag to jump to another passage. That is a genuinely nice feature and a much larger one (it needs ordinal→reference resolution, a preview affordance and its own mobile story). **Rec: read-only in this phase**, designed so a later drag handle is additive.
+- **Where does it live?** **Rec: the passage modal only.** Not a grid column — it is a visualization, not a value, and the grid already has a column-visibility fragility problem (Q4).
+
+**Answer:** ☐ read-only bar + ordinal label (rec) ☐ percentage label anyway ☐ interactive slider now ☐ other: ______
+
+### Q15. Bible Gateway version picker ⚠️
+
+You asked for a dynamic picker over the ~10 most popular versions including Catholic ones. This also resolves the BSB-only tension neatly: **we host exactly one public-domain translation and link out for everything else** — no licensing exposure, no text storage, and the reader gets every translation they actually want.
+
+**Link shape (verified):** `https://www.biblegateway.com/passage/?search={reference}&version={code}`
+e.g. Genesis 1:1–5 ESV → `https://www.biblegateway.com/passage/?search=Genesis+1%3A1-5&version=ESV`. Cross-chapter ranges use ordinary human syntax (`1 Corinthians 12:31-13:13`) and work. Bible Gateway's `robots.txt` was fetched directly: it constrains crawling only (15s crawl-delay, a few disallowed paths) and **says nothing about outbound linking** — which is expected, since we construct a URL rather than read the page.
+
+**Version codes** (research flags NASB / AMP / DRA as needing one live spot-check before shipping — NASB in particular has `NASB1995` / `NASB2020` edition variants):
+
+| Translation | Code | | Translation | Code |
+|---|---|---|---|---|
+| New International Version | `NIV` | | Amplified Bible | `AMP` ⚠ |
+| English Standard Version | `ESV` | | The Message | `MSG` |
+| King James Version | `KJV` | | New American Bible, Rev. Ed. *(Catholic)* | `NABRE` |
+| New King James Version | `NKJV` | | NRSV Catholic Edition | `NRSVCE` |
+| New Living Translation | `NLT` | | RSV Catholic Edition | `RSVCE` |
+| New American Standard Bible | `NASB` ⚠ | | Douay-Rheims 1899 American | `DRA` ⚠ |
+| Christian Standard Bible | `CSB` | | | |
+
+Sub-questions and recommendations:
+- **Which 10?** **Rec:** NIV, ESV, KJV, NKJV, NLT, NASB, CSB, AMP, MSG + **NABRE** (the mainstream Catholic choice; NRSVCE/RSVCE/DRA as alternates). Ship the list as data (`data/bible/translations.json`), not a hard-coded array, so changing it is not a code change — and add a **link-check script** that resolves every code once, so a silently-renamed code surfaces as a test failure rather than a 404 for readers.
+- **Persisted?** **Rec: yes, `localStorage`** — a reader's translation preference is stable and per-device is fine. Not worth a user-preferences DB column yet. Default to ESV or NIV.
+- **Link target?** **Rec:** new tab, `rel="noopener noreferrer"`.
+- **Alternatives?** Worth offering one non-Bible-Gateway option (BibleHub or YouVersion) so we are not routing 100% of outbound Scripture traffic to a single site. 💬
+
+### Q16. Versification mismatch on outbound links 🚧
+
+This one is a correctness trap, not a preference. Our ordinals are **KJV-style English versification**. Confirmed divergences that will bite:
+
+| Where | What happens |
+|---|---|
+| **Psalms with superscriptions** | Hebrew/Masoretic numbering — which **NABRE follows** — counts the title as verse 1, so KJV/ESV/NIV run **one verse behind** for much of the Psalter. A "Psalm 51:10" link into NABRE lands on the wrong verse. |
+| **Joel** | 3 chapters in KJV, **4 in NABRE**. |
+| **Malachi** | 3 chapters in the Hebrew/Septuagint tradition, 4 in the Vulgate tradition that KJV/ESV/NIV follow; NAB/NABRE differs. Chapter-boundary references misalign. |
+| **Deuterocanon** | Tobit, Judith, Wisdom, Sirach, Baruch, 1–2 Maccabees and the Greek additions to Esther/Daniel have **no ordinal slot at all** in a 66-book scheme. |
+| 3 John 14/15, Rev 12:18, Rom 16:25–27 | Commonly-cited single-verse split variants; the research could **not** confirm the per-translation specifics — verify before encoding. |
+
+Two things follow. First, **document the ordinal scheme as Protestant-canon-only by design** rather than treating deuterocanonical absence as a bug to fix later — retrofitting ordinal space for extra books after 31,102 rows are seeded and referenced by content rows is a migration nobody wants.
+
+Second: **never silently mis-link.** Maintain a small static table of known-divergent (translation × book) pairs. For an affected combination, link to the **chapter** rather than the verse range and show a one-line note ("Psalm numbering differs in this translation"). That degrades gracefully instead of confidently sending someone to the wrong verse. It needs a test (§8), and it is small to build and embarrassing to skip.
+
+**Answer:** ☐ warn/degrade on known divergences (rec) ☐ omit divergent translations entirely ☐ link anyway, accept it ☐ other: ______
+
+### Q17. Historic commentary links ⚠️
+
+You named Matthew Henry and Calvin. Verified templates:
+
+| Commentary | Template | Granularity | Coverage |
+|---|---|---|---|
+| Matthew Henry (concise) | `biblehub.com/commentaries/mhc/{book}/{chapter}.htm` | chapter | whole Bible |
+| Matthew Henry (complete) | `biblehub.com/commentaries/mhcw/{book}/{chapter}.htm` | chapter | whole Bible |
+| **Multi-commentator aggregate** | `biblehub.com/commentaries/{book}/{chapter}-{verse}.htm` | **verse** | whole Bible |
+| Gill's Exposition | StudyLight code `geb` | chapter | whole Bible |
+| Barnes' Notes | StudyLight code `bnb` | chapter | whole Bible |
+| Jamieson-Fausset-Brown | StudyLight code `jfb` (`jfu` unabridged) | chapter | whole Bible |
+| Calvin's Commentaries | StudyLight code `cal` | chapter | **partial — see below** |
+| Spurgeon, *Treasury of David* | biblehub `treasury` path ⚠ | chapter | **Psalms only** |
+
+⚠ StudyLight's per-chapter slug pattern and the Spurgeon path could **not** be verified — a direct fetch returned HTTP 403 (bot protection, not evidence the pattern is wrong). The index pages (`studylight.org/commentaries/eng/{code}.html`) are confirmed to exist. **Spot-check the per-chapter pattern by hand before hardcoding it.**
+
+**Calvin's gaps** (assembled from secondary sources — **confirm against StudyLight's own `cal.html` "books available" index**, which exists precisely for this): OT — Judges, Ruth, 1–2 Samuel, 1–2 Kings, 1–2 Chronicles, Ezra, Nehemiah, Esther, Job, Proverbs, Ecclesiastes, Song of Solomon. NT — 2 John, 3 John, Revelation.
+
+Note the BibleHub multi-commentator aggregate is the **only verse-granular** option found, and it puts several commentators on one page. If per-verse precision matters more than per-commentator branding, one link to that page may beat five chapter links.
+
+Recommendations:
+- **Link out, do not host.** Hosting public-domain commentary text is a corpus-ingestion project of its own and adds no value over a link in v1.
+- **Per-chapter links.** Most hosts key commentary by chapter, and our passages are verse ranges — so link the chapter containing the passage start.
+- **Coverage matters.** Calvin's commentaries do not cover the whole Bible (notably no Revelation, and gaps across the historical books); Spurgeon's *Treasury of David* is Psalms-only. **A static coverage table per commentary is required** so the UI hides links that would 404. This is the same shape of work as Q16 — build them together.
+- **How many?** **Rec: 4–5** — Henry, Calvin, Gill, Barnes, Jamieson-Fausset-Brown — rendered as a small "Commentaries" row in the modal, collapsed by default.
+
+**Answer:** ☐ per-chapter links, 4–5 commentaries, coverage table (rec) ☐ other: ______
+
+---
+
+## 6. Data acquisition — manual vs scripted 🚧
+
+You suspected manual steps may beat scripted downloads here. **Agreed, and the reasoning generalizes:** every one of these datasets is *static forever*. Scripture does not get a new release. A fetch script is machinery that runs once, then rots — and worse, it makes the build depend on a third-party host staying up and keeping its URL shape.
+
+**Recommended pattern for all of it:**
+
+1. A human downloads the source file once, by hand, from the canonical site.
+2. A **one-off, committed normalizer script** converts it to our schema (this *is* worth checking in — it is the audit trail for how raw became normal, and it lets someone re-run it if the source is ever corrected).
+3. The **normalized output is committed** to `data/bible/`, alongside a `README.md` recording, per file: source URL, download date, license text, SHA-256, and row count.
+4. A **Go seeder command** loads it (Q19).
+
+This gives reproducible builds, an offline-capable CI, a reviewable license trail, and no runtime dependency on anyone else's uptime.
+
+A note on where this differs from the raw research: the source research recommended SCRIPTED FETCH for several datasets, on the grounds that the URLs are stable static files. That is true and worth knowing — it means step 1 above can be a `curl` rather than a browser download, whichever is easier. The recommendation here is not about *how the bytes arrive once*; it is that **the normalized result gets committed** rather than re-fetched at seed or build time.
+
+### Q18. Per-dataset decisions
+
+| Dataset | Source | License | Recommendation |
+|---|---|---|---|
+| **BSB verse text** | `bereanbible.com/bsb_tables.xlsx` (also `.tsv`, USFM/USX) — direct static URL, no JS wall; >10MB | **Public domain** since 2023-04-30 per publisher; attribution requested as courtesy, not required ⚠ re-read the licensing page before making a legal claim in UI copy | Fetch once (script or by hand), normalize to TSV, **commit**. Prefer the **TSV** over xlsx — streaming a multi-MB spreadsheet is needless work. |
+| **Versification / verse counts** | `BibleBot/RandomVersesData` (all 31,102 KJV verses) or hand-built and cross-checked | PD text | **Manual, committed.** Small, foundational, never changes. **Assert the row count equals 31,102 in a test** — the research notes editions disagree by a handful of verses, so pin our snapshot rather than trusting the folklore number. |
+| **Book metadata** (names, aliases, chapter counts, testament, division) | hand-authored | n/a | **Hand-author `data/bible/books.json`** (Q9). 66 rows. Do not import this; the alias list is a product decision (`1 John` / `I John` / `1Jn`), not a dataset. |
+| **Translation codes** | §Q15 table | n/a | **Commit as `data/bible/translations.json`** + a link-check script. |
+| **Commentary URL templates + coverage** | §Q17 table | n/a | **Commit as config.** Hand-verify StudyLight's slug pattern and Calvin's book list first (both flagged ⚠ unverified). |
+| **Strong's dictionary** (definitions) | `openscriptures/strongs` (JSON) | 1890 text is PD; ⚠ the repo's *packaging* license needs a LICENSE-file check | Only if Q2 goes ahead. Commit. |
+| **OSHB / MorphHB** (Hebrew morphology) | `openscriptures/morphhb` — OSIS XML per book | **CC BY 4.0** (credit "Open Scriptures Hebrew Bible Project"); WLC text itself PD | Only if Q2 goes ahead. Commit, **and record the attribution requirement** — CC BY means the app must display credit somewhere. |
+| **STEPBible TAHOT/TAGNT** | `STEPBible/STEPBible-Data` — tab-separated | **CC BY 4.0** (credit "STEP Bible") | Only if Q2 goes ahead. Easier ETL than OSHB (TSV vs XML). Same attribution obligation. |
+| **Berean Interlinear** (English alignment) | official downloads are PDF/Word only; third-party e-Sword modules | unclear | **Spike first, do not plan an import** (Q2). No confirmed structured export exists. |
+| **Matthew Henry / Calvin full text** | CCEL (PDF/HTML) | PD | **Do not ingest.** Link out (Q17). Listed only so nobody rediscovers it as a "quick win" — it is a parsing project. |
+
+Two obligations fall out of this table that are easy to miss: **CC BY attribution** for any morphology data (needs a visible credit line, not just a code comment), and the fact that **BSB's public-domain status should be re-read from the source page** before we assert it in user-facing copy.
+
+### Q19. Seeder vs migration 🚧
+
+The 31,102-row verse table has to get into the database somehow.
+
+**Recommendation: a Go seeder command (`backend/cmd/seed-bible`), not a migration.**
+
+Reasons, in order of weight:
+1. **This repo applies migrations manually, per environment** (CLAUDE.md is emphatic: `DATABASE_URL` points at the *shared* Sevalla dev database; nothing auto-runs migrations). A 31k-row INSERT inside a hand-applied migration is an unpleasant thing to hand someone.
+2. Migrations should describe **structure**; this is **content**.
+3. A seeder can be **idempotent and re-runnable** (upsert by ordinal), which matters because we will get the data slightly wrong at least once.
+4. Reference data for a new environment is a setup step, not a schema change.
+
+The migration in PR A therefore creates the empty `bible_book` / `bible_verse` tables; the seeder fills them; a test asserts the seeded row counts and that `data/bible/books.json` matches the DB.
+
+**Answer:** ☐ seeder command (rec) ☐ data migration ☐ other: ______
+
+---
+
+## 7. Verified facts (so the plan does not re-litigate them)
+
+Checked against `main` and the PR branch on 2026-09-21.
+
+**Backend**
+- `content.content_type` is plain `varchar` — no enum type, no CHECK. Adding a type value needs **no DDL**.
+- `contentTypeToDBValue`/`FromDBValue` do generic `ToLower`/`ToUpper`, so `BIBLE_PASSAGE` ↔ `bible_passage` works with no special-casing.
+- `CLAIM` is the precedent for a URL-less, externally-unfetched content type (`content_service.go` `CreateClaim`): no adapter, `response` JSONB payload, plain `repo.Create`.
+- `content_unique_url UNIQUE(url)` still exists; `content_unique_name` was dropped in `000010`. `url` is nullable, and Postgres allows many NULLs — hence Q5.
+- `added_by_user_id` is `NOT NULL`; there is no system-user sentinel anywhere — hence Q6.
+- `Content.contentType` is `String!` in GraphQL (not the enum); the `ContentType` enum is used for `ContentFilter` — so a new value is needed there for filtering.
+- `perspectiveCount` and `averageRating` resolve via a shared aggregate loader and are exposed only through `GET_CONTENT_AGGREGATES` — hence Q12.
+- Next migration number is `000023` (`000022` is claimed by unmerged PR #394; `000017` is a pre-existing gap, not an error).
+- `make graphql-gen` leaves a stray colliding `resolvers/schema.resolvers.go` that must be removed after harvesting new stubs into `content.resolvers.go`.
+
+**Frontend**
+- AG Grid **Community 32.3.9**, no Enterprise package → **no master/detail row expansion** (Q3).
+- Below 860px the grid is replaced wholesale by `ActivityCardList.svelte` (Q20).
+- `typeCellRenderer` (`utils/formatting.ts`) renders a **hard-coded YouTube SVG** with no type branching — needs a real switch.
+- The live Item renderer is `utils/activityItemCellRenderer.ts` (not `formatting.ts`'s `itemCellRenderer`, which appears unused — confirm before touching). It has **no `contentType` branching** and always builds a YouTube thumbnail URL, with `img.onerror` removing the image — so a passage row today would render a bare muted block.
+- No GraphQL codegen; types are hand-written beside `gql` literals in `lib/queries/{domain}/index.ts`.
+- Use the authenticated `graphqlRequest()` wrapper, never bare `graphqlClient`.
+- TanStack `queryKey` must mirror **every** variable `queryFn` sends — a mismatch breaks cache invalidation silently (already caught once in `ActivityTable.svelte`).
+- Column visibility is set in **two** places (colDef `hide:` and the responsive `setColumnsVisible()` `$effect`, which wins on `gridReady`) — both must change together.
+- AG Grid does not render in jsdom; grid logic is tested through extracted pure functions, not by rendering the grid.
+- Tests: `pnpm run test:run` (unit/jsdom) is the CI gate; the browser project is manual-only.
+
+**Branch**
+- `docs/bible-passage-content-design` is 2 commits ahead of `origin/main`, 0 behind.
+
+---
+
+## 8. Tests the answers imply
+
+Recorded now so the plan can cite them (per the repo's testing principles: stateful components need every distinct state exercised; static single-state visuals do not need a unit test).
+
+- `parseReference`/`formatReference` — table-driven: en/em dash, `1 John`/`I John`, `Psalm`/`Psalms`, chapter-only, cross-chapter, out-of-range verse, garbage. Plus round-trip over the real GTY title fixture.
+- `PassageText` — loading, error, loaded, **collapsed (31–150)**, **expanded**, **over-cap link-out (>150)**, attribution line present. (Q13 adds two states beyond the spec's list.)
+- `PassagePicker` — empty/disabled, free-text valid, free-text invalid, select-driven valid, book change resets chapter/verse, end-before-start rejected, chapter-only.
+- Position bar (Q14) — first verse, last verse, OT/NT boundary crossing, sub-pixel minimum width, compact/mobile variant.
+- Version picker (Q15) — default, persisted selection restored, **divergent-versification degradation (Q16)**.
+- Commentary links (Q17) — covered book renders links, **uncovered book renders none**.
+- `typeCellRenderer`/`activityItemCellRenderer` — a `BIBLE_PASSAGE` row gets the passage icon and reference, and **no** thumbnail request.
+- Static-structure vs seeded-DB parity (both stacks).
+- Not worth a test: the modal's static layout/spacing.
+
+---
+
+## 9. What happens next
+
+1. You answer the 🚧 items (the ⚠️ ones can ride on the recommendations if you would rather not spend the time).
+2. `superpowers:writing-plans` produces `docs/superpowers/plans/2026-XX-XX-bible-passage-content-plan.md` covering **PR A–C** from §1.
+3. PR E (interlinear) gets its feasibility spike and, if green, its own spec.
+
+Open questions from the original spec are all folded in above: URL shape → Q5; multi-passage/`content_passage` → Q7; max displayable range → Q13; shared book-table location → Q9; passage page in-phase → Q8.
+
+---
+
+## Appendix: confidence and things to verify by hand
+
+Codebase facts in §7 were read directly from `main` and this branch and are reliable. External facts came from web research and vary in confidence. Items marked ⚠ above were explicitly flagged **unverified** by that research and should be confirmed by a human before they are encoded:
+
+- The exact BSB licensing wording (the "public domain" characterization is corroborated by several independent sources, but the literal license sentence was not fetched — confirm before putting a license claim in UI copy).
+- Bible Gateway codes for **NASB, AMP, DRA** (NASB has edition variants).
+- StudyLight's per-chapter URL slug pattern, and the Spurgeon/BibleHub path (direct fetch was blocked by HTTP 403 — bot protection, not evidence the pattern is wrong).
+- Calvin's exact list of covered books (assembled from secondary summaries; StudyLight's own `cal.html` index is the primary source and exists for this purpose).
+- The 3 John 14/15, Revelation 12:18 and Romans 16:25–27 versification variants.
+- `openscriptures/strongs`' own LICENSE file (the 1890 text is public domain; the JSON packaging may carry CC BY).
+- Per-book verse counts reconciling exactly to 31,102, and the OT/NT split — verify against whatever dataset we actually seed, not against the commonly-cited numbers.
+
+None of these block answering the questions; they block *shipping* the specific strings, and each is a few minutes of manual checking. The plan should carry them as explicit verification steps rather than assuming them.
