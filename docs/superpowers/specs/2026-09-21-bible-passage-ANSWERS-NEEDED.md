@@ -1,6 +1,6 @@
 # Bible Passage Content — Answers Needed Before a Plan Can Be Written
 
-Status: **open — blocking `superpowers:writing-plans`.**
+Status: **all blockers resolved (2026-09-22) — ready for `superpowers:writing-plans`.** Q22 is consciously deferred; the ⚠️ items ride on their recommendations.
 Companion to: [`2026-09-19-bible-passage-frontend-design.md`](./2026-09-19-bible-passage-frontend-design.md) (PR #396)
 Also reconciles: the `design_handoff_bible_passage_activity` HTML prototype + README (Activity-table interlinear design), and new product asks (passage-length cap, "% through Scripture", Bible Gateway version picker, historic commentary links).
 
@@ -14,6 +14,7 @@ Questions are tagged:
 - ✅ **ANSWERED** — decided; recorded here so the plan does not reopen it.
 - 🚧 **BLOCKING** — the plan cannot be written without an answer.
 - ⚠️ **SHAPING** — a default exists, but the answer changes task breakdown significantly.
+- 🕒 **DEFERRED** — consciously postponed; the entry records why that is safe.
 - 💬 **DEFERRABLE** — can be answered during implementation.
 
 ---
@@ -22,13 +23,13 @@ Questions are tagged:
 
 | # | Question | Recommendation | Tag |
 |---|---|---|---|
-| Q1 | How many PRs / what order? | Split into 6 sequenced PRs (A, B, C, C2, D, E); plan covers A–C2 | 🚧 |
+| Q1 | How many PRs / what order? | **Answered** — 6 sequenced PRs (A, B, C, C2, D, E); plan covers A–C2 | ✅ |
 | Q2 | Is Strong's interlinear in scope? | **Answered — YES.** Spike green: BSB publisher ships public-domain word alignment | ✅ |
 | Q3 | Inline row expansion vs modal? | **Answered** — modal (`ActivityDetailsModal`); AG Grid Community has no master/detail | ✅ |
 | Q4 | Per-content-type columns? | **Answered — one column set** *(for now; revisit if the mixed view proves awkward)* | ✅ |
 | Q5 | How are passage rows deduped? | **Answered** — version-less Bible Gateway URL in `url` as the key, ordinals as identity | ✅ |
-| Q6 | Who owns a lazily-created passage row? | The triggering user (mirror `CreateClaim`); no system-user sentinel | 🚧 |
-| Q7 | Do we store verse ordinals as columns? | Yes — `verse_start_id`/`verse_end_id` on `content`, needed for overlap queries | 🚧 |
+| Q6 | Who owns a lazily-created passage row? | **Answered** — the triggering user (mirror `CreateClaim`); no sentinel | ✅ |
+| Q7 | Do we store verse ordinals as columns? | **Answered** — yes, + btree; `content_passage` deferred to the import work | ✅ |
 | Q8 | Does the passage page/route ship now? | No. Modal only in this phase | ⚠️ |
 | Q9 | Where does the shared book table live? | `data/bible/books.json` at repo root, consumed by Go and TS, test-asserted | ⚠️ |
 | Q10 | Category + Tags for a passage — where from? | Tags derived from `bible_book` (testament + division); Category reuses existing user/Wikidata flow | ⚠️ |
@@ -37,17 +38,17 @@ Questions are tagged:
 | Q13 | Soft/hard passage render caps? | **Answered** — two-tier 30 / 150, as configuration not constants | ✅ |
 | Q14 | "% through Scripture" — unit and interactivity? | **Answered** — read-only bar + ordinal label; percentage only in the tooltip | ✅ |
 | Q15 | Bible Gateway — which versions, persisted? | 10-version picker, preference in `localStorage`, `rel="noopener"` new tab | ⚠️ |
-| Q16 | Versification mismatch on outbound links? | Warn-and-link for known-divergent books; never silently mis-link | 🚧 |
+| Q16 | Versification mismatch on outbound links? | **Answered** — degrade to a chapter link with a note; never silently mis-link | ✅ |
 | Q17 | Commentary links — which, per-verse or per-chapter? | Per-chapter links, 4–5 commentaries, static coverage table to hide dead links | ⚠️ |
 | Q18 | Seed data: scripted fetch or manual download? | **Answered for A–C** (verse text 4.3 MB, committed). Alignment file **deferred to PR E** | ✅ |
-| Q19 | How is seed data loaded into the DB? | A Go seeder command, **not** a migration | 🚧 |
+| Q19 | How is seed data loaded into the DB? | **Answered** — a Go seeder command, not a migration | ✅ |
 | Q20 | Mobile behaviour? | Card list already replaces the grid < 860px; passage modal must work there | ⚠️ |
-| Q21 | Add-content: autodetect and/or type picker? | One input, autodetect, type shown as an editable chip. New PR C2 | 🚧 |
-| Q22 | Separate Catholic content type for deuterocanon? | No — one type; `canon` on `bible_book`; reserved high ordinal block | 🚧 |
+| Q21 | Add-content: autodetect and/or type picker? | **Answered** — one input, autodetect, editable type chip. PR C2 | ✅ |
+| Q22 | Separate Catholic content type for deuterocanon? | **Deferred**, leaning one-type-plus-`canon`. Safe to defer — see Q22 | 🕒 |
 
 ---
 
-## 1. Scope and sequencing 🚧
+## 1. Scope and sequencing ✅
 
 **Q1. How should this be split?**
 
@@ -68,7 +69,7 @@ As written, spec + handoff + new asks is somewhere around 8–12k lines of chang
 
 C2 comes after C deliberately: the creation flow depends on the passage renderer and reference parser existing, and it also touches the working YouTube path, so it is better done against proven foundations than in parallel with them.
 
-**Answer:** ☐ take the rec ☐ other: ______
+**Answer:** ☑ **take the rec** — A, B, C, C2, D, E as above.
 
 ---
 
@@ -166,7 +167,7 @@ The table today has one global column set with a 4-tier responsive reveal, and c
 
 ---
 
-## 3. Backend gaps 🚧
+## 3. Backend gaps ✅
 
 Verified against `main` (the spec's assumptions have drifted in a few places).
 
@@ -206,7 +207,7 @@ url = https://www.biblegateway.com/passage/?search=Genesis+1%3A1-5
 
 **Answer:** ☑ (a) version-less Bible Gateway URL as key, ordinals as identity — *proposed and recommended* ☐ (b) range constraint ☐ other: ______
 
-### Q6. Who is `added_by_user_id` on a lazily-created passage row? 🚧
+### Q6. Who is `added_by_user_id` on a lazily-created passage row? ✅
 
 It is `NOT NULL`, and there is **no system/sentinel user anywhere in the schema**. "Lazily created" still requires an owner.
 
@@ -214,9 +215,9 @@ It is `NOT NULL`, and there is **no system/sentinel user anywhere in the schema*
 
 Worth confirming there is no UI that says "added by X" in a way that would read as a claim of authorship over Scripture. 💬
 
-**Answer:** ☐ triggering user (rec) ☐ system user ☐ other: ______
+**Answer:** ☑ **triggering user.**
 
-### Q7. Verse ordinals as real columns? 🚧
+### Q7. Verse ordinals as real columns? ✅
 
 The spec's core promise — "a perspective on John 3:16 appears on the John 3:1–21 page and vice versa" — is a **range-overlap query**. That is not answerable from a synthetic URL string; it needs numeric columns.
 
@@ -228,7 +229,7 @@ Also note: `ContentSortBy` contains YouTube-shaped keys (`VIEW_COUNT`, `PUBLISHE
 
 **Migration number:** `000022` is claimed by the in-flight YouTube rename (PR #394, not yet merged). Take **`000023`** and re-check at execution time per CLAUDE.md. That PR also renames `YOUTUBE` → `YOUTUBE_VIDEO`; write the plan to rebase cleanly onto either state.
 
-**Answer:** ☐ ordinal columns + btree, defer `content_passage` (rec) ☐ other: ______
+**Answer:** ☑ **ordinal columns + btree; `content_passage` deferred to the sermon-import work.**
 
 ---
 
@@ -352,7 +353,7 @@ Sub-questions and recommendations:
 - **Link target?** **Rec:** new tab, `rel="noopener noreferrer"`.
 - **Alternatives?** Worth offering one non-Bible-Gateway option (BibleHub or YouVersion) so we are not routing 100% of outbound Scripture traffic to a single site. 💬
 
-### Q16. Versification mismatch on outbound links 🚧
+### Q16. Versification mismatch on outbound links ✅
 
 This one is a correctness trap, not a preference. Our ordinals are **KJV-style English versification**. Confirmed divergences that will bite:
 
@@ -368,7 +369,7 @@ Two things follow. First, **document the ordinal scheme as Protestant-canon-only
 
 Second: **never silently mis-link.** Maintain a small static table of known-divergent (translation × book) pairs. For an affected combination, link to the **chapter** rather than the verse range and show a one-line note ("Psalm numbering differs in this translation"). That degrades gracefully instead of confidently sending someone to the wrong verse. It needs a test (§8), and it is small to build and embarrassing to skip.
 
-**Answer:** ☐ warn/degrade on known divergences (rec) ☐ omit divergent translations entirely ☐ link anyway, accept it ☐ other: ______
+**Answer:** ☑ **degrade to a chapter link with a one-line note** on known-divergent pairs.
 
 ### Q17. Historic commentary links ⚠️
 
@@ -401,7 +402,7 @@ Recommendations:
 
 ---
 
-### Q21. Add-content flow: autodetect + explicit type picker 🚧
+### Q21. Add-content flow: autodetect + explicit type picker ✅
 
 Adding a second content type finally forces the question `ADDING_CONTENT_TYPE.md` Decision 5 has been deferring. Today's flow is single-type: `AddVideoPopover.svelte` (104 lines) — and `AddVideoDialog.svelte` alongside it — is one URL field, `placeholder="https://www.youtube.com/watch?v=..."`, validated by `validateYouTubeUrl`, submitted through `useAddVideo`. The name, the placeholder and the validator all assume YouTube.
 
@@ -445,9 +446,9 @@ Three sub-questions worth an explicit answer:
 
 **States needing tests** (stateful component — all of these): empty/disabled, detecting, detected-YouTube, detected-passage-from-text, detected-passage-from-Bible-Gateway-URL, unparseable (no type), manual override of a detection, override then re-typing, invalid range (end before start), submit error.
 
-**Answer:** ☐ one input + editable detected-type chip (rec) ☐ two explicit modes ☐ picker only, no autodetect ☐ other: ______
+**Answer:** ☑ **one input + editable detected-type chip.** The picker is the correction affordance, not a parallel mode.
 
-### Q22. Deuterocanonical / apocryphal books — separate content type? 🚧
+### Q22. Deuterocanonical / apocryphal books — separate content type? 🕒
 
 Raised as an FYI, but it is load-bearing for Q7 and needs deciding **now**, because the ordinal space is the one thing that cannot be changed after seeding.
 
@@ -478,11 +479,24 @@ In a contiguous 66-book numbering, Daniel 12's last verse is immediately followe
 2. Do **not** hard-code 31,102 as a maximum anywhere — treat it as "the current seeded count", and let the "% through Scripture" denominator (Q14) be computed per-canon rather than baked in.
 3. Do **not** name things `protestant*` in code where `canon`-aware naming costs the same.
 
-**Answer:** ☐ one type, canon on the book, reserved ordinal block (rec) ☐ separate `catholic_bible_passage` type ☐ protestant canon only, permanently ☐ other: ______
+**Answer:** 🕒 **Deferred, leaning "one type + `canon` on the book".** Not decided now; recorded so PR A does not accidentally foreclose it.
+
+**Deferral is genuinely safe here, and it is worth being precise about why** — the earlier framing in this section overstated the urgency:
+
+- Adding a `canon` column to `bible_book` later is a trivial migration (`ADD COLUMN` plus a 66-row backfill). It does **not** need to be in PR A.
+- The ordinal space cannot be *accidentally* spoiled, because PR A seeds only the 66 protocanonical books. Deuterocanonical ordinals are simply never allocated, so the reserved high block stays available by default.
+
+**The one thing that would make deferral unsafe:** writing code that treats **31,102 as a hard maximum** or assumes ordinals are dense to that bound — a `CHECK (verse_id <= 31102)`, a hard-coded denominator in the Q14 position bar, a fixed-size array. Those would need unpicking later.
+
+**So PR A takes exactly two zero-cost precautions:**
+1. Treat 31,102 as "the current seeded count", read from the data — never a compile-time or schema-level maximum. (The Q14 position bar's denominator comes from the seeded count.)
+2. Avoid `protestant*` naming where canon-neutral naming costs the same.
+
+Everything else waits until deuterocanon is actually wanted.
 
 ---
 
-## 6. Data acquisition — manual vs scripted 🚧
+## 6. Data acquisition — manual vs scripted ✅
 
 You suspected manual steps may beat scripted downloads here. **Agreed, and the reasoning generalizes:** every one of these datasets is *static forever*. Scripture does not get a new release. A fetch script is machinery that runs once, then rots — and worse, it makes the build depend on a third-party host staying up and keeping its URL shape.
 
@@ -541,7 +555,7 @@ Decide this when PR E is planned, against a measured post-prune size rather than
 
 Two obligations fall out of this table that are easy to miss: **CC BY attribution** for any morphology data (needs a visible credit line, not just a code comment), and the fact that **BSB's public-domain status should be re-read from the source page** before we assert it in user-facing copy.
 
-### Q19. Seeder vs migration 🚧
+### Q19. Seeder vs migration ✅
 
 The 31,102-row verse table has to get into the database somehow.
 
@@ -555,7 +569,7 @@ Reasons, in order of weight:
 
 The migration in PR A therefore creates the empty `bible_book` / `bible_verse` tables; the seeder fills them; a test asserts the seeded row counts and that `data/bible/books.json` matches the DB.
 
-**Answer:** ☐ seeder command (rec) ☐ data migration ☐ other: ______
+**Answer:** ☑ **Go seeder command.**
 
 ---
 
@@ -616,9 +630,16 @@ Recorded now so the plan can cite them (per the repo's testing principles: state
 
 ## 9. What happens next
 
-1. You answer the 🚧 items (the ⚠️ ones can ride on the recommendations if you would rather not spend the time).
-2. `superpowers:writing-plans` produces `docs/superpowers/plans/2026-XX-XX-bible-passage-content-plan.md` covering **PR A–C** from §1.
-3. PR E (interlinear) gets its feasibility spike and, if green, its own spec.
+**Done.** Every 🚧 item is resolved; the ⚠️ items ride on their recommendations; Q22 is deliberately deferred with its safety conditions recorded.
+
+1. ✅ Q1–Q22 settled or consciously deferred.
+2. → `superpowers:writing-plans` produces `docs/superpowers/plans/…-bible-passage-content-plan.md` covering **PRs A, B, C and C2** from §1.
+3. D (outbound links) and E (interlinear) get planned after C lands. E is unblocked — the Q2 spike came back green — but carries its own dataset decision (§6 Q18).
+
+**Carried into the plan as explicit verification steps, not assumptions:**
+- the ⚠️-flagged unverified strings in the Appendix (Bible Gateway codes for NASB/AMP/DRA, StudyLight's per-chapter slug, Calvin's covered-book list, BSB licence wording);
+- whether the BSB tables carry a gloss/definition column or the tooltip needs a Strong's lexicon join (Q2);
+- the per-book verse counts reconciling to the seeded total, rather than to the commonly-cited 31,102 (Q14/Q22).
 
 Open questions from the original spec are all folded in above: URL shape → Q5; multi-passage/`content_passage` → Q7; max displayable range → Q13; shared book-table location → Q9; passage page in-phase → Q8.
 
