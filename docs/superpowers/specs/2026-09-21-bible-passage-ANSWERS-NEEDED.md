@@ -22,9 +22,9 @@ Questions are tagged:
 
 | # | Question | Recommendation | Tag |
 |---|---|---|---|
-| Q1 | How many PRs / what order? | Split into 5 sequenced PRs; this spec covers A–C only | 🚧 |
-| Q2 | Is Strong's interlinear in scope? | **Cut it from this phase.** Separate spec, gated on a data feasibility spike | 🚧 |
-| Q3 | Inline row expansion vs modal? | Modal (`ActivityDetailsModal` pattern) — AG Grid Community cannot do master/detail | 🚧 |
+| Q1 | How many PRs / what order? | Split into 6 sequenced PRs (A, B, C, C2, D, E); plan covers A–C2 | 🚧 |
+| Q2 | Is Strong's interlinear in scope? | **Answered — YES.** Spike green: BSB publisher ships public-domain word alignment | ✅ |
+| Q3 | Inline row expansion vs modal? | **Answered** — modal (`ActivityDetailsModal`); AG Grid Community has no master/detail | ✅ |
 | Q4 | Per-content-type columns? | No. Keep one column set; reuse existing columns, don't add Length/Perspectives variants | 🚧 |
 | Q5 | How are passage rows deduped? | **Answered** — version-less Bible Gateway URL in `url` as the key, ordinals as identity | ✅ |
 | Q6 | Who owns a lazily-created passage row? | The triggering user (mirror `CreateClaim`); no system-user sentinel | 🚧 |
@@ -51,7 +51,7 @@ Questions are tagged:
 
 **Q1. How should this be split?**
 
-As written, spec + handoff + new asks is somewhere around 8–12k lines of change across two stacks, a 31,102-row seed dataset, and an unsolved data-licensing question. That is not one PR and not one plan.
+As written, spec + handoff + new asks is somewhere around 8–12k lines of change across two stacks, two seed datasets (31,102 verses, plus ~10⁵–10⁶ word-alignment rows for the interlinear), and two stacks. That is not one PR and not one plan.
 
 **Recommendation — five sequenced units, each independently shippable:**
 
@@ -62,9 +62,9 @@ As written, spec + handoff + new asks is somewhere around 8–12k lines of chang
 | **C. Frontend display** | `parseReference`/`formatReference`, `PassagePicker`, `PassageText`, type icon in `typeCellRenderer` + `activityItemCellRenderer`, passage section in `ActivityDetailsModal` | B |
 | **C2. Add-content flow** | Generalize `AddVideoPopover` → `AddContentPopover`: autodetect + editable type chip + passage controls (Q21) | C |
 | **D. Outbound links** | Bible Gateway version picker, commentary links, "% through Scripture" bar | C |
-| **E. Interlinear** | Strong's data — *only if* the feasibility spike in Q2 comes back green | separate spec |
+| **E. Interlinear** | BSB word-alignment ingest + hover spans (Q2 spike **green**) | C |
 
-**This document, and the plan it unblocks, should cover A–C2.** D is small and well-understood enough to fold into C if you prefer. E should not be planned until the data question is settled.
+**This document, and the plan it unblocks, should cover A–C2**, with D and E sequenced after. D is small and well-understood enough to fold into C if you prefer. E is no longer blocked — the Q2 spike resolved green — but it is still a large, separable body of work with its own dataset, so it stays a distinct unit.
 
 C2 comes after C deliberately: the creation flow depends on the passage renderer and reference parser existing, and it also touches the working YouTube path, so it is better done against proven foundations than in parallel with them.
 
@@ -74,7 +74,9 @@ C2 comes after C deliberately: the creation flow depends on the passage renderer
 
 ## 2. Design handoff vs. spec — direct contradictions
 
-### Q2. Is the Strong's interlinear in scope? 🚧
+### Q2. Is the Strong's interlinear in scope? ✅
+
+> **Read the RESOLVED block at the end of this question first.** The analysis below is preserved as the reasoning that motivated the spike; its conclusion ("cut it") was **overturned** by the spike's findings.
 
 The handoff's centrepiece — hover an English word, see its Hebrew/Greek lemma, transliteration, Strong's number and gloss; chips below; a dashed connector line between the English word and its chip — is **not mentioned anywhere in the spec**, which explicitly lists cross-references and commentary as out of scope.
 
@@ -88,20 +90,44 @@ So there are three genuinely different features hiding behind one mock:
 2. **Tap an English word → its Strong's entry** (the inline dotted underlines and the connector line) — **blocked** on alignment data.
 3. **Strong's definitions** for the tooltip body — easy; the 1890 dictionary is public domain (`openscriptures/strongs`, JSON), though the repo's own packaging license needs a LICENSE-file check.
 
-There is, however, one real lead. The **Berean Interlinear** is architecturally a *reverse* interlinear — original word order, with an English gloss attached per original word — and it belongs to the **same Berean family as the BSB we plan to display**. So an alignment plausibly exists in principle. What could not be confirmed is a **structured export**: the official downloads page offers it only as PDF/Word, and third-party packagings are e-Sword modules (SQLite/proprietary containers), not clean JSON/TSV.
+### ✅ RESOLVED — the spike came back GREEN (2026-09-22)
 
-**Recommendation: cut all of it from this phase**, and replace the vague worry with a sharply-scoped spike.
+**The alignment exists, is published by the BSB's own publisher, and is public domain.** The recommendation above to cut the feature is **withdrawn**. Superseded by the findings below.
 
-- **Spike (timeboxed, ≤1 day), one question:** *can we obtain Berean Interlinear data as structured rows (original word, Strong's, morphology, English gloss, verse ref) under a license we can use?*
-  - **Green** → feature 2 becomes a normal plan, but note the constraint the research flags: the alignment holds against **the interlinear's own word order**, so the inline-hover UI works cleanly only if the rendered English is the Berean rendering word-for-word, not independently typeset prose.
-  - **Red** → ship **feature 1 only** (chips + Strong's definitions, no inline English underlines and no connector line). Honest, useful, and buildable from CC BY data.
-- Either way, **do not** put option 3 on the table: hand-tagging Scripture is a multi-year curation project, and the prototype's two tagged passages are a demo, not a head start.
+Two usable sources, both from the BSB publisher:
 
-**Answer:** ☐ cut + spike (rec) ☐ chips-only now, skip the spike ☐ in scope now — accept the data risk ☐ other: ______
+| Source | Shape | Use |
+|---|---|---|
+| **`bereanbible.com/bsb_tables.tsv`** (also `.xlsx`, ~55MB) | one row **per Hebrew/Greek source word**, whole Bible | primary — carries sort keys, morphology, transliteration |
+| **`github.com/BSB-publishing/bsb2usfm`** releases — `BSB_strongs_usj.zip` (JSON), also USFM/USX | English words pre-tagged USFM 3.0 style: `\w gracious\|strong="G5485"\w*` | faster to ingest; use to **validate** the TSV phrase-grouping |
+
+License: **public domain / CC0** — berean.bible/terms.htm: "officially dedicated to the public domain as of April 30, 2023. All uses are freely permitted." Conversion tooling in the repo is MIT.
+
+**The three properties that made this look impossible are all explicitly handled by the data:**
+
+1. **Phrase-level, not 1:1** — a source word can map to a multi-word English phrase (H7225 → "In the beginning"; the inseparable Hebrew prefix is not a separate token). **Hover targets must be spans, not words.**
+2. **Continuation rows** — when several source words share one English phrase, only the **first** row carries text in the `BSB version` column; subsequent rows are blank there. Group before rendering.
+3. **Word order differs** — the file carries **independent sort columns**: `Heb Sort` / `Greek Sort` (original order) and `BSB Sort` (English order). **Sort by `BSB Sort` for display; never assume file row order is reading order.** Keeping the original-order key also makes the handoff's chips row free.
+
+Relevant columns (literal header names — they are not friendly): `Heb Sort`, `Greek Sort`, `BSB Sort`, `Verse`, `Language`, `WLC/Nestle Base`, `Translit`, `Parsing (short)`, `Parsing (full)`, `Str Heb`, `Str Grk`, `VerseId`, `BSB version`.
+
+**Two constraints carried over from the spike — both matter:**
+- **Do not scrape BibleHub's live interlinear pages.** That display layer references Lockman/NASB concordance data and is separately encumbered. Use the Berean tables / USFM / USJ files.
+- **Do not substitute the Berean *Literal* Bible.** The tables are keyed to the smoothed BSB text via the `BSB version` column — which is exactly the text we display. (This resolves the BSB-vs-BLB granularity question the spike was written to settle: it is BSB-level.)
+
+**One open item found while reading the column list ⚠️.** The spike states glosses derive from BDB (Hebrew) and Thayer's (Greek) and are "already embedded per-row" — but **no gloss/definition column appears in the published header list**. The table gives lemma, transliteration, morphology, Strong's number and the English rendering; the *definition* sentence in the tooltip mock may need a **join to a Strong's lexicon** (`openscriptures/strongs`, or MorphHB/STEPBible, all CC BY 4.0 — note the attribution obligation). **Verify before planning the tooltip payload**; it is a one-column check against a downloaded file, not a research project. Related: BDB/Thayer glosses are terse, whereas the prototype's glosses are editorial prose ("a plural form used with a singular verb, the 'plural of majesty'") — the shipped tooltip will read differently from the mock unless someone writes that copy.
+
+**Consequences for the rest of this document:**
+- **PR E is now plannable** and no longer gated. Sequence it after C, independent of C2/D.
+- **Q18 needs revisiting (§6).** This is not a 31,102-row seed — it is roughly one row per source word for the whole Bible (order 10⁵–10⁶ rows). Whether that normalized output can be committed to git, or needs an LFS/release-asset strategy, is a **new open question**.
+- **Q13's render cap matters more**, since every verse now carries span markup and hover targets rather than plain text.
+- **Gen 1:1 and John 3:16 become required test fixtures** — the spike names them precisely because they exercise reordering and phrase-mapping (§8).
+
+**Answer:** ☑ **build it — data confirmed** ☐ defer anyway
 
 ---
 
-### Q3. Inline row expansion — not available 🚧
+### Q3. Inline row expansion — not available ✅
 
 The handoff's interaction is "click the Item cell → the row expands and a panel appears beneath it." **AG Grid Master/Detail is an Enterprise feature.** Verified: `frontend/package.json` pins `@ag-grid-community/*` at `32.3.9` with no `@ag-grid-enterprise/*` package anywhere, and `frontend/CLAUDE.md` forbids adding AG Grid packages ad hoc.
 
@@ -486,6 +512,8 @@ A note on where this differs from the raw research: the source research recommen
 | **Berean Interlinear** (English alignment) | official downloads are PDF/Word only; third-party e-Sword modules | unclear | **Spike first, do not plan an import** (Q2). No confirmed structured export exists. |
 | **Matthew Henry / Calvin full text** | CCEL (PDF/HTML) | PD | **Do not ingest.** Link out (Q17). Listed only so nobody rediscovers it as a "quick win" — it is a parsing project. |
 
+**⚠️ New open question from the Q2 spike (2026-09-22).** The interlinear alignment dataset is **not** verse-scale — it is roughly one row per Hebrew/Greek source word across the whole Bible (order 10⁵–10⁶ rows; the publisher's `.xlsx` is ~55MB). The "normalize once and commit" pattern above was sized for 31,102 verses and may not survive that. Decide before PR E: **commit the normalized file** (simplest, but a large blob in git forever), **git-LFS**, or **attach it to a GitHub release and have the seeder download it** (keeps the repo small, reintroduces a fetch step). Recommendation leans to a **release asset with a checked-in SHA-256**, since it preserves reproducibility without the repo cost — but this needs a real size measurement first, not a guess.
+
 Two obligations fall out of this table that are easy to miss: **CC BY attribution** for any morphology data (needs a visible credit line, not just a code comment), and the fact that **BSB's public-domain status should be re-read from the source page** before we assert it in user-facing copy.
 
 ### Q19. Seeder vs migration 🚧
@@ -552,6 +580,11 @@ Recorded now so the plan can cite them (per the repo's testing principles: state
 - Add-content flow (Q21) — empty/disabled, detecting, detected-YouTube, detected-passage-from-text, detected-passage-from-Bible-Gateway-URL, unparseable, manual type override, override then re-type, end-before-start, submit error. Plus: **the existing YouTube add path still passes unchanged** — that is the regression the rename risks.
 - Canonical-key generation (Q5/Q21) — the same range reached by free text, by book/chapter/verse selects, and by a pasted Bible Gateway URL all produce the **identical** `url` value.
 - Static-structure vs seeded-DB parity (both stacks).
+- **Interlinear phrase-grouping (Q2)** — the spike names the fixtures, so use them verbatim:
+  - **Genesis 1:1** — `H1254` (created) and `H430` (God) must **swap position** between the Hebrew-sorted and BSB-sorted views; `"In the beginning"` must be **one span** mapped to **one** Strong's number (`H7225`), not two or three.
+  - **John 3:16** — the three-word English span `"one and only"` maps to the **single** Greek word `G3439`, and appears **before** `"Son"` in English while `G5207` precedes `G3439` in Greek.
+  - Continuation rows (blank `BSB version` cell) group into the preceding span rather than rendering as empty.
+  - Rendering order comes from `BSB Sort`, never from file row order.
 - Not worth a test: the modal's static layout/spacing.
 
 ---
