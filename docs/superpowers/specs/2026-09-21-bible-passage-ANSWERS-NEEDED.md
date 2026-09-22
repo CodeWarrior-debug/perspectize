@@ -42,6 +42,8 @@ Questions are tagged:
 | Q18 | Seed data: scripted fetch or manual download? | **Manual download, normalized once, committed** — see §6 | 🚧 |
 | Q19 | How is seed data loaded into the DB? | A Go seeder command, **not** a migration | 🚧 |
 | Q20 | Mobile behaviour? | Card list already replaces the grid < 860px; passage modal must work there | ⚠️ |
+| Q21 | Add-content: autodetect and/or type picker? | One input, autodetect, type shown as an editable chip. New PR C2 | 🚧 |
+| Q22 | Separate Catholic content type for deuterocanon? | No — one type; `canon` on `bible_book`; reserved high ordinal block | 🚧 |
 
 ---
 
@@ -58,10 +60,13 @@ As written, spec + handoff + new asks is somewhere around 8–12k lines of chang
 | **A. Reference data** | `data/bible/` files + provenance README, `bible_book`/`bible_verse` migration, Go seeder command, TS `bibleStructure.ts`, parity test | — |
 | **B. Backend content type** | `BIBLE_PASSAGE` enum, canonical-URL dedupe, verse-ordinal columns, `passageText`/`bibleBooks` queries, `createContentFromPassage` mutation | A |
 | **C. Frontend display** | `parseReference`/`formatReference`, `PassagePicker`, `PassageText`, type icon in `typeCellRenderer` + `activityItemCellRenderer`, passage section in `ActivityDetailsModal` | B |
+| **C2. Add-content flow** | Generalize `AddVideoPopover` → `AddContentPopover`: autodetect + editable type chip + passage controls (Q21) | C |
 | **D. Outbound links** | Bible Gateway version picker, commentary links, "% through Scripture" bar | C |
 | **E. Interlinear** | Strong's data — *only if* the feasibility spike in Q2 comes back green | separate spec |
 
-**This document, and the plan it unblocks, should cover A–C.** D is small and well-understood enough to fold into C if you prefer. E should not be planned until the data question is settled.
+**This document, and the plan it unblocks, should cover A–C2.** D is small and well-understood enough to fold into C if you prefer. E should not be planned until the data question is settled.
+
+C2 comes after C deliberately: the creation flow depends on the passage renderer and reference parser existing, and it also touches the working YouTube path, so it is better done against proven foundations than in parallel with them.
 
 **Answer:** ☐ take the rec ☐ other: ______
 
@@ -189,7 +194,7 @@ Worth confirming there is no UI that says "added by X" in a way that would read 
 
 The spec's core promise — "a perspective on John 3:16 appears on the John 3:1–21 page and vice versa" — is a **range-overlap query**. That is not answerable from a synthetic URL string; it needs numeric columns.
 
-**Recommendation: add `verse_start_id int NULL, verse_end_id int NULL` to `content`**, plus an index supporting overlap. Two sub-questions:
+**Recommendation: add `verse_start_id int NULL, verse_end_id int NULL` to `content`**, plus an index supporting overlap. (See also Q22: `bible_book` should carry a `canon` column from the start, and the ordinal space must leave room for a deuterocanonical block — both are decisions that cannot be revisited after seeding.) Two sub-questions:
 - **Index type:** a plain btree on `(verse_start_id, verse_end_id)` handles the common "small range overlaps" case adequately at our scale; a GiST index on `int4range(verse_start_id, verse_end_id, '[]')` is the textbook answer and scales better. **Rec: btree now**, note GiST as the upgrade path — we will have far fewer passage rows than verses for a long time.
 - **`content_passage` table:** the spec mentions it in one sentence for sermon→passage links, with no design. That is a *different* relationship (one sermon, many passages) from a passage row's own identity. **Rec: defer it to PR E/the sermon-import work** — nothing in A–C needs it, and designing it now without the import flow would be guesswork.
 
@@ -370,6 +375,87 @@ Recommendations:
 
 ---
 
+### Q21. Add-content flow: autodetect + explicit type picker 🚧
+
+Adding a second content type finally forces the question `ADDING_CONTENT_TYPE.md` Decision 5 has been deferring. Today's flow is single-type: `AddVideoPopover.svelte` (104 lines) — and `AddVideoDialog.svelte` alongside it — is one URL field, `placeholder="https://www.youtube.com/watch?v=..."`, validated by `validateYouTubeUrl`, submitted through `useAddVideo`. The name, the placeholder and the validator all assume YouTube.
+
+The proposal is **both** paths: autodetect from what the user pastes, *and* an explicit type picker (YouTube as today; book + chapter + verse start/end for a passage).
+
+**Recommendation: one input with autodetect, and the type shown as an editable chip — not two modes.**
+
+```
+┌─────────────────────────────────────────────┐
+│  Paste a link or type a reference           │
+│  ┌───────────────────────────────────────┐  │
+│  │ John 3:16-18                          │  │
+│  └───────────────────────────────────────┘  │
+│  Detected: [Bible passage ▾]   ← changeable │
+│  ┌──────────┬─────┬───────┬───────┐         │
+│  │ John   ▾ │ 3 ▾ │ 16  ▾ │ 18  ▾ │         │
+│  └──────────┴─────┴───────┴───────┘         │
+└─────────────────────────────────────────────┘
+```
+
+Why one mode rather than two: a mode switch has to be *chosen before the user knows what they have*, doubles the component's state space, and means the picker and the paste field can disagree. Detection-as-a-default-with-override collapses that — the picker becomes the correction affordance, and selecting a type manually just pins the chip.
+
+Detection rules, in priority order:
+
+| Input | Detected as | Note |
+|---|---|---|
+| YouTube URL | YouTube | existing `validateYouTubeUrl` |
+| **Bible Gateway URL** | Bible passage | falls out of Q5 for free — parse it back to ordinals, then **regenerate** the canonical key rather than storing what was pasted |
+| Free text that `parseReference` accepts | Bible passage | `John 3:16-18`, `1 Jn 2`, `Psalm 23` |
+| Anything else | nothing — chip reads "Select a type" | never guess |
+
+Three sub-questions worth an explicit answer:
+
+- **Never silently commit to a guess.** The chip must always be visible and changeable before submit. A misdetection that creates the wrong content type is not cheap to undo — it makes a row someone else may attach a perspective to.
+- **Ambiguity:** can any input plausibly detect as two types? Today, no — the patterns are disjoint. That changes the moment generic URL/article content exists, so the detector should return a *list* of candidates internally even while the UI shows one. Cheap now, avoids a rewrite later.
+- **Rename risk:** generalizing `AddVideoPopover` → `AddContentPopover` touches the working YouTube path. **Rec:** do the rename and the passage support as **one PR with the YouTube flow's tests green before and after**, rather than adding a second parallel component that duplicates the submit/error/toast logic. Note `AddVideoDialog.svelte` also exists and has a known flaky success-state test — check which is actually live before touching either.
+
+**Backend impact: none.** Keep per-type mutations (`createContentFromYouTube`, `createContentFromPassage`). Detection is a presentational concern; a unified `createContent` with a type union would be schema churn for no gain, and gqlgen input-union handling is not worth inviting here.
+
+**Scope:** this is big enough to be its own PR. **Rec:** insert it as **PR C2** after the passage display work (C), so the passage renderer is proven before the creation flow depends on it.
+
+**States needing tests** (stateful component — all of these): empty/disabled, detecting, detected-YouTube, detected-passage-from-text, detected-passage-from-Bible-Gateway-URL, unparseable (no type), manual override of a detection, override then re-typing, invalid range (end before start), submit error.
+
+**Answer:** ☐ one input + editable detected-type chip (rec) ☐ two explicit modes ☐ picker only, no autodetect ☐ other: ______
+
+### Q22. Deuterocanonical / apocryphal books — separate content type? 🚧
+
+Raised as an FYI, but it is load-bearing for Q7 and needs deciding **now**, because the ordinal space is the one thing that cannot be changed after seeding.
+
+The proposal was a separate `catholic_bible_passage` content type. **Recommendation: no — one `bible_passage` type, with canon as a property of the *book*, not of the content type.**
+
+The objection is specific: **Genesis is in both canons.** If canon is a content-type discriminator, a Catholic user picking Genesis 1:1 gets a *different content row* from a Protestant user picking Genesis 1:1 — silently splitting the conversation on the ~66 books both traditions share. That is precisely the outcome the lazy find-or-create model exists to prevent. Canon differences are about *which books exist*, not about what a passage in a shared book is.
+
+So instead:
+- **One content type.** `bible_passage`.
+- **`canon` column on `bible_book`** from day one, even while every row says `protestant`. Costs nothing now; means the picker can later filter by the reader's tradition without a migration.
+- **Deuterocanonical books get their own ordinal block**, far above the protocanonical range (say 1,000,000+), *not* appended at 31,103.
+
+That last point is the non-obvious one, and it is why this cannot be left until later. Deuterocanonical material is **not all appendable** — some of it is *interleaved into books we will already have numbered*:
+
+| Material | Where it sits |
+|---|---|
+| Prayer of Azariah / Song of the Three | inside **Daniel 3** (commonly 3:24–90) |
+| Susanna | **Daniel 13** |
+| Bel and the Dragon | **Daniel 14** |
+| Greek additions to Esther | scattered **through Esther** (lettered chapters in NRSV) |
+
+In a contiguous 66-book numbering, Daniel 12's last verse is immediately followed by Hosea 1:1. There is no room for a Daniel 13. Giving these contiguous ordinals would require **renumbering every verse after Daniel** — rewriting the identity of already-created content rows and every perspective attached to them. A separate high ordinal block sidesteps this entirely, and overlap queries are unaffected because a range never spans the two blocks.
+
+*(The exact versification of these additions varies by edition — confirm against the actual source before seeding, per the Appendix.)*
+
+**What to do now:** nothing beyond three cheap precautions, since deuterocanon is not needed for PRs A–C.
+1. Put the `canon` column on `bible_book` in the PR A migration.
+2. Do **not** hard-code 31,102 as a maximum anywhere — treat it as "the current seeded count", and let the "% through Scripture" denominator (Q14) be computed per-canon rather than baked in.
+3. Do **not** name things `protestant*` in code where `canon`-aware naming costs the same.
+
+**Answer:** ☐ one type, canon on the book, reserved ordinal block (rec) ☐ separate `catholic_bible_passage` type ☐ protestant canon only, permanently ☐ other: ______
+
+---
+
 ## 6. Data acquisition — manual vs scripted 🚧
 
 You suspected manual steps may beat scripted downloads here. **Agreed, and the reasoning generalizes:** every one of these datasets is *static forever*. Scripture does not get a new release. A fetch script is machinery that runs once, then rots — and worse, it makes the build depend on a third-party host staying up and keeping its URL shape.
@@ -463,6 +549,8 @@ Recorded now so the plan can cite them (per the repo's testing principles: state
 - Version picker (Q15) — default, persisted selection restored, **divergent-versification degradation (Q16)**.
 - Commentary links (Q17) — covered book renders links, **uncovered book renders none**.
 - `typeCellRenderer`/`activityItemCellRenderer` — a `BIBLE_PASSAGE` row gets the passage icon and reference, and **no** thumbnail request.
+- Add-content flow (Q21) — empty/disabled, detecting, detected-YouTube, detected-passage-from-text, detected-passage-from-Bible-Gateway-URL, unparseable, manual type override, override then re-type, end-before-start, submit error. Plus: **the existing YouTube add path still passes unchanged** — that is the regression the rename risks.
+- Canonical-key generation (Q5/Q21) — the same range reached by free text, by book/chapter/verse selects, and by a pasted Bible Gateway URL all produce the **identical** `url` value.
 - Static-structure vs seeded-DB parity (both stacks).
 - Not worth a test: the modal's static layout/spacing.
 
