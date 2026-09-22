@@ -11,6 +11,7 @@ The spec in PR #396 is a **backend-shaped data-model design**. The design handof
 Writing an implementation plan now would mean inventing answers to ~30 open decisions and burying them in task steps where they are expensive to reverse. This document surfaces them instead. **Every question has a recommendation** — if you agree with all of them, reply "take the recs" and the plan gets written from them.
 
 Questions are tagged:
+- ✅ **ANSWERED** — decided; recorded here so the plan does not reopen it.
 - 🚧 **BLOCKING** — the plan cannot be written without an answer.
 - ⚠️ **SHAPING** — a default exists, but the answer changes task breakdown significantly.
 - 💬 **DEFERRABLE** — can be answered during implementation.
@@ -25,7 +26,7 @@ Questions are tagged:
 | Q2 | Is Strong's interlinear in scope? | **Cut it from this phase.** Separate spec, gated on a data feasibility spike | 🚧 |
 | Q3 | Inline row expansion vs modal? | Modal (`ActivityDetailsModal` pattern) — AG Grid Community cannot do master/detail | 🚧 |
 | Q4 | Per-content-type columns? | No. Keep one column set; reuse existing columns, don't add Length/Perspectives variants | 🚧 |
-| Q5 | How are passage rows deduped? | Synthetic canonical URL in the existing `url` column → reuse `GetOrCreateByURL` | 🚧 |
+| Q5 | How are passage rows deduped? | **Answered** — version-less Bible Gateway URL in `url` as the key, ordinals as identity | ✅ |
 | Q6 | Who owns a lazily-created passage row? | The triggering user (mirror `CreateClaim`); no system-user sentinel | 🚧 |
 | Q7 | Do we store verse ordinals as columns? | Yes — `verse_start_id`/`verse_end_id` on `content`, needed for overlap queries | 🚧 |
 | Q8 | Does the passage page/route ship now? | No. Modal only in this phase | ⚠️ |
@@ -138,20 +139,41 @@ The table today has one global column set with a 4-tier responsive reveal, and c
 
 Verified against `main` (the spec's assumptions have drifted in a few places).
 
-### Q5. How do two users writing on `John 3:16–18` land on the same row? 🚧
+### Q5. How do two users writing on `John 3:16–18` land on the same row? ✅
 
 `content_type` is a **plain `varchar`** — no Postgres enum, no CHECK constraint. Adding `bible_passage` needs **no DDL at all** for the type itself. That is the good news.
 
 The bad news: dedupe. YouTube gets atomic find-or-create free via `GetOrCreateByURL` → `ON CONFLICT (url)` against the `content_unique_url` constraint. `url` is nullable and Postgres permits many NULLs, so passage rows with `url = NULL` would silently duplicate — two users picking the same range would get two content rows and their perspectives would never meet, which is the single thing this whole model exists to prevent.
 
 Options:
-- **(a) Synthetic canonical URL** in the existing `url` column (e.g. `bible:john/3:16-18`, normalized). Reuses the existing unique index, `GetOrCreateByURL`, and the race-safety work already done there. **Zero new constraints.** Risk: normalization must be exact, or you get duplicates anyway — so the canonical string must be generated from the verse ordinals, never from user input.
+- **(a) Synthetic canonical URL** in the existing `url` column. Reuses the existing unique index, `GetOrCreateByURL`, and the race-safety work already done there. **Zero new constraints.** Risk: normalization must be exact, or you get duplicates anyway.
 - **(b) New unique constraint** on `(verse_start_id, verse_end_id)` + a new `GetOrCreateByVerseRange` repository method. Cleaner semantically, more code, needs a partial index (the pair is NULL for every non-passage row).
 - **(c) Service-layer check-then-insert.** Race-prone. This is precisely what `GetOrCreateByURL` was built to avoid. Not recommended.
 
-**Recommendation: (a), with the canonical string derived from the ordinals.** Note the spec proposed `/bible/<book-slug>/<chapter>:<verses>` — a path, which reads like a route and invites someone to treat it as one. Prefer an unambiguous non-route scheme like `bible:` so nobody mistakes it for a link.
+**Recommendation: (a), using a version-less Bible Gateway URL as the canonical string.**
 
-**Answer:** ☐ (a) synthetic URL (rec) ☐ (b) range constraint ☐ other: ______
+This is the proposed refinement to (a), and it is a good one: the dedupe key doubles as the outbound link we need anyway for Q15, and it keeps `url` holding something that actually is a URL — so any generic "open the source link" UI keeps working instead of needing a `bible:`-scheme branch.
+
+```
+url = https://www.biblegateway.com/passage/?search=Genesis+1%3A1-5
+                                                    ^ no &version=
+```
+
+**Three rules make this safe. All three are load-bearing:**
+
+1. **The key carries no version.** Verified: a version-less Bible Gateway URL resolves fine — it defaults to whatever Bible Gateway prefers (NIV, as of this check). If a version were ever baked into the key, changing our default version would make every new row key differently from every existing row, and dedupe would break **silently** — no error, just a slowly growing pile of duplicate passages. Version is appended at **render** time from the reader's picker (Q15), never stored.
+
+2. **The key is generated from the ordinals, never from user input.** One function, `ordinals → canonical URL`. Bible Gateway's `search=` parameter cheerfully accepts `Gen 1:1-5`, `Genesis 1.1-5`, `Genesis 1:1–5` (en dash), `Genesis 1:1-Genesis 1:5`, `%3A` vs `:`, `+` vs `%20` — all the same passage, all different strings, all different rows. The moment any code path stores a *pasted* Bible Gateway link, dedupe is gone. If passage-by-URL entry is ever wanted, it must parse the link to ordinals and then regenerate the canonical form.
+
+3. **The ordinals remain the real identity.** `verse_start_id`/`verse_end_id` (Q7) are the source of truth; the URL is a *derived* unique key. This is what makes the third-party coupling acceptable — if Bible Gateway ever reshapes its URLs, every key can be regenerated from the ordinals in one migration. Without the ordinal columns, we would be storing our data's identity on someone else's domain, which is not a position to be in.
+
+**Two caveats worth naming:**
+
+- **⚠ Do not use the version-less URL as the displayed link.** It silently serves NIV while our on-platform text is BSB — the reader would see two different translations in one view, with no indication why. Render links as key + `&version={selected}`.
+- **"Point at BSB" does not appear to be available.** Whether Bible Gateway carries the Berean Standard Bible at all is **unconfirmed** — BSB's homes look like BibleHub and YouVersion. Worth a 30-second check, but do not design around it; the version-less key plus a render-time picker does not need it.
+- `content_unique_url` is global across content types, so this also means a Bible Gateway URL can exist only once in `content`. Harmless today (only YouTube and Claim exist), but if generic URL/article content is ever added, someone pasting a Bible Gateway link would collide with a passage row. That is the pre-existing cross-type uniqueness question in `ADDING_CONTENT_TYPE.md` Decision 4, not a new problem — just one this makes slightly more likely to be met.
+
+**Answer:** ☑ (a) version-less Bible Gateway URL as key, ordinals as identity — *proposed and recommended* ☐ (b) range constraint ☐ other: ______
 
 ### Q6. Who is `added_by_user_id` on a lazily-created passage row? 🚧
 
