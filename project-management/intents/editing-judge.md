@@ -61,4 +61,4 @@ A likely form, for the spec to test: a versioned **shape guide** in the repo, on
 - Spec: none yet; it follows sign-off on this intent.
 - Plan(s): none yet.
 - PRs (one line each, add as they open; tick on merge):
-  - [ ] docs: claim fields and edit lock spec, editing judge intent (this PR)
+  - [ ] docs: claim fields and edit lock spec, editing judge intent — [#914](https://github.com/CodeWarrior-debug/perspectize/pull/914) — open
