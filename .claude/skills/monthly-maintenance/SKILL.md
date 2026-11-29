@@ -80,7 +80,7 @@ The run log lives in [ROUTINES.md](../../../ROUTINES.md) at the repo root — re
    - Flag (don't silently delete) any demo directory with multiple near-duplicate scripts recording the same flow (e.g. a `.snapshot.mjs` variant alongside the original) — ask the user which to keep before consolidating.
    - Delete demo directories/scripts that were genuinely throwaway (one-off clip for a since-merged PR, never reused) — but never delete a shared file (`record-clip.mjs`, `checks/*`) without the user's explicit go-ahead.
    - Keep the "Recorders index" table in `README.md` in sync with whatever remains after promotion/deletion.
-   - Prune stale clips in `~/Downloads/screenshots/sv-*.mp4|png` — cross-check against currently open PRs (`gh pr list`) and delete clips for PRs that have since merged or closed.
+   - Prune stale clips in `~/Downloads/screenshots/sv-*.mp4|png` — cross-check against currently open PRs (`gh pr list`) and delete clips for PRs that have since merged or closed. Keep clips for closed PRs labeled `pr-restore-intended` (`gh pr list --state closed --label pr-restore-intended`): they are parked, not finished.
 
 10. **Record the routine's own cost.**
    - Run `python3 .claude/skills/monthly-maintenance/session-cost.py --md` last, in the session that ran the routine. It reads the session transcript and reports model turns, wall-clock and active time, and exact input/output/cache token usage (from the transcript's `usage` blocks, not an estimate). Paste the table in the PR body.
