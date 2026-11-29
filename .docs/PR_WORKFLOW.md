@@ -101,6 +101,17 @@ Marks a PR that carries the **spec or first implementation of a new content type
 - **Find them:** `gh pr list --state all --label new-content-type`.
 - **Cloud sessions:** set it with the GitHub MCP `issue_write` tool; its `labels` field replaces the whole set, so pass the existing labels too.
 
+## `pr-restore-intended` label
+
+Marks a PR that was **closed to keep the open list manageable, not rejected**: work worth keeping that the owner has no time to review yet.
+
+- **Owner's call:** park a PR only when the owner names it.
+- **Parking:** add the label, then close with a short comment saying it is parked and what it stacks on. Keep its branch, and in a stack the base branches too.
+- **While parked:** don't rebase, force-push or delete those branches, or GitHub may refuse to reopen the PR.
+- **Restoring:** reopen first (bottom of a stack first), then update from `main` and remove the label. Recheck migration numbers before applying any.
+- **Not for superseded or abandoned PRs:** close those without the label.
+- **Find them:** `gh pr list --state closed --label pr-restore-intended`.
+
 ## `complexity:` and `risk:` labels (issues)
 
 Two independent labels on every issue say how much human supervision the work needs. Each takes `low`, `medium` or `high`: `complexity: low|medium|high` and `risk: low|medium|high`.
