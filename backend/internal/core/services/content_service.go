@@ -13,8 +13,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/tmdb"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/youtube"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
@@ -129,7 +127,7 @@ func (s *ContentService) CreateFromYouTube(ctx context.Context, url string, user
 				return "", fmt.Errorf("%w: %v", domain.ErrInvalidURL, err)
 			}
 			videoID = id
-			return youtube.NormalizeYouTubeURL(id), nil
+			return domain.NormalizeYouTubeURL(id), nil
 		},
 		build: func(ctx context.Context, canonicalURL string) (*domain.Content, error) {
 			metadata, err := s.youtubeClient.GetVideoMetadata(ctx, videoID)
@@ -326,7 +324,7 @@ func (s *ContentService) refreshBook(ctx context.Context, existing *domain.Conte
 // now NC-17 or adult is refused and the row is left as it is. TMDB reporting no
 // runtime keeps the stored length, so a refresh never wipes it.
 func (s *ContentService) refreshMovie(ctx context.Context, existing *domain.Content) (*domain.Content, error) {
-	tmdbID, _, err := tmdb.ParseMovieInput(*existing.URL)
+	tmdbID, _, err := domain.ParseMovieInput(*existing.URL)
 	if err != nil || tmdbID == 0 {
 		return nil, fmt.Errorf("%w: content has no TMDB movie URL to refresh", domain.ErrInvalidInput)
 	}
@@ -339,8 +337,8 @@ func (s *ContentService) refreshMovie(ctx context.Context, existing *domain.Cont
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil, fmt.Errorf("%w: movie not found", domain.ErrNotFound)
 		}
-		if errors.Is(err, tmdb.ErrNotConfigured) {
-			return nil, fmt.Errorf("%w: movie refresh is not configured", tmdb.ErrNotConfigured)
+		if errors.Is(err, domain.ErrMovieLookupNotConfigured) {
+			return nil, fmt.Errorf("%w: movie refresh is not configured", domain.ErrMovieLookupNotConfigured)
 		}
 		slog.Error("failed to fetch movie metadata for refresh", "tmdbID", tmdbID, "contentID", existing.ID, "error", err)
 		return nil, fmt.Errorf("failed to fetch movie metadata")
@@ -805,7 +803,7 @@ func (s *ContentService) YouTubeTrending(ctx context.Context, regionCode, pageTo
 // 1-500. Invalid input never reaches TMDB.
 func (s *ContentService) SearchMovies(ctx context.Context, query string, page int) (*portservices.MovieSearchPage, error) {
 	if s.movieSearch == nil {
-		return nil, fmt.Errorf("%w: movie search is not configured", tmdb.ErrNotConfigured)
+		return nil, fmt.Errorf("%w: movie search is not configured", domain.ErrMovieLookupNotConfigured)
 	}
 	q := strings.TrimSpace(query)
 	if n := utf8.RuneCountInString(q); n < 1 || n > 100 {
@@ -825,7 +823,7 @@ func (s *ContentService) SearchMovies(ctx context.Context, query string, page in
 // otherwise it must be 1-500. Invalid input never reaches TMDB.
 func (s *ContentService) TrendingMovies(ctx context.Context, window domain.TrendingWindow, page int) (*portservices.MovieSearchPage, error) {
 	if s.movieTrending == nil {
-		return nil, fmt.Errorf("%w: movie trending is not configured", tmdb.ErrNotConfigured)
+		return nil, fmt.Errorf("%w: movie trending is not configured", domain.ErrMovieLookupNotConfigured)
 	}
 	if window == "" {
 		window = domain.TrendingWindowWeek
@@ -856,7 +854,7 @@ func (s *ContentService) CreateFromMovie(ctx context.Context, rawURL string, use
 		precheck:          true,
 		refreshOnConflict: true,
 		canonical: func(ctx context.Context) (string, error) {
-			id, imdbID, err := tmdb.ParseMovieInput(rawURL)
+			id, imdbID, err := domain.ParseMovieInput(rawURL)
 			if err != nil {
 				return "", fmt.Errorf("%w: %v", domain.ErrInvalidInput, err)
 			}
@@ -876,7 +874,7 @@ func (s *ContentService) CreateFromMovie(ctx context.Context, rawURL string, use
 				}
 			}
 			tmdbID = id
-			return tmdb.CanonicalMovieURL(id), nil
+			return domain.CanonicalMovieURL(id), nil
 		},
 		build: func(ctx context.Context, canonicalURL string) (*domain.Content, error) {
 			metadata, err := s.movieClient.GetMovie(ctx, tmdbID)

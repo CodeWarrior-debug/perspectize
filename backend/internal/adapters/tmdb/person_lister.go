@@ -335,7 +335,7 @@ func creditToItem(f film, extra movieExtras, position int, summary string, fetch
 	item := domain.ImportItem{
 		ExternalID:      strconv.Itoa(c.ID),
 		DestinationType: domain.ContentTypeMovie,
-		CanonicalURL:    CanonicalMovieURL(c.ID),
+		CanonicalURL:    domain.CanonicalMovieURL(c.ID),
 		Title:           c.Title,
 		Facts:           domain.ImportFacts{Kind: domain.ImportItemKindMovie},
 		Position:        position,

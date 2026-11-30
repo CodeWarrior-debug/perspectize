@@ -143,8 +143,7 @@ func ImportFilmByID(tmdbID string) (ImportFixtureItem, bool) {
 }
 
 // MovieURL is the canonical content URL for a TMDB movie id. It must match
-// tmdb.CanonicalMovieURL (asserted in the tmdb package's tests); it is
-// repeated here because the tmdb adapter imports this package.
+// domain.CanonicalMovieURL (asserted in the assembly package's tests).
 func MovieURL(tmdbID string) string { return "https://www.themoviedb.org/movie/" + tmdbID }
 
 // Rows converts a fixture source's items into staged candidates, computing
