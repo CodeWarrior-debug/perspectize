@@ -110,6 +110,26 @@ describe('libraryListRequest: key parity with the request it describes', () => {
 	});
 });
 
+describe('libraryListRequest: filters that "Loaded" mode sends to the server', () => {
+	// These must search all content: applied only to the loaded rows, older matches never show.
+	it('sends the User filter (the "Mine" button) along with Type', () => {
+		const req = libraryListRequest(params('mode=loaded&f.type=movie&f.user=alice'), null);
+		expect(req.variables.filter).toEqual(urlParamsToGraphQLFilter({ type: 'movie', user: 'alice' }, ''));
+		expect(req.variables.filter?.addedByUsername).toBe('alice');
+	});
+
+	it('keys the User filter, so turning "Mine" on or off refetches', () => {
+		const all = libraryListRequest(params('mode=loaded'), null);
+		const mine = libraryListRequest(params('mode=loaded&f.user=alice'), null);
+		expect(hashKey(mine.queryKey)).not.toBe(hashKey(all.queryKey));
+	});
+
+	it('leaves other column filters to the client', () => {
+		const req = libraryListRequest(params('mode=loaded&f.views=1000..5000'), null);
+		expect(req.variables.filter).toBeUndefined();
+	});
+});
+
 describe('libraryListRequest: every variable the request sends is in the key', () => {
 	it('the cursor (after) changes the key in "All" mode', () => {
 		const first = libraryListRequest(params('mode=all'), null);
