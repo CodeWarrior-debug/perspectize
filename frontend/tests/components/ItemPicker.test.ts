@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/svelte';
 import ItemPicker from '#lib/components/plan/ItemPicker.svelte';
+import { warmUpRender } from '../helpers/warmUp';
 
 const mocks = vi.hoisted(() => ({
 	useContentPicker: vi.fn(),
@@ -18,7 +19,15 @@ const ITEMS = [
 	{ id: '12', name: 'Heat', contentType: 'MOVIE', channelTitle: null },
 ];
 
+// The warm-up renders before any beforeEach, so it needs its own query stub.
+mocks.useContentPicker.mockReturnValue({ data: { content: { items: ITEMS } }, isPending: false });
+warmUpRender(ItemPicker, { onPick: vi.fn(), onFreeText: vi.fn() });
+
 describe('ItemPicker', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	beforeEach(() => {
 		mocks.seen = [];
 		mocks.items = ITEMS;
@@ -102,9 +111,13 @@ describe('ItemPicker', () => {
 		});
 
 		it('searches what was typed once typing settles', async () => {
+			// Drive the debounce by hand: waiting on it in real time can overrun under full-suite load.
+			vi.useFakeTimers();
 			render(ItemPicker, { props: { onPick: vi.fn(), onFreeText: vi.fn() } });
 			await fireEvent.input(screen.getByPlaceholderText(/Search/), { target: { value: 'heat' } });
-			await waitFor(() => expect(mocks.seen.at(-1)?.search).toBe('heat'));
+			expect(mocks.seen.at(-1)?.search).toBe('');
+			await vi.advanceTimersByTimeAsync(300);
+			expect(mocks.seen.at(-1)?.search).toBe('heat');
 		});
 	});
 
