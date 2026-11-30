@@ -1,13 +1,7 @@
 <script lang="ts" module>
-	export interface PopoverState {
-		anchor: HTMLElement;
-		mode: 'single' | 'multi';
-		text: string;
-		copy: string | null;
-		items: string[];
-		/** Text copied per item (parallel to `items`); falls back to the item label. */
-		copyValues?: string[];
-	}
+	import type { PopoverState } from '#lib/utils/popoverState.js';
+
+	export type { PopoverState };
 </script>
 
 <script lang="ts">
