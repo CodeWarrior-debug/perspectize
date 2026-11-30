@@ -45,6 +45,9 @@ type Loaders struct {
 	// ImportJobByID batches Content.importedFrom lookups. Closed imports are
 	// returned too; the resolver decides who may see them.
 	ImportJobByID *dataloadgen.Loader[int, *domain.ImportJob]
+	// ClaimLockedByID batches Content.isLocked lookups by claim ID. Every key
+	// resolves: false for an unlocked claim.
+	ClaimLockedByID *dataloadgen.Loader[int, bool]
 }
 
 // ThreadStatsKey identifies one viewer's stats for one thread.
@@ -88,7 +91,9 @@ func NewLoaders(s Services) *Loaders {
 	tab := &todoActionBatcher{service: s.UserTodo}
 	tlb := &userTodoListBatcher{service: s.UserTodo}
 	ijb := &importJobBatcher{service: s.ImportJob}
+	clb := &claimLockBatcher{service: s.Content}
 	return &Loaders{
+		ClaimLockedByID:                 dataloadgen.NewMappedLoader(clb.byID),
 		CategoryByID:                    dataloadgen.NewMappedLoader(cb.byID),
 		PerspectiveAggregateByContentID: dataloadgen.NewMappedLoader(pb.byContentID),
 		VisiblePerspectiveCount:         dataloadgen.NewMappedLoader(pb.visibleByKey),
@@ -148,6 +153,24 @@ func (b *userBatcher) byID(ctx context.Context, ids []int) (map[int]*domain.User
 		if u != nil {
 			out[u.ID] = u
 		}
+	}
+	return out, nil
+}
+
+// claimLockBatcher resolves the lock state of many claims in one service call.
+// The service reports only the locked IDs, so every requested key is filled in.
+type claimLockBatcher struct {
+	service portservices.ContentService
+}
+
+func (b *claimLockBatcher) byID(ctx context.Context, ids []int) (map[int]bool, error) {
+	locked, err := b.service.LockedClaimIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		out[id] = locked[id]
 	}
 	return out, nil
 }

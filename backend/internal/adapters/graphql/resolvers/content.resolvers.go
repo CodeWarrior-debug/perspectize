@@ -1,6 +1,6 @@
 package resolvers
 
-// Content domain resolvers: content fields, YouTube ingestion, claims.
+// Content domain resolvers: content fields and YouTube ingestion. Claims live in content_claim.resolvers.go.
 // Split out of the single gqlgen-generated schema.resolvers.go for
 // navigability — see resolver.go for why this survives `make graphql-gen`.
 
@@ -15,7 +15,6 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/dataloader"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/model"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
-	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
@@ -447,116 +446,6 @@ func (r *mutationResolver) UpdateContentSourceData(ctx context.Context, contentI
 		// Generic error for any other failure (including YouTube API errors)
 		// Details are already logged server-side by service layer
 		return nil, fmt.Errorf("failed to update content source data")
-	}
-
-	return domainToModel(content), nil
-}
-
-// CreateClaim is the resolver for the createClaim field.
-func (r *mutationResolver) CreateClaim(ctx context.Context, input model.CreateClaimInput) (*model.Content, error) {
-	// Identity comes from the session; a client-supplied userID only has to match it.
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("access denied: authentication required")
-	}
-	if input.UserID != 0 && input.UserID != authUser.ID {
-		return nil, fmt.Errorf("access denied: cannot create content for another user")
-	}
-
-	content, err := r.ContentService.CreateClaim(ctx, portservices.CreateClaimInput{
-		Text:            input.Text,
-		UserID:          authUser.ID,
-		ParentContentID: input.ParentContentID,
-		EffectiveDate:   input.EffectiveDate,
-		EvaluateBy:      input.EvaluateBy,
-		Privacy:         input.Privacy,
-	})
-	if err != nil {
-		if errors.Is(err, domain.ErrInvalidInput) {
-			return nil, fmt.Errorf("invalid input: %w", err)
-		}
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, fmt.Errorf("parent content not found")
-		}
-		slog.Error("creating claim failed",
-			"error", err,
-			"userID", authUser.ID,
-			"parentContentID", input.ParentContentID,
-		)
-		return nil, fmt.Errorf("failed to create claim")
-	}
-
-	return domainToModel(content), nil
-}
-
-// DeleteClaim is the resolver for the deleteClaim field.
-func (r *mutationResolver) DeleteClaim(ctx context.Context, id string, keepAnonymous *bool) (bool, error) {
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return false, fmt.Errorf("access denied: authentication required")
-	}
-	intID, err := strconv.Atoi(id)
-	if err != nil {
-		return false, fmt.Errorf("invalid content ID: %s", id)
-	}
-
-	err = r.ContentService.DeleteClaim(ctx, portservices.DeleteClaimInput{
-		ContentID:     intID,
-		ActorUserID:   authUser.ID,
-		KeepAnonymous: keepAnonymous != nil && *keepAnonymous,
-	})
-	if err != nil {
-		if errors.Is(err, domain.ErrClaimHasOthers) {
-			return false, &gqlerror.Error{
-				Message:    "This claim has perspectives or plan items from other users. Keep it as anonymous instead.",
-				Extensions: map[string]any{"code": "CLAIM_HAS_OTHERS"},
-			}
-		}
-		if errors.Is(err, domain.ErrNotFound) {
-			return false, fmt.Errorf("content not found")
-		}
-		slog.Error("deleting claim failed",
-			"error", err,
-			"userID", authUser.ID,
-			"contentID", intID,
-		)
-		return false, fmt.Errorf("failed to delete claim")
-	}
-	return true, nil
-}
-
-// UpdateClaim is the resolver for the updateClaim field.
-func (r *mutationResolver) UpdateClaim(ctx context.Context, id string, input model.UpdateClaimInput) (*model.Content, error) {
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("access denied: authentication required")
-	}
-	intID, err := strconv.Atoi(id)
-	if err != nil {
-		return nil, fmt.Errorf("invalid content ID: %s", id)
-	}
-
-	content, err := r.ContentService.UpdateClaim(ctx, portservices.UpdateClaimInput{
-		ContentID:     intID,
-		ActorUserID:   authUser.ID,
-		Text:          input.Text,
-		EffectiveDate: input.EffectiveDate,
-		EvaluateBy:    input.EvaluateBy,
-		Privacy:       input.Privacy,
-	})
-	if err != nil {
-		if errors.Is(err, domain.ErrInvalidInput) {
-			return nil, fmt.Errorf("invalid input: %w", err)
-		}
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, fmt.Errorf("content not found")
-		}
-		slog.Error("updating claim failed",
-			"error", err,
-			"userID", authUser.ID,
-			"contentID", intID,
-		)
-		return nil, fmt.Errorf("failed to update claim")
 	}
 
 	return domainToModel(content), nil

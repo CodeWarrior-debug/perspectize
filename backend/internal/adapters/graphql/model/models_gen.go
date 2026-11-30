@@ -107,7 +107,13 @@ type Content struct {
 	VerseEndID      *int          `json:"verseEndID,omitempty"`
 	DisplayTitle    *string       `json:"displayTitle,omitempty"`
 	// User-set attributes; for CLAIM, effectiveDate and evaluateBy as YYYY-MM-DD. Null when unset.
-	CustomFields            map[string]any `json:"customFields,omitempty"`
+	CustomFields map[string]any `json:"customFields,omitempty"`
+	// CLAIM only: sanitised context and clarification; null when none.
+	ContextHTML *string `json:"contextHtml,omitempty"`
+	// CLAIM only: related items the viewer can read, in stored order; [] when none, null for other types.
+	RelatedContent []*Content `json:"relatedContent,omitempty"`
+	// CLAIM only, and only for its owner: true while others depend on it. Null otherwise.
+	IsLocked                *bool          `json:"isLocked,omitempty"`
 	Privacy                 domain.Privacy `json:"privacy"`
 	PerspectiveCount        *int           `json:"perspectiveCount,omitempty"`
 	VisiblePerspectiveCount *int           `json:"visiblePerspectiveCount,omitempty"`
@@ -117,6 +123,7 @@ type Content struct {
 	UpdatedAt               string         `json:"updatedAt"`
 	ImportJobID             *int           `json:"-"`
 	PrimaryCategoryID       *int           `json:"-"`
+	RelatedContentIDs       []int          `json:"-"`
 }
 
 type ContentFilter struct {
@@ -172,12 +179,14 @@ type ContentSortInput struct {
 }
 
 type CreateClaimInput struct {
-	Text            string          `json:"text"`
-	UserID          int             `json:"userID"`
-	ParentContentID *int            `json:"parentContentID,omitempty"`
-	EffectiveDate   *string         `json:"effectiveDate,omitempty"`
-	EvaluateBy      *string         `json:"evaluateBy,omitempty"`
-	Privacy         *domain.Privacy `json:"privacy,omitempty"`
+	Text              string          `json:"text"`
+	UserID            int             `json:"userID"`
+	ParentContentID   *int            `json:"parentContentID,omitempty"`
+	EffectiveDate     *string         `json:"effectiveDate,omitempty"`
+	EvaluateBy        *string         `json:"evaluateBy,omitempty"`
+	Privacy           *domain.Privacy `json:"privacy,omitempty"`
+	ContextHTML       *string         `json:"contextHtml,omitempty"`
+	RelatedContentIDs []int           `json:"relatedContentIDs,omitempty"`
 }
 
 type CreateContentFromBookInput struct {
@@ -711,10 +720,12 @@ type TypingChanged struct {
 func (TypingChanged) IsThreadEvent() {}
 
 type UpdateClaimInput struct {
-	Text          string          `json:"text"`
-	EffectiveDate *string         `json:"effectiveDate,omitempty"`
-	EvaluateBy    *string         `json:"evaluateBy,omitempty"`
-	Privacy       *domain.Privacy `json:"privacy,omitempty"`
+	Text              string                     `json:"text"`
+	EffectiveDate     *string                    `json:"effectiveDate,omitempty"`
+	EvaluateBy        graphql.Omittable[*string] `json:"evaluateBy,omitempty"`
+	Privacy           *domain.Privacy            `json:"privacy,omitempty"`
+	ContextHTML       *string                    `json:"contextHtml,omitempty"`
+	RelatedContentIDs []int                      `json:"relatedContentIDs,omitempty"`
 }
 
 type UpdateImportJobDescriptionInput struct {

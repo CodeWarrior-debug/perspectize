@@ -32,6 +32,11 @@ type mockContentRepository struct {
 
 	setDisplayTitleFn   func(ctx context.Context, contentID int, title string) (string, error)
 	clearDisplayTitleFn func(ctx context.Context, contentID int) error
+
+	createClaimFn      func(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error)
+	updateClaimFn      func(ctx context.Context, id, ownerID int, build func(current *domain.Content) (domain.ClaimChange, error)) (*domain.Content, error)
+	deleteOwnedClaimFn func(ctx context.Context, id, ownerID int) error
+	lockedClaimIDsFn   func(ctx context.Context, ids []int) (map[int]bool, error)
 }
 
 func (m *mockContentRepository) Create(ctx context.Context, content *domain.Content) (*domain.Content, error) {
@@ -91,6 +96,9 @@ func (m *mockContentRepository) ReassignByUser(ctx context.Context, fromUserID, 
 }
 
 func (m *mockContentRepository) DeleteOwnedClaim(ctx context.Context, id, ownerID int) error {
+	if m.deleteOwnedClaimFn != nil {
+		return m.deleteOwnedClaimFn(ctx, id, ownerID)
+	}
 	return nil
 }
 
@@ -99,14 +107,23 @@ func (m *mockContentRepository) AnonymizeOwnedClaim(ctx context.Context, id, own
 }
 
 func (m *mockContentRepository) UpdateClaim(ctx context.Context, id, ownerID int, build func(current *domain.Content) (domain.ClaimChange, error)) (*domain.Content, error) {
+	if m.updateClaimFn != nil {
+		return m.updateClaimFn(ctx, id, ownerID, build)
+	}
 	return nil, domain.ErrNotFound
 }
 
 func (m *mockContentRepository) LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error) {
+	if m.lockedClaimIDsFn != nil {
+		return m.lockedClaimIDsFn(ctx, ids)
+	}
 	return map[int]bool{}, nil
 }
 
 func (m *mockContentRepository) CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error) {
+	if m.createClaimFn != nil {
+		return m.createClaimFn(ctx, claim, linkedIDs)
+	}
 	return m.Create(ctx, claim)
 }
 

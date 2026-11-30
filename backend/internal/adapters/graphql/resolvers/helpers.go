@@ -194,15 +194,8 @@ func domainToModel(c *domain.Content) *model.Content {
 		ParentContentID: c.ParentContentID,
 	}
 
-	// Parse the user-set custom fields JSONB; nil/empty stays null in GraphQL.
-	if len(c.CustomFields) > 0 {
-		var customMap map[string]interface{}
-		if err := json.Unmarshal(c.CustomFields, &customMap); err != nil {
-			slog.Warn("failed to parse content custom fields JSON", "contentID", c.ID, "error", err)
-		} else {
-			m.CustomFields = customMap
-		}
-	}
+	// Claim-only keys leave customFields for their own fields; see claimModelFields.
+	m.CustomFields, m.ContextHTML, m.RelatedContentIDs = claimModelFields(c)
 
 	// Parse the raw response JSON into a map for GraphQL
 	if len(c.Response) > 0 {

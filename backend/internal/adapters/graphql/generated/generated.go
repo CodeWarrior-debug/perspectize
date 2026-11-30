@@ -99,12 +99,14 @@ type ComplexityRoot struct {
 		ChannelTitle            func(childComplexity int) int
 		CommentCount            func(childComplexity int) int
 		ContentType             func(childComplexity int) int
+		ContextHTML             func(childComplexity int) int
 		CreatedAt               func(childComplexity int) int
 		CustomFields            func(childComplexity int) int
 		Description             func(childComplexity int) int
 		DisplayTitle            func(childComplexity int) int
 		ID                      func(childComplexity int) int
 		ImportedFrom            func(childComplexity int) int
+		IsLocked                func(childComplexity int) int
 		Length                  func(childComplexity int) int
 		LengthDisplay           func(childComplexity int) int
 		LengthUnits             func(childComplexity int) int
@@ -118,6 +120,7 @@ type ComplexityRoot struct {
 		Privacy                 func(childComplexity int) int
 		PublishedAt             func(childComplexity int) int
 		QualityRatingCount      func(childComplexity int) int
+		RelatedContent          func(childComplexity int) int
 		Response                func(childComplexity int) int
 		Tags                    func(childComplexity int) int
 		URL                     func(childComplexity int) int
@@ -673,6 +676,9 @@ type ContentResolver interface {
 	PrimaryCategory(ctx context.Context, obj *model.Content) (*model.Category, error)
 	ImportedFrom(ctx context.Context, obj *model.Content) (*model.ImportJobRef, error)
 
+	RelatedContent(ctx context.Context, obj *model.Content) ([]*model.Content, error)
+	IsLocked(ctx context.Context, obj *model.Content) (*bool, error)
+
 	PerspectiveCount(ctx context.Context, obj *model.Content) (*int, error)
 	VisiblePerspectiveCount(ctx context.Context, obj *model.Content) (*int, error)
 	AverageRating(ctx context.Context, obj *model.Content) (*float64, error)
@@ -1047,6 +1053,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Content.ContentType(childComplexity), true
+	case "Content.contextHtml":
+		if e.ComplexityRoot.Content.ContextHTML == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Content.ContextHTML(childComplexity), true
 	case "Content.createdAt":
 		if e.ComplexityRoot.Content.CreatedAt == nil {
 			break
@@ -1083,6 +1095,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Content.ImportedFrom(childComplexity), true
+	case "Content.isLocked":
+		if e.ComplexityRoot.Content.IsLocked == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Content.IsLocked(childComplexity), true
 	case "Content.length":
 		if e.ComplexityRoot.Content.Length == nil {
 			break
@@ -1161,6 +1179,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Content.QualityRatingCount(childComplexity), true
+	case "Content.relatedContent":
+		if e.ComplexityRoot.Content.RelatedContent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Content.RelatedContent(childComplexity), true
 	case "Content.response":
 		if e.ComplexityRoot.Content.Response == nil {
 			break
@@ -4240,9 +4264,15 @@ type Content {
   displayTitle: String
   "User-set attributes; for CLAIM, effectiveDate and evaluateBy as YYYY-MM-DD. Null when unset."
   customFields: JSON
-  # Who can read this row. CLAIM content starts PRIVATE (owner-only); everything
-  # else is PUBLIC. Private rows are omitted from lists and contentByID for
-  # anyone but their owner.
+  "CLAIM only: sanitised context and clarification; null when none."
+  contextHtml: String
+  "CLAIM only: related items the viewer can read, in stored order; [] when none, null for other types."
+  relatedContent: [Content!]
+  "CLAIM only, and only for its owner: true while others depend on it. Null otherwise."
+  isLocked: Boolean
+  # Who can read this row. CLAIM content is PUBLIC unless its author sets PRIVATE
+  # (owner-only); everything else is PUBLIC. Private rows are omitted from lists
+  # and contentByID for anyone but their owner.
   privacy: Privacy!
   # Aggregates computed from ALL perspectives on this content — public and
   # private alike (privacy controls readability, not whether a perspective
@@ -4652,16 +4682,22 @@ input CreateClaimInput {
   text: String!            # The claim text (may contain @this/@here tokens)
   userID: IntID!           # 0 = derive from session; non-zero must match the session user
   parentContentID: IntID   # Optional: the content item this claim is about
-  effectiveDate: String    # Optional YYYY-MM-DD; defaults to today (UTC)
-  evaluateBy: String       # Optional YYYY-MM-DD; must not be before effectiveDate
+  # Deprecated: a date is stored only when sent, and none is ever filled in.
+  effectiveDate: String    # Deprecated. Optional YYYY-MM-DD
+  evaluateBy: String       # Deprecated. Optional YYYY-MM-DD; must not be before effectiveDate
   privacy: Privacy         # Optional; defaults to PUBLIC. PRIVATE keeps the claim owner-only
+  contextHtml: String      # Optional context block; no visible text means none
+  relatedContentIDs: [IntID!] # Optional items the claim links to: at most 50, no duplicates
 }
 
 input UpdateClaimInput {
   text: String!            # The new claim text; same rules as create
-  effectiveDate: String    # Optional YYYY-MM-DD; nil or empty means today (UTC)
-  evaluateBy: String       # Optional YYYY-MM-DD; nil or empty clears it
+  # Deprecated: an omitted date keeps the stored one, and no date is ever filled in.
+  effectiveDate: String    # Deprecated. Optional YYYY-MM-DD; omitted keeps the stored date
+  evaluateBy: String       # Deprecated. Optional YYYY-MM-DD; omitted keeps it, explicit null clears it
   privacy: Privacy         # Optional; nil keeps the stored privacy
+  contextHtml: String      # Omitted or null keeps the stored context; an empty value clears it
+  relatedContentIDs: [IntID!] # Omitted or null keeps the stored links; [] clears them
 }
 
 # --- Import staging (bulk import from channels and filmographies) ---
@@ -4996,10 +5032,11 @@ type Mutation {
 
   # Claim mutations
   createClaim(input: CreateClaimInput!): Content! @auth
+  # Edits an owned claim. Refused with code CLAIM_LOCKED while others depend on it.
   updateClaim(id: ID!, input: UpdateClaimInput!): Content! @auth
-  # Deletes an owned claim. If another user has a perspective or plan item on it, the
-  # delete is refused with code CLAIM_HAS_OTHERS; keepAnonymous: true hands the claim to
-  # the [deleted] sentinel user instead, so the others' perspectives keep their target.
+  # Deletes an owned claim. If others depend on it, the delete is refused with code
+  # CLAIM_HAS_OTHERS; keepAnonymous: true hands the claim to the [deleted] sentinel
+  # user instead, so the others' perspectives keep their target.
   deleteClaim(id: ID!, keepAnonymous: Boolean): Boolean! @auth
 
   # Category mutations
@@ -5589,6 +5626,12 @@ func (ec *executionContext) childFields_Content(ctx context.Context, field graph
 		return ec.fieldContext_Content_displayTitle(ctx, field)
 	case "customFields":
 		return ec.fieldContext_Content_customFields(ctx, field)
+	case "contextHtml":
+		return ec.fieldContext_Content_contextHtml(ctx, field)
+	case "relatedContent":
+		return ec.fieldContext_Content_relatedContent(ctx, field)
+	case "isLocked":
+		return ec.fieldContext_Content_isLocked(ctx, field)
 	case "privacy":
 		return ec.fieldContext_Content_privacy(ctx, field)
 	case "perspectiveCount":
@@ -9458,6 +9501,84 @@ func (ec *executionContext) _Content_customFields(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_Content_customFields(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Content", field, false, false, "JSON")
+}
+
+func (ec *executionContext) _Content_contextHtml(ctx context.Context, field graphql.CollectedField, obj *model.Content) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Content_contextHtml(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContextHTML, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Content_contextHtml(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Content", field, false, false, "String")
+}
+
+func (ec *executionContext) _Content_relatedContent(ctx context.Context, field graphql.CollectedField, obj *model.Content) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Content_relatedContent(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Content().RelatedContent(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.Content) graphql.Marshaler {
+			return ec.marshalOContent2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Content_relatedContent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Content",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Content(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Content_isLocked(ctx context.Context, field graphql.CollectedField, obj *model.Content) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Content_isLocked(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Content().IsLocked(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
+			return ec.marshalOBoolean2ᚖbool(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Content_isLocked(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Content", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _Content_privacy(ctx context.Context, field graphql.CollectedField, obj *model.Content) (ret graphql.Marshaler) {
@@ -22535,7 +22656,7 @@ func (ec *executionContext) unmarshalInputCreateClaimInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"text", "userID", "parentContentID", "effectiveDate", "evaluateBy", "privacy"}
+	fieldsInOrder := [...]string{"text", "userID", "parentContentID", "effectiveDate", "evaluateBy", "privacy", "contextHtml", "relatedContentIDs"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -22584,6 +22705,20 @@ func (ec *executionContext) unmarshalInputCreateClaimInput(ctx context.Context, 
 				return it, err
 			}
 			it.Privacy = data
+		case "contextHtml":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("contextHtml"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ContextHTML = data
+		case "relatedContentIDs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("relatedContentIDs"))
+			data, err := ec.unmarshalOIntID2ᚕintᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RelatedContentIDs = data
 		}
 	}
 	return it, nil
@@ -24285,7 +24420,7 @@ func (ec *executionContext) unmarshalInputUpdateClaimInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"text", "effectiveDate", "evaluateBy", "privacy"}
+	fieldsInOrder := [...]string{"text", "effectiveDate", "evaluateBy", "privacy", "contextHtml", "relatedContentIDs"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -24312,7 +24447,7 @@ func (ec *executionContext) unmarshalInputUpdateClaimInput(ctx context.Context, 
 			if err != nil {
 				return it, err
 			}
-			it.EvaluateBy = data
+			it.EvaluateBy = graphql.OmittableOf(data)
 		case "privacy":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("privacy"))
 			data, err := ec.unmarshalOPrivacy2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPrivacy(ctx, v)
@@ -24320,6 +24455,20 @@ func (ec *executionContext) unmarshalInputUpdateClaimInput(ctx context.Context, 
 				return it, err
 			}
 			it.Privacy = data
+		case "contextHtml":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("contextHtml"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ContextHTML = data
+		case "relatedContentIDs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("relatedContentIDs"))
+			data, err := ec.unmarshalOIntID2ᚕintᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RelatedContentIDs = data
 		}
 	}
 	return it, nil
@@ -25358,6 +25507,23 @@ func (ec *executionContext) _Content(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "contextHtml":
+			out.Values[i] = ec._Content_contextHtml(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "relatedContent":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Content_relatedContent(ctx, field, obj)
+				})
+		case "isLocked":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Content_isLocked(ctx, field, obj)
+				})
 		case "privacy":
 			out.Values[i] = ec._Content_privacy(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -30914,6 +31080,25 @@ func (ec *executionContext) marshalOCategory2ᚖgithubᚗcomᚋCodeWarriorᚑdeb
 	return ec._Category(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalOContent2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Content) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNContent2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContent(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalOContent2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContent(ctx context.Context, sel ast.SelectionSet, v *model.Content) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -31285,6 +31470,41 @@ func (ec *executionContext) marshalOInt2ᚖint(ctx context.Context, sel ast.Sele
 	_ = ctx
 	res := graphql.MarshalInt(*v)
 	return res
+}
+
+func (ec *executionContext) unmarshalOIntID2ᚕintᚄ(ctx context.Context, v any) ([]int, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]int, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNIntID2int(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOIntID2ᚕintᚄ(ctx context.Context, sel ast.SelectionSet, v []int) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNIntID2int(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalOIntID2ᚖint(ctx context.Context, v any) (*int, error) {

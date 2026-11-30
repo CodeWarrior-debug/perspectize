@@ -180,6 +180,12 @@ models:
       # Batched through the per-request content loader.
       parentContent:
         resolver: true
+      # Claim only. Related items batch through the content loader; the lock
+      # state through the claim-lock loader, and only for the owner.
+      relatedContent:
+        resolver: true
+      isLocked:
+        resolver: true
     # Non-schema fields: carry the FKs already loaded by the content query so
     # resolvers can batch-load the category / import via dataloader instead of
     # re-fetching the content row per item.
@@ -188,6 +194,9 @@ models:
         type: "*int"
       ImportJobID:
         type: "*int"
+      # Claim only: the related item IDs stored in custom_fields, in stored order.
+      RelatedContentIDs:
+        type: "[]int"
   # Tri-state update fields: an omitted key leaves the value unchanged; an
   # explicit `null` clears it. Generated as graphql.Omittable[T]; the mapper
   # (modelToUpdatePerspectiveInput in helpers.go) reads IsSet()/Value() to
@@ -211,6 +220,12 @@ models:
       customFields:
         omittable: true
       feelings:
+        omittable: true
+  # Omitted keeps the stored evaluate-by date; an explicit null clears it
+  # (see claimEditChange in content_service_claim.go).
+  UpdateClaimInput:
+    fields:
+      evaluateBy:
         omittable: true
   # User todos. Each relationship resolves through a per-request dataloader;
   # the owner/content/action/list ids ride on the generated models as extraFields
