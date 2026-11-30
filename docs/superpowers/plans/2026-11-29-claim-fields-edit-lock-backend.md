@@ -68,7 +68,7 @@ type ClaimChange struct {
 }
 
 // ports.ContentRepository
-CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error)
+CreateClaim(ctx context.Context, claim *domain.Content, relatedIDs []int) (*domain.Content, error)
 UpdateClaim(ctx context.Context, id, ownerID int, build func(current *domain.Content) (domain.ClaimChange, error)) (*domain.Content, error)
 LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error)
 DeleteOwnedClaim(ctx context.Context, id, ownerID int) error   // signature unchanged
@@ -81,7 +81,7 @@ AnonymizeOwnedClaim(ctx context.Context, id, ownerID int) error // unchanged
 - A non-nil `Related` whose merged total (sent plus kept hidden links) exceeds `MaxClaimRelatedItems` wraps `domain.ErrInvalidInput` and writes nothing; cover it in `TestUpdateClaim_Related`.
 - `UpdateClaim`, one transaction: `SELECT ... FOR UPDATE` the row scoped by id, owner and claim type (none → `ErrNotFound`); run the dependency check (any → `ErrClaimHasOthers`); call `build` with the locked row; if `Related` is non-nil, lock and verify the newly added IDs, and when the list is non-empty also keep stored IDs that still exist but the owner cannot read; write name, merged `response`, `custom_fields` (`(COALESCE(..) - Remove) || Set`), privacy, `updated_at`, with `clause.Returning{}`. `build`'s error aborts unchanged.
 - Lock-and-verify linked IDs: one `SELECT id ... WHERE id = ANY(..) AND <contentAudience.readableSQL> FOR KEY SHARE`; fewer rows than IDs is the invalid-input error. Needed because a related link and a claim's parent have no foreign key.
-- `CreateClaim`: same lock-and-verify for `linkedIDs`, then insert, one transaction; no linked IDs → plain insert.
+- `CreateClaim`: `relatedIDs` are the only IDs stored in `relatedContentIds` (capped at `MaxClaimRelatedItems`). The repository also reads `response.parentContentId` from the claim, and lock-and-verifies related IDs plus parent without storing the parent as related. One transaction; neither present → plain insert.
 - Dependency check: one query over a set of claim IDs, used by update, delete and `LockedClaimIDs`:
 
 ```sql
@@ -140,10 +140,10 @@ func (s *ContentService) LockedClaimIDs(ctx context.Context, ids []int) (map[int
 - Update: `effectiveDate` non-empty → set, else untouched. `evaluateBy` value → set; `""` or `ClearEvaluateBy` → remove; nil → untouched. Format and order are validated on the resulting pair (sent value, else stored) whenever either date is sent; no date sent → no validation.
 - Context: `sanitizeReview`; if the result has no text once tags and `&nbsp;`/whitespace are removed it is empty (a link or text counts; `<p><br></p>` does not). Over `MaxClaimContextChars` → `ErrInvalidInput`.
 - Related: each positive; no duplicates; at most `MaxClaimRelatedItems`; on update not the claim's own ID. Each violation → `ErrInvalidInput`.
-- `CreateClaim` passes related IDs plus `parentContentID` (deduplicated) as `linkedIDs`; the existing parent not-found behaviour is unchanged.
+- `CreateClaim` passes only the related IDs to the repository (the repository locks the parent itself); the existing parent not-found behaviour is unchanged.
 - `storedEffectiveDate` is deleted (the `build` callback has the row).
 
-- [ ] **Step 1: Write failing tests:** `create stores no date by default` (`CustomFields == nil`); `create stores a sent date`; `update keeps stored dates when omitted`; `update clears evaluateBy on ClearEvaluateBy and on ""`; `update rejects evaluateBy before stored effectiveDate`; `context is sanitised` (`<p>a<script>x</script></p>` → `<p>a</p>`); `empty editor output clears context` (`""`, `"  "`, `"<p></p>"`, `"<p><br></p>"`, `"<p>&nbsp;</p>"`); `context over 20000 runes rejected`, exactly 20000 accepted; `related: 51 rejected, 50 accepted, duplicate, zero, self rejected`; `related and parent are passed as linkedIDs`; `update with nil related leaves Related nil; empty sets Remove/clears`.
+- [ ] **Step 1: Write failing tests:** `create stores no date by default` (`CustomFields == nil`); `create stores a sent date`; `update keeps stored dates when omitted`; `update clears evaluateBy on ClearEvaluateBy and on ""`; `update rejects evaluateBy before stored effectiveDate`; `context is sanitised` (`<p>a<script>x</script></p>` → `<p>a</p>`); `empty editor output clears context` (`""`, `"  "`, `"<p></p>"`, `"<p><br></p>"`, `"<p>&nbsp;</p>"`); `context over 20000 runes rejected`, exactly 20000 accepted; `related: 51 rejected, 50 accepted, duplicate, zero, self rejected`; `only related IDs are passed to the repository, not the parent`; `update with nil related leaves Related nil; empty sets Remove/clears`.
 - [ ] **Step 2: Run** `go test ./test/services/ -run Claim -v`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same (PASS), then `go test ./...`, `gofmt -l .`, `scripts/arch-check.sh --update` if the `time.Now` baseline line is now gone, then `scripts/arch-check.sh`.
