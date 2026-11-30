@@ -115,8 +115,9 @@ describe('ItemPicker', () => {
 			vi.useFakeTimers();
 			render(ItemPicker, { props: { onPick: vi.fn(), onFreeText: vi.fn() } });
 			await fireEvent.input(screen.getByPlaceholderText(/Search/), { target: { value: 'heat' } });
+			await vi.advanceTimersByTimeAsync(299);
 			expect(mocks.seen.at(-1)?.search).toBe('');
-			await vi.advanceTimersByTimeAsync(300);
+			await vi.advanceTimersByTimeAsync(1);
 			expect(mocks.seen.at(-1)?.search).toBe('heat');
 		});
 	});
