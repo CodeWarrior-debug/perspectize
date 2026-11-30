@@ -248,7 +248,7 @@ func main() {
 	// messages itself, so this is the only pruner.
 	if cfg.MessageRetentionMax > 0 {
 		sweeper := services.NewRetentionSweeper(
-			postgres.NewGormMessageRetentionRepository(db), cfg.MessageRetentionMax,
+			db, cfg.MessageRetentionMax,
 			time.Duration(cfg.MessageRetentionSweepMinutes)*time.Minute,
 		)
 		go sweeper.Run(listenerCtx)

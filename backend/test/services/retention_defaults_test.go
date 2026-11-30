@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/repositories/postgres"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/services"
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -68,7 +67,7 @@ func TestRetentionSweeper_NonPositiveIntervalFallsBackToDefault(t *testing.T) {
 			db, mock := newSweeperMockDB(t)
 			mock.ExpectExec(`DELETE FROM messages`).WithArgs(5).WillReturnResult(sqlmock.NewResult(0, 2))
 
-			sw := services.NewRetentionSweeper(postgres.NewGormMessageRetentionRepository(db), 5, tt.interval)
+			sw := services.NewRetentionSweeper(db, 5, tt.interval)
 			stop := runSweeper(t, sw)
 
 			// Run sweeps immediately, before the first tick.
@@ -86,7 +85,7 @@ func TestRetentionSweeper_PositiveIntervalIsHonoured(t *testing.T) {
 	mock.ExpectExec(`DELETE FROM messages`).WithArgs(5).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`DELETE FROM messages`).WithArgs(5).WillReturnResult(sqlmock.NewResult(0, 0))
 
-	sw := services.NewRetentionSweeper(postgres.NewGormMessageRetentionRepository(db), 5, time.Millisecond)
+	sw := services.NewRetentionSweeper(db, 5, time.Millisecond)
 	stop := runSweeper(t, sw)
 
 	assert.Eventually(t, func() bool { return mock.ExpectationsWereMet() == nil },
