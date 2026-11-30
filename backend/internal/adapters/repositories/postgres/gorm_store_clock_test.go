@@ -57,7 +57,7 @@ func TestGormStores_WriteWithInjectedClock(t *testing.T) {
 
 	t.Run("content metadata update stamps updated_at", func(t *testing.T) {
 		db, mock := newMockDB(t)
-		mock.ExpectQuery(`UPDATE "contents"`).WillReturnError(failAfterCapture)
+		mock.ExpectQuery(`UPDATE "content"`).WillReturnError(failAfterCapture)
 		vars := recordWrites(db)
 
 		_, err := NewGormContentRepository(db, clock).UpdateMetadata(ctx, 1, "name", json.RawMessage(`{}`), nil, nil, nil)
