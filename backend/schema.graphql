@@ -227,7 +227,7 @@ type Content {
   movie: JSON
   "Book-specific metadata (the shaped Open Library payload); null for other content types."
   book: JSON
-  "Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles (never null, [] when none); null for other content types."
+  "Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); null for other content types."
   webPage: JSON
   "The WEBSITE row this page is filed under; null when it is not filed under one."
   parentContentID: Int
@@ -525,6 +525,8 @@ input ContentFilter {
   maxBookRating: Float
   # Webpage role filter (webpage rows only; other rows never match). Matches any of these roles (OR'd).
   webPageRoles: [WebPageRole!]
+  # Webpage rows with a label containing this, ignoring case. Other rows never match.
+  webPageLabel: String
   # Rows filed under this content (e.g. a website's pages)
   parentContentID: IntID
   # View/like count filters

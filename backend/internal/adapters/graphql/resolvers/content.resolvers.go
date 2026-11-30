@@ -680,7 +680,7 @@ func (r *queryResolver) Content(ctx context.Context, first *int, after *string, 
 		params.Filter.MaxPages = filter.MaxPages
 		params.Filter.MinBookRating = filter.MinBookRating
 		params.Filter.MaxBookRating = filter.MaxBookRating
-		params.Filter.WebPageRoles = filter.WebPageRoles
+		applyWebPageFilterInput(filter, params.Filter)
 		params.Filter.ParentContentID = filter.ParentContentID
 		params.Filter.MinViewCount = filter.MinViewCount
 		params.Filter.MaxViewCount = filter.MaxViewCount
