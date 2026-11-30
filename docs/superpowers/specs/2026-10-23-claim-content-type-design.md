@@ -380,4 +380,4 @@ Owner pointers after review are added here, dated, each naming the section it ch
 - **No dates.** Effective date and evaluate-by are no longer entered, defaulted or shown. Stored values are kept.
 - **Context and related items.** Related items may be content of any type, widening the related-claims array.
 - **Edit lock.** While another user depends on a claim, nothing about it can be changed, including public or private. This supersedes "switch either way, at any time".
-- **To confirm:** claim text stays plain, replacing the HTML word links of the second-pass amendment.
+- **Plain text for now.** Claim text carries no links yet; the HTML word links of the second-pass amendment are deferred. The HTML copy of the text is still stored, so links can be added later.

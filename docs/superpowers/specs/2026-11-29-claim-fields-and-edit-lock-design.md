@@ -16,10 +16,10 @@ Scope: what a claim holds, what the Declare form asks for, and when a claim can 
 |---|---|
 | Claims have an effective date (defaulting to today) and an evaluate-by date | Neither is entered, defaulted or shown |
 | Related claims: an array of claim IDs | Related items: content of any type |
-| Claim text has an HTML form that links words to content | **Owner to confirm:** claim text is plain; links live in context and related items |
+| Claim text has an HTML form that links words to content | For now the text is plain, with no links in it, and is still stored as HTML. Links live in context and related items |
 | The owner can switch public/private at any time | Not while the claim is locked |
 
-If word linking is dropped, `response.html` keeps being written as the escaped plain text, so current renderers keep working.
+People type plain text. The server keeps writing `response.html` (the escaped text) on every create and update, so word linking can be added later without converting saved claims.
 
 ## Fields
 
@@ -131,7 +131,6 @@ If a save fails because the claim became locked meanwhile, the form keeps the ty
 
 ## Open questions
 
-1. Confirm that claim text stays plain, replacing the word-linking rule.
-2. Is 80 characters the right warning point?
-3. Should context have a length limit?
-4. Delete ignores links from other claims and child content today. Should it use the same dependency list as the lock?
+1. Is 80 characters the right warning point?
+2. Should context have a length limit?
+3. Delete ignores links from other claims and child content today. Should it use the same dependency list as the lock?
