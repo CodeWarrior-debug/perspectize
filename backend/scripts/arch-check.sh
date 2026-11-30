@@ -14,16 +14,43 @@
 # Needs: go-arch-lint (go install github.com/fe3dback/go-arch-lint@v1.19.2) and jq.
 set -u
 cd "$(dirname "$0")/.." || exit 2
-bin="$(command -v go-arch-lint || echo "$HOME/go/bin/go-arch-lint")"
+bin="${ARCH_LINT_BIN:-$(command -v go-arch-lint || echo "$HOME/go/bin/go-arch-lint")}" # override: tests
 [ -x "$bin" ] || { echo "go-arch-lint not found: go install github.com/fe3dback/go-arch-lint@v1.19.2"; exit 2; }
 
 current="$(mktemp)"
-trap 'rm -f "$current"' EXIT
-"$bin" check --project-path . --json 2>/dev/null |
-	jq -r '.Payload | ((.ExecutionWarnings // []) | map("CONFIG ERROR: " + .Text) | .[]),
-	       ((.ArchWarningsDeps // []) + (.ArchWarningsDeepScan // []) | map("\(.ComponentName) | \(.FileRelativePath | ltrimstr("/")) | \(.ResolvedImportName | sub("^github.com/CodeWarrior-debug/perspectize/backend/"; ""))") | .[]),
-	       ((.ArchWarningsNotMatched // []) | map("UNMATCHED FILE: \(.FileRelativePath // .)") | .[])' |
-	sort >"$current"
+raw="$(mktemp)"
+errs="$(mktemp)"
+trap 'rm -f "$current" "$raw" "$errs"' EXIT
+
+# Anything that leaves the result unread or incomplete must stop here: comparing a partial
+# result with the baseline would report ok.
+die() {
+	echo "FAIL $1"
+	head -20 "$errs" "$raw"
+	exit 2
+}
+
+# Exit 1 means "warnings found"; --max-warnings stops the default cap of 100 truncating them.
+"$bin" check --project-path . --json --max-warnings 32768 >"$raw" 2>"$errs"
+lint_status=$?
+[ "$lint_status" -le 1 ] || die "go-arch-lint failed (exit $lint_status)"
+
+# Import warnings and deep-scan (injected dependency) warnings have different shapes.
+jq -r --arg root "$PWD/" '
+	def short: sub("^github.com/CodeWarrior-debug/perspectize/backend/"; "");
+	.Payload
+	| if (type == "object" and has("ArchWarningsDeps")) then . else error("no check result") end
+	| ((.ExecutionWarnings // [])[] | "CONFIG ERROR: \(.Text)"),
+	  ((.ArchWarningsDeps // [])[] | "\(.ComponentName) | \(.FileRelativePath | ltrimstr("/")) | \(.ResolvedImportName | short)"),
+	  ((.ArchWarningsDeepScan // [])[] | "\(.Gate.ComponentName) | \(.Dependency.Injection.File | ltrimstr($root)) | deepscan: \(.Dependency.ComponentName) \(.Dependency.Name | short) into \(.Gate.MethodName)"),
+	  ((.ArchWarningsNotMatched // [])[] | "UNMATCHED FILE: \(.FileRelativePath // .)"),
+	  (if (.OmittedCount // 0) > 0 then "OMITTED \(.OmittedCount)" else empty end)
+' "$raw" >"$current" 2>>"$errs" || die "could not read go-arch-lint output"
+jq -e . "$raw" >/dev/null 2>&1 || die "could not read go-arch-lint output"
+omitted="$(sed -n 's/^OMITTED //p' "$current")"
+[ -z "$omitted" ] || die "go-arch-lint omitted $omitted warnings"
+[ "$lint_status" -eq 0 ] || [ -s "$current" ] || die "go-arch-lint failed (exit 1 with nothing reported)"
+sort -o "$current" "$current"
 
 # B7: no time.Now() in services or repositories (inject a clock). B8: wrap with %w, not %v, in services and
 # repositories; never branch on error text. Test files are exempt. Keyed on rule | file | trimmed line.
