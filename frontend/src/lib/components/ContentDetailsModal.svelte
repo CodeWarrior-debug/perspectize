@@ -161,17 +161,16 @@
 
 	const updateSourceData = useUpdateSourceData();
 
-	// Lazy-loaded on demand — see useContentAggregates's doc comment. Keyed off
-	// the currently-open content's id, so it only fetches while the modal is
-	// actually open for a given item (re-runs if the id changes while open).
+	// Lazy-loaded for the open content only (see useContentAggregates). Pending is also true while disabled, hence the gate.
 	const aggregatesQuery = useContentAggregates(() => (open ? (content?.id ?? null) : null));
+	const aggregatesLoading = $derived(open && content?.id != null && aggregatesQuery.isPending);
 	// The "Imported from" row waits for this viewer-scoped query: absent while loading, on error, or when null.
 	const importedFrom = $derived(aggregatesQuery.data?.contentByID?.importedFrom ?? null);
 	const perspectiveCountDisplay = $derived(
-		aggregatesQuery.isLoading ? '…' : (aggregatesQuery.data?.contentByID?.perspectiveCount ?? 0).toString(),
+		aggregatesLoading ? '…' : (aggregatesQuery.data?.contentByID?.perspectiveCount ?? 0).toString(),
 	);
 	const averageRatingDisplay = $derived.by(() => {
-		if (aggregatesQuery.isLoading) return '…';
+		if (aggregatesLoading) return '…';
 		const avg = aggregatesQuery.data?.contentByID?.averageRating;
 		return avg === null || avg === undefined ? '—' : ratingToDisplay(avg);
 	});
@@ -179,7 +178,7 @@
 	// over, since that can be fewer than the perspective count (Quality is an
 	// optional field on a perspective).
 	const qualityRatingCountTooltip = $derived.by(() => {
-		if (aggregatesQuery.isLoading) return 'Loading…';
+		if (aggregatesLoading) return 'Loading…';
 		const count = aggregatesQuery.data?.contentByID?.qualityRatingCount ?? 0;
 		return count === 1 ? '1 quality rating' : `${count} quality ratings`;
 	});
@@ -529,9 +528,9 @@
 				{#if isWebPage && parentSite}
 					<p class="mt-3.5 border-t border-border pt-3.5 text-[13px] text-muted-foreground">
 						Part of
-						<a class="text-primary underline underline-offset-2" href={libraryContentHref(parentSite.id)}
-							>{parentSite.name}</a
-						>
+						<a class="text-primary underline underline-offset-2" href={libraryContentHref(parentSite.id)}>
+							{parentSite.name}
+						</a>
 					</p>
 				{/if}
 
@@ -548,16 +547,16 @@
 							<ul class="mt-2 flex flex-col gap-2">
 								{#each websitePages.data.content.items as page (page.id)}
 									<li class="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-										<a class="text-primary underline underline-offset-2" href={libraryContentHref(page.id)}
-											>{page.name}</a
-										>
+										<a class="text-primary underline underline-offset-2" href={libraryContentHref(page.id)}>
+											{page.name}
+										</a>
 										{#if page.publishedAt}
 											<span class="text-muted-foreground">{formatDate(page.publishedAt)}</span>
 										{/if}
 										{#if webPageRolesOf({ url: page.url, webPage: page.webPage }).length}
-											<span class="text-muted-foreground"
-												>{webPageRolesLabel(webPageRolesOf({ url: page.url, webPage: page.webPage }))}</span
-											>
+											<span class="text-muted-foreground">
+												{webPageRolesLabel(webPageRolesOf({ url: page.url, webPage: page.webPage }))}
+											</span>
 										{/if}
 									</li>
 								{/each}

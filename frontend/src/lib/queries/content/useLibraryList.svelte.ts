@@ -80,7 +80,7 @@ export function useLibraryList(params: () => GridParams) {
 		},
 		/** The first load, or another page loading behind the previous one (placeholder data). */
 		get loading() {
-			return query.isLoading || query.isPlaceholderData;
+			return query.isPending || query.isPlaceholderData;
 		},
 		get isPending() {
 			return query.isPending;

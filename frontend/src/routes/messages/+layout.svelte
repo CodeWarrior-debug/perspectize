@@ -23,7 +23,7 @@
 			threads={threadsQuery.data?.messageThreads ?? []}
 			{myUserId}
 			{activeThreadId}
-			loading={threadsQuery.isLoading}
+			loading={threadsQuery.isPending}
 			onNewThread={() => (dialogOpen = true)}
 		/>
 	</div>
