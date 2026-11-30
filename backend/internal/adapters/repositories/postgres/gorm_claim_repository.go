@@ -27,25 +27,38 @@ WHERE c.id = ANY(CAST(? AS bigint[])) AND c.content_type = ? AND (
                   OR k.custom_fields -> 'relatedContentIds' @> to_jsonb(c.id)))
 )`
 
-// CreateClaim inserts a claim. With linked IDs it runs in one transaction: the
-// linked rows are locked FOR KEY SHARE and checked for readability by the author,
-// so a concurrent edit of a linked claim waits for this insert to commit.
-// The linked IDs are written to custom_fields under relatedContentIds.
-func (r *GormContentRepository) CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error) {
-	if len(uniqueInts(linkedIDs)) == 0 {
+// CreateClaim inserts a claim. relatedIDs are stored as its relatedContentIds,
+// at most MaxClaimRelatedItems. The parent in response.parentContentId is locked
+// and checked like a related ID, but it is not stored as a related link. With no
+// related IDs and no parent it is a plain insert. Otherwise it runs in one
+// transaction: the linked rows are locked FOR KEY SHARE, so an edit of one of
+// them waits for this insert to commit.
+func (r *GormContentRepository) CreateClaim(ctx context.Context, claim *domain.Content, relatedIDs []int) (*domain.Content, error) {
+	related := uniqueInts(relatedIDs)
+	if len(related) > domain.MaxClaimRelatedItems {
+		return nil, fmt.Errorf("%w: a claim can link at most %d items", domain.ErrInvalidInput, domain.MaxClaimRelatedItems)
+	}
+	parent, hasParent := claimParentID(claim.Response)
+	if len(related) == 0 && !hasParent {
 		return r.Create(ctx, claim)
+	}
+	linked := related
+	if hasParent {
+		linked = append(append([]int(nil), related...), parent)
 	}
 	var created *ContentModel
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := lockReadableLinks(tx, linkedIDs, claim.AddedByUserID); err != nil {
-			return err
-		}
-		fields, err := withRelatedLinks(claim.CustomFields, linkedIDs)
-		if err != nil {
+		if err := lockReadableLinks(tx, linked, claim.AddedByUserID); err != nil {
 			return err
 		}
 		model := contentDomainToModel(claim)
-		model.CustomFields = fields
+		if len(related) > 0 {
+			fields, err := withRelatedLinks(claim.CustomFields, related)
+			if err != nil {
+				return err
+			}
+			model.CustomFields = fields
+		}
 		if err := tx.Create(model).Error; err != nil {
 			return fmt.Errorf("failed to insert claim: %w", err)
 		}
@@ -220,6 +233,8 @@ func claimEditValues(tx *gorm.DB, current *ContentModel, ownerID int, change dom
 	for k, v := range change.Set {
 		set[k] = v
 	}
+	// The repository owns the related key: a Set entry for it is dropped.
+	delete(set, domain.ClaimRelatedKey)
 	remove := append([]string(nil), change.Remove...)
 	if change.Related != nil {
 		merged, err := mergedRelatedLinks(tx, current, ownerID, *change.Related)
@@ -243,7 +258,8 @@ func claimEditValues(tx *gorm.DB, current *ContentModel, ownerID int, change dom
 		fieldsExpr += " - ?"
 		fieldsArgs = append(fieldsArgs, key)
 	}
-	fieldsExpr = "(" + fieldsExpr + ") || ?::jsonb"
+	// NULL, not '{}', when no keys remain: NULL means unset (see the JSONB convention).
+	fieldsExpr = "NULLIF((" + fieldsExpr + ") || ?::jsonb, '{}'::jsonb)"
 	fieldsArgs = append(fieldsArgs, string(setJSON))
 
 	values := map[string]any{
@@ -306,6 +322,17 @@ func unreadableStoredLinks(tx *gorm.DB, stored, sent []int, viewerID int) ([]int
 		}
 	}
 	return kept, nil
+}
+
+// claimParentID reads response.parentContentId, the content a claim is filed under.
+func claimParentID(response json.RawMessage) (int, bool) {
+	var body struct {
+		ParentContentID *int `json:"parentContentId"`
+	}
+	if json.Unmarshal(response, &body) != nil || body.ParentContentID == nil {
+		return 0, false
+	}
+	return *body.ParentContentID, true
 }
 
 // storedRelatedIDs reads the relatedContentIds a claim holds. A missing or

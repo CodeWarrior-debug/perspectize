@@ -20,8 +20,10 @@ func TestCreateClaim(t *testing.T) {
 	parentID := h.content(userID, "claim-parent")
 	h.warm(token)
 
-	// SELECT parent, INSERT
-	data := h.roundTrips(2, token, `mutation($input: CreateClaimInput!) { createClaim(input: $input) { id name } }`, map[string]any{
+	// SELECT parent (service), BEGIN, SELECT parent FOR KEY SHARE (repository
+	// lock-and-verify), INSERT, COMMIT. The lock keeps an edit of the parent
+	// from slipping past a claim filed under it.
+	data := h.roundTrips(5, token, `mutation($input: CreateClaimInput!) { createClaim(input: $input) { id name } }`, map[string]any{
 		"input": map[string]any{"text": "the sky is blue", "userID": userID, "parentContentID": parentID},
 	})
 	c := decode[struct {

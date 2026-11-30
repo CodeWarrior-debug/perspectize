@@ -31,10 +31,12 @@ type ContentRepository interface {
 	// updated row. A missing row, or a private row the viewer doesn't own, is
 	// domain.ErrNotFound.
 	UpdatePrimaryCategoryID(ctx context.Context, contentID int, categoryID *int, viewerID int) (*domain.Content, error)
-	// CreateClaim inserts a claim. linkedIDs become its relatedContentIds; each
-	// must be readable by the claim's author, or the error wraps
+	// CreateClaim inserts a claim. relatedIDs are stored as its relatedContentIds,
+	// at most domain.MaxClaimRelatedItems. The parent in response.parentContentId
+	// is checked like a related ID but is not stored as a related link. Each ID
+	// must be readable by the claim's author; a missing or unreadable one wraps
 	// domain.ErrInvalidInput and nothing is inserted.
-	CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error)
+	CreateClaim(ctx context.Context, claim *domain.Content, relatedIDs []int) (*domain.Content, error)
 	// UpdateClaim rewrites an owned claim in one transaction. It locks the row,
 	// refuses with domain.ErrClaimHasOthers if others depend on it, then calls
 	// build with the locked row and writes the returned change. build's error
