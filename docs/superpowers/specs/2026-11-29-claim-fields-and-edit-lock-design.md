@@ -60,8 +60,9 @@ No migration. Two keys in the claim's `custom_fields`: `contextHtml` and `relate
 
 ## Removing the dates
 
-- `effectiveDate` and `evaluateBy` stay on both inputs, marked deprecated and **ignored**. A later PR removes them.
-- Create stores no date. Update leaves any stored date exactly as it is, including `evaluateBy`, which today is cleared when omitted.
+- `effectiveDate` and `evaluateBy` stay on both inputs, marked deprecated. A later PR removes them.
+- A date that is sent is still saved, because the old form stays live until the frontend ships and must not report success while dropping an edit.
+- A missing date is never filled in. Create stores none; update leaves any stored date as it is, including `evaluateBy`, which today is cleared when omitted. What the old form sends for a cleared date is to be checked while planning.
 - Saved dates stay in the database and are no longer shown: the form, the Declare list, the two Library columns with their tooltips and print styles.
 
 ## Edit lock
@@ -113,13 +114,13 @@ If a save fails because the claim became locked meanwhile, the form keeps the ty
 
 ## Delivery
 
-1. **Backend:** new inputs and fields, dates ignored and preserved, edit lock. It ships first, because the frontend deploys separately and must not ask for fields the server lacks.
+1. **Backend:** new inputs and fields, no date defaults and stored dates preserved, edit lock. It ships first, because the frontend deploys separately and must not ask for fields the server lacks.
 2. **Frontend:** the Declare view and form, related-item picker, removal of date inputs and columns. Closes #912.
 3. **Cleanup:** remove the deprecated date inputs.
 
 ## Testing
 
-- Backend: each dependency kind locks; the owner's own do not; the lock lifts when the last one goes; a concurrent dependency cannot slip past; stored dates survive an update; related IDs never leak through `customFields`; context is sanitised.
+- Backend: each dependency kind locks; the owner's own do not; the lock lifts when the last one goes; a concurrent dependency cannot slip past; a sent date is saved; no date is filled in by default; stored dates survive an update that omits them; related IDs never leak through `customFields`; context is sanitised.
 - Frontend, one test per state: view editable, view locked, edit, new, save refused by a lock, length warning, over the limit, search with more than five matches, pasted link.
 
 ## Later
