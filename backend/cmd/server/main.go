@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -342,25 +343,29 @@ func main() {
 		IdleTimeout:  60 * time.Second,
 	}
 
-	// Graceful shutdown
-	go func() {
-		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-		<-sigChan
+	// Graceful shutdown. Releasing the signal handler once the first signal
+	// arrives lets a second one kill a process that is stuck draining.
+	signalCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopSignals()
+	context.AfterFunc(signalCtx, func() {
+		stopSignals()
 		slog.Info("shutting down gracefully")
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := server.Shutdown(ctx); err != nil {
-			slog.Error("shutdown failed", "error", err)
-		}
-	}()
+	})
 
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatalf("Failed to start server: %v", err)
+	}
 	slog.Info("server running", "addr", addr)
 	if !production {
 		slog.Info("GraphQL Playground available", "url", fmt.Sprintf("http://localhost%s/", addr))
 	}
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("Failed to start server: %v", err)
+	if err := serveUntilDone(signalCtx, server, ln, shutdownTimeout); err != nil {
+		if signalCtx.Err() == nil {
+			log.Fatalf("Server failed: %v", err) // nobody asked it to stop
+		}
+		// Not fatal: the deferred cleanup still has to run.
+		slog.Error("shutdown did not finish cleanly", "error", err)
 	}
 }
 
