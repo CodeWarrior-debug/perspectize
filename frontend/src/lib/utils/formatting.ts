@@ -1,9 +1,9 @@
 import { descriptorFor } from '#lib/contentTypes/registry.js';
 import { bookSubjects } from './bookFormatting';
 import type { LengthDisplay } from '#lib/queries/content/index.js';
+import { EMPTY_VALUE } from './emptyValue';
 
-/** The one "no value" glyph for grid cells; keep new formatters on it. */
-export const EMPTY_VALUE = '—';
+export { EMPTY_VALUE };
 
 /**
  * Convert length + lengthUnits to display format, to the source's precision
