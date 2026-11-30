@@ -10,7 +10,6 @@ B7 | internal/adapters/repositories/postgres/gorm_category_repository.go | model
 B7 | internal/adapters/repositories/postgres/gorm_content_repository.go | "updated_at": time.Now(),
 B7 | internal/adapters/repositories/postgres/gorm_import_job_repository.go | values["imported_at"] = time.Now().UTC()
 B7 | internal/core/services/build_info_service.go | startedAt: time.Now().UTC(),
-B7 | internal/core/services/content_service.go | effective := time.Now().UTC().Format(claimDateLayout)
 B7 | internal/core/services/content_service.go | return time.Now()
 B7 | internal/core/services/messaging_service.go | if err := s.threadRepo.SetLeft(ctx, threadID, actorUserID, time.Now()); err != nil {
 B7 | internal/core/services/messaging_service.go | tombstoned, err := s.msgRepo.SoftDelete(ctx, messageID, actorUserID, time.Now().UTC())
