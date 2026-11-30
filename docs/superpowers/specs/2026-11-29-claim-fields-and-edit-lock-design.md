@@ -1,6 +1,6 @@
 # Claim fields and edit lock
 
-Date: 2026-11-29. Status: draft, awaiting owner review.
+Date: 2026-11-29. Status: approved by the owner.
 
 Scope: what a claim holds, what the Declare form asks for, and when a claim can be edited. It is **not** the ranked Declare view (claims with related claims and questions), which still waits on the relationships work. It amends [the claim content type spec](2026-10-23-claim-content-type-design.md). Related: [issue #912](https://github.com/CodeWarrior-debug/perspectize/issues/912), [editing judge intent](../../../project-management/intents/editing-judge.md).
 
@@ -26,7 +26,7 @@ People type plain text. The server keeps writing `response.html` (the escaped te
 | Field | Required | Rules |
 |---|---|---|
 | Claim | yes | Existing rules: at least two words, at most 300 characters |
-| Context and clarification | no | HTML, cleaned with the existing review sanitiser |
+| Context and clarification | no | HTML, cleaned with the existing review sanitiser, at most 20,000 characters |
 | Related items | no | Up to 50 content IDs, no duplicates, not the claim itself |
 | Public or private | yes | Public by default, as today |
 
@@ -96,9 +96,12 @@ The Declare list needs an "is locked" flag per claim, computed in one batched qu
 - A lock caused only by a private perspective shows that one exists, though not whose. Delete already does this. It is an exception to the existence-leak rule in [ADR 0002](../../adr/0002-sharing-model.md).
 - Responses to perspectives (ADR 0002) attach to a perspective, which already locks the claim.
 
+### Delete
+
+Delete is blocked by the same four dependencies as the lock, with "keep as anonymous" as the alternative. An anonymous claim has no one who can edit it.
+
 ### Not changed
 
-- **Delete:** still blocked by others' perspectives and plan items, with "keep as anonymous" as the alternative. An anonymous claim has no one who can edit it.
 - **Category:** anyone who can see a claim can set its category today. This is treated as filing, not editing.
 
 ## Screen states
@@ -129,9 +132,3 @@ If a save fails because the claim became locked meanwhile, the form keeps the ty
 - Defined terms (see the content types glossary), so a word such as "sandwich" can be pinned down.
 - Relationship type and comment on a related item, including marking a source.
 - The [editing judge](../../../project-management/intents/editing-judge.md), which lets a good change through on a locked claim.
-
-## Open questions
-
-1. Is 80 characters the right warning point?
-2. Should context have a length limit?
-3. Delete ignores links from other claims and child content today. Should it use the same dependency list as the lock?
