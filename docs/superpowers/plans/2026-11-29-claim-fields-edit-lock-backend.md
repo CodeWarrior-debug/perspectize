@@ -26,7 +26,13 @@
 - Repo rules (`backend/CLAUDE.md`): files in `.size-ceilings.txt` may only shrink; `.arch-baseline.txt` may only shrink (`scripts/arch-check.sh --update` after fixing one); every new repository method has a `querycount` assertion; batch lookups use `= ANY(CAST(? AS bigint[]))` with `intsToArray`. One shell command per Bash call. Run `gofmt -l .` before each commit. Conventional Commits.
 - Comments say what and why; no ticket numbers or history.
 
-**Local database for integration tests** (SKIP is not a pass; confirm with `-v`): follow the pattern in `internal/adapters/repositories/postgres/gorm_user_todo_integration_test.go` (it only accepts a local database; read `openLocalUserTodoTestDB` for the allowed host and name) and `test/roundtrips/harness_test.go`. Use the demo stack's Postgres on `localhost:5434` (`demo`/`demo`) or any local Postgres, in a throwaway database migrated with the repo's `migrate` binary and an explicit local `-database` URL. If no local Postgres can be started, report BLOCKED; do not skip the tests.
+**Tests and databases:** `DATABASE_URL` in the shell may point at the shared database. **Every `go test` command, including each bare one written below, must be prefixed** with this local URL, and nothing else:
+
+```
+DATABASE_URL="postgres://demo:demo@localhost:5441/testdb?sslmode=disable" go test -p 1 ...
+```
+
+That database is already running and migrated. Do not run `migrate`, do not start or stop Docker, and do not print environment variables. DB tests must PASS, not SKIP (confirm with `-v`). If the database is unreachable, report BLOCKED.
 
 ## Review Focus
 
@@ -72,6 +78,7 @@ AnonymizeOwnedClaim(ctx context.Context, id, ownerID int) error // unchanged
 `ErrClaimHasOthers` is reused for the lock; reword its comment and message to `others depend on this claim`. A linked ID that is missing or not readable by the author wraps `domain.ErrInvalidInput` with `related content not found`.
 
 **Behaviour:**
+- A non-nil `Related` whose merged total (sent plus kept hidden links) exceeds `MaxClaimRelatedItems` wraps `domain.ErrInvalidInput` and writes nothing; cover it in `TestUpdateClaim_Related`.
 - `UpdateClaim`, one transaction: `SELECT ... FOR UPDATE` the row scoped by id, owner and claim type (none → `ErrNotFound`); run the dependency check (any → `ErrClaimHasOthers`); call `build` with the locked row; if `Related` is non-nil, lock and verify the newly added IDs, and when the list is non-empty also keep stored IDs that still exist but the owner cannot read; write name, merged `response`, `custom_fields` (`(COALESCE(..) - Remove) || Set`), privacy, `updated_at`, with `clause.Returning{}`. `build`'s error aborts unchanged.
 - Lock-and-verify linked IDs: one `SELECT id ... WHERE id = ANY(..) AND <contentAudience.readableSQL> FOR KEY SHARE`; fewer rows than IDs is the invalid-input error. Needed because a related link and a claim's parent have no foreign key.
 - `CreateClaim`: same lock-and-verify for `linkedIDs`, then insert, one transaction; no linked IDs → plain insert.
@@ -111,7 +118,7 @@ WHERE c.id = ANY(CAST(? AS bigint[])) AND c.content_type = ? AND (
 ### Task 2: Service rules for dates, context and related items
 
 **Files:**
-- Create: `backend/internal/core/services/content_claim_fields.go` (move `normalizeClaimText`, `claimDates`, `claimCustomFields`, `claimHTML` and add the new helpers here; `content_service.go` must shrink)
+- Create: `backend/internal/core/services/content_claim_fields.go` (move `normalizeClaimText`, `claimDates`, `claimCustomFields`, `claimHTML` and add the new helpers here; `content_service.go` must shrink. Move only free functions: the `ContentService` claim methods stay in `content_service.go`, because `.arch-baseline.txt` is keyed by file and a moved method counts as a new violation)
 - Modify: `content_service.go`, `core/ports/services/content_service.go`
 - Test: `backend/test/services/content_service_claim_test.go` (add cases; update ones that expect a defaulted date)
 
@@ -169,6 +176,7 @@ isLocked: Boolean
 
 - `UpdateClaimInput.evaluateBy` becomes `omittable: true` in `gqlgen.yml` (explicit null → `ClearEvaluateBy`). Mark `effectiveDate` and `evaluateBy` on both inputs deprecated in their schema descriptions and fix the "defaults to today" comments.
 - `domainToModel` moves `contextHtml` and `relatedContentIds` out of `customFields` (an emptied map → null) into `ContextHtml` and a `RelatedContentIDs []int` extra field.
+- The stripping logic lives in `content_claim_fields.go`; `domainToModel` changes by a single call.
 - `relatedContent` loads with `ContentByID.LoadAll` (one batch), filtered by `canViewContent`, missing ids skipped.
 - New loader `ClaimLockedByID *dataloadgen.Loader[int, bool]`; the resolver returns null without loading unless the viewer is the claim's owner.
 - Errors: `ErrClaimHasOthers` from update → `CLAIM_LOCKED`; from delete → `CLAIM_HAS_OTHERS`, both with the Global Constraints copy.
