@@ -152,6 +152,7 @@ func (s *ImportService) prefetchedPage(it *domain.ImportItem, details domain.Imp
 		Title:         &title,
 		Description:   it.Facts.Summary,
 		ImageURL:      it.Facts.ThumbnailURL,
+		Labels:        it.Facts.Labels,
 		Fetch:         domain.WebPageFetch{Status: domain.FetchStatusImported, At: s.now()},
 	}
 	if it.Facts.PublishedAt != nil {

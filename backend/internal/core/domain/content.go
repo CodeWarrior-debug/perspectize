@@ -85,6 +85,7 @@ type WebPageMeta struct {
 	PublishedAt   *string       `json:"publishedAt"`
 	Roles         []WebPageRole `json:"webPageRoles"`
 	Author        *string       `json:"author"`
+	Labels        []string      `json:"labels,omitempty"`
 	Lang          *string       `json:"lang"`
 	Fetch         WebPageFetch  `json:"fetch"`
 	// DeclaredCanonical is the page's <link rel=canonical>, absolute. It drives

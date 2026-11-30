@@ -362,6 +362,11 @@ type ImportItemDetails struct {
 	Language    *string          `json:"language,omitempty"`
 }
 
+type ImportItemLabelsInput struct {
+	ExternalID string   `json:"externalId"`
+	Labels     []string `json:"labels"`
+}
+
 type ImportItemsInput struct {
 	JobID   int   `json:"jobId"`
 	ItemIds []int `json:"itemIds"`
@@ -629,6 +634,17 @@ type SendMessageInput struct {
 	ThreadID    string `json:"threadId"`
 	Body        string `json:"body"`
 	ClientNonce string `json:"clientNonce"`
+}
+
+type SetImportItemLabelsInput struct {
+	SourceID int                      `json:"sourceId"`
+	Items    []*ImportItemLabelsInput `json:"items"`
+}
+
+type SetImportItemLabelsResult struct {
+	ItemsUpdated       int      `json:"itemsUpdated"`
+	PagesUpdated       int      `json:"pagesUpdated"`
+	UnknownExternalIds []string `json:"unknownExternalIds"`
 }
 
 type SetImportItemsExcludedInput struct {

@@ -397,6 +397,7 @@ type ComplexityRoot struct {
 		ReorderUserTodoList             func(childComplexity int, listID int, todoIds []int) int
 		ReviewImportJob                 func(childComplexity int, input model.ReviewImportJobInput) int
 		SendMessage                     func(childComplexity int, input model.SendMessageInput) int
+		SetImportItemLabels             func(childComplexity int, input model.SetImportItemLabelsInput) int
 		SetImportItemsExcluded          func(childComplexity int, input model.SetImportItemsExcludedInput) int
 		SetOnboardingDisplayNextSession func(childComplexity int, displayNextSession bool) int
 		SetPassageDisplayTitle          func(childComplexity int, input model.SetPassageDisplayTitleInput) int
@@ -529,6 +530,12 @@ type ComplexityRoot struct {
 		LastReadSeq func(childComplexity int) int
 		ThreadID    func(childComplexity int) int
 		UserID      func(childComplexity int) int
+	}
+
+	SetImportItemLabelsResult struct {
+		ItemsUpdated       func(childComplexity int) int
+		PagesUpdated       func(childComplexity int) int
+		UnknownExternalIds func(childComplexity int) int
 	}
 
 	StreamReset struct {
@@ -729,6 +736,7 @@ type MutationResolver interface {
 	SetImportItemsExcluded(ctx context.Context, input model.SetImportItemsExcludedInput) (int, error)
 	CloseImportJob(ctx context.Context, input model.CloseImportJobInput) (*model.ImportJob, error)
 	StageImportFromFile(ctx context.Context, input model.StageImportFromFileInput) (*model.ImportJob, error)
+	SetImportItemLabels(ctx context.Context, input model.SetImportItemLabelsInput) (*model.SetImportItemLabelsResult, error)
 	ImportItems(ctx context.Context, input model.ImportItemsInput) (*model.ImportItemsResult, error)
 	CreateMessageThread(ctx context.Context, input model.CreateMessageThreadInput) (*model.MessageThread, error)
 	SendMessage(ctx context.Context, input model.SendMessageInput) (*model.Message, error)
@@ -2509,6 +2517,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SendMessage(childComplexity, args["input"].(model.SendMessageInput)), true
+	case "Mutation.setImportItemLabels":
+		if e.ComplexityRoot.Mutation.SetImportItemLabels == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setImportItemLabels_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetImportItemLabels(childComplexity, args["input"].(model.SetImportItemLabelsInput)), true
 	case "Mutation.setImportItemsExcluded":
 		if e.ComplexityRoot.Mutation.SetImportItemsExcluded == nil {
 			break
@@ -3299,6 +3318,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ReadReceiptChanged.UserID(childComplexity), true
 
+	case "SetImportItemLabelsResult.itemsUpdated":
+		if e.ComplexityRoot.SetImportItemLabelsResult.ItemsUpdated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SetImportItemLabelsResult.ItemsUpdated(childComplexity), true
+	case "SetImportItemLabelsResult.pagesUpdated":
+		if e.ComplexityRoot.SetImportItemLabelsResult.PagesUpdated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SetImportItemLabelsResult.PagesUpdated(childComplexity), true
+	case "SetImportItemLabelsResult.unknownExternalIds":
+		if e.ComplexityRoot.SetImportItemLabelsResult.UnknownExternalIds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SetImportItemLabelsResult.UnknownExternalIds(childComplexity), true
+
 	case "StreamReset.threadId":
 		if e.ComplexityRoot.StreamReset.ThreadID == nil {
 			break
@@ -3845,10 +3883,12 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateUserTodoInput", ec.unmarshalInputCreateUserTodoInput),
 			graphql.NewInputUnmarshaler("CreateUserTodoListInput", ec.unmarshalInputCreateUserTodoListInput),
 			graphql.NewInputUnmarshaler("FeelingInput", ec.unmarshalInputFeelingInput),
+			graphql.NewInputUnmarshaler("ImportItemLabelsInput", ec.unmarshalInputImportItemLabelsInput),
 			graphql.NewInputUnmarshaler("ImportItemsInput", ec.unmarshalInputImportItemsInput),
 			graphql.NewInputUnmarshaler("PerspectiveFilter", ec.unmarshalInputPerspectiveFilter),
 			graphql.NewInputUnmarshaler("ReviewImportJobInput", ec.unmarshalInputReviewImportJobInput),
 			graphql.NewInputUnmarshaler("SendMessageInput", ec.unmarshalInputSendMessageInput),
+			graphql.NewInputUnmarshaler("SetImportItemLabelsInput", ec.unmarshalInputSetImportItemLabelsInput),
 			graphql.NewInputUnmarshaler("SetImportItemsExcludedInput", ec.unmarshalInputSetImportItemsExcludedInput),
 			graphql.NewInputUnmarshaler("SetPassageDisplayTitleInput", ec.unmarshalInputSetPassageDisplayTitleInput),
 			graphql.NewInputUnmarshaler("SetPrimaryCategoryInput", ec.unmarshalInputSetPrimaryCategoryInput),
@@ -4728,7 +4768,7 @@ type ImportItem {
   # commentCount, rating (0-10), ratingCount, ratingSource (e.g. "TMDB"),
   # chapterCount, hasCaptions, genres, topCast (up to 3 top-billed),
   # popularity (TMDB), reviewCount, revenue and budget (USD), thumbnailUrl,
-  # webPageRoles (e.g. ["BLOG_POST"]), wordCount.
+  # webPageRoles (e.g. ["BLOG_POST"]), wordCount, labels (the source author's own).
   facts: JSON!
   # Marked "don't import" (by anyone, until the import is closed): can't be imported.
   excluded: Boolean!
@@ -4879,6 +4919,24 @@ input StageImportItemInput {
   details: JSON
 }
 
+input ImportItemLabelsInput {
+  externalId: String!
+  # At most 10, each 1-60 characters. [] removes the item's labels.
+  labels: [String!]!
+}
+
+input SetImportItemLabelsInput {
+  sourceId: IntID!
+  # 1 to 5,000 entries; one bad entry refuses them all.
+  items: [ImportItemLabelsInput!]!
+}
+
+type SetImportItemLabelsResult {
+  itemsUpdated: Int!
+  pagesUpdated: Int!
+  unknownExternalIds: [String!]!
+}
+
 input StageImportFromFileInput {
   # The import's name.
   name: String!
@@ -4981,6 +5039,8 @@ type Mutation {
   # Admin only: stage a file of candidates as an approved import with one READY
   # source. The whole file is checked first; one bad row refuses it, naming the row.
   stageImportFromFile(input: StageImportFromFileInput!): ImportJob! @auth
+  # Admin only. Sets labels on staged rows and on the pages imported from them.
+  setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult! @auth
   # Queues the picked rows and imports them in the background as the caller.
   importItems(input: ImportItemsInput!): ImportItemsResult! @auth
 }
@@ -6117,6 +6177,18 @@ func (ec *executionContext) childFields_Perspective(ctx context.Context, field g
 	return nil, fmt.Errorf("no field named %q was found under type Perspective", field.Name)
 }
 
+func (ec *executionContext) childFields_SetImportItemLabelsResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "itemsUpdated":
+		return ec.fieldContext_SetImportItemLabelsResult_itemsUpdated(ctx, field)
+	case "pagesUpdated":
+		return ec.fieldContext_SetImportItemLabelsResult_pagesUpdated(ctx, field)
+	case "unknownExternalIds":
+		return ec.fieldContext_SetImportItemLabelsResult_unknownExternalIds(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SetImportItemLabelsResult", field.Name)
+}
+
 func (ec *executionContext) childFields_ThreadParticipant(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "user":
@@ -6989,6 +7061,20 @@ func (ec *executionContext) field_Mutation_sendMessage_args(ctx context.Context,
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (model.SendMessageInput, error) {
 			return ec.unmarshalNSendMessageInput2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐSendMessageInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setImportItemLabels_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.SetImportItemLabelsInput, error) {
+			return ec.unmarshalNSetImportItemLabelsInput2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐSetImportItemLabelsInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -15256,6 +15342,63 @@ func (ec *executionContext) fieldContext_Mutation_stageImportFromFile(ctx contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setImportItemLabels(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setImportItemLabels(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetImportItemLabels(ctx, fc.Args["input"].(model.SetImportItemLabelsInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Auth == nil {
+					var zeroVal *model.SetImportItemLabelsResult
+					return zeroVal, errors.New("directive auth is not implemented")
+				}
+				return ec.Directives.Auth(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.SetImportItemLabelsResult) graphql.Marshaler {
+			return ec.marshalNSetImportItemLabelsResult2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐSetImportItemLabelsResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setImportItemLabels(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SetImportItemLabelsResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setImportItemLabels_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_importItems(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -18628,6 +18771,75 @@ func (ec *executionContext) _ReadReceiptChanged_lastReadSeq(ctx context.Context,
 }
 func (ec *executionContext) fieldContext_ReadReceiptChanged_lastReadSeq(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ReadReceiptChanged", field, false, false, "IntID")
+}
+
+func (ec *executionContext) _SetImportItemLabelsResult_itemsUpdated(ctx context.Context, field graphql.CollectedField, obj *model.SetImportItemLabelsResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SetImportItemLabelsResult_itemsUpdated(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ItemsUpdated, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SetImportItemLabelsResult_itemsUpdated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SetImportItemLabelsResult", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SetImportItemLabelsResult_pagesUpdated(ctx context.Context, field graphql.CollectedField, obj *model.SetImportItemLabelsResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SetImportItemLabelsResult_pagesUpdated(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PagesUpdated, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SetImportItemLabelsResult_pagesUpdated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SetImportItemLabelsResult", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SetImportItemLabelsResult_unknownExternalIds(ctx context.Context, field graphql.CollectedField, obj *model.SetImportItemLabelsResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SetImportItemLabelsResult_unknownExternalIds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UnknownExternalIds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SetImportItemLabelsResult_unknownExternalIds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SetImportItemLabelsResult", field, false, false, "String")
 }
 
 func (ec *executionContext) _StreamReset_threadId(ctx context.Context, field graphql.CollectedField, obj *model.StreamReset) (ret graphql.Marshaler) {
@@ -23423,6 +23635,55 @@ func UnmarshalFeelingInput(ctx context.Context, raw any) (model.FeelingInput, er
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputImportItemLabelsInput(ctx context.Context, obj any) (model.ImportItemLabelsInput, error) {
+	var it model.ImportItemLabelsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"externalId", "labels"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "externalId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("externalId"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExternalID = data
+		case "labels":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labels"))
+			data, err := ec.unmarshalNString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Labels = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalImportItemLabelsInput unmarshals raw into the ImportItemLabelsInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalImportItemLabelsInput(ctx context.Context, raw any) (model.ImportItemLabelsInput, error) {
+	var out model.ImportItemLabelsInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ImportItemLabelsInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputImportItemsInput(ctx context.Context, obj any) (model.ImportItemsInput, error) {
 	var it model.ImportItemsInput
 	if obj == nil {
@@ -23637,6 +23898,55 @@ func (ec *executionContext) unmarshalInputSendMessageInput(ctx context.Context, 
 func UnmarshalSendMessageInput(ctx context.Context, raw any) (model.SendMessageInput, error) {
 	var out model.SendMessageInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "SendMessageInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputSetImportItemLabelsInput(ctx context.Context, obj any) (model.SetImportItemLabelsInput, error) {
+	var it model.SetImportItemLabelsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"sourceId", "items"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "sourceId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sourceId"))
+			data, err := ec.unmarshalNIntID2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SourceID = data
+		case "items":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("items"))
+			data, err := ec.unmarshalNImportItemLabelsInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐImportItemLabelsInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Items = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSetImportItemLabelsInput unmarshals raw into the SetImportItemLabelsInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSetImportItemLabelsInput(ctx context.Context, raw any) (model.SetImportItemLabelsInput, error) {
+	var out model.SetImportItemLabelsInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SetImportItemLabelsInput", raw, &out)
 	return out, err
 }
 
@@ -26914,6 +27224,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setImportItemLabels":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setImportItemLabels(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "importItems":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_importItems(ctx, field)
@@ -27786,6 +28103,49 @@ func (ec *executionContext) _ReadReceiptChanged(ctx context.Context, sel ast.Sel
 			}
 		case "lastReadSeq":
 			out.Values[i] = ec._ReadReceiptChanged_lastReadSeq(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var setImportItemLabelsResultImplementors = []string{"SetImportItemLabelsResult"}
+
+func (ec *executionContext) _SetImportItemLabelsResult(ctx context.Context, sel ast.SelectionSet, obj *model.SetImportItemLabelsResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, setImportItemLabelsResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SetImportItemLabelsResult")
+		case "itemsUpdated":
+			out.Values[i] = ec._SetImportItemLabelsResult_itemsUpdated(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pagesUpdated":
+			out.Values[i] = ec._SetImportItemLabelsResult_pagesUpdated(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unknownExternalIds":
+			out.Values[i] = ec._SetImportItemLabelsResult_unknownExternalIds(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -29315,6 +29675,25 @@ func (ec *executionContext) marshalNImportItem2ᚖgithubᚗcomᚋCodeWarriorᚑd
 	return ec._ImportItem(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNImportItemLabelsInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐImportItemLabelsInputᚄ(ctx context.Context, v any) ([]*model.ImportItemLabelsInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.ImportItemLabelsInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNImportItemLabelsInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐImportItemLabelsInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNImportItemLabelsInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐImportItemLabelsInput(ctx context.Context, v any) (*model.ImportItemLabelsInput, error) {
+	res, err := ec.unmarshalInputImportItemLabelsInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNImportItemsInput2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐImportItemsInput(ctx context.Context, v any) (model.ImportItemsInput, error) {
 	res, err := ec.unmarshalInputImportItemsInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -29887,6 +30266,19 @@ func (ec *executionContext) unmarshalNReviewImportJobInput2githubᚗcomᚋCodeWa
 func (ec *executionContext) unmarshalNSendMessageInput2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐSendMessageInput(ctx context.Context, v any) (model.SendMessageInput, error) {
 	res, err := ec.unmarshalInputSendMessageInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNSetImportItemLabelsInput2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐSetImportItemLabelsInput(ctx context.Context, v any) (model.SetImportItemLabelsInput, error) {
+	res, err := ec.unmarshalInputSetImportItemLabelsInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNSetImportItemLabelsResult2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐSetImportItemLabelsResult(ctx context.Context, sel ast.SelectionSet, v *model.SetImportItemLabelsResult) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SetImportItemLabelsResult!")
+		return graphql.Null
+	}
+	return ec._SetImportItemLabelsResult(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNSetImportItemsExcludedInput2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐSetImportItemsExcludedInput(ctx context.Context, v any) (model.SetImportItemsExcludedInput, error) {

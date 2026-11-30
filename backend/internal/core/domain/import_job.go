@@ -195,6 +195,7 @@ type ImportFacts struct {
 	ThumbnailURL    *string        `json:"thumbnailUrl,omitempty"`
 	WebPageRoles    []string       `json:"webPageRoles,omitempty"` // what a page is, e.g. "BLOG_POST"
 	WordCount       *int           `json:"wordCount,omitempty"`
+	Labels          []string       `json:"labels,omitempty"` // the source author's own labels
 }
 
 // ImportItemDetails is the detail-panel payload, stored as JSONB and fetched lazily.

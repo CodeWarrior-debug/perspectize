@@ -66,6 +66,11 @@ type ImportJobRepository interface {
 	// stats and details are refreshed. Empty input issues nothing.
 	UpsertItems(ctx context.Context, items []*domain.ImportItemWithDetails) error
 
+	// SetItemLabels sets labels on the rows of sourceID named by external id,
+	// and on the webpage content at those rows' URLs (1 statement). An empty
+	// list removes the labels. Ids with no row are returned as unknown.
+	SetItemLabels(ctx context.Context, sourceID int, items []domain.ItemLabels) (domain.SetLabelsResult, error)
+
 	// ListItems returns every staged row of a job in listing order, each with
 	// InLibrary and ContentID resolved by URL (1 query). Details are not loaded.
 	ListItems(ctx context.Context, jobID int) ([]*domain.ImportItem, error)
