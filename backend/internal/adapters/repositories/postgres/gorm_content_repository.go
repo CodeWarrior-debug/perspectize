@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
@@ -135,7 +134,7 @@ func (r *GormContentRepository) UpdateMetadata(ctx context.Context, id int, name
 		"name":       name,
 		"response":   response,
 		"length":     length,
-		"updated_at": time.Now(),
+		"updated_at": storeNow(),
 	}
 	if lengthUnits != nil {
 		values["length_units"] = *lengthUnits

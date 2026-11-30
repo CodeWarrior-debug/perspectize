@@ -421,7 +421,7 @@ func (r *GormImportJobRepository) RecordOutcome(ctx context.Context, itemID int,
 		values["content_id"] = *contentID
 	}
 	if status == domain.ImportItemStatusImported || status == domain.ImportItemStatusSkipped {
-		values["imported_at"] = time.Now().UTC()
+		values["imported_at"] = storeNow().UTC()
 	}
 	if err := r.db.WithContext(ctx).Model(&ImportItemModel{}).Where("id = ?", itemID).Updates(values).Error; err != nil {
 		return fmt.Errorf("failed to record import outcome: %w", err)

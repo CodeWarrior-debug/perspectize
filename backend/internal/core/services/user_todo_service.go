@@ -133,7 +133,7 @@ func (s *UserTodoService) CreateUserTodo(ctx context.Context, actorUserID int, i
 			return nil, err
 		}
 	}
-	applyStatusStartDate(todo, false, time.Now().UTC())
+	applyStatusStartDate(todo, false, todoNow().UTC())
 
 	created, err := s.todos.Create(ctx, todo)
 	if err != nil {
@@ -181,7 +181,7 @@ func (s *UserTodoService) UpdateUserTodo(ctx context.Context, actorUserID int, i
 			return nil, err
 		}
 	}
-	applyStatusStartDate(&todo, existing.Status == domain.UserTodoStatusInProgress, time.Now().UTC())
+	applyStatusStartDate(&todo, existing.Status == domain.UserTodoStatusInProgress, todoNow().UTC())
 
 	updated, err := s.todos.Update(ctx, &todo, actorUserID)
 	if err != nil {

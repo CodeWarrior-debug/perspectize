@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
@@ -29,7 +28,7 @@ func NewGormCategoryRepository(db *gorm.DB) *GormCategoryRepository {
 // Uses clause.OnConflict for atomic upsert (same pattern as GetOrCreateByURL).
 func (r *GormCategoryRepository) Upsert(ctx context.Context, category *domain.Category) (*domain.Category, error) {
 	model := categoryDomainToModel(category)
-	model.UpdatedAt = time.Now()
+	model.UpdatedAt = storeNow()
 
 	// RETURNING * gives back the stored row (inserted or updated): no re-read.
 	// wikipedia_url is refreshed too, but a blank one (the Wikidata lookup
