@@ -9,6 +9,7 @@ A locked design ready to hand to `superpowers:writing-plans`: a spec for the two
 ## Notes
 
 - Domain: a **Defined term** (the parent: a word or phrase, e.g. "worship") with **Definitions** (the children: one meaning each). People add their own custom definitions and reference them from perspectives. Dictionary definitions are prefilled for reference.
+- **Superseded 2026-11-30 ([ADR 0003](../../../adr/0003-term-definitions-table.md)):** definitions are rows in a `term_definitions` table under the term (`parent_content_id`), not a `TERM_DEFINITION` content type. Every dictionary sense is written there at fetch (no lazy creation), definitions are not grid rows, and perspectives and references point at the table row. The 2026-11-14 bullets below that say otherwise are kept for history.
 - Settled before charting (owner, 2026-11-14, in conversation):
   - Two content types, not one and not a claim: parent `DEFINED_TERM`, child `TERM_DEFINITION` (label "Definition"; "Sense" and "Meaning" are terms to avoid). The enum name was proposed in the last grilling round and approved with "go".
   - A custom definition is a Definition (child content), not a perspective. A dictionary definition is the same kind of item, told apart by a `source` field.
@@ -26,7 +27,7 @@ A locked design ready to hand to `superpowers:writing-plans`: a spec for the two
   - Datamuse `sug` returns sensible suggestions; a key becomes required on 2027-02-01 and its CORS is unreliable from a browser (see the Datamuse research below).
   - Rejected: Merriam-Webster (non-commercial only, 1,000 queries per day, automated queries need written approval) and Wordnik (no caching on the basic plan).
 - Finding (updated 2026-11-29): a real parent column now exists. Migration `000039` added `content.parent_content_id` with a foreign key (`ON DELETE RESTRICT`), used by Webpage → Website, with a batched `parentContent` GraphQL field. Claims still keep their subject as `parentContentId` inside the JSON response, which is a different relation. The [spec](../../specs/2026-11-29-defined-term-content-type-design.md) proposes reusing the column for Definition → Defined term.
-- Proposal: [Defined term spec (2026-11-29)](../../specs/2026-11-29-defined-term-content-type-design.md) gives a proposed default for every open ticket. The tickets stay open until the owner confirms each one.
+- Proposal: [Defined term spec (2026-11-29)](../../specs/2026-11-29-defined-term-content-type-design.md). Tickets 04 to 06 were decided on 2026-11-30; the rest carry proposed defaults until the owner confirms them.
 - Rules to follow: `.claude/docs/ADDING_CONTENT_TYPE.md` Decisions 1 to 9 (Discover is Decision 7, import preview is Decision 8, source terms are Decision 9). Query budget in `.docs/QUERY_BUDGET.md` applies to the lazy definitions list.
 - Consult the `grilling` and `domain-modeling` skills for grilling tickets, and the `content-type-preview` skill for the designer preview.
 
@@ -37,17 +38,18 @@ A locked design ready to hand to `superpowers:writing-plans`: a spec for the two
 - [Sources refresh](research/04-dictionary-sources-refresh.md) (2026-11-29, research only, no ticket): Wiktionary still answers from a local machine; Open English WordNet (CC BY 4.0) and Easton's Bible Dictionary (public domain) are possible later sources; Wikidata Lexemes is too thin; Wiktionary opensearch works for suggestions
 - [Datamuse for suggestions](tickets/01-datamuse-suggestions.md): call it from the backend with a 24-hour prefix cache, not the browser; a key is required from 2027-02-01 and the owner must request one; Wiktionary prefix search is the fallback
 
+- [Parent/child infrastructure](tickets/04-parent-child-infrastructure.md): a `term_definitions` table under the term (ADR 0003)
+- [Definition identity and editing](tickets/05-definition-identity-and-editing.md): light normalisation; editable until others depend on it; part of speech and usage note, no example
+- [Who sees a custom definition](tickets/06-visibility-ownership-abuse.md): always public; no type-specific abuse controls; judging later
+
 ## Open tickets (frontier first)
 
 - [Contact for the User-Agent and a deploy-host probe](tickets/13-user-agent-contact-and-deploy-probe.md): task, HITL, unblocked
-- [Parent/child infrastructure](tickets/04-parent-child-infrastructure.md): grilling, HITL, unblocked
-- [Definition identity, editing and lazy creation](tickets/05-definition-identity-and-editing.md): grilling, blocked by parent/child infrastructure
-- [Who sees a custom definition](tickets/06-visibility-ownership-abuse.md): grilling, blocked by definition identity
-- [The `@` reference picker](tickets/07-reference-picker.md): grilling, blocked by definition identity
-- [Columns and tooltips for both types](tickets/08-columns-and-tooltips.md): grilling, blocked by definition identity
+- [The `@` reference picker](tickets/07-reference-picker.md): grilling, unblocked (ships in a second PR)
+- [Columns and tooltips](tickets/08-columns-and-tooltips.md): grilling, unblocked (terms only now)
 - [Discover tab](tickets/09-discover-tab.md): prototype, HITL, unblocked
 - [Suggestion source and the Datamuse key](tickets/12-suggestion-source-and-datamuse-key.md): grilling, HITL, unblocked
-- [Term details view and Add flows](tickets/10-details-view-and-add-flows.md): prototype, HITL, blocked by definition identity
+- [Term details view and Add flows](tickets/10-details-view-and-add-flows.md): prototype, HITL, unblocked
 - [Designer preview for both types](tickets/11-designer-preview.md): prototype, HITL, blocked by columns, Discover and details view
 
 ## Not yet specified
