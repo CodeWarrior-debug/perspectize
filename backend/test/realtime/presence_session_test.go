@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/realtime"
@@ -90,6 +91,9 @@ func (presenceStubThreadRepo) SetMuted(_ context.Context, _, _ int, _ bool) erro
 
 var _ repositories.MessageThreadRepository = presenceStubThreadRepo{}
 
+// The session tests run in a synctest bubble: time is virtual, so each Sleep
+// returns only once every earlier timer has fired and its work has finished,
+// however busy the machine is.
 var testCfg = realtime.PresenceConfig{
 	OfflineGrace:      40 * time.Millisecond,
 	HeartbeatInterval: 10 * time.Millisecond,
@@ -111,87 +115,95 @@ func TestPresenceTracker_RefCount(t *testing.T) {
 }
 
 func TestPresenceSession_OnlineThenOfflineAfterGrace(t *testing.T) {
-	tracker := realtime.NewPresenceTracker()
-	notifier := &stubNotifier{}
-	repo := presenceStubThreadRepo{ids: []int{7}}
+	synctest.Test(t, func(t *testing.T) {
+		tracker := realtime.NewPresenceTracker()
+		notifier := &stubNotifier{}
+		repo := presenceStubThreadRepo{ids: []int{7}}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
+		ctx, cancel := context.WithCancel(context.Background())
+		go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
 
-	time.Sleep(30 * time.Millisecond)
-	online := notifier.withState(domain.PresenceOnline)
-	assert.Len(t, online, 1, "exactly one ONLINE published")
-	if len(online) == 1 {
-		assert.Equal(t, presenceEvent{userID: 42, state: "ONLINE", threadID: 7}, online[0])
-	}
+		time.Sleep(30 * time.Millisecond)
+		online := notifier.withState(domain.PresenceOnline)
+		assert.Len(t, online, 1, "exactly one ONLINE published")
+		if len(online) == 1 {
+			assert.Equal(t, presenceEvent{userID: 42, state: "ONLINE", threadID: 7}, online[0])
+		}
 
-	cancel()
-	time.Sleep(120 * time.Millisecond) // ~3x the grace window
+		cancel()
+		time.Sleep(120 * time.Millisecond) // ~3x the grace window
 
-	offline := notifier.withState(domain.PresenceOffline)
-	assert.Len(t, offline, 1, "exactly one OFFLINE after the grace window")
-	if len(offline) == 1 {
-		assert.Equal(t, presenceEvent{userID: 42, state: "OFFLINE", threadID: 7}, offline[0])
-	}
+		offline := notifier.withState(domain.PresenceOffline)
+		assert.Len(t, offline, 1, "exactly one OFFLINE after the grace window")
+		if len(offline) == 1 {
+			assert.Equal(t, presenceEvent{userID: 42, state: "OFFLINE", threadID: 7}, offline[0])
+		}
+	})
 }
 
 func TestPresenceSession_ReconnectWithinGraceSuppressesOffline(t *testing.T) {
-	tracker := realtime.NewPresenceTracker()
-	notifier := &stubNotifier{}
-	repo := presenceStubThreadRepo{ids: []int{7}}
+	synctest.Test(t, func(t *testing.T) {
+		tracker := realtime.NewPresenceTracker()
+		notifier := &stubNotifier{}
+		repo := presenceStubThreadRepo{ids: []int{7}}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
+		ctx, cancel := context.WithCancel(context.Background())
+		go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
 
-	time.Sleep(30 * time.Millisecond)
-	assert.Equal(t, 1, notifier.count(domain.PresenceOnline))
+		time.Sleep(30 * time.Millisecond)
+		assert.Equal(t, 1, notifier.count(domain.PresenceOnline))
 
-	cancel()
-	time.Sleep(15 * time.Millisecond)
-	// A second connection arrives inside the grace window: RefCount back to 1.
-	tracker.Connect(42)
-	time.Sleep(120 * time.Millisecond)
+		cancel()
+		time.Sleep(15 * time.Millisecond)
+		// A second connection arrives inside the grace window: RefCount back to 1.
+		tracker.Connect(42)
+		time.Sleep(120 * time.Millisecond)
 
-	assert.Equal(t, 0, notifier.count(domain.PresenceOffline), "reconnect within grace suppresses OFFLINE")
+		assert.Equal(t, 0, notifier.count(domain.PresenceOffline), "reconnect within grace suppresses OFFLINE")
+	})
 }
 
 func TestPresenceSession_SecondConnectionKeepsUserOnline(t *testing.T) {
-	tracker := realtime.NewPresenceTracker()
-	notifier := &stubNotifier{}
-	repo := presenceStubThreadRepo{ids: []int{7}}
+	synctest.Test(t, func(t *testing.T) {
+		tracker := realtime.NewPresenceTracker()
+		notifier := &stubNotifier{}
+		repo := presenceStubThreadRepo{ids: []int{7}}
 
-	ctxA, cancelA := context.WithCancel(context.Background())
-	ctxB, cancelB := context.WithCancel(context.Background())
-	go realtime.RunPresenceSession(ctxA, tracker, notifier, repo, 42, testCfg)
-	time.Sleep(15 * time.Millisecond)
-	go realtime.RunPresenceSession(ctxB, tracker, notifier, repo, 42, testCfg)
+		ctxA, cancelA := context.WithCancel(context.Background())
+		ctxB, cancelB := context.WithCancel(context.Background())
+		go realtime.RunPresenceSession(ctxA, tracker, notifier, repo, 42, testCfg)
+		time.Sleep(15 * time.Millisecond)
+		go realtime.RunPresenceSession(ctxB, tracker, notifier, repo, 42, testCfg)
 
-	time.Sleep(40 * time.Millisecond)
-	assert.Equal(t, 1, notifier.count(domain.PresenceOnline), "only the first Connect publishes ONLINE")
+		time.Sleep(40 * time.Millisecond)
+		assert.Equal(t, 1, notifier.count(domain.PresenceOnline), "only the first Connect publishes ONLINE")
 
-	// Close connection A: not the last connection, so no OFFLINE is scheduled.
-	cancelA()
-	time.Sleep(120 * time.Millisecond)
-	assert.Equal(t, 0, notifier.count(domain.PresenceOffline), "B still holds a connection")
+		// Close connection A: not the last connection, so no OFFLINE is scheduled.
+		cancelA()
+		time.Sleep(120 * time.Millisecond)
+		assert.Equal(t, 0, notifier.count(domain.PresenceOffline), "B still holds a connection")
 
-	// Close connection B: the last one. OFFLINE fires after the grace window.
-	cancelB()
-	time.Sleep(120 * time.Millisecond)
-	assert.Equal(t, 1, notifier.count(domain.PresenceOffline), "exactly one OFFLINE after the last connection closes")
+		// Close connection B: the last one. OFFLINE fires after the grace window.
+		cancelB()
+		time.Sleep(120 * time.Millisecond)
+		assert.Equal(t, 1, notifier.count(domain.PresenceOffline), "exactly one OFFLINE after the last connection closes")
+	})
 }
 
 func TestPresenceSession_HeartbeatKeepsLastSeenFresh(t *testing.T) {
-	tracker := realtime.NewPresenceTracker()
-	notifier := &stubNotifier{}
-	repo := presenceStubThreadRepo{ids: []int{7}}
+	synctest.Test(t, func(t *testing.T) {
+		tracker := realtime.NewPresenceTracker()
+		notifier := &stubNotifier{}
+		repo := presenceStubThreadRepo{ids: []int{7}}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
 
-	// ~4 heartbeat intervals while the session is still open.
-	time.Sleep(45 * time.Millisecond)
-	assert.True(t, tracker.IsOnline(42), "session still open => online")
-	assert.Equal(t, 0, notifier.count(domain.PresenceOffline), "no spurious OFFLINE while the session is alive")
-	assert.Equal(t, 1, notifier.count(domain.PresenceOnline))
+		// ~4 heartbeat intervals while the session is still open.
+		time.Sleep(45 * time.Millisecond)
+		assert.True(t, tracker.IsOnline(42), "session still open => online")
+		assert.Equal(t, 0, notifier.count(domain.PresenceOffline), "no spurious OFFLINE while the session is alive")
+		assert.Equal(t, 1, notifier.count(domain.PresenceOnline))
+	})
 }
