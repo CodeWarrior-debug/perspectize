@@ -11,6 +11,9 @@ import (
 	"log/slog"
 	"strconv"
 
+	"github.com/99designs/gqlgen/graphql"
+	"github.com/vektah/gqlparser/v2/ast"
+
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/auth"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/model"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
@@ -134,6 +137,11 @@ func (r *contentResolver) RelatedContent(ctx context.Context, obj *model.Content
 	if obj.ContentType != string(domain.ContentTypeClaim) {
 		return nil, nil
 	}
+	// relatedContent is a list and each item can reach another one, so nesting
+	// multiplies the work by the list size per level. Refuse it before loading.
+	if fc := graphql.GetFieldContext(ctx); fc != nil && relatedContentNests(fc.Field.Selections) {
+		return nil, fmt.Errorf("%s", nestedRelatedMessage)
+	}
 	out := []*model.Content{}
 	if len(obj.RelatedContentIDs) == 0 {
 		return out, nil
@@ -149,6 +157,34 @@ func (r *contentResolver) RelatedContent(ctx context.Context, obj *model.Content
 		}
 	}
 	return out, nil
+}
+
+// nestedRelatedMessage is the client message for a relatedContent selected inside another one.
+const nestedRelatedMessage = "relatedContent cannot be nested inside relatedContent"
+
+// relatedContentNests reports whether a relatedContent field's selection set
+// selects relatedContent again at any depth, directly, through an intermediate
+// field such as parentContent, or inside a fragment. It reads the real field
+// name, so an alias doesn't hide it. gqlgen's field-context chain can't answer
+// this: a list's children are marshalled under the parent object, not the list field.
+func relatedContentNests(set ast.SelectionSet) bool {
+	for _, sel := range set {
+		switch s := sel.(type) {
+		case *ast.Field:
+			if s.Name == "relatedContent" || relatedContentNests(s.SelectionSet) {
+				return true
+			}
+		case *ast.InlineFragment:
+			if relatedContentNests(s.SelectionSet) {
+				return true
+			}
+		case *ast.FragmentSpread:
+			if s.Definition != nil && relatedContentNests(s.Definition.SelectionSet) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // IsLocked is the resolver for the isLocked field. Claim only, and only for its
