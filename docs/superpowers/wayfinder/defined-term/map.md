@@ -25,7 +25,8 @@ A locked design ready to hand to `superpowers:writing-plans`: a spec for the two
   - Chosen source: Wiktionary's own `page/definition` REST endpoint, called from the backend once per word. Wikimedia allows 200 requests per minute for an identified client and 10 per minute unidentified. The 429 we saw from a cloud IP is very likely the shared egress pool, unproven until the deploy-host probe.
   - Datamuse `sug` returns sensible suggestions; a key becomes required on 2027-02-01 and its CORS is unreliable from a browser (see the Datamuse research below).
   - Rejected: Merriam-Webster (non-commercial only, 1,000 queries per day, automated queries need written approval) and Wordnik (no caching on the basic plan).
-- Finding: parent/child content exists in the glossary but not in code. Only claims have a parent, as a `parentContentId` inside the JSON response. TV seasons and book parts are designed, not built. These two types would be the first real pair, unless we reuse the claim pointer.
+- Finding (updated 2026-11-29): a real parent column now exists. Migration `000039` added `content.parent_content_id` with a foreign key (`ON DELETE RESTRICT`), used by Webpage → Website, with a batched `parentContent` GraphQL field. Claims still keep their subject as `parentContentId` inside the JSON response, which is a different relation. The [spec](../../specs/2026-11-29-defined-term-content-type-design.md) proposes reusing the column for Definition → Defined term.
+- Proposal: [Defined term spec (2026-11-29)](../../specs/2026-11-29-defined-term-content-type-design.md) gives a proposed default for every open ticket. The tickets stay open until the owner confirms each one.
 - Rules to follow: `.claude/docs/ADDING_CONTENT_TYPE.md` Decisions 1 to 9 (Discover is Decision 7, import preview is Decision 8, source terms are Decision 9). Query budget in `.docs/QUERY_BUDGET.md` applies to the lazy definitions list.
 - Consult the `grilling` and `domain-modeling` skills for grilling tickets, and the `content-type-preview` skill for the designer preview.
 
@@ -33,6 +34,7 @@ A locked design ready to hand to `superpowers:writing-plans`: a spec for the two
 
 - [Dictionary source: reliability and alternatives](tickets/03-dictionary-source-reliability.md): not the Free Dictionary API (one donor-funded maintainer, multi-day outages, 404s on "born again" and "Holy Spirit"); use Wiktionary's own definition endpoint from the backend, stored once per word; Wiktextract bulk data is the fallback
 - [Storing Wiktionary text: licence obligations](tickets/02-wiktionary-licence-obligations.md): storing and showing it is fine; credit "From Wiktionary · CC BY-SA 4.0" on every dictionary definition; dictionary definitions read-only, "write my own" starts blank; no `example` strings stored; audio needs per-file credit
+- [Sources refresh](research/04-dictionary-sources-refresh.md) (2026-11-29, research only, no ticket): Wiktionary still answers from a local machine; Open English WordNet (CC BY 4.0) and Easton's Bible Dictionary (public domain) are possible later sources; Wikidata Lexemes is too thin; Wiktionary opensearch works for suggestions
 - [Datamuse for suggestions](tickets/01-datamuse-suggestions.md): call it from the backend with a 24-hour prefix cache, not the browser; a key is required from 2027-02-01 and the owner must request one; Wiktionary prefix search is the fallback
 
 ## Open tickets (frontier first)
