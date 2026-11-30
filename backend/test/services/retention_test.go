@@ -82,7 +82,7 @@ func TestRetentionSweeper_KeepsNewestN(t *testing.T) {
 	threadID, sender := seedThreadWithMessages(t, db, 30)
 	_ = sender
 
-	sw := services.NewRetentionSweeper(db, 10, 0)
+	sw := services.NewRetentionSweeper(postgres.NewGormMessageRetentionRepository(db), 10, 0)
 	deleted, err := sw.SweepOnce(ctx)
 	if err != nil {
 		t.Fatalf("SweepOnce: %v", err)
