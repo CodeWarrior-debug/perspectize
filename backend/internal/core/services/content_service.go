@@ -493,8 +493,10 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 }
 
 // DeleteClaim deletes an owned claim, or with KeepAnonymous hands it to the
-// [deleted] sentinel user. A claim that another user has a perspective or plan
-// item on can only be kept anonymous: the plain delete returns ErrClaimHasOthers.
+// [deleted] sentinel user. Another user's dependency blocks the plain delete,
+// which returns ErrClaimHasOthers. The dependencies are a perspective or plan
+// item on the claim, a child filed under it, and another user's claim that names
+// it as its parent or as a related item.
 func (s *ContentService) DeleteClaim(ctx context.Context, input portservices.DeleteClaimInput) error {
 	if input.ContentID <= 0 {
 		return fmt.Errorf("%w: content id must be a positive integer", domain.ErrInvalidInput)

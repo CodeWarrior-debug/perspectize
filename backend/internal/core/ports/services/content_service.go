@@ -122,8 +122,10 @@ type ContentService interface {
 	// user depends on is domain.ErrClaimHasOthers.
 	UpdateClaim(ctx context.Context, input UpdateClaimInput) (*domain.Content, error)
 	// DeleteClaim deletes an owned claim, or with KeepAnonymous hands it to the
-	// [deleted] sentinel user. A claim another user has a perspective or plan item on
-	// can't be deleted: domain.ErrClaimHasOthers (use KeepAnonymous instead).
+	// [deleted] sentinel user. A claim with another user's dependency can't be
+	// deleted: domain.ErrClaimHasOthers (use KeepAnonymous instead). A dependency is
+	// a perspective or plan item on the claim, a child filed under it, or another
+	// user's claim that names it as its parent or as a related item.
 	DeleteClaim(ctx context.Context, input DeleteClaimInput) error
 	// LockedClaimIDs reports which of the given claims another user depends on (isLocked).
 	LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error)
