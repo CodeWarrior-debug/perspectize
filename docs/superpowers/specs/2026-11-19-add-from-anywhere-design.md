@@ -33,6 +33,10 @@ The goal is to let users add the page or video they are looking at from wherever
 - **The extension asking for broad host permissions** ("read and change all your data on all websites"). That install warning kills adoption.
 - **Form changes needing a Chrome Web Store review.** The extension must stay a thin launcher.
 
+## Constraints
+
+- **Web only, no Capacitor.** The Capacitor native app is being removed. New code must not import `@capacitor/*` or branch on `isNativePlatform` / `getPlatform`, and nothing may be designed around a native wrapper. Android stays a target through the PWA manifest share target only. That is plain web and doesn't involve Capacitor.
+
 ## Current state (2026-11-19)
 
 - **`frontend/src/lib/components/AddContentPopover.svelte`** (about 370 lines) holds all add-form state:
@@ -50,7 +54,7 @@ The goal is to let users add the page or video they are looking at from wherever
 |---|---|---|---|
 | **A** | **Shared `/add` page plus thin wrappers** (share target, launcher extension, iOS Shortcut) | Covers phone and desktop in one pass. One form, one login. UI changes ship with normal deploys. The extension can't read page contents, so paywalled pages still rely on the backend preview. The iOS Shortcut is a slightly clunky install. | **Chosen** |
 | B | **Extension-first, with the form bundled in the extension** | Richer desktop experience: instant inline popup, page reading, "already added" badge. Phones get nothing in phase one. Svelte, GraphQL and Clerk code is bundled into the extension. Every UI change needs Web Store review. Needs CORS for `chrome-extension://<id>` and Clerk's Chrome-extension session sync. | Deferred, see below |
-| C | **Native apps with real share extensions** (for example, a Capacitor wrapper) | Best iOS experience and a first-class share menu on both phone platforms. App-store accounts and review, a native codebase, and the heaviest maintenance by far. | Deferred, see below |
+| C | **Native apps with real share extensions** (for example, a Capacitor wrapper) | Best iOS experience and a first-class share menu on both phone platforms. App-store accounts and review, a native codebase, and the heaviest maintenance by far. | **Ruled out:** the Capacitor setup is being removed (owner, 2026-11-30) |
 
 ### Deferred options: when to revisit (recorded at the owner's request)
 
@@ -62,9 +66,7 @@ The goal is to let users add the page or video they are looking at from wherever
   - Clerk's Chrome extension SDK with its `syncHost` session sync from the web app (it is React-first, so check Svelte compatibility)
   - a backend CORS allowance for the extension origin
   - a Web Store review for every UI change
-- **Revisit C (native apps)** when:
-  - iOS becomes a clear majority of add attempts and the Shortcut's install friction shows up in usage, or
-  - another need (push notifications, offline) justifies an app-store presence anyway.
+- **C (native apps) is ruled out, not deferred.** The owner is removing the Capacitor setup (`frontend/capacitor.config.ts`, `src/lib/utils/native.ts`, the `@capacitor/*` packages). If iOS install friction ever becomes the main problem, a new native-app decision would start from scratch rather than from C.
 
 ## Design
 
