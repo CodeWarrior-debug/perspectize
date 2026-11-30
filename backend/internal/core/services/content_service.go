@@ -124,7 +124,7 @@ func (s *ContentService) CreateFromYouTube(ctx context.Context, url string, user
 			// Validates the URL format; the canonical form is the dedupe key.
 			id, err := s.youtubeClient.ExtractVideoID(url)
 			if err != nil {
-				return "", fmt.Errorf("%w: %v", domain.ErrInvalidURL, err)
+				return "", fmt.Errorf("%w: %w", domain.ErrInvalidURL, err)
 			}
 			videoID = id
 			return domain.NormalizeYouTubeURL(id), nil
@@ -229,7 +229,7 @@ func (s *ContentService) refreshYouTube(ctx context.Context, existing *domain.Co
 	contentID := existing.ID
 	videoID, err := s.youtubeClient.ExtractVideoID(*existing.URL)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", domain.ErrInvalidURL, err)
+		return nil, fmt.Errorf("%w: %w", domain.ErrInvalidURL, err)
 	}
 
 	metadata, err := s.youtubeClient.GetVideoMetadata(ctx, videoID)
@@ -600,9 +600,12 @@ func (s *ContentService) ListContent(ctx context.Context, params domain.ContentL
 // also validates that the chapter/verse exist. The canonical URL (the dedupe
 // key) and name are always regenerated from the resolved book — never taken
 // from user input — and dedupe reuses the atomic ON CONFLICT(url) upsert.
-func (s *ContentService) CreateFromPassage(ctx context.Context, input portservices.CreatePassageInput) (*domain.Content, error) {
+func (s *ContentService) CreateFromPassage(ctx context.Context, input portservices.CreatePassageInput, actorUserID int) (*domain.Content, error) {
 	if s.bibleRepo == nil {
 		return nil, errors.New("bible passage support is not configured")
+	}
+	if input.UserID != actorUserID {
+		return nil, domain.ErrForbidden
 	}
 	if input.EndChapter < input.StartChapter ||
 		(input.EndChapter == input.StartChapter && input.EndVerse < input.StartVerse) {
@@ -638,7 +641,7 @@ func (s *ContentService) CreateFromPassage(ctx context.Context, input portservic
 				Name:          domain.CanonicalPassageName(bookName, input.StartChapter, input.StartVerse, input.EndChapter, input.EndVerse),
 				URL:           &canonicalURL,
 				ContentType:   domain.ContentTypeBiblePassage,
-				AddedByUserID: input.UserID,
+				AddedByUserID: actorUserID,
 				VerseStartID:  &startID,
 				VerseEndID:    &endID,
 			}
@@ -648,59 +651,6 @@ func (s *ContentService) CreateFromPassage(ctx context.Context, input portservic
 			return row, nil
 		},
 	})
-}
-
-// MaxPassageDisplayTitleLength caps a passage's optional display title (in characters).
-const MaxPassageDisplayTitleLength = 200
-
-// SetPassageDisplayTitle sets a passage's optional title, first-write-wins: a
-// losing writer gets the winning title back on the returned content rather than
-// an error, since their intent (this passage should have a title) was met.
-func (s *ContentService) SetPassageDisplayTitle(ctx context.Context, contentID int, title string) (*domain.Content, error) {
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return nil, fmt.Errorf("%w: title must not be empty", domain.ErrInvalidInput)
-	}
-	if utf8.RuneCountInString(title) > MaxPassageDisplayTitleLength {
-		return nil, fmt.Errorf("%w: title must be at most %d characters", domain.ErrInvalidInput, MaxPassageDisplayTitleLength)
-	}
-
-	content, err := s.getPassage(ctx, contentID)
-	if err != nil {
-		return nil, err
-	}
-	winning, err := s.repo.SetDisplayTitleIfEmpty(ctx, contentID, title)
-	if err != nil {
-		return nil, err
-	}
-	content.DisplayTitle = &winning
-	return content, nil
-}
-
-// ClearPassageDisplayTitle resets a passage's title to NULL. Authorization
-// (admin-only) is the caller's responsibility.
-func (s *ContentService) ClearPassageDisplayTitle(ctx context.Context, contentID int) (*domain.Content, error) {
-	content, err := s.getPassage(ctx, contentID)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.repo.ClearDisplayTitle(ctx, contentID); err != nil {
-		return nil, err
-	}
-	content.DisplayTitle = nil
-	return content, nil
-}
-
-// getPassage loads a content row and requires it to be a BIBLE_PASSAGE.
-func (s *ContentService) getPassage(ctx context.Context, contentID int) (*domain.Content, error) {
-	content, err := s.repo.GetByID(ctx, contentID)
-	if err != nil {
-		return nil, err
-	}
-	if content.ContentType != domain.ContentTypeBiblePassage {
-		return nil, fmt.Errorf("%w: content %d is not a Bible passage", domain.ErrInvalidInput, contentID)
-	}
-	return content, nil
 }
 
 // MaxPassageTextVerses bounds a single passageText read so a client can't pull
@@ -856,7 +806,7 @@ func (s *ContentService) CreateFromMovie(ctx context.Context, rawURL string, use
 		canonical: func(ctx context.Context) (string, error) {
 			id, imdbID, err := domain.ParseMovieInput(rawURL)
 			if err != nil {
-				return "", fmt.Errorf("%w: %v", domain.ErrInvalidInput, err)
+				return "", fmt.Errorf("%w: %w", domain.ErrInvalidInput, err)
 			}
 			if s.movieClient == nil {
 				slog.Error("movie lookup requested but no movie client is configured", "userID", userID)
@@ -1096,7 +1046,7 @@ func (s *ContentService) clock() time.Time {
 	if s.now != nil {
 		return s.now()
 	}
-	return time.Now()
+	return contentWallClock()
 }
 
 // lookupBookByWorkKey resolves a bare Open Library work key (e.g. "OL23166W")

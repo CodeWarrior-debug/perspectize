@@ -36,7 +36,7 @@ func (r *mutationResolver) CreatePerspective(ctx context.Context, input model.Cr
 	}
 	userID := authUser.ID
 
-	perspective, err := r.PerspectiveService.Create(ctx, modelToCreatePerspectiveInput(userID, input))
+	perspective, err := r.PerspectiveService.Create(ctx, modelToCreatePerspectiveInput(userID, input), userID)
 	if err != nil {
 		return nil, createPerspectiveError(err, input.Privacy)
 	}

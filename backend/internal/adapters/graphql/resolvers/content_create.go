@@ -205,6 +205,6 @@ func (r *mutationResolver) createPassage(ctx context.Context, in model.CreateCon
 		EndChapter:   in.EndChapter,
 		EndVerse:     in.EndVerse,
 		UserID:       userID,
-	})
+	}, userID)
 	return createResult(content, err, passageCreateFailure)
 }

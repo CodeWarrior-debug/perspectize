@@ -183,7 +183,7 @@ func TestPerspectiveCreate_Success(t *testing.T) {
 		Like:   &like, // at least one field required by validation
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.ID)
@@ -204,7 +204,7 @@ func TestPerspectiveCreate_FeelingsAlone(t *testing.T) {
 		Feelings: []domain.FeelingEntry{{Emoji: "🥰", Label: "Love", Intensity: 5000}},
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	require.NoError(t, err)
 	assert.Len(t, result.Feelings, 1)
@@ -228,7 +228,7 @@ func TestPerspectiveCreate_WithRatings(t *testing.T) {
 		Agreement: &agreement,
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	require.NoError(t, err)
 	assert.Equal(t, &quality, result.Quality)
@@ -246,7 +246,7 @@ func TestPerspectiveCreate_DoesNotLookUpUser(t *testing.T) {
 	}
 	svc := services.NewPerspectiveService(&mockPerspectiveRepository{}, userRepo)
 
-	_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Like: strPtr("up")})
+	_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Like: strPtr("up")}, 1)
 
 	require.NoError(t, err)
 	assert.Equal(t, 0, userLookups)
@@ -261,7 +261,7 @@ func TestPerspectiveCreate_RepoNotFoundPassesThrough(t *testing.T) {
 	}
 	svc := services.NewPerspectiveService(perspectiveRepo, &mockUserRepoForPerspective{})
 
-	result, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 999, Like: strPtr("up")})
+	result, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 999, Like: strPtr("up")}, 999)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -277,7 +277,7 @@ func TestPerspectiveCreate_InvalidUserID(t *testing.T) {
 		UserID: 0,
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -295,7 +295,7 @@ func TestPerspectiveCreate_RatingTooHigh(t *testing.T) {
 		Quality: &quality,
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -313,7 +313,7 @@ func TestPerspectiveCreate_RatingNegative(t *testing.T) {
 		Agreement: &agreement,
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -335,7 +335,7 @@ func TestPerspectiveCreate_RepositoryError(t *testing.T) {
 		Like:   &like, // at least one field required by validation
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -352,7 +352,7 @@ func TestPerspectiveCreate_NoFieldsProvided(t *testing.T) {
 		// No quality, agreement, importance, confidence, like, review, or description
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)

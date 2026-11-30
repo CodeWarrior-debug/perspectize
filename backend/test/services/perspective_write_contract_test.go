@@ -113,7 +113,7 @@ func TestPerspectiveWriteContract_CreateAndUpdateAgree(t *testing.T) {
 			svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{})
 
 			tc.create.UserID = 1
-			_, createErr := svc.Create(context.Background(), tc.create)
+			_, createErr := svc.Create(context.Background(), tc.create, tc.create.UserID)
 			tc.update.ID = 1
 			_, updateErr := svc.Update(context.Background(), tc.update, 1)
 
@@ -178,8 +178,8 @@ func TestPerspectiveWriteContract_LinkedPerspectivesMustBeReadable(t *testing.T)
 		}
 		svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{}, services.WithLinkedPerspectiveReader(reader))
 
-		_, hidden := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1), PrimaryPerspectiveID: intPtr(7)})
-		_, missing := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1), PrimaryPerspectiveID: intPtr(8)})
+		_, hidden := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1), PrimaryPerspectiveID: intPtr(7)}, 1)
+		_, missing := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1), PrimaryPerspectiveID: intPtr(8)}, 1)
 
 		require.Error(t, hidden)
 		require.Error(t, missing)
@@ -194,7 +194,7 @@ func TestPerspectiveWriteContract_LinkedPerspectivesMustBeReadable(t *testing.T)
 		}
 		svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{}, services.WithLinkedPerspectiveReader(reader))
 
-		_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1), RelatedPerspectiveIDs: []int{3, 4}})
+		_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1), RelatedPerspectiveIDs: []int{3, 4}}, 1)
 
 		require.NoError(t, err)
 		assert.Equal(t, 1, reader.calls, "all linked ids are checked in one batch")
@@ -212,7 +212,7 @@ func TestPerspectiveWriteContract_LinkedPerspectivesMustBeReadable(t *testing.T)
 		}
 		svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{}, services.WithLinkedPerspectiveReader(reader))
 
-		_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1), RelatedPerspectiveIDs: []int{3, 4}})
+		_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1), RelatedPerspectiveIDs: []int{3, 4}}, 1)
 
 		assert.True(t, missingOrHidden(err))
 		assert.False(t, created)
@@ -225,7 +225,7 @@ func TestPerspectiveWriteContract_LinkedPerspectivesMustBeReadable(t *testing.T)
 		}
 		svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{}, services.WithLinkedPerspectiveReader(reader))
 
-		_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1)})
+		_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1)}, 1)
 
 		require.NoError(t, err)
 		assert.Equal(t, 0, reader.calls)
@@ -264,7 +264,7 @@ func TestPerspectiveWriteContract_DuplicatePassesThroughWithItsKind(t *testing.T
 	}
 	svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{})
 
-	_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1)})
+	_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Quality: intPtr(1)}, 1)
 
 	assert.ErrorIs(t, err, domain.ErrDuplicatePerspective)
 	assert.ErrorIs(t, err, domain.ErrAlreadyExists)

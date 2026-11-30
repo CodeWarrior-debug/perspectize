@@ -95,12 +95,15 @@ func (s *PerspectiveService) requireReadableLinks(ctx context.Context, ids []int
 }
 
 // Create creates a new perspective with validation
-func (s *PerspectiveService) Create(ctx context.Context, input portservices.CreatePerspectiveInput) (*domain.Perspective, error) {
+func (s *PerspectiveService) Create(ctx context.Context, input portservices.CreatePerspectiveInput, actorUserID int) (*domain.Perspective, error) {
 	// User existence is enforced by the perspectives -> users FK: the
 	// repository maps that violation to domain.ErrNotFound, which saves a
 	// separate user lookup (one database round trip) on every create.
-	if input.UserID <= 0 {
+	if actorUserID <= 0 {
 		return nil, fmt.Errorf("%w: user_id must be a positive integer", domain.ErrInvalidInput)
+	}
+	if input.UserID != actorUserID {
+		return nil, domain.ErrForbidden
 	}
 
 	privacy := domain.PrivacyPublic
@@ -115,7 +118,7 @@ func (s *PerspectiveService) Create(ctx context.Context, input portservices.Crea
 	}
 
 	perspective := &domain.Perspective{
-		UserID:                input.UserID,
+		UserID:                actorUserID,
 		ContentID:             input.ContentID,
 		Quality:               input.Quality,
 		Agreement:             input.Agreement,
@@ -140,11 +143,11 @@ func (s *PerspectiveService) Create(ctx context.Context, input portservices.Crea
 	}
 
 	if input.ContentID != nil {
-		if err := s.requireVisibleContent(ctx, *input.ContentID, input.UserID); err != nil {
+		if err := s.requireVisibleContent(ctx, *input.ContentID, actorUserID); err != nil {
 			return nil, err
 		}
 	}
-	if err := s.requireReadableLinks(ctx, createdLinks(input), input.UserID); err != nil {
+	if err := s.requireReadableLinks(ctx, createdLinks(input), actorUserID); err != nil {
 		return nil, err
 	}
 

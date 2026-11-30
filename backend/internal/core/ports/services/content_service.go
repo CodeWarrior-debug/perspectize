@@ -78,15 +78,15 @@ type ContentService interface {
 
 	// CreateFromPassage finds or creates the BIBLE_PASSAGE content row for a verse range.
 	// If the range already exists, returns the existing content along with ErrAlreadyExists.
-	CreateFromPassage(ctx context.Context, input CreatePassageInput) (*domain.Content, error)
+	CreateFromPassage(ctx context.Context, input CreatePassageInput, actorUserID int) (*domain.Content, error)
 
 	// SetPassageDisplayTitle sets a passage's optional title, first-write-wins. If a title already
 	// exists, the existing title is kept and returned on the content (not an error).
-	SetPassageDisplayTitle(ctx context.Context, contentID int, title string) (*domain.Content, error)
+	SetPassageDisplayTitle(ctx context.Context, contentID int, title string, actorUserID int) (*domain.Content, error)
 
 	// ClearPassageDisplayTitle resets a passage's title to NULL so it can be set again.
-	// Callers are responsible for authorizing (admin-only).
-	ClearPassageDisplayTitle(ctx context.Context, contentID int) (*domain.Content, error)
+	// Only an admin actor may clear a title.
+	ClearPassageDisplayTitle(ctx context.Context, contentID int, actor *domain.AuthenticatedUser) (*domain.Content, error)
 
 	// PassageText returns the stored BSB text for the verse-ordinal range startVerseID..endVerseID.
 	PassageText(ctx context.Context, startVerseID, endVerseID int) (*domain.PassageText, error)
