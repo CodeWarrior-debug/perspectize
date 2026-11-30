@@ -12,6 +12,7 @@ Separately, nothing checks that new content and perspectives are well formed and
 
 ## Proposed outcome
 
+- **Anyone can propose a change**, the author included. **Jeeves** can too, but only when a user prompts it, never on its own initiative.
 - A proposed change to locked content is accepted or rejected by a **judge**, without waiting on the author.
 - It is accepted only if it is **consistent with the original meaning** and **adds value or clarity**.
 - The judge knows **every data shape** Perspectize handles (each content type, perspectives, and their fields) and what good looks like for each.
@@ -25,7 +26,7 @@ A likely form, for the spec to test: a versioned **shape guide** in the repo, on
 
 - **Authors:** their content can change without their approval.
 - **Dependents:** people whose perspectives, plan items or links rest on it.
-- **Proposers:** anyone suggesting a change, including Jeeves.
+- **Proposers:** anyone, and Jeeves on a user's behalf.
 - **Data shapes:** claims first, then other content types and perspectives.
 - **New records:** there is no proposal record and no edit history today. Both are needed.
 - **Search:** the pending semantic-search spec named in the [claim spec](../../docs/superpowers/specs/2026-10-23-claim-content-type-design.md#amendments). pgvector is available on Neon.
@@ -44,7 +45,6 @@ A likely form, for the spec to test: a versioned **shape guide** in the repo, on
 
 ## Open questions
 
-- Who may propose: any user, only dependents, the author too, Jeeves?
 - Does the judge decide alone? Is there an appeal, a human fallback or a way to undo?
 - Are the author and dependents told? Can a dependent re-confirm or withdraw their perspective?
 - Can an author opt a claim out of outside changes?
