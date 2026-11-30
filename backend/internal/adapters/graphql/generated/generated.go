@@ -5041,7 +5041,9 @@ type Mutation {
   # Admin only: stage a file of candidates as an approved import with one READY
   # source. The whole file is checked first; one bad row refuses it, naming the row.
   stageImportFromFile(input: StageImportFromFileInput!): ImportJob! @auth
-  # Admin only. Sets labels on staged rows and on the pages imported from them.
+  # Admin only. Sets labels on staged rows and on every webpage whose URL is one
+  # of those rows' URLs, however it was added. Refused for a closed import, and
+  # when rows with one URL ask for different labels.
   setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult! @auth
   # Queues the picked rows and imports them in the background as the caller.
   importItems(input: ImportItemsInput!): ImportItemsResult! @auth
