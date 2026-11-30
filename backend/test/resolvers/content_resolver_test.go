@@ -17,6 +17,7 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/services"
+	apiserver "github.com/CodeWarrior-debug/perspectize/backend/internal/server"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -407,6 +408,7 @@ func setupTestServerWithRepos(repo *mockContentRepository, ytClient *mockYouTube
 		},
 	}
 	srv := handler.NewDefaultServer(generated.NewExecutableSchema(gqlConfig))
+	apiserver.UseOperationGuards(srv)
 
 	// Wrap with test middleware that injects an authenticated user context
 	authHandler := injectAuthMiddleware(srv)
