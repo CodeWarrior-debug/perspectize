@@ -74,7 +74,9 @@ func TestServeUntilDone_ReportsTimeout(t *testing.T) {
 	defer close(release)
 
 	cancel()
-	assert.ErrorIs(t, <-done, context.DeadlineExceeded)
+	err := <-done
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.ErrorIs(t, err, errDrain)
 }
 
 func TestServeUntilDone_ReturnsServeError(t *testing.T) {
@@ -84,4 +86,5 @@ func TestServeUntilDone_ReturnsServeError(t *testing.T) {
 
 	err = serveUntilDone(context.Background(), &http.Server{}, ln, time.Second)
 	assert.ErrorIs(t, err, net.ErrClosed)
+	assert.NotErrorIs(t, err, errDrain, "a server that failed on its own is not a drain error")
 }

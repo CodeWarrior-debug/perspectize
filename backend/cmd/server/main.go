@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -361,7 +362,7 @@ func main() {
 		slog.Info("GraphQL Playground available", "url", fmt.Sprintf("http://localhost%s/", addr))
 	}
 	if err := serveUntilDone(signalCtx, server, ln, shutdownTimeout); err != nil {
-		if signalCtx.Err() == nil {
+		if !errors.Is(err, errDrain) {
 			log.Fatalf("Server failed: %v", err) // nobody asked it to stop
 		}
 		// Not fatal: the deferred cleanup still has to run.
