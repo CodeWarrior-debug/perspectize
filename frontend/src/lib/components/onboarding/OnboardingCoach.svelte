@@ -4,7 +4,6 @@
 	 * Calm fixed panel (desktop) / bottom drawer (mobile). App remains usable underneath.
 	 */
 	import { MediaQuery } from 'svelte/reactivity';
-	import { createQuery } from '@tanstack/svelte-query';
 	import XIcon from '@lucide/svelte/icons/x';
 	import {
 		Button,
@@ -18,18 +17,11 @@
 	import OnboardingVideo from '#lib/components/onboarding/OnboardingVideo.svelte';
 	import AddVideoDialog from '#lib/components/AddVideoDialog.svelte';
 	import { ONBOARDING_VIDEOS, CURRENT_INTRO_VERSION } from '#lib/onboarding/config.js';
-	import {
-		advanceCoachStep,
-		coachStepTitle,
-		coachStepBody,
-		type CoachStep,
-	} from '#lib/onboarding/steps.js';
+	import { advanceCoachStep, coachStepTitle, coachStepBody, type CoachStep } from '#lib/onboarding/steps.js';
 	import { useMarkOnboardingSeen } from '#lib/queries/users/useMarkOnboardingSeen.js';
-	import { graphqlRequest } from '#lib/queries/client.js';
-	import { LIST_CONTENT, type ContentItem, type ContentResponse } from '#lib/queries/content/index.js';
-	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
+	import type { ContentItem } from '#lib/queries/content/index.js';
+	import { useOnboardingCoachLibrary } from '#lib/queries/content/useOnboardingCoachLibrary.js';
 	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
-	import { queryKeys } from '#lib/queries/keys.js';
 	import { setCoachForceOpen } from '#lib/onboarding/coachGate.svelte.js';
 
 	let {
@@ -52,18 +44,7 @@
 	const userIdStr = $derived(String(userId));
 
 	// Lightweight library + perspectives for step 2 target + empty handling.
-	const contentQuery = createQuery(() => ({
-		queryKey: [...queryKeys.content.lists(), 'onboarding-coach', userId],
-		queryFn: () =>
-			graphqlRequest<ContentResponse>(LIST_CONTENT, {
-				first: 50,
-				sortBy: 'UPDATED_AT',
-				sortOrder: 'DESC',
-				includeTotalCount: true,
-			}),
-		enabled: open && userId > 0,
-		staleTime: 30_000,
-	}));
+	const contentQuery = useOnboardingCoachLibrary(() => ({ userId, enabled: open && userId > 0 }));
 
 	// Shares the by-user perspectives query with the library and Plan (one request, one key).
 	const perspectives = useViewerPerspectives(() => (open && userId > 0 ? userId : null));
