@@ -117,8 +117,9 @@ type ContentService interface {
 	// CreateClaim creates a new claim content entry associated with a parent content item
 	CreateClaim(ctx context.Context, input CreateClaimInput) (*domain.Content, error)
 
-	// UpdateClaim replaces an owned claim's text and dates. A claim the actor
-	// does not own is domain.ErrNotFound.
+	// UpdateClaim edits an owned claim's text, dates, context and related items.
+	// A claim the actor does not own is domain.ErrNotFound, and a claim another
+	// user depends on is domain.ErrClaimHasOthers.
 	UpdateClaim(ctx context.Context, input UpdateClaimInput) (*domain.Content, error)
 	// DeleteClaim deletes an owned claim, or with KeepAnonymous hands it to the
 	// [deleted] sentinel user. A claim another user has a perspective or plan item on

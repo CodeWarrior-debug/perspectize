@@ -30,6 +30,8 @@ type mockContentRepository struct {
 	lastClaimChange *domain.ClaimChange
 	// createRelatedIDs records the linked IDs the service passed to CreateClaim.
 	createRelatedIDs []int
+	// createClaimErr, when set, is returned by CreateClaim instead of storing the claim.
+	createClaimErr   error
 	deleteClaimFn    func(ctx context.Context, id, ownerID int) error
 	anonymizeClaimFn func(ctx context.Context, id, ownerID int) error
 }
@@ -140,6 +142,9 @@ func (m *mockContentRepository) LockedClaimIDs(ctx context.Context, ids []int) (
 // CreateClaim stores the claim like Create does and records the linked IDs it was given.
 func (m *mockContentRepository) CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error) {
 	m.createRelatedIDs = linkedIDs
+	if m.createClaimErr != nil {
+		return nil, m.createClaimErr
+	}
 	return m.Create(ctx, claim)
 }
 

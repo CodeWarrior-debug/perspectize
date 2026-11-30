@@ -1,9 +1,11 @@
 package services
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -54,13 +56,18 @@ func claimHTML(text string) string {
 	return sanitizeReview(html.EscapeString(text))
 }
 
+// claimImageTag finds an image in sanitised context. An image has no text, but
+// it is content a reader sees.
+var claimImageTag = regexp.MustCompile(`(?i)<img[\s/>]`)
+
 // cleanClaimContext returns the stored form of a context block. The HTML goes
-// through the review sanitiser. Output with no visible text (an empty editor's
-// <p><br></p>) returns "", which tells the caller to clear the block. Any other
-// result over MaxClaimContextChars runes is invalid input.
+// through the review sanitiser. Output with neither visible text nor an image
+// (an empty editor's <p><br></p>, or a link with no text) returns "", which
+// tells the caller to clear the block. Any other result over
+// MaxClaimContextChars runes is invalid input.
 func cleanClaimContext(raw string) (string, error) {
 	cleaned := sanitizeReview(raw)
-	if visibleText(cleaned) == "" {
+	if visibleText(cleaned) == "" && !claimImageTag.MatchString(cleaned) {
 		return "", nil
 	}
 	if utf8.RuneCountInString(cleaned) > domain.MaxClaimContextChars {
@@ -160,6 +167,22 @@ func storedClaimDates(current *domain.Content) (string, *string) {
 		return effective, nil
 	}
 	return effective, &evaluate
+}
+
+// LockedClaimIDs reports which of the given claims another user depends on. The
+// caller reads it for isLocked. A locked claim's text, context, related items and
+// privacy cannot change. IDs must be positive.
+func (s *ContentService) LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error) {
+	for _, id := range ids {
+		if id <= 0 {
+			return nil, fmt.Errorf("%w: content id must be a positive integer", domain.ErrInvalidInput)
+		}
+	}
+	locked, err := s.repo.LockedClaimIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check claim locks: %w", err)
+	}
+	return locked, nil
 }
 
 // claimEditChange builds the change an edit writes, from the claim as the

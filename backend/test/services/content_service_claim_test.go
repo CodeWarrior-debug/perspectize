@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -882,6 +883,62 @@ func TestCreateClaim_FiftyRelatedPlusParentAccepted(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Len(t, repo.createRelatedIDs, 50)
+}
+
+func TestCreateClaim_RepoInvalidInputIsNotWrapped(t *testing.T) {
+	repo := &mockContentRepository{
+		createClaimErr: fmt.Errorf("%w: related content not found", domain.ErrInvalidInput),
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+
+	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
+		Text: "A claim about it", UserID: 7, RelatedContentIDs: &[]int{10},
+	})
+
+	require.ErrorIs(t, err, domain.ErrInvalidInput)
+	assert.NotContains(t, err.Error(), "failed to save claim", "a validation error is not a save failure")
+	assert.Equal(t, 1, strings.Count(err.Error(), domain.ErrInvalidInput.Error()), "got %q", err.Error())
+}
+
+func TestClaimContext_ImageCountsAsContent(t *testing.T) {
+	change, err := updateClaimChange(t, nil, portservices.UpdateClaimInput{
+		ContextHTML: claimStrPtr(`<img src="https://example.com/chart.png" alt="chart">`),
+	})
+
+	require.NoError(t, err)
+	assert.NotContains(t, change.Remove, domain.ClaimContextKey, "an image is content, so the block must be kept")
+	assert.Contains(t, change.Set[domain.ClaimContextKey], "<img")
+}
+
+func TestClaimContext_EmptyLinkStillClears(t *testing.T) {
+	change, err := updateClaimChange(t, nil, portservices.UpdateClaimInput{
+		ContextHTML: claimStrPtr(`<a href="https://example.com"></a>`),
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{domain.ClaimContextKey}, change.Remove, "a link with no text is empty")
+}
+
+func TestUpdateClaim_EffectiveAfterStoredEvaluateIsRejected(t *testing.T) {
+	stored := json.RawMessage(`{"effectiveDate":"2026-09-01","evaluateBy":"2026-12-01"}`)
+
+	change, err := updateClaimChange(t, stored, portservices.UpdateClaimInput{EffectiveDate: claimStrPtr("2026-12-15")})
+
+	require.ErrorIs(t, err, domain.ErrInvalidInput)
+	assert.Contains(t, err.Error(), "evaluate-by date cannot be before the effective date")
+	assert.Nil(t, change)
+}
+
+func TestUpdateClaim_TextOnlyEditKeepsInvalidStoredPair(t *testing.T) {
+	// A legacy row whose stored pair is out of order: a text-only edit sends no date, so nothing is checked.
+	stored := json.RawMessage(`{"effectiveDate":"2026-12-15","evaluateBy":"2026-12-01"}`)
+
+	change, err := updateClaimChange(t, stored, portservices.UpdateClaimInput{Text: "Rates rose again"})
+
+	require.NoError(t, err)
+	require.NotNil(t, change)
+	assert.Empty(t, change.Set, "no date is written, so the stored pair survives")
+	assert.Empty(t, change.Remove)
 }
 
 func TestLockedClaimIDs_RejectsNonPositiveIDs(t *testing.T) {

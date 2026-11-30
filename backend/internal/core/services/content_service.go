@@ -433,15 +433,21 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 		CustomFields:  customFields,
 	}, related)
 	if err != nil {
+		// A validation error keeps its own sentinel and message, as UpdateClaim does.
+		if errors.Is(err, domain.ErrInvalidInput) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("failed to save claim: %w", err)
 	}
 
 	return created, nil
 }
 
-// UpdateClaim replaces an owned claim's text and dates. The same text and date
-// rules as CreateClaim apply. Ownership is enforced in the repository's
-// owner-scoped UPDATE, so a claim the actor doesn't own is domain.ErrNotFound.
+// UpdateClaim edits an owned claim's text, dates, context and related items.
+// Omitted fields keep their stored values. Ownership is enforced in the
+// repository's owner-scoped UPDATE, so a claim the actor doesn't own is
+// domain.ErrNotFound. A claim another user depends on is refused with
+// domain.ErrClaimHasOthers.
 func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.UpdateClaimInput) (*domain.Content, error) {
 	if input.ContentID <= 0 {
 		return nil, fmt.Errorf("%w: content id must be a positive integer", domain.ErrInvalidInput)
@@ -484,22 +490,6 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 		return nil, fmt.Errorf("failed to update claim: %w", err)
 	}
 	return updated, nil
-}
-
-// LockedClaimIDs reports which of the given claims another user depends on. The
-// caller reads it for isLocked. A locked claim's text, context, related items and
-// privacy cannot change. IDs must be positive.
-func (s *ContentService) LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error) {
-	for _, id := range ids {
-		if id <= 0 {
-			return nil, fmt.Errorf("%w: content id must be a positive integer", domain.ErrInvalidInput)
-		}
-	}
-	locked, err := s.repo.LockedClaimIDs(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check claim locks: %w", err)
-	}
-	return locked, nil
 }
 
 // DeleteClaim deletes an owned claim, or with KeepAnonymous hands it to the

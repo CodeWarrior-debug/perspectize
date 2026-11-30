@@ -433,6 +433,30 @@ func TestCreateClaim_StoresLinksAndQueryBudget(t *testing.T) {
 	})
 }
 
+// The limit counts related items only: 50 links plus a parent is a valid claim.
+func TestCreateClaim_FiftyLinksPlusParentAccepted(t *testing.T) {
+	ctx := context.Background()
+	f := newClaimRepoFixture(t)
+	parent := f.insertContent(t, f.other, "public", nil)
+	var bulk []int
+	require.NoError(t, f.db.Raw(`INSERT INTO content (name, content_type, added_by_user_id, privacy)
+		SELECT 'bulk item', 'movie', ?, 'public' FROM generate_series(1, ?) RETURNING id`,
+		f.other, domain.MaxClaimRelatedItems).Scan(&bulk).Error)
+	require.Len(t, bulk, domain.MaxClaimRelatedItems)
+
+	created, err := f.repo.CreateClaim(ctx, &domain.Content{
+		Name: "Fifty links and a parent", ContentType: domain.ContentTypeClaim, AddedByUserID: f.owner,
+		Privacy:  domain.PrivacyPublic,
+		Response: json.RawMessage(fmt.Sprintf(`{"text":"Fifty links and a parent","parentContentId":%d}`, parent)),
+	}, bulk)
+
+	require.NoError(t, err)
+	_, fields, _ := f.storedClaim(t, created.ID)
+	raw, ok := fields[domain.ClaimRelatedKey].([]any)
+	require.True(t, ok)
+	assert.Len(t, raw, domain.MaxClaimRelatedItems)
+}
+
 func TestUpdateClaim_QueryBudget(t *testing.T) {
 	ctx := context.Background()
 	f := newClaimRepoFixture(t)
