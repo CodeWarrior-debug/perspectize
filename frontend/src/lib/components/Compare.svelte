@@ -1,15 +1,8 @@
 <script lang="ts">
-	import type { LengthDisplay } from '#lib/queries/content/index.js';
-	import { createQuery } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
-	import { graphqlRequest } from '#lib/queries/client.js';
-	import {
-		LIST_PERSPECTIVES_BY_CONTENT,
-		MAX_PERSPECTIVES_PER_LIST,
-		type ListPerspectivesByContentResponse,
-	} from '#lib/queries/perspectives/index.js';
-	import { GET_CONTENT } from '#lib/queries/content/index.js';
-	import { queryKeys } from '#lib/queries/keys.js';
+	import type { ListPerspectivesByContentResponse } from '#lib/queries/perspectives/index.js';
+	import { useContentPerspectives } from '#lib/queries/perspectives/useContentPerspectives.js';
+	import { useContentBanner } from '#lib/queries/content/useContentBanner.js';
 	import { useMe } from '#lib/queries/users/useMe.svelte.js';
 	import {
 		compareRatings,
@@ -32,22 +25,6 @@
 	import { passageIconLabels } from '#lib/utils/bible.js';
 	import BiblePassageIcon from '#lib/components/BiblePassageIcon.svelte';
 
-	interface CompareContentBanner {
-		id: string;
-		name: string;
-		url: string | null;
-		contentType?: string;
-		verseStartID?: number | null;
-		verseEndID?: number | null;
-		displayTitle?: string | null;
-		length: number | null;
-		lengthUnits: string | null;
-		lengthDisplay?: LengthDisplay | null;
-	}
-	interface GetContentResponse {
-		contentByID: CompareContentBanner | null;
-	}
-
 	let {
 		contentId,
 		initialLeftId,
@@ -60,22 +37,8 @@
 
 	const meCtx = useMe();
 
-	const perspectivesQuery = createQuery(() => ({
-		queryKey: queryKeys.perspectives.listByContent(Number(contentId)),
-		queryFn: () =>
-			graphqlRequest<ListPerspectivesByContentResponse>(LIST_PERSPECTIVES_BY_CONTENT, {
-				contentID: Number(contentId),
-				first: MAX_PERSPECTIVES_PER_LIST,
-			}),
-	}));
-
-	// GET_CONTENT (contentByID) is the existing single-content query in
-	// #lib/queries/content — it does NOT return channelTitle/description/tags,
-	// only the fields below, so the banner is limited to what it actually has.
-	const contentQuery = createQuery(() => ({
-		queryKey: queryKeys.content.banner(contentId),
-		queryFn: () => graphqlRequest<GetContentResponse>(GET_CONTENT, { id: contentId }),
-	}));
+	const perspectivesQuery = useContentPerspectives(() => contentId);
+	const contentQuery = useContentBanner(() => contentId);
 
 	const perspectives = $derived(perspectivesQuery.data?.perspectives.items ?? []);
 	// Usernames arrive on the perspective rows themselves (Perspective.user).
@@ -262,9 +225,9 @@
 			<span class="text-[13px] font-medium text-foreground">{content!.name}</span>
 		</div>
 		{#if content!.length != null && content!.lengthUnits != null}
-			<span class="text-[12px] text-muted-foreground"
-				>{formatDuration(content!.length, content!.lengthUnits, content!.lengthDisplay?.precision)}</span
-			>
+			<span class="text-[12px] text-muted-foreground">
+				{formatDuration(content!.length, content!.lengthUnits, content!.lengthDisplay?.precision)}
+			</span>
 		{/if}
 	{/snippet}
 
