@@ -171,7 +171,7 @@ func newHarnessWithPool(t *testing.T, pool database.PoolConfig) *harness {
 		UserService:        services.NewUserService(userRepo, h.contentRepo, perspectiveRepo, todoRepo, todoListRepo, todoActionRepo),
 		PerspectiveService: services.NewPerspectiveService(perspectiveRepo, userRepo, services.WithContentRepository(h.contentRepo)),
 		CategoryService:    services.NewCategoryService(categoryRepo, h.contentRepo, noWikidata{}),
-		UserTodoService:    services.NewUserTodoService(todoRepo, todoListRepo, todoActionRepo),
+		UserTodoService:    services.NewUserTodoService(todoRepo, todoListRepo, todoActionRepo, h.contentRepo),
 		MessagingService:   services.NewMessagingService(threadRepo, messageRepo, hub, services.NewSlidingWindowLimiter(1000, time.Second)),
 		ImportService:      importService,
 		Identity:           services.NewIdentityResolver(userRepo, noClerkDirectory{}),

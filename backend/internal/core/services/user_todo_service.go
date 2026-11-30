@@ -21,23 +21,27 @@ const (
 
 // UserTodoService implements the plan: todos, their named lists and the action
 // picker. Writes take the actor's id and check ownership here, and the
-// repositories repeat the check in their owner-scoped SQL.
+// repositories repeat the check in their owner-scoped SQL. A todo's content must
+// be readable by the actor when it is attached.
 type UserTodoService struct {
-	todos   repositories.UserTodoRepository
-	lists   repositories.UserTodoListRepository
-	actions repositories.TodoActionRepository
+	todos    repositories.UserTodoRepository
+	lists    repositories.UserTodoListRepository
+	actions  repositories.TodoActionRepository
+	contents repositories.ContentRepository
 }
 
 // Compile-time interface check
 var _ portservices.UserTodoService = (*UserTodoService)(nil)
 
-// NewUserTodoService creates a new user todo service
+// NewUserTodoService creates a new user todo service. The content repository is
+// required: it is how attached content is checked for visibility.
 func NewUserTodoService(
 	todos repositories.UserTodoRepository,
 	lists repositories.UserTodoListRepository,
 	actions repositories.TodoActionRepository,
+	contents repositories.ContentRepository,
 ) *UserTodoService {
-	return &UserTodoService{todos: todos, lists: lists, actions: actions}
+	return &UserTodoService{todos: todos, lists: lists, actions: actions, contents: contents}
 }
 
 // ListUserTodos returns one page of todos visible to the viewer: public rows
@@ -125,6 +129,11 @@ func (s *UserTodoService) CreateUserTodo(ctx context.Context, actorUserID int, i
 	if err := validateUserTodo(todo); err != nil {
 		return nil, err
 	}
+	if todo.ContentID != nil {
+		if err := s.requireReadableTodoContent(ctx, actorUserID, *todo.ContentID); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.requireUsableAction(ctx, actorUserID, todo.ActionID); err != nil {
 		return nil, err
 	}
@@ -167,6 +176,12 @@ func (s *UserTodoService) UpdateUserTodo(ctx context.Context, actorUserID int, i
 
 	if err := validateUserTodo(&todo); err != nil {
 		return nil, err
+	}
+	// An unchanged content id is not a new attachment, so it isn't re-checked.
+	if todo.ContentID != nil && (existing.ContentID == nil || *existing.ContentID != *todo.ContentID) {
+		if err := s.requireReadableTodoContent(ctx, actorUserID, *todo.ContentID); err != nil {
+			return nil, err
+		}
 	}
 	if input.ActionID != nil && *input.ActionID != existing.ActionID {
 		if err := s.requireUsableAction(ctx, actorUserID, todo.ActionID); err != nil {

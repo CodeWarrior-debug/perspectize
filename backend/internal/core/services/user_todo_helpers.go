@@ -160,6 +160,23 @@ func (s *UserTodoService) requireUsableAction(ctx context.Context, actorUserID, 
 	return nil
 }
 
+// requireReadableTodoContent answers domain.ErrContentNotFound unless the content
+// exists and actorUserID may read it. A private row someone else owns answers the
+// same as a missing one, so the content id's existence isn't disclosed.
+func (s *UserTodoService) requireReadableTodoContent(ctx context.Context, actorUserID, contentID int) error {
+	content, err := s.contents.GetByID(ctx, contentID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ErrContentNotFound
+		}
+		return fmt.Errorf("failed to get content: %w", err)
+	}
+	if !content.VisibleTo(actorUserID) {
+		return domain.ErrContentNotFound
+	}
+	return nil
+}
+
 // placeInList assigns todo to listID and appends it at the end of that list.
 // The actor must own the list. Someone else's PUBLIC list is ErrForbidden and
 // their PRIVATE one is ErrNotFound, so a private list id isn't confirmed to

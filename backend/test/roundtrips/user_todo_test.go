@@ -122,9 +122,10 @@ func TestCreateUserTodoRoundTrips(t *testing.T) {
 	})
 	contentID := h.content(owner, "todo-create")
 
-	// Steady state: the INSERT alone; the action is cached and the response's
-	// action resolves from the loader without a query.
-	data := h.roundTrips(1, token, createUserTodoRoundTripMutation, map[string]any{
+	// Steady state: the content lookup that checks the actor may attach it, then
+	// the INSERT. The action is cached and the response's action resolves from the
+	// loader without a query.
+	data := h.roundTrips(2, token, createUserTodoRoundTripMutation, map[string]any{
 		"input": map[string]any{"contentId": contentID, "actionId": actionID, "priority": 5000},
 	})
 

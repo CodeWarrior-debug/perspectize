@@ -200,7 +200,7 @@ func main() {
 		services.WithContentRepository(contentRepo),
 		services.WithLinkedPerspectiveReader(perspectiveRepo))
 	categoryService := services.NewCategoryService(categoryRepo, contentRepo, ext.Wikidata)
-	userTodoService := services.NewUserTodoService(todoRepo, todoListRepo, todoActionRepo)
+	userTodoService := services.NewUserTodoService(todoRepo, todoListRepo, todoActionRepo, contentRepo)
 	buildInfoService := services.NewBuildInfoService(buildInfoRepo)
 
 	// Import staging runs listing and imports in background goroutines tied to

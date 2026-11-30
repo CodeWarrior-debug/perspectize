@@ -321,7 +321,17 @@ func newTodoService(todos *mockUserTodoRepo, lists *mockUserTodoListRepo, action
 	if actions == nil {
 		actions = &mockTodoActionRepo{}
 	}
-	return services.NewUserTodoService(todos, lists, actions)
+	return services.NewUserTodoService(todos, lists, actions, publicContentRepo())
+}
+
+// publicContentRepo serves a PUBLIC content row for every id, so tests that
+// don't care about content visibility can attach any content.
+func publicContentRepo() *mockContentRepository {
+	return &mockContentRepository{
+		getByIDFn: func(_ context.Context, id int) (*domain.Content, error) {
+			return &domain.Content{ID: id, ContentType: domain.ContentTypeClaim, AddedByUserID: 99, Privacy: domain.PrivacyPublic}, nil
+		},
+	}
 }
 
 // --- CreateUserTodo -----------------------------------------------------------

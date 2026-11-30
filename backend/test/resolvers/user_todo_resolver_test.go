@@ -200,6 +200,8 @@ type utFixture struct {
 	todos   *utTodoRepo
 	lists   *utListRepo
 	actions *utActionRepo
+	// contents is optional; nil serves no content rows.
+	contents *mockContentRepository
 }
 
 func intPtr(v int) *int { return &v }
@@ -246,13 +248,16 @@ func utServer(t *testing.T, fx utFixture, viewer int) *httptest.Server {
 		}
 		return &domain.User{ID: id, Username: name, Active: true, Role: domain.UserRoleDefault}, nil
 	}}
-	contentRepo := &mockContentRepository{}
+	contentRepo := fx.contents
+	if contentRepo == nil {
+		contentRepo = &mockContentRepository{}
+	}
 	perspectiveRepo := &mockPerspectiveRepository{}
 	contentService := services.NewContentService(contentRepo, &mockYouTubeClient{}, nil)
 	userService := services.NewUserService(userRepo, contentRepo, perspectiveRepo, nil, nil, nil)
 	perspectiveService := services.NewPerspectiveService(perspectiveRepo, userRepo)
 	categoryService := services.NewCategoryService(&mockCategoryRepository{}, contentRepo, &mockWikidataClient{})
-	todoService := services.NewUserTodoService(fx.todos, fx.lists, fx.actions)
+	todoService := services.NewUserTodoService(fx.todos, fx.lists, fx.actions, contentRepo)
 
 	resolver := resolvers.NewResolver(contentService, userService, perspectiveService, categoryService, todoService, nil, nil, nil)
 	directiveRoot := directives.NewDirectiveRoot(contentService, perspectiveService)

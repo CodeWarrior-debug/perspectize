@@ -237,13 +237,14 @@ func (r *userTodoResolver) User(ctx context.Context, obj *model.UserTodo) (*mode
 }
 
 // Content is the resolver for the content field: batched through the content
-// loader. A free-text todo has no content and resolves to null.
+// loader. A free-text todo has no content, and content the viewer can't read
+// resolves to null, the same as a missing row.
 func (r *userTodoResolver) Content(ctx context.Context, obj *model.UserTodo) (*model.Content, error) {
 	if obj.ContentID == nil {
 		return nil, nil
 	}
 	c, err := r.contentByID(ctx, *obj.ContentID)
-	if err != nil || c == nil {
+	if err != nil || c == nil || !canViewContent(ctx, c.Privacy, c.AddedByUserID) {
 		return nil, err
 	}
 	return domainToModel(c), nil
@@ -319,6 +320,8 @@ func userTodoError(err error, what string) error {
 	switch {
 	case errors.Is(err, domain.ErrForbidden):
 		return fmt.Errorf("access denied: you can only modify your own %ss", what)
+	case errors.Is(err, domain.ErrContentNotFound):
+		return fmt.Errorf("content not found")
 	case errors.Is(err, domain.ErrNotFound):
 		return fmt.Errorf("%s not found", what)
 	case errors.Is(err, domain.ErrInvalidRating):
