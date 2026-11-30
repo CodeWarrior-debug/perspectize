@@ -1,6 +1,6 @@
 # Add from iPhone: rebuilding the Shortcut
 
-Perspectize's iPhone share sheet entry is an Apple Shortcut, which lives in iCloud, not in this repo. This is how to rebuild it. The Settings help (`ShortcutHelp.svelte`) shows an install button once `IOS_SHORTCUT_URL` in `frontend/src/lib/utils/shortcutLink.ts` holds its link.
+Perspectize's iPhone share sheet entry is an Apple Shortcut, which lives in iCloud, not in this repo. This is how to rebuild it. The Settings help (`ShortcutHelp.svelte`) stays hidden until `IOS_SHORTCUT_URL` in `frontend/src/lib/utils/shortcutLink.ts` holds its link, and then shows only on iPhone and iPad.
 
 ## Build it
 
@@ -17,7 +17,7 @@ In the shortcut's settings, set the icon, then **Share, Copy iCloud Link**.
 ## Publish it
 
 1. Paste the iCloud link into `IOS_SHORTCUT_URL` in `frontend/src/lib/utils/shortcutLink.ts`.
-2. Merge. The "Add the Shortcut" button then appears under Settings, General.
+2. Merge. The "Add from iPhone" section, with its "Add the Shortcut" button, then appears under Settings, General on iPhone and iPad. Desktop browsers never show it.
 
 ## Check it
 
