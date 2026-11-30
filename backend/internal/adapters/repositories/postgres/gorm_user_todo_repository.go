@@ -485,7 +485,7 @@ func (r *GormUserTodoListRepository) Delete(ctx context.Context, id int, actorUs
 	result := r.db.WithContext(ctx).Where("user_id = ?", actorUserID).Delete(&UserTodoListModel{}, id)
 	if result.Error != nil {
 		var pgErr *pgconn.PgError
-		if errors.As(result.Error, &pgErr) && pgErr.Code == pgForeignKeyViolation && pgErr.ConstraintName == userTodosListFK {
+		if errors.As(result.Error, &pgErr) && isBlockedDelete(pgErr.Code) && pgErr.ConstraintName == userTodosListFK {
 			return fmt.Errorf("%w: list still has todos", domain.ErrInvalidInput)
 		}
 		return fmt.Errorf("failed to delete user todo list: %w", result.Error)
