@@ -37,11 +37,11 @@ export function libraryListRequest(params: GridParams, after: string | null) {
 	const sortBy = isAll ? (graphqlSorts?.[0]?.field ?? 'UPDATED_AT') : 'UPDATED_AT';
 	const sortOrder = isAll ? (graphqlSorts?.[0]?.order ?? 'DESC') : 'DESC';
 	const sorts = isAll ? graphqlSorts : undefined;
-	// "All" mode filters on the server by every URL filter. "Loaded" mode fetches only
-	// the Type filter, the rest stays client-side.
-	const filter = isAll
-		? urlParamsToGraphQLFilter(params.filters, params.q, params.qFields)
-		: urlParamsToGraphQLFilter(params.filters.type ? { type: params.filters.type } : {}, params.q, params.qFields);
+	// "All" mode filters on the server by every URL filter. "Loaded" mode sends only Type
+	// and User, which must search all content and not just the loaded rows; the rest stays
+	// client-side.
+	const { type = '', user = '' } = params.filters;
+	const filter = urlParamsToGraphQLFilter(isAll ? params.filters : { type, user }, params.q, params.qFields);
 
 	return {
 		queryKey: queryKeys.content.list({
