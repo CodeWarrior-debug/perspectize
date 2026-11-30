@@ -1,9 +1,6 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
-	import { graphqlRequest } from '#lib/queries/client.js';
-	import { LIST_USERS, type UsersResponse } from '#lib/queries/users/index.js';
-	import { queryKeys } from '#lib/queries/keys.js';
+	import { useUserList } from '#lib/queries/users/useUserList.js';
 	import { useCreateMessageThread } from '#lib/queries/messaging/useCreateMessageThread.js';
 	import type { CreateMessageThreadResponse } from '#lib/queries/messaging/index.js';
 	import {
@@ -32,11 +29,7 @@
 	let filter = $state('');
 	let selected = $state(new Set<string>());
 
-	const usersQuery = createQuery(() => ({
-		queryKey: queryKeys.users.list(),
-		queryFn: () => graphqlRequest<UsersResponse>(LIST_USERS),
-		staleTime: 5 * 60_000,
-	}));
+	const usersQuery = useUserList();
 
 	const createThread = useCreateMessageThread();
 
