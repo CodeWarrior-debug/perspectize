@@ -163,6 +163,11 @@ func validateFileRow(n int, in domain.StageImportFileItem, websiteURL *string) (
 			return nil, bad("webPageRoles has an unknown role %q", r)
 		}
 	}
+	labels, err := domain.NormaliseLabels(facts.Labels)
+	if err != nil {
+		return nil, fmt.Errorf("row %d: %w", n, err)
+	}
+	facts.Labels = labels
 	details := in.Details
 	if len(details.Tags) > maxFileTags {
 		return nil, bad("at most %d tags", maxFileTags)

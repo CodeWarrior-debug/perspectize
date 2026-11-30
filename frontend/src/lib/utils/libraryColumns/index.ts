@@ -52,6 +52,7 @@ import {
 	webRolesColumn,
 	webAuthorColumn,
 } from './columnsBookWeb';
+import { webLabelsColumn } from './columnsWebLabels';
 import {
 	createdAtColumn,
 	updatedAtColumn,
@@ -99,6 +100,7 @@ export const LIBRARY_COLUMNS: readonly LibraryColumn[] = [
 	webSiteColumn,
 	webPublishedColumn,
 	webRolesColumn,
+	webLabelsColumn,
 	webAuthorColumn,
 	editionsColumn,
 	readersColumn,
@@ -148,6 +150,7 @@ const GRID_ORDER: readonly string[] = [
 	'webSite',
 	'webPublished',
 	'webRoles',
+	'webLabels',
 	'webAuthor',
 	'author',
 	'published',

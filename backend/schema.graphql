@@ -227,7 +227,7 @@ type Content {
   movie: JSON
   "Book-specific metadata (the shaped Open Library payload); null for other content types."
   book: JSON
-  "Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles (never null, [] when none); null for other content types."
+  "Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); null for other content types."
   webPage: JSON
   "The WEBSITE row this page is filed under; null when it is not filed under one."
   parentContentID: Int
@@ -525,6 +525,8 @@ input ContentFilter {
   maxBookRating: Float
   # Webpage role filter (webpage rows only; other rows never match). Matches any of these roles (OR'd).
   webPageRoles: [WebPageRole!]
+  # Webpage rows with a label containing this, ignoring case. Other rows never match.
+  webPageLabel: String
   # Rows filed under this content (e.g. a website's pages)
   parentContentID: IntID
   # View/like count filters
@@ -772,7 +774,7 @@ type ImportItem {
   # commentCount, rating (0-10), ratingCount, ratingSource (e.g. "TMDB"),
   # chapterCount, hasCaptions, genres, topCast (up to 3 top-billed),
   # popularity (TMDB), reviewCount, revenue and budget (USD), thumbnailUrl,
-  # webPageRoles (e.g. ["BLOG_POST"]), wordCount.
+  # webPageRoles (e.g. ["BLOG_POST"]), wordCount, labels (the source author's own).
   facts: JSON!
   # Marked "don't import" (by anyone, until the import is closed): can't be imported.
   excluded: Boolean!
@@ -923,6 +925,24 @@ input StageImportItemInput {
   details: JSON
 }
 
+input ImportItemLabelsInput {
+  externalId: String!
+  # At most 10, each 1-60 characters. [] removes the item's labels.
+  labels: [String!]!
+}
+
+input SetImportItemLabelsInput {
+  sourceId: IntID!
+  # 1 to 5,000 entries; one bad entry refuses them all.
+  items: [ImportItemLabelsInput!]!
+}
+
+type SetImportItemLabelsResult {
+  itemsUpdated: Int!
+  pagesUpdated: Int!
+  unknownExternalIds: [String!]!
+}
+
 input StageImportFromFileInput {
   # The import's name.
   name: String!
@@ -1025,6 +1045,8 @@ type Mutation {
   # Admin only: stage a file of candidates as an approved import with one READY
   # source. The whole file is checked first; one bad row refuses it, naming the row.
   stageImportFromFile(input: StageImportFromFileInput!): ImportJob! @auth
+  # Admin only. Sets labels on staged rows and on the pages imported from them.
+  setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult! @auth
   # Queues the picked rows and imports them in the background as the caller.
   importItems(input: ImportItemsInput!): ImportItemsResult! @auth
 }

@@ -58,6 +58,11 @@ type ImportService interface {
 	// the same for any number of rows: job + source, one items upsert, one source update.
 	StageImportFromFile(ctx context.Context, actor *domain.AuthenticatedUser, in domain.StageImportFileInput) (*domain.ImportJob, error)
 
+	// SetImportItemLabels replaces the labels of 1 to domain.MaxStagedFileItems
+	// staged rows of a source and of the pages already imported from them. Admin
+	// only (domain.ErrForbidden); one bad entry refuses the request.
+	SetImportItemLabels(ctx context.Context, actor *domain.AuthenticatedUser, sourceID int, items []domain.ItemLabels) (domain.SetLabelsResult, error)
+
 	// UpdateImportJobDescription replaces the description of an import the actor
 	// requested, sanitized and at most domain.MaxImportJobDescriptionChars.
 	// Only the requester may edit it (domain.ErrForbidden, even for an admin),

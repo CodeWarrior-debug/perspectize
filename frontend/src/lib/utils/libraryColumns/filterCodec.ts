@@ -7,6 +7,8 @@ import type { WebPageRole } from '#lib/queries/content/index.js';
 
 /** GraphQL ContentFilter input the server accepts (backend `schema.graphql`). */
 export interface ContentFilterInput {
+	/** Webpage rows only: a label containing this, ignoring case. */
+	webPageLabel?: string;
 	contentType?: string;
 	contentTypes?: string[];
 	/** Webpage rows only; any of the listed roles matches (OR). Other content types never match. */

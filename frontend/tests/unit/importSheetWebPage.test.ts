@@ -90,3 +90,15 @@ describe('title cell thumbnail', () => {
 		expect(cell.querySelector('[data-thumbnail-fallback]')).toBeNull();
 	});
 });
+
+describe('imported labels in the sheet', () => {
+	it('is a Labels column with a text filter over every label', () => {
+		const rows = [{ facts: { labels: ['Family', 'History'] } }] as never;
+		const col = factColumnDef('labels', rows);
+		expect(col.headerName).toBe('Labels');
+		expect(col.filter).toBe('agTextColumnFilter');
+		const value = (col.filterValueGetter as (p: unknown) => string)({ data: (rows as unknown[])[0] });
+		expect(value).toContain('Family');
+		expect(value).toContain('History');
+	});
+});

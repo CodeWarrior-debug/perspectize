@@ -38,6 +38,8 @@ type fakeImportRepo struct {
 	failQueuedCalls int
 	// getJobCalls and detailsCalls count GetJob and GetItemDetailsByIDs calls.
 	getJobCalls, detailsCalls int
+	labelCalls, labelSource   int
+	labelItems                []domain.ItemLabels
 	// detailsErr is returned by GetItemDetailsByIDs.
 	detailsErr error
 }
@@ -49,6 +51,14 @@ func newFakeImportRepo() *fakeImportRepo {
 }
 
 func (r *fakeImportRepo) id() int { r.nextID++; return r.nextID }
+
+func (r *fakeImportRepo) SetItemLabels(_ context.Context, sourceID int, items []domain.ItemLabels) (domain.SetLabelsResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.labelCalls++
+	r.labelSource, r.labelItems = sourceID, items
+	return domain.SetLabelsResult{ItemsUpdated: len(items)}, nil
+}
 
 func (r *fakeImportRepo) CreateJob(_ context.Context, job *domain.ImportJob) (*domain.ImportJob, error) {
 	r.mu.Lock()

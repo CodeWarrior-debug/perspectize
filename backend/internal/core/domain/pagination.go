@@ -110,6 +110,8 @@ type ContentFilter struct {
 	// WebPageRoles matches webpage rows that play any of these roles (OR'd). Other
 	// content types never match. Empty = no role filter.
 	WebPageRoles []WebPageRole
+	// WebPageLabel keeps webpage rows with a label containing it, ignoring case.
+	WebPageLabel *string
 	// ParentContentID keeps only the rows filed under this content (a website's pages).
 	ParentContentID *int
 }

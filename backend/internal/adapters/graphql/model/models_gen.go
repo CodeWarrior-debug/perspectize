@@ -95,7 +95,7 @@ type Content struct {
 	Movie map[string]any `json:"movie,omitempty"`
 	// Book-specific metadata (the shaped Open Library payload); null for other content types.
 	Book map[string]any `json:"book,omitempty"`
-	// Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles (never null, [] when none); null for other content types.
+	// Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); null for other content types.
 	WebPage map[string]any `json:"webPage,omitempty"`
 	// The WEBSITE row this page is filed under; null when it is not filed under one.
 	ParentContentID *int `json:"parentContentID,omitempty"`
@@ -145,6 +145,7 @@ type ContentFilter struct {
 	MinBookRating         *float64                    `json:"minBookRating,omitempty"`
 	MaxBookRating         *float64                    `json:"maxBookRating,omitempty"`
 	WebPageRoles          []domain.WebPageRole        `json:"webPageRoles,omitempty"`
+	WebPageLabel          *string                     `json:"webPageLabel,omitempty"`
 	ParentContentID       *int                        `json:"parentContentID,omitempty"`
 	MinViewCount          *int                        `json:"minViewCount,omitempty"`
 	MaxViewCount          *int                        `json:"maxViewCount,omitempty"`
@@ -360,6 +361,11 @@ type ImportItemDetails struct {
 	People      []*ImportPerson  `json:"people"`
 	Genres      []string         `json:"genres"`
 	Language    *string          `json:"language,omitempty"`
+}
+
+type ImportItemLabelsInput struct {
+	ExternalID string   `json:"externalId"`
+	Labels     []string `json:"labels"`
 }
 
 type ImportItemsInput struct {
@@ -629,6 +635,17 @@ type SendMessageInput struct {
 	ThreadID    string `json:"threadId"`
 	Body        string `json:"body"`
 	ClientNonce string `json:"clientNonce"`
+}
+
+type SetImportItemLabelsInput struct {
+	SourceID int                      `json:"sourceId"`
+	Items    []*ImportItemLabelsInput `json:"items"`
+}
+
+type SetImportItemLabelsResult struct {
+	ItemsUpdated       int      `json:"itemsUpdated"`
+	PagesUpdated       int      `json:"pagesUpdated"`
+	UnknownExternalIds []string `json:"unknownExternalIds"`
 }
 
 type SetImportItemsExcludedInput struct {

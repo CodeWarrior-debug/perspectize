@@ -62,6 +62,7 @@ describe('TIP (real column specs)', () => {
 				'views',
 				'vsBudget',
 				'webAuthor',
+				'webLabels',
 				'webPublished',
 				'webRoles',
 				'webSite',

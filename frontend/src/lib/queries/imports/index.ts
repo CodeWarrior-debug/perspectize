@@ -46,7 +46,8 @@ export type ImportDestinationType = 'YOUTUBE_VIDEO' | 'MOVIE';
 
 export interface ImportSource {
 	id: string;
-	sourceType: ImportSourceType;
+	/** A requestable type, or `CANDIDATE_FILE` for a staged file. */
+	sourceType: ImportSourceType | 'CANDIDATE_FILE';
 	sourceRef: string;
 	title: string | null;
 	url: string | null;
