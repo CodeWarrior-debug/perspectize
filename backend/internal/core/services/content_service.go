@@ -425,14 +425,14 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 		return nil, err
 	}
 
-	created, err := s.repo.Create(ctx, &domain.Content{
+	created, err := s.repo.CreateClaim(ctx, &domain.Content{
 		Name:          text,
 		ContentType:   domain.ContentTypeClaim,
 		AddedByUserID: input.UserID,
 		Response:      responseJSON,
 		Privacy:       privacy,
 		CustomFields:  customFields,
-	})
+	}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to save claim: %w", err)
 	}
@@ -459,24 +459,17 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 			return nil, err
 		}
 	}
-	effectiveIn := input.EffectiveDate
-	if effectiveIn == nil || *effectiveIn == "" {
-		effectiveIn, err = s.storedEffectiveDate(ctx, input.ContentID)
-		if err != nil {
+	// A date the caller sent is checked before the claim is locked, so a bad
+	// date never reaches the repository. An unsent date is resolved against
+	// the locked row in claimEditChange.
+	if input.EffectiveDate != nil && *input.EffectiveDate != "" {
+		if _, _, err := claimDates(input.EffectiveDate, input.EvaluateBy); err != nil {
 			return nil, err
 		}
 	}
-	effective, evaluate, err := claimDates(effectiveIn, input.EvaluateBy)
-	if err != nil {
-		return nil, err
-	}
-	customFields, err := claimCustomFields(effective, evaluate)
-	if err != nil {
-		return nil, err
-	}
-
-	// The repository clears evaluateBy unless the new object carries it.
-	updated, err := s.repo.UpdateClaim(ctx, input.ContentID, input.ActorUserID, text, claimHTML(text), customFields, input.Privacy)
+	updated, err := s.repo.UpdateClaim(ctx, input.ContentID, input.ActorUserID, func(current *domain.Content) (domain.ClaimChange, error) {
+		return claimEditChange(current, text, input)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to update claim: %w", err)
 	}
@@ -497,25 +490,6 @@ func (s *ContentService) DeleteClaim(ctx context.Context, input portservices.Del
 		return s.repo.AnonymizeOwnedClaim(ctx, input.ContentID, input.ActorUserID)
 	}
 	return s.repo.DeleteOwnedClaim(ctx, input.ContentID, input.ActorUserID)
-}
-
-// storedEffectiveDate returns the effective date a claim already holds, so an
-// edit that leaves the date empty keeps it. A claim with no stored date returns
-// nil, and claimDates then falls back to today. A missing claim is ErrNotFound.
-func (s *ContentService) storedEffectiveDate(ctx context.Context, id int) (*string, error) {
-	existing, err := s.repo.GetByID(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("failed to load claim: %w", err)
-	}
-	var fields map[string]string
-	if len(existing.CustomFields) == 0 || json.Unmarshal(existing.CustomFields, &fields) != nil {
-		return nil, nil
-	}
-	effective, ok := fields["effectiveDate"]
-	if !ok {
-		return nil, nil
-	}
-	return &effective, nil
 }
 
 // normalizeClaimText trims the text, collapses whitespace runs to one space,

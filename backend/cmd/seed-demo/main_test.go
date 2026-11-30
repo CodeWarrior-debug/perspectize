@@ -30,9 +30,9 @@ func TestCheckHost(t *testing.T) {
 	}
 }
 
-// recordingContentRepo stands in for the content table. Only Create is
-// implemented; any other repository call hits the nil embedded interface and
-// panics, which keeps the test honest about what the seeder touches.
+// recordingContentRepo stands in for the content table. Only Create and
+// CreateClaim are implemented; any other repository call hits the nil embedded
+// interface and panics, which keeps the test honest about what the seeder touches.
 type recordingContentRepo struct {
 	repositories.ContentRepository
 	created []*domain.Content
@@ -43,6 +43,10 @@ func (r *recordingContentRepo) Create(_ context.Context, c *domain.Content) (*do
 	row.ID = len(r.created) + 1
 	r.created = append(r.created, &row)
 	return &row, nil
+}
+
+func (r *recordingContentRepo) CreateClaim(ctx context.Context, c *domain.Content, _ []int) (*domain.Content, error) {
+	return r.Create(ctx, c)
 }
 
 // newClaimSeeder wires the real ContentService over the recording repo.

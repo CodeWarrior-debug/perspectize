@@ -98,8 +98,16 @@ func (m *mockContentRepository) AnonymizeOwnedClaim(ctx context.Context, id, own
 	return nil
 }
 
-func (m *mockContentRepository) UpdateClaim(ctx context.Context, id, ownerID int, text, html string, customFields json.RawMessage, privacy *domain.Privacy) (*domain.Content, error) {
+func (m *mockContentRepository) UpdateClaim(ctx context.Context, id, ownerID int, build func(current *domain.Content) (domain.ClaimChange, error)) (*domain.Content, error) {
 	return nil, domain.ErrNotFound
+}
+
+func (m *mockContentRepository) LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error) {
+	return map[int]bool{}, nil
+}
+
+func (m *mockContentRepository) CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error) {
+	return m.Create(ctx, claim)
 }
 
 // UpdatePrimaryCategoryID emulates UPDATE ... RETURNING against getByIDFn's

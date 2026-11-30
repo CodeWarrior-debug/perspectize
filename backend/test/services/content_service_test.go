@@ -104,12 +104,52 @@ func (m *mockContentRepository) AnonymizeOwnedClaim(ctx context.Context, id, own
 	return nil
 }
 
-func (m *mockContentRepository) UpdateClaim(ctx context.Context, id, ownerID int, text, html string, customFields json.RawMessage, privacy *domain.Privacy) (*domain.Content, error) {
-	m.updateClaimPrivacy = privacy
+// UpdateClaim runs build against the row getByIDFn returns (or an empty claim),
+// as the repository does once it has locked the row. updateClaimFn then receives
+// the text, the html and the custom fields the change would write.
+func (m *mockContentRepository) UpdateClaim(ctx context.Context, id, ownerID int, build func(current *domain.Content) (domain.ClaimChange, error)) (*domain.Content, error) {
+	current := &domain.Content{ID: id, AddedByUserID: ownerID}
+	if m.getByIDFn != nil {
+		row, err := m.getByIDFn(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		current = row
+	}
+	change, err := build(current)
+	if err != nil {
+		return nil, err
+	}
+	m.updateClaimPrivacy = change.Privacy
 	if m.updateClaimFn != nil {
-		return m.updateClaimFn(ctx, id, ownerID, text, html, customFields)
+		return m.updateClaimFn(ctx, id, ownerID, change.Text, change.HTML, mockClaimFields(current.CustomFields, change))
 	}
 	return nil, domain.ErrNotFound
+}
+
+// LockedClaimIDs reports no locks: the service tests don't model dependencies.
+func (m *mockContentRepository) LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error) {
+	return map[int]bool{}, nil
+}
+
+// CreateClaim stores the claim like Create does; linked IDs are not modelled.
+func (m *mockContentRepository) CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error) {
+	return m.Create(ctx, claim)
+}
+
+// mockClaimFields applies a change to stored custom fields the way the
+// repository merges them: Remove keys first, then Set.
+func mockClaimFields(stored json.RawMessage, change domain.ClaimChange) json.RawMessage {
+	fields := map[string]any{}
+	_ = json.Unmarshal(stored, &fields)
+	for _, key := range change.Remove {
+		delete(fields, key)
+	}
+	for key, value := range change.Set {
+		fields[key] = value
+	}
+	out, _ := json.Marshal(fields)
+	return out
 }
 
 // mockYouTubeClient implements services.YouTubeClient for testing

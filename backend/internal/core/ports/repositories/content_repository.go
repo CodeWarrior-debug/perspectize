@@ -31,13 +31,22 @@ type ContentRepository interface {
 	// updated row. A missing row, or a private row the viewer doesn't own, is
 	// domain.ErrNotFound.
 	UpdatePrimaryCategoryID(ctx context.Context, contentID int, categoryID *int, viewerID int) (*domain.Content, error)
-	// UpdateClaim rewrites an owned claim's name, response.text/html and custom
-	// fields in one owner-scoped UPDATE (keeping response.parentContentId). A
-	// missing row, or a row the owner does not hold, is domain.ErrNotFound.
-	UpdateClaim(ctx context.Context, id, ownerID int, text string, html string, customFields json.RawMessage, privacy *domain.Privacy) (*domain.Content, error)
+	// CreateClaim inserts a claim. linkedIDs become its relatedContentIds; each
+	// must be readable by the claim's author, or the error wraps
+	// domain.ErrInvalidInput and nothing is inserted.
+	CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error)
+	// UpdateClaim rewrites an owned claim in one transaction. It locks the row,
+	// refuses with domain.ErrClaimHasOthers if others depend on it, then calls
+	// build with the locked row and writes the returned change. build's error
+	// aborts the update unchanged. A missing row, or one the owner does not hold,
+	// is domain.ErrNotFound.
+	UpdateClaim(ctx context.Context, id, ownerID int, build func(current *domain.Content) (domain.ClaimChange, error)) (*domain.Content, error)
+	// LockedClaimIDs reports which of the given IDs are claims that another user
+	// depends on. It issues no query for an empty input.
+	LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error)
 	// DeleteOwnedClaim deletes an owned claim, with the owner's own perspectives
-	// and plan items on it, in one transaction. If another user has a perspective
-	// or plan item on it, nothing is deleted and the error is domain.ErrClaimHasOthers.
+	// and plan items on it, in one transaction. If another user depends on it,
+	// nothing is deleted and the error is domain.ErrClaimHasOthers.
 	// A row the owner does not hold is domain.ErrNotFound.
 	DeleteOwnedClaim(ctx context.Context, id, ownerID int) error
 	// AnonymizeOwnedClaim hands an owned claim to the [deleted] sentinel user, so

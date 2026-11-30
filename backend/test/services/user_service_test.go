@@ -194,8 +194,16 @@ func (m *mockContentRepoForUser) AnonymizeOwnedClaim(ctx context.Context, id, ow
 	return nil
 }
 
-func (m *mockContentRepoForUser) UpdateClaim(ctx context.Context, id, ownerID int, text, html string, customFields json.RawMessage, privacy *domain.Privacy) (*domain.Content, error) {
+func (m *mockContentRepoForUser) UpdateClaim(ctx context.Context, id, ownerID int, build func(current *domain.Content) (domain.ClaimChange, error)) (*domain.Content, error) {
 	return nil, domain.ErrNotFound
+}
+
+func (m *mockContentRepoForUser) LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error) {
+	return map[int]bool{}, nil
+}
+
+func (m *mockContentRepoForUser) CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error) {
+	return m.Create(ctx, claim)
 }
 func (m *mockContentRepoForUser) UpdatePrimaryCategoryID(ctx context.Context, contentID int, categoryID *int, viewerID int) (*domain.Content, error) {
 	return &domain.Content{ID: contentID, PrimaryCategoryID: categoryID}, nil
