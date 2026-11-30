@@ -26,8 +26,12 @@ type mockContentRepository struct {
 	updateClaimFn      func(ctx context.Context, id, ownerID int, text, html string, customFields json.RawMessage) (*domain.Content, error)
 	// updateClaimPrivacy records the privacy the service passed to UpdateClaim.
 	updateClaimPrivacy *domain.Privacy
-	deleteClaimFn      func(ctx context.Context, id, ownerID int) error
-	anonymizeClaimFn   func(ctx context.Context, id, ownerID int) error
+	// lastClaimChange is the change the service's build callback produced for UpdateClaim.
+	lastClaimChange *domain.ClaimChange
+	// createRelatedIDs records the linked IDs the service passed to CreateClaim.
+	createRelatedIDs []int
+	deleteClaimFn    func(ctx context.Context, id, ownerID int) error
+	anonymizeClaimFn func(ctx context.Context, id, ownerID int) error
 }
 
 func (m *mockContentRepository) Create(ctx context.Context, content *domain.Content) (*domain.Content, error) {
@@ -121,6 +125,7 @@ func (m *mockContentRepository) UpdateClaim(ctx context.Context, id, ownerID int
 		return nil, err
 	}
 	m.updateClaimPrivacy = change.Privacy
+	m.lastClaimChange = &change
 	if m.updateClaimFn != nil {
 		return m.updateClaimFn(ctx, id, ownerID, change.Text, change.HTML, mockClaimFields(current.CustomFields, change))
 	}
@@ -132,8 +137,9 @@ func (m *mockContentRepository) LockedClaimIDs(ctx context.Context, ids []int) (
 	return map[int]bool{}, nil
 }
 
-// CreateClaim stores the claim like Create does; linked IDs are not modelled.
+// CreateClaim stores the claim like Create does and records the linked IDs it was given.
 func (m *mockContentRepository) CreateClaim(ctx context.Context, claim *domain.Content, linkedIDs []int) (*domain.Content, error) {
+	m.createRelatedIDs = linkedIDs
 	return m.Create(ctx, claim)
 }
 

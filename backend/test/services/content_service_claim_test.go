@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
@@ -237,7 +236,7 @@ func TestCreateClaim_TextRules(t *testing.T) {
 
 // --- Date rules (create) ---
 
-func TestCreateClaim_EffectiveDateDefaultsToTodayUTC(t *testing.T) {
+func TestCreateClaim_StoresNoDateByDefault(t *testing.T) {
 	cases := map[string]*string{
 		"nil":   nil,
 		"empty": claimStrPtr(""),
@@ -253,16 +252,32 @@ func TestCreateClaim_EffectiveDateDefaultsToTodayUTC(t *testing.T) {
 			}
 			svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-			before := time.Now().UTC().Format("2006-01-02")
 			_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
 				Text: "Rates rose today", UserID: 7, EffectiveDate: effective,
 			})
-			after := time.Now().UTC().Format("2006-01-02")
 
 			require.NoError(t, err)
-			assert.Contains(t, []string{before, after}, claimFields(t, saved.CustomFields)["effectiveDate"])
+			assert.Nil(t, saved.CustomFields, "no date sent must leave custom fields NULL, not today's date")
 		})
 	}
+}
+
+func TestCreateClaim_StoresSentDate(t *testing.T) {
+	var saved *domain.Content
+	repo := &mockContentRepository{
+		createFn: func(ctx context.Context, c *domain.Content) (*domain.Content, error) {
+			saved = c
+			return c, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+
+	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
+		Text: "Rates rose today", UserID: 7, EffectiveDate: claimStrPtr("2026-10-01"),
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "2026-10-01", claimFields(t, saved.CustomFields)["effectiveDate"])
 }
 
 func TestCreateClaim_DateRules(t *testing.T) {
@@ -443,10 +458,10 @@ func TestUpdateClaim_PassesOwnerScopedWriteToRepo(t *testing.T) {
 	assert.Equal(t, "2026-11-01", fields["evaluateBy"])
 }
 
-func TestUpdateClaim_NilDatesDefaultEffectiveAndClearEvaluateBy(t *testing.T) {
+func TestUpdateClaim_NilDatesFillNothingIn(t *testing.T) {
 	var gotFields json.RawMessage
 	repo := &mockContentRepository{
-		// A legacy claim with no stored dates: an empty effective date falls back to today.
+		// A legacy claim with no stored dates: an omitted date is never filled in.
 		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
 			return &domain.Content{ID: id, AddedByUserID: 7}, nil
 		},
@@ -457,17 +472,14 @@ func TestUpdateClaim_NilDatesDefaultEffectiveAndClearEvaluateBy(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	before := time.Now().UTC().Format("2006-01-02")
 	_, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
 		ContentID: 5, ActorUserID: 7, Text: "Rates rose",
 	})
-	after := time.Now().UTC().Format("2006-01-02")
 
 	require.NoError(t, err)
-	fields := claimFields(t, gotFields)
-	assert.Contains(t, []string{before, after}, fields["effectiveDate"])
-	_, present := fields["evaluateBy"]
-	assert.False(t, present, "nil evaluateBy must be sent as absent so the repo clears it")
+	assert.Empty(t, claimFields(t, gotFields), "no date sent and none stored must leave the fields empty")
+	assert.Nil(t, repo.lastClaimChange.Set["effectiveDate"])
+	assert.Nil(t, repo.lastClaimChange.Set["evaluateBy"])
 }
 
 func TestUpdateClaim_EmptyEffectiveDateKeepsStoredDate(t *testing.T) {
@@ -576,6 +588,308 @@ func TestUpdateClaim_RepositoryErrorIsWrapped(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "db down")
+}
+
+// updateClaimChange edits a stored claim (stored custom fields, may be nil) and
+// returns the change the service handed the repository, or nil if it never got there.
+func updateClaimChange(t *testing.T, stored json.RawMessage, input portservices.UpdateClaimInput) (*domain.ClaimChange, error) {
+	t.Helper()
+	repo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return &domain.Content{ID: id, AddedByUserID: 7, CustomFields: stored}, nil
+		},
+		updateClaimFn: func(ctx context.Context, id, ownerID int, text, html string, customFields json.RawMessage) (*domain.Content, error) {
+			return &domain.Content{ID: id}, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+	if input.ContentID == 0 {
+		input.ContentID = 5
+	}
+	if input.ActorUserID == 0 {
+		input.ActorUserID = 7
+	}
+	if input.Text == "" {
+		input.Text = "Rates rose"
+	}
+	_, err := svc.UpdateClaim(context.Background(), input)
+	return repo.lastClaimChange, err
+}
+
+// --- Stored dates and evaluate-by (update) ---
+
+func TestUpdateClaim_ClearEvaluateByRemovesIt(t *testing.T) {
+	stored := json.RawMessage(`{"effectiveDate":"2026-09-01","evaluateBy":"2026-12-01"}`)
+	cases := map[string]portservices.UpdateClaimInput{
+		"ClearEvaluateBy flag": {ClearEvaluateBy: true},
+		"empty string":         {EvaluateBy: claimStrPtr("")},
+	}
+	for name, input := range cases {
+		t.Run(name, func(t *testing.T) {
+			change, err := updateClaimChange(t, stored, input)
+
+			require.NoError(t, err)
+			require.NotNil(t, change)
+			assert.Equal(t, []string{"evaluateBy"}, change.Remove)
+			_, set := change.Set["evaluateBy"]
+			assert.False(t, set)
+		})
+	}
+}
+
+func TestUpdateClaim_OmittedEvaluateByIsUntouched(t *testing.T) {
+	stored := json.RawMessage(`{"effectiveDate":"2026-09-01","evaluateBy":"2026-12-01"}`)
+
+	change, err := updateClaimChange(t, stored, portservices.UpdateClaimInput{EffectiveDate: claimStrPtr("2026-09-02")})
+
+	require.NoError(t, err)
+	assert.Empty(t, change.Remove)
+	_, set := change.Set["evaluateBy"]
+	assert.False(t, set, "an omitted evaluateBy must neither be written nor removed")
+}
+
+func TestUpdateClaim_KeepsStoredDatesWhenOmitted(t *testing.T) {
+	stored := json.RawMessage(`{"effectiveDate":"2026-09-01","evaluateBy":"2026-12-01"}`)
+
+	change, err := updateClaimChange(t, stored, portservices.UpdateClaimInput{})
+
+	require.NoError(t, err)
+	_, setEffective := change.Set["effectiveDate"]
+	assert.False(t, setEffective, "an omitted effectiveDate must keep the stored one")
+	assert.Empty(t, change.Remove)
+}
+
+func TestUpdateClaim_EvaluateByBeforeStoredEffectiveIsRejected(t *testing.T) {
+	stored := json.RawMessage(`{"effectiveDate":"2026-09-01"}`)
+
+	change, err := updateClaimChange(t, stored, portservices.UpdateClaimInput{EvaluateBy: claimStrPtr("2026-08-01")})
+
+	require.ErrorIs(t, err, domain.ErrInvalidInput)
+	assert.Contains(t, err.Error(), "evaluate-by date cannot be before the effective date")
+	assert.Nil(t, change, "a rejected edit must never reach the repository write")
+}
+
+func TestUpdateClaim_InvalidDateMessageIsWrappedOnce(t *testing.T) {
+	_, err := updateClaimChange(t, nil, portservices.UpdateClaimInput{EffectiveDate: claimStrPtr("2026-10-23"), EvaluateBy: claimStrPtr("2026/10/01")})
+
+	require.ErrorIs(t, err, domain.ErrInvalidInput)
+	assert.Equal(t, 1, strings.Count(err.Error(), domain.ErrInvalidInput.Error()), "got %q", err.Error())
+	assert.NotContains(t, err.Error(), "failed to update claim", "a validation error is not a repository failure")
+}
+
+// --- Context (create and update) ---
+
+func TestCreateClaim_ContextIsSanitised(t *testing.T) {
+	var saved *domain.Content
+	repo := &mockContentRepository{
+		createFn: func(ctx context.Context, c *domain.Content) (*domain.Content, error) {
+			saved = c
+			return c, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+
+	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
+		Text: "A claim about it", UserID: 7, ContextHTML: claimStrPtr(`<p>a<script>x</script></p>`),
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "<p>a</p>", claimFields(t, saved.CustomFields)[domain.ClaimContextKey])
+}
+
+func TestUpdateClaim_ContextIsSanitised(t *testing.T) {
+	change, err := updateClaimChange(t, nil, portservices.UpdateClaimInput{ContextHTML: claimStrPtr(`<p>a<script>x</script></p>`)})
+
+	require.NoError(t, err)
+	assert.Equal(t, "<p>a</p>", change.Set[domain.ClaimContextKey])
+}
+
+func TestClaimContext_EmptyEditorOutputStoresNothing(t *testing.T) {
+	for _, raw := range []string{"", "  ", "<p></p>", "<p><br></p>", "<p>&nbsp;</p>"} {
+		t.Run(raw, func(t *testing.T) {
+			change, err := updateClaimChange(t, nil, portservices.UpdateClaimInput{ContextHTML: claimStrPtr(raw)})
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{domain.ClaimContextKey}, change.Remove, "empty context must clear the stored block")
+			_, set := change.Set[domain.ClaimContextKey]
+			assert.False(t, set, "empty markup must never be stored")
+
+			var saved *domain.Content
+			repo := &mockContentRepository{
+				createFn: func(ctx context.Context, c *domain.Content) (*domain.Content, error) {
+					saved = c
+					return c, nil
+				},
+			}
+			_, err = services.NewContentService(repo, &mockYouTubeClient{}, nil).CreateClaim(context.Background(),
+				portservices.CreateClaimInput{Text: "A claim about it", UserID: 7, ContextHTML: claimStrPtr(raw)})
+			require.NoError(t, err)
+			assert.Nil(t, saved.CustomFields)
+		})
+	}
+}
+
+func TestClaimContext_NilIsOmittedOnUpdate(t *testing.T) {
+	change, err := updateClaimChange(t, json.RawMessage(`{"contextHtml":"<p>kept</p>"}`), portservices.UpdateClaimInput{})
+
+	require.NoError(t, err)
+	assert.NotContains(t, change.Remove, domain.ClaimContextKey)
+	_, set := change.Set[domain.ClaimContextKey]
+	assert.False(t, set)
+}
+
+func TestClaimContext_LengthLimit(t *testing.T) {
+	exact := strings.Repeat("a", domain.MaxClaimContextChars)
+	over := strings.Repeat("a", domain.MaxClaimContextChars+1)
+
+	change, err := updateClaimChange(t, nil, portservices.UpdateClaimInput{ContextHTML: &exact})
+	require.NoError(t, err)
+	assert.Equal(t, exact, change.Set[domain.ClaimContextKey])
+
+	_, err = updateClaimChange(t, nil, portservices.UpdateClaimInput{ContextHTML: &over})
+	assert.ErrorIs(t, err, domain.ErrInvalidInput)
+
+	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil)
+	_, err = svc.CreateClaim(context.Background(), portservices.CreateClaimInput{Text: "A claim about it", UserID: 7, ContextHTML: &over})
+	assert.ErrorIs(t, err, domain.ErrInvalidInput)
+}
+
+// --- Related items ---
+
+// claimIDRange returns the IDs from..from+n-1.
+func claimIDRange(from, n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = from + i
+	}
+	return out
+}
+
+func TestCreateClaim_RelatedItemRules(t *testing.T) {
+	tests := []struct {
+		name    string
+		ids     []int
+		wantErr bool
+	}{
+		{"50 items accepted", claimIDRange(1, 50), false},
+		{"51 items rejected", claimIDRange(1, 51), true},
+		{"duplicate rejected", []int{4, 9, 4}, true},
+		{"zero rejected", []int{0}, true},
+		{"negative rejected", []int{-2}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var saved *domain.Content
+			repo := &mockContentRepository{
+				createFn: func(ctx context.Context, c *domain.Content) (*domain.Content, error) {
+					saved = c
+					return c, nil
+				},
+			}
+			svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+			ids := tt.ids
+
+			_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
+				Text: "A claim about it", UserID: 7, RelatedContentIDs: &ids,
+			})
+
+			if tt.wantErr {
+				assert.ErrorIs(t, err, domain.ErrInvalidInput)
+				assert.Nil(t, saved, "rejected related items must never reach the repository")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.ids, repo.createRelatedIDs)
+		})
+	}
+}
+
+func TestUpdateClaim_RelatedItemRules(t *testing.T) {
+	// The claim under edit is ID 5, so the ranges start past it.
+	tests := []struct {
+		name    string
+		ids     []int
+		wantErr bool
+	}{
+		{"50 items accepted", claimIDRange(100, 50), false},
+		{"51 items rejected", claimIDRange(100, 51), true},
+		{"duplicate rejected", []int{4, 9, 4}, true},
+		{"zero rejected", []int{0}, true},
+		{"own ID rejected", []int{6, 5}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ids := tt.ids
+			change, err := updateClaimChange(t, nil, portservices.UpdateClaimInput{RelatedContentIDs: &ids})
+
+			if tt.wantErr {
+				assert.ErrorIs(t, err, domain.ErrInvalidInput)
+				assert.Nil(t, change, "rejected related items must never reach the repository")
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, change.Related)
+			assert.Equal(t, tt.ids, *change.Related)
+		})
+	}
+}
+
+func TestUpdateClaim_RelatedNilKeepsEmptyClears(t *testing.T) {
+	change, err := updateClaimChange(t, nil, portservices.UpdateClaimInput{})
+	require.NoError(t, err)
+	assert.Nil(t, change.Related, "omitted related items must keep the stored links")
+
+	change, err = updateClaimChange(t, nil, portservices.UpdateClaimInput{RelatedContentIDs: &[]int{}})
+	require.NoError(t, err)
+	require.NotNil(t, change.Related, "an empty list must clear the links, not keep them")
+	assert.Empty(t, *change.Related)
+}
+
+func TestCreateClaim_PassesOnlyRelatedIDsToRepo(t *testing.T) {
+	var saved *domain.Content
+	repo := &mockContentRepository{
+		createFn: func(ctx context.Context, c *domain.Content) (*domain.Content, error) {
+			saved = c
+			return c, nil
+		},
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return &domain.Content{ID: id}, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+
+	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
+		Text: "A claim about it", UserID: 7, ParentContentID: claimIntPtr(3), RelatedContentIDs: &[]int{10, 11},
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, []int{10, 11}, repo.createRelatedIDs, "the parent is locked by the repository, not passed as a link")
+	assert.EqualValues(t, 3, claimResponseMap(t, saved.Response)["parentContentId"])
+}
+
+func TestCreateClaim_FiftyRelatedPlusParentAccepted(t *testing.T) {
+	repo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return &domain.Content{ID: id}, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+	ids := claimIDRange(1, 50)
+
+	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
+		Text: "A claim about it", UserID: 7, ParentContentID: claimIntPtr(999), RelatedContentIDs: &ids,
+	})
+
+	require.NoError(t, err)
+	assert.Len(t, repo.createRelatedIDs, 50)
+}
+
+func TestLockedClaimIDs_RejectsNonPositiveIDs(t *testing.T) {
+	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil)
+
+	_, err := svc.LockedClaimIDs(context.Background(), []int{3, 0})
+
+	require.ErrorIs(t, err, domain.ErrInvalidInput)
 }
 
 func TestUpdateClaim_InvalidInputNeverReachesRepo(t *testing.T) {

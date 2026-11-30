@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -251,21 +250,6 @@ func (s *ContentService) refreshYouTube(ctx context.Context, existing *domain.Co
 	return updated, nil
 }
 
-// claimDateLayout is the only accepted format for a claim's dates.
-const claimDateLayout = "2006-01-02"
-
-// claimPrivacy resolves a claim's privacy: nil is PUBLIC, and only the two
-// real values are accepted.
-func claimPrivacy(p *domain.Privacy) (domain.Privacy, error) {
-	if p == nil {
-		return domain.PrivacyPublic, nil
-	}
-	if *p != domain.PrivacyPublic && *p != domain.PrivacyPrivate {
-		return "", fmt.Errorf("%w: privacy must be PUBLIC or PRIVATE", domain.ErrInvalidInput)
-	}
-	return *p, nil
-}
-
 // refreshBook re-reads a BOOK row's work from Open Library. The work id comes
 // from the stored URL, the search record gives fresh metadata, and the work
 // record is best effort. The existing description, related works and
@@ -383,8 +367,9 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 	if input.UserID <= 0 {
 		return nil, fmt.Errorf("%w: user id must be a positive integer", domain.ErrInvalidInput)
 	}
-	effective, evaluate, err := claimDates(input.EffectiveDate, input.EvaluateBy)
-	if err != nil {
+	effective := sentClaimDate(input.EffectiveDate)
+	evaluate := sentClaimDate(input.EvaluateBy)
+	if err := validateClaimDates(effective, evaluate); err != nil {
 		return nil, err
 	}
 	privacy, err := claimPrivacy(input.Privacy)
@@ -393,6 +378,20 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 	}
 	if input.ParentContentID != nil && *input.ParentContentID <= 0 {
 		return nil, fmt.Errorf("%w: parent content id must be a positive integer", domain.ErrInvalidInput)
+	}
+	var contextHTML string
+	if input.ContextHTML != nil {
+		if contextHTML, err = cleanClaimContext(*input.ContextHTML); err != nil {
+			return nil, err
+		}
+	}
+	// The parent is not a link: the repository locks it as response.parentContentId.
+	var related []int
+	if input.RelatedContentIDs != nil {
+		if err := validateClaimRelated(*input.RelatedContentIDs, 0); err != nil {
+			return nil, err
+		}
+		related = *input.RelatedContentIDs
 	}
 
 	responsePayload := map[string]interface{}{
@@ -420,7 +419,7 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal claim response: %w", err)
 	}
-	customFields, err := claimCustomFields(effective, evaluate)
+	customFields, err := claimCustomFields(effective, evaluate, contextHTML)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +431,7 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 		Response:      responseJSON,
 		Privacy:       privacy,
 		CustomFields:  customFields,
-	}, nil)
+	}, related)
 	if err != nil {
 		return nil, fmt.Errorf("failed to save claim: %w", err)
 	}
@@ -459,21 +458,48 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 			return nil, err
 		}
 	}
-	// A date the caller sent is checked before the claim is locked, so a bad
-	// date never reaches the repository. An unsent date is resolved against
-	// the locked row in claimEditChange.
-	if input.EffectiveDate != nil && *input.EffectiveDate != "" {
-		if _, _, err := claimDates(input.EffectiveDate, input.EvaluateBy); err != nil {
+	var contextHTML *string
+	if input.ContextHTML != nil {
+		cleaned, err := cleanClaimContext(*input.ContextHTML)
+		if err != nil {
+			return nil, err
+		}
+		contextHTML = &cleaned
+	}
+	if input.RelatedContentIDs != nil {
+		if err := validateClaimRelated(*input.RelatedContentIDs, input.ContentID); err != nil {
 			return nil, err
 		}
 	}
+	// Dates are checked inside the build callback, against the locked row, so a
+	// date the caller omits is judged by the stored one.
 	updated, err := s.repo.UpdateClaim(ctx, input.ContentID, input.ActorUserID, func(current *domain.Content) (domain.ClaimChange, error) {
-		return claimEditChange(current, text, input)
+		return claimEditChange(current, text, input, contextHTML)
 	})
 	if err != nil {
+		// A validation error keeps its own sentinel and message; only repository failures are wrapped here.
+		if errors.Is(err, domain.ErrInvalidInput) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("failed to update claim: %w", err)
 	}
 	return updated, nil
+}
+
+// LockedClaimIDs reports which of the given claims another user depends on. The
+// caller reads it for isLocked. A locked claim's text, context, related items and
+// privacy cannot change. IDs must be positive.
+func (s *ContentService) LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error) {
+	for _, id := range ids {
+		if id <= 0 {
+			return nil, fmt.Errorf("%w: content id must be a positive integer", domain.ErrInvalidInput)
+		}
+	}
+	locked, err := s.repo.LockedClaimIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check claim locks: %w", err)
+	}
+	return locked, nil
 }
 
 // DeleteClaim deletes an owned claim, or with KeepAnonymous hands it to the
@@ -490,71 +516,6 @@ func (s *ContentService) DeleteClaim(ctx context.Context, input portservices.Del
 		return s.repo.AnonymizeOwnedClaim(ctx, input.ContentID, input.ActorUserID)
 	}
 	return s.repo.DeleteOwnedClaim(ctx, input.ContentID, input.ActorUserID)
-}
-
-// normalizeClaimText trims the text, collapses whitespace runs to one space,
-// and enforces the claim rules: at least two words (a word is a whitespace
-// separated token holding a letter or digit) and at most ClaimMaxLength runes.
-func normalizeClaimText(raw string) (string, error) {
-	text := strings.Join(strings.Fields(raw), " ")
-	words := 0
-	for _, tok := range strings.Fields(text) {
-		if strings.IndexFunc(tok, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
-			words++
-		}
-	}
-	if words < 2 {
-		return "", fmt.Errorf("%w: claim must contain at least two words", domain.ErrInvalidInput)
-	}
-	if utf8.RuneCountInString(text) > domain.ClaimMaxLength {
-		return "", fmt.Errorf("%w: claim must be at most %d characters", domain.ErrInvalidInput, domain.ClaimMaxLength)
-	}
-	return text, nil
-}
-
-// claimDates resolves a claim's dates. The effective date defaults to today
-// (UTC) when unset; the evaluate-by date is optional and must not precede it.
-func claimDates(effectiveIn, evaluateIn *string) (string, *string, error) {
-	effective := time.Now().UTC().Format(claimDateLayout)
-	if effectiveIn != nil && *effectiveIn != "" {
-		effective = *effectiveIn
-	}
-	effectiveDate, err := time.Parse(claimDateLayout, effective)
-	if err != nil {
-		return "", nil, fmt.Errorf("%w: effective date must be YYYY-MM-DD", domain.ErrInvalidInput)
-	}
-
-	if evaluateIn == nil || *evaluateIn == "" {
-		return effective, nil, nil
-	}
-	evaluate := *evaluateIn
-	evaluateDate, err := time.Parse(claimDateLayout, evaluate)
-	if err != nil {
-		return "", nil, fmt.Errorf("%w: evaluate-by date must be YYYY-MM-DD", domain.ErrInvalidInput)
-	}
-	if evaluateDate.Before(effectiveDate) {
-		return "", nil, fmt.Errorf("%w: evaluate-by date cannot be before the effective date", domain.ErrInvalidInput)
-	}
-	return effective, &evaluate, nil
-}
-
-// claimCustomFields encodes the claim's dates. evaluateBy is present only when set.
-func claimCustomFields(effective string, evaluate *string) (json.RawMessage, error) {
-	fields := map[string]string{"effectiveDate": effective}
-	if evaluate != nil {
-		fields["evaluateBy"] = *evaluate
-	}
-	raw, err := json.Marshal(fields)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal claim fields: %w", err)
-	}
-	return raw, nil
-}
-
-// claimHTML renders claim text as safe HTML: the text is escaped first, so
-// typed markup stays inert, then passed through the review sanitiser.
-func claimHTML(text string) string {
-	return sanitizeReview(html.EscapeString(text))
 }
 
 // ListContent retrieves a paginated list of content

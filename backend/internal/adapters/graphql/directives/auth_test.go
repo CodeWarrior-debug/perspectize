@@ -70,6 +70,10 @@ func (m *mockContentService) DeleteClaim(ctx context.Context, input portservices
 	return nil
 }
 
+func (m *mockContentService) LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error) {
+	return map[int]bool{}, nil
+}
+
 func (m *mockContentService) UpdateClaim(ctx context.Context, input portservices.UpdateClaimInput) (*domain.Content, error) {
 	return nil, nil
 }

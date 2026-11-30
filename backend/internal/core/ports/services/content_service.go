@@ -7,9 +7,8 @@ import (
 )
 
 // CreateClaimInput holds the input for creating a claim content entry.
-// ParentContentID is optional: a claim may stand alone. EffectiveDate
-// (YYYY-MM-DD) defaults to today UTC when nil or empty; EvaluateBy
-// (YYYY-MM-DD) is optional and nil or empty means unset.
+// ParentContentID is optional: a claim may stand alone. EffectiveDate and
+// EvaluateBy (YYYY-MM-DD) are stored only when sent; nil or empty means unset.
 type CreateClaimInput struct {
 	Text            string
 	UserID          int
@@ -18,6 +17,10 @@ type CreateClaimInput struct {
 	EvaluateBy      *string
 	// Privacy is nil for the default (PUBLIC). PRIVATE keeps the claim owner-only.
 	Privacy *domain.Privacy
+	// ContextHTML is the optional context block. Nil or no visible text means none.
+	ContextHTML *string
+	// RelatedContentIDs are the items the claim links to. Nil or empty means none.
+	RelatedContentIDs *[]int
 }
 
 // CreateWebPageInput holds the input for saving a webpage.
@@ -36,15 +39,22 @@ type CreateWebPageInput struct {
 	Prefetched *domain.WebPageMeta
 }
 
-// UpdateClaimInput holds the input for replacing a claim's text and dates.
-// ActorUserID must own the claim. Nil or empty EffectiveDate means today UTC;
-// nil or empty EvaluateBy clears the evaluate-by date.
+// UpdateClaimInput holds the input for editing a claim's text, dates, context
+// and links. ActorUserID must own the claim. Nil or empty EffectiveDate keeps
+// the stored one; nil EvaluateBy keeps the stored one, while empty EvaluateBy
+// or ClearEvaluateBy removes it.
 type UpdateClaimInput struct {
 	ContentID     int
 	ActorUserID   int
 	Text          string
 	EffectiveDate *string
 	EvaluateBy    *string
+	// ClearEvaluateBy removes the stored evaluate-by date (an explicit null from the client).
+	ClearEvaluateBy bool
+	// ContextHTML nil keeps the stored context; no visible text clears it.
+	ContextHTML *string
+	// RelatedContentIDs nil keeps the stored links; an empty list clears them.
+	RelatedContentIDs *[]int
 	// Privacy is nil to keep the stored privacy.
 	Privacy *domain.Privacy
 }
@@ -114,6 +124,8 @@ type ContentService interface {
 	// [deleted] sentinel user. A claim another user has a perspective or plan item on
 	// can't be deleted: domain.ErrClaimHasOthers (use KeepAnonymous instead).
 	DeleteClaim(ctx context.Context, input DeleteClaimInput) error
+	// LockedClaimIDs reports which of the given claims another user depends on (isLocked).
+	LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error)
 
 	// UpdateSourceData refreshes an existing content item's metadata from its source.
 	// viewerID must be able to see the row (0 for anonymous); a row they can't see
