@@ -127,21 +127,21 @@ const wikidataCalls = () => vi.mocked(graphqlClient.request).mock.calls.length;
 const cases: Case[] = [
 	{
 		name: 'useContentPerspectives',
-		make: (id: string) => useContentPerspectives(() => id) as Options,
+		make: (id: string) => useContentPerspectives(() => id) as unknown as Options,
 		a: '3',
 		b: '4',
 		calls: graphqlCalls,
 	},
 	{
 		name: 'useContentBanner',
-		make: (id: string) => useContentBanner(() => id) as Options,
+		make: (id: string) => useContentBanner(() => id) as unknown as Options,
 		a: '3',
 		b: '4',
 		calls: graphqlCalls,
 	},
 	{
 		name: 'useComparePicker',
-		make: (term: string) => useComparePicker(() => term) as Options,
+		make: (term: string) => useComparePicker(() => term) as unknown as Options,
 		a: 'alpha',
 		b: 'beta',
 		calls: graphqlCalls,
@@ -149,7 +149,7 @@ const cases: Case[] = [
 	},
 	{
 		name: 'useOnboardingCoachLibrary',
-		make: (p: { userId: number; enabled: boolean }) => useOnboardingCoachLibrary(() => p) as Options,
+		make: (p: { userId: number; enabled: boolean }) => useOnboardingCoachLibrary(() => p) as unknown as Options,
 		a: { userId: 1, enabled: true },
 		b: { userId: 2, enabled: true },
 		calls: graphqlCalls,
@@ -158,7 +158,8 @@ const cases: Case[] = [
 	},
 	{
 		name: 'usePassageText',
-		make: (p: { startVerseId: number; endVerseId: number; enabled: boolean }) => usePassageText(() => p) as Options,
+		make: (p: { startVerseId: number; endVerseId: number; enabled: boolean }) =>
+			usePassageText(() => p) as unknown as Options,
 		a: { startVerseId: 1, endVerseId: 3, enabled: true },
 		b: { startVerseId: 1, endVerseId: 4, enabled: true },
 		calls: graphqlCalls,
@@ -167,7 +168,7 @@ const cases: Case[] = [
 	},
 	{
 		name: 'usePassageInterlinear',
-		make: (p: { startVerseId: number; endVerseId: number }) => usePassageInterlinear(() => p) as Options,
+		make: (p: { startVerseId: number; endVerseId: number }) => usePassageInterlinear(() => p) as unknown as Options,
 		a: { startVerseId: 1, endVerseId: 3 },
 		b: { startVerseId: 1, endVerseId: 4 },
 		calls: graphqlCalls,
@@ -175,7 +176,7 @@ const cases: Case[] = [
 	},
 	{
 		name: 'useWikidataSearch',
-		make: (term: string) => useWikidataSearch(() => term) as Options,
+		make: (term: string) => useWikidataSearch(() => term) as unknown as Options,
 		a: 'paris',
 		b: 'lyon',
 		calls: wikidataCalls,
@@ -184,13 +185,13 @@ const cases: Case[] = [
 	},
 	{
 		name: 'useUserList',
-		make: () => useUserList() as Options,
+		make: () => useUserList() as unknown as Options,
 		calls: graphqlCalls,
 		staleTime: 5 * 60 * 1000,
 	},
 	{
 		name: 'useThreadDetail',
-		make: (id: string) => useThreadDetail(() => id) as Options,
+		make: (id: string) => useThreadDetail(() => id) as unknown as Options,
 		a: 'm1',
 		b: 'm2',
 		calls: graphqlCalls,
@@ -202,7 +203,7 @@ const cases: Case[] = [
 			useBookSearch(
 				() => term,
 				() => true,
-			).query as Options,
+			).query as unknown as Options,
 		a: 'dune',
 		b: 'emma',
 		calls: () => vi.mocked(searchBooks).mock.calls.length,
@@ -210,7 +211,7 @@ const cases: Case[] = [
 	},
 	{
 		name: 'useBookTrending',
-		make: (win: 'DAY' | 'WEEK') => useBookTrending(() => win).query as Options,
+		make: (win: 'DAY' | 'WEEK') => useBookTrending(() => win).query as unknown as Options,
 		a: 'DAY',
 		b: 'WEEK',
 		calls: () => vi.mocked(fetchTrendingBooks).mock.calls.length,
@@ -222,7 +223,7 @@ const cases: Case[] = [
 			useBookIsbnLookup(
 				() => n,
 				() => true,
-			) as Options,
+			) as unknown as Options,
 		a: '9780306406157',
 		b: '9780140449136',
 		calls: () => vi.mocked(lookupBookByIsbn).mock.calls.length,
@@ -234,7 +235,7 @@ const cases: Case[] = [
 			useMovieSearch(
 				() => term,
 				() => true,
-			).query as Options,
+			).query as unknown as Options,
 		a: 'heat',
 		b: 'alien',
 		calls: () => vi.mocked(searchMovies).mock.calls.length,
@@ -242,7 +243,7 @@ const cases: Case[] = [
 	},
 	{
 		name: 'useMovieTrending',
-		make: (win: 'DAY' | 'WEEK') => useMovieTrending(() => win).query as Options,
+		make: (win: 'DAY' | 'WEEK') => useMovieTrending(() => win).query as unknown as Options,
 		a: 'DAY',
 		b: 'WEEK',
 		calls: () => vi.mocked(fetchTrendingMovies).mock.calls.length,
@@ -250,7 +251,7 @@ const cases: Case[] = [
 	},
 	{
 		name: 'useYouTubeTrending',
-		make: (enabled: boolean) => useYouTubeTrending(() => enabled).query as Options,
+		make: (enabled: boolean) => useYouTubeTrending(() => enabled).query as unknown as Options,
 		a: true,
 		calls: () => vi.mocked(fetchYouTubeTrending).mock.calls.length,
 		staleTime: 60 * 60 * 1000,
@@ -258,7 +259,7 @@ const cases: Case[] = [
 	},
 	{
 		name: 'useDiscoverLibrary',
-		make: () => useDiscoverLibrary() as Options,
+		make: () => useDiscoverLibrary() as unknown as Options,
 		calls: graphqlCalls,
 	},
 ];
@@ -306,30 +307,27 @@ describe.each(cases)('$name cache contract', (c) => {
 
 describe('enabled is a getter the caller controls', () => {
 	it('useBookSearch is disabled when the caller says so', () => {
-		expect(
-			useBookSearch(
-				() => 'dune',
-				() => false,
-			).query.enabled,
-		).toBe(false);
+		const { query } = useBookSearch(
+			() => 'dune',
+			() => false,
+		);
+		expect((query as unknown as Options).enabled).toBe(false);
 	});
 
 	it('useBookIsbnLookup is disabled until the number is valid', () => {
-		expect(
-			useBookIsbnLookup(
-				() => '978',
-				() => false,
-			).enabled,
-		).toBe(false);
+		const options = useBookIsbnLookup(
+			() => '978',
+			() => false,
+		) as unknown as Options;
+		expect(options.enabled).toBe(false);
 	});
 
 	it('useMovieSearch is disabled when the caller says so', () => {
-		expect(
-			useMovieSearch(
-				() => 'heat',
-				() => false,
-			).query.enabled,
-		).toBe(false);
+		const { query } = useMovieSearch(
+			() => 'heat',
+			() => false,
+		);
+		expect((query as unknown as Options).enabled).toBe(false);
 	});
 });
 
@@ -373,6 +371,6 @@ describe('imperative page loads share the cache entries of the first page', () =
 describe('YouTube trending first page', () => {
 	it('uses the youtube trending key, so refetch targets the cached first page', () => {
 		const { query } = useYouTubeTrending(() => true);
-		expect(query.queryKey).toEqual(youtubeKeys.trending());
+		expect((query as unknown as Options).queryKey).toEqual(youtubeKeys.trending());
 	});
 });
