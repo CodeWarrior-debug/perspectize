@@ -77,6 +77,7 @@ func NewGraphQLServer(d Deps) *handler.Server {
 			Owner: directiveRoot.Owner,
 		},
 	}
+	ApplyFieldComplexity(&gqlConfig)
 	srv := handler.New(generated.NewExecutableSchema(gqlConfig))
 	srv.AddTransport(transport.Options{})
 	// WebSocket transport for GraphQL subscriptions. InitFunc authenticates the
@@ -133,6 +134,22 @@ func NewGraphQLServer(d Deps) *handler.Server {
 	InstrumentGraphQL(srv)
 	srv.AroundOperations(OperationMetrics())
 	return srv
+}
+
+// relatedContentCostFactor is the price of each child selection under a
+// relatedContent item. The query complexity limit counts the item's children
+// that many times, so nesting relatedContent under relatedContent costs about
+// the factor squared and reaches the limit within two levels. At 22 or more,
+// relatedContent { relatedContent { id } } exceeds the 500 limit.
+const relatedContentCostFactor = 25
+
+// ApplyFieldComplexity sets the complexity of the fields whose cost isn't the
+// gqlgen default. The real server and the resolver test servers both call it,
+// so the same prices apply in both.
+func ApplyFieldComplexity(cfg *generated.Config) {
+	cfg.Complexity.Content.RelatedContent = func(childComplexity int) int {
+		return 1 + relatedContentCostFactor*childComplexity
+	}
 }
 
 // Middleware returns the API middleware stack, outermost first. Order
