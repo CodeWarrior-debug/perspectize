@@ -139,9 +139,13 @@ func main() {
 
 	slog.Info("successfully connected to database")
 
+	// Startup database work shares one parent span, so none of it shows up as a
+	// trace of its own with no hint of where it came from.
+	startupCtx, startupSpan := otel.Tracer("github.com/CodeWarrior-debug/perspectize/backend/cmd/server").Start(context.Background(), "startup")
+
 	// Quick query to verify
 	var version string
-	if err := db.Raw("SELECT version()").Scan(&version).Error; err != nil {
+	if err := db.WithContext(startupCtx).Raw("SELECT version()").Scan(&version).Error; err != nil {
 		log.Fatalf("Failed to query database: %v", err)
 	}
 	slog.Info("PostgreSQL version", "version", version)
@@ -219,9 +223,10 @@ func main() {
 		services.WithImportBackground(importCtx),
 		services.WithImportRowLimiter(importRowLimiter),
 		services.WithImportListingLimiter(importListingLimiter))
-	if err := importService.RecoverInterrupted(context.Background()); err != nil {
+	if err := importService.RecoverInterrupted(startupCtx); err != nil {
 		slog.Warn("could not recover interrupted imports", "error", err)
 	}
+	startupSpan.End()
 
 	// Messaging realtime plumbing: the hub fans events out in-process, the
 	// listener feeds it from Postgres NOTIFY, the presence tracker records who
