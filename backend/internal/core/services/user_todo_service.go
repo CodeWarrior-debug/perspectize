@@ -9,8 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
-	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 )
 
 const (
@@ -18,27 +16,6 @@ const (
 	userTodoListNameMaxLen = 100 // user_todo_lists.name is varchar(100)
 	todoActionLabelMaxLen  = 50
 )
-
-// UserTodoService implements the plan: todos, their named lists and the action
-// picker. Writes take the actor's id and check ownership here, and the
-// repositories repeat the check in their owner-scoped SQL.
-type UserTodoService struct {
-	todos   repositories.UserTodoRepository
-	lists   repositories.UserTodoListRepository
-	actions repositories.TodoActionRepository
-}
-
-// Compile-time interface check
-var _ portservices.UserTodoService = (*UserTodoService)(nil)
-
-// NewUserTodoService creates a new user todo service
-func NewUserTodoService(
-	todos repositories.UserTodoRepository,
-	lists repositories.UserTodoListRepository,
-	actions repositories.TodoActionRepository,
-) *UserTodoService {
-	return &UserTodoService{todos: todos, lists: lists, actions: actions}
-}
 
 // ListUserTodos returns one page of todos visible to the viewer: public rows
 // plus the viewer's own. Always privacy-filtered; there is no unfiltered read.
@@ -133,7 +110,7 @@ func (s *UserTodoService) CreateUserTodo(ctx context.Context, actorUserID int, i
 			return nil, err
 		}
 	}
-	applyStatusStartDate(todo, false, todoNow().UTC())
+	applyStatusStartDate(todo, false, s.now().UTC())
 
 	created, err := s.todos.Create(ctx, todo)
 	if err != nil {
@@ -181,7 +158,7 @@ func (s *UserTodoService) UpdateUserTodo(ctx context.Context, actorUserID int, i
 			return nil, err
 		}
 	}
-	applyStatusStartDate(&todo, existing.Status == domain.UserTodoStatusInProgress, todoNow().UTC())
+	applyStatusStartDate(&todo, existing.Status == domain.UserTodoStatusInProgress, s.now().UTC())
 
 	updated, err := s.todos.Update(ctx, &todo, actorUserID)
 	if err != nil {

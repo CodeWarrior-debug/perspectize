@@ -33,15 +33,16 @@ var importItemUpsertColumns = []string{
 
 // GormImportJobRepository implements repositories.ImportJobRepository using GORM
 type GormImportJobRepository struct {
-	db *gorm.DB
+	db  *gorm.DB
+	now func() time.Time
 }
 
 // Compile-time interface check
 var _ repositories.ImportJobRepository = (*GormImportJobRepository)(nil)
 
 // NewGormImportJobRepository creates a new GORM import job repository
-func NewGormImportJobRepository(db *gorm.DB) *GormImportJobRepository {
-	return &GormImportJobRepository{db: db}
+func NewGormImportJobRepository(db *gorm.DB, opts ...StoreOption) *GormImportJobRepository {
+	return &GormImportJobRepository{db: db, now: storeClock(opts)}
 }
 
 // CreateJob inserts the job, then all its sources in one multi-row INSERT.
@@ -409,24 +410,6 @@ func (r *GormImportJobRepository) MarkQueued(ctx context.Context, jobID int, ids
 		out[i] = changed[i].ID
 	}
 	return out, nil
-}
-
-// RecordOutcome stores the result of importing one row.
-func (r *GormImportJobRepository) RecordOutcome(ctx context.Context, itemID int, status domain.ImportItemStatus, errMsg *string, contentID *int) error {
-	values := map[string]any{
-		"import_status": strings.ToLower(string(status)),
-		"import_error":  errMsg,
-	}
-	if contentID != nil {
-		values["content_id"] = *contentID
-	}
-	if status == domain.ImportItemStatusImported || status == domain.ImportItemStatusSkipped {
-		values["imported_at"] = storeNow().UTC()
-	}
-	if err := r.db.WithContext(ctx).Model(&ImportItemModel{}).Where("id = ?", itemID).Updates(values).Error; err != nil {
-		return fmt.Errorf("failed to record import outcome: %w", err)
-	}
-	return nil
 }
 
 // FailQueuedItems fails the rows of jobID among ids that are still queued and

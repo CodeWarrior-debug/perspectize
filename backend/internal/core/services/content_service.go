@@ -105,6 +105,7 @@ func NewContentService(repo repositories.ContentRepository, yt portservices.YouT
 		repo:          repo,
 		youtubeClient: yt,
 		movieClient:   movie,
+		now:           time.Now,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -1043,10 +1044,7 @@ func shapeBookResult(r portservices.BookSearchResult, fetchedAt time.Time) shape
 
 // clock returns the snapshot time, defaulting to the wall clock.
 func (s *ContentService) clock() time.Time {
-	if s.now != nil {
-		return s.now()
-	}
-	return contentWallClock()
+	return s.now()
 }
 
 // lookupBookByWorkKey resolves a bare Open Library work key (e.g. "OL23166W")
