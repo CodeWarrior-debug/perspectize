@@ -110,8 +110,44 @@ describe('item cell for a webpage row', () => {
 		expect(img.referrerPolicy).toBe('no-referrer');
 	});
 
-	it('leaves the thumbnail slot empty when there is no favicon', () => {
+	const imgs = (el: HTMLElement) => [...el.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+
+	it('shows the preview image, not the favicon, when the page has one', () => {
+		const el = libraryItemCellRenderer({
+			data: data({
+				webPage: { imageUrl: 'https://cdn.example.com/og.jpg', faviconUrl: 'https://www.example.com/favicon.ico' },
+			}) as never,
+		}) as HTMLElement;
+		expect(imgs(el)).toEqual(['https://cdn.example.com/og.jpg']);
+		expect((el.querySelector('img') as HTMLImageElement).referrerPolicy).toBe('no-referrer');
+	});
+
+	it('falls back to the favicon when the preview image fails to load', () => {
+		const el = libraryItemCellRenderer({
+			data: data({
+				webPage: { imageUrl: 'https://cdn.example.com/og.jpg', faviconUrl: 'https://www.example.com/favicon.ico' },
+			}) as never,
+		}) as HTMLElement;
+		(el.querySelector('img') as HTMLImageElement).dispatchEvent(new Event('error'));
+		expect(imgs(el)).toEqual(['https://www.example.com/favicon.ico']);
+	});
+
+	it('uses /favicon.ico on the page origin when an imported page has no stored icon', () => {
+		const el = libraryItemCellRenderer({
+			data: data({ webPage: { imageUrl: null, faviconUrl: null } }) as never,
+		}) as HTMLElement;
+		expect(imgs(el)).toEqual(['https://www.example.com/favicon.ico']);
+	});
+
+	it('leaves the slot empty when the origin icon fails too', () => {
 		const el = libraryItemCellRenderer({ data: data({ webPage: null }) as never }) as HTMLElement;
+		(el.querySelector('img') as HTMLImageElement).dispatchEvent(new Event('error'));
+		expect(el.querySelector('img')).toBeNull();
+		expect(el.querySelector('[data-testid="item-thumb"]')).not.toBeNull();
+	});
+
+	it('leaves the slot empty when there is no picture and no usable URL', () => {
+		const el = libraryItemCellRenderer({ data: data({ webPage: null, url: null }) as never }) as HTMLElement;
 		expect(el.querySelector('img')).toBeNull();
 		expect(el.querySelector('[data-testid="item-thumb"]')).not.toBeNull();
 	});

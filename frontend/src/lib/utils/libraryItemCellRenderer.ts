@@ -216,19 +216,35 @@ function renderBookCell(opts: {
 	return cell;
 }
 
+/** `/favicon.ico` on the page's own origin, or null when the URL is not http(s). */
+function originFavicon(url: string | null): string | null {
+	if (!url) return null;
+	try {
+		const u = new URL(url);
+		if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+		return `${u.origin}/favicon.ico`;
+	} catch {
+		return null;
+	}
+}
+
 /**
- * Webpage variant of the Item cell: the site's favicon in the fixed slot (no play overlay: a page
- * is not a video), the page title beside it. A missing or failed favicon leaves the slot blank.
- * The favicon loads without a referrer, like the Add dialog's preview image.
+ * Webpage variant of the Item cell: a picture in the fixed slot (no play overlay: a page is not a
+ * video), the page title beside it. The picture is the page's preview image when it has one, else
+ * the site's icon. Pages saved by an import carry no stored icon, so the icon falls back to
+ * `/favicon.ico` on the page's origin. A failed preview image drops to the icon; a failed icon
+ * leaves the slot blank. Images load without a referrer, like the Add dialog's preview image.
  */
 function renderWebPageCell(opts: {
 	id: string | number;
 	name: string;
 	url: string | null;
+	imageUrl: string | null;
 	faviconUrl: string | null;
 	onOpenDetails?: (contentId: string) => void;
 }): HTMLElement {
-	const { id, name, url, faviconUrl, onOpenDetails } = opts;
+	const { id, name, url, imageUrl, onOpenDetails } = opts;
+	const faviconUrl = opts.faviconUrl ?? originFavicon(url);
 
 	const cell = document.createElement('div');
 	cell.className = 'group/cell flex h-full w-full items-center gap-2 px-2.5 py-[3px] cursor-pointer';
@@ -236,20 +252,38 @@ function renderWebPageCell(opts: {
 
 	const tile = document.createElement('div');
 	tile.dataset.testid = 'item-thumb';
-	tile.className = 'flex h-8 w-10 flex-none items-center justify-center rounded bg-muted';
+	tile.className = 'flex h-8 w-10 flex-none items-center justify-center overflow-hidden rounded bg-muted';
 	tile.addEventListener('click', (e) => {
 		e.stopPropagation();
 		if (url) window.open(url, '_blank', 'noopener,noreferrer');
 	});
-	if (faviconUrl) {
+
+	const showFavicon = () => {
+		if (!faviconUrl) return;
+		const icon = document.createElement('img');
+		icon.src = faviconUrl;
+		icon.alt = '';
+		icon.referrerPolicy = 'no-referrer';
+		icon.loading = 'lazy';
+		icon.className = 'h-4 w-4 object-contain';
+		icon.onerror = () => icon.remove();
+		tile.appendChild(icon);
+	};
+
+	if (imageUrl) {
 		const img = document.createElement('img');
-		img.src = faviconUrl;
+		img.src = imageUrl;
 		img.alt = '';
 		img.referrerPolicy = 'no-referrer';
 		img.loading = 'lazy';
-		img.className = 'h-4 w-4 object-contain';
-		img.onerror = () => img.remove();
+		img.className = 'h-full w-full object-cover';
+		img.onerror = () => {
+			img.remove();
+			showFavicon();
+		};
 		tile.appendChild(img);
+	} else {
+		showFavicon();
 	}
 
 	const title = document.createElement('div');
@@ -275,7 +309,7 @@ export interface LibraryItemCellRendererParams {
 		movie?: unknown;
 		book?: unknown;
 		response?: unknown;
-		webPage?: { faviconUrl: string | null } | null;
+		webPage?: { imageUrl?: string | null; faviconUrl: string | null } | null;
 	};
 	context?: { onOpenDetails?: (contentId: string) => void };
 }
@@ -303,7 +337,14 @@ export function libraryItemCellRenderer(params: LibraryItemCellRendererParams): 
 	const descriptor = descriptorFor(contentType);
 
 	if (contentType === 'WEB_PAGE') {
-		return renderWebPageCell({ id, name, url, faviconUrl: webPage?.faviconUrl ?? null, onOpenDetails });
+		return renderWebPageCell({
+			id,
+			name,
+			url,
+			imageUrl: webPage?.imageUrl ?? null,
+			faviconUrl: webPage?.faviconUrl ?? null,
+			onOpenDetails,
+		});
 	}
 
 	if (contentType === 'BIBLE_PASSAGE') {
