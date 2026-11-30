@@ -126,7 +126,6 @@ func NewGraphQLServer(d Deps) *handler.Server {
 	})
 	// C-04: Query complexity limit — reject expensive queries
 	srv.Use(extension.FixedComplexityLimit(500))
-	UseOperationGuards(srv)
 	// C-10: Enable introspection only in non-production
 	if d.EnableIntrospection {
 		srv.Use(extension.Introspection{})
@@ -134,13 +133,6 @@ func NewGraphQLServer(d Deps) *handler.Server {
 	InstrumentGraphQL(srv)
 	srv.AroundOperations(OperationMetrics())
 	return srv
-}
-
-// UseOperationGuards registers the checks that run on every operation before it
-// executes. The real server and the resolver test servers both call it, so a
-// guard can't be on one and missing from the other.
-func UseOperationGuards(srv *handler.Server) {
-	srv.Use(resolvers.RelatedContentGuard{})
 }
 
 // Middleware returns the API middleware stack, outermost first. Order
