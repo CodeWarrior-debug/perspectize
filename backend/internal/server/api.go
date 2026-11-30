@@ -66,7 +66,7 @@ type Deps struct {
 func NewGraphQLServer(d Deps) *handler.Server {
 	resolver := resolvers.NewResolver(
 		d.ContentService, d.UserService, d.PerspectiveService, d.CategoryService,
-		d.UserTodoService, d.MessagingService, d.Hub, d.Presence,
+		d.UserTodoService, d.MessagingService, d.Hub,
 	)
 	resolver.ImportService = d.ImportService
 	directiveRoot := directives.NewDirectiveRoot(d.ContentService, d.PerspectiveService)
