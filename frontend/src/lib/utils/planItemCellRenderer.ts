@@ -1,6 +1,6 @@
 import type { UserTodoItem } from '#lib/queries/userTodos/index.js';
 import { libraryItemCellRenderer } from './libraryItemCellRenderer';
-import { planContentLabel } from './plan-grid-config';
+import { planContentLabel } from './plan-content-label';
 
 /**
  * A todo with no content has no thumbnail, so its text starts at the left edge a thumbnail
