@@ -179,7 +179,7 @@ describe('durationComparator', () => {
 // Column-picker registry
 // ---------------------------------------------------------------------------
 describe('column-picker registry', () => {
-	it('DATA_COLUMNS holds the 34 user-togglable data columns (30 + the 4 webpage columns)', () => {
+	it('DATA_COLUMNS holds the user-togglable data columns, the 5 webpage columns among them', () => {
 		expect(DATA_COLUMNS.map((c) => c.colId)).toEqual([
 			'type',
 			'category',
@@ -210,6 +210,7 @@ describe('column-picker registry', () => {
 			'webSite',
 			'webPublished',
 			'webRoles',
+			'webLabels',
 			'webAuthor',
 			'editions',
 			'readers',

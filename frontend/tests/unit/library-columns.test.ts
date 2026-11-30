@@ -246,7 +246,7 @@ describe('client-side rows', () => {
 
 describe('exports', () => {
 	it('reads renderer-only columns from the row, and excludes the perspective control', () => {
-		expect([...RENDERED_TEXT_COLIDS].sort()).toEqual(['author', 'cast', 'category', 'item', 'webRoles']);
+		expect([...RENDERED_TEXT_COLIDS].sort()).toEqual(['author', 'cast', 'category', 'item', 'webLabels', 'webRoles']);
 		expect([...EXPORT_EXCLUDED_COLIDS]).toEqual(['perspectize']);
 	});
 
@@ -299,6 +299,7 @@ describe('grid column order', () => {
 			'webSite',
 			'webPublished',
 			'webRoles',
+			'webLabels',
 			'webAuthor',
 			'author',
 			'published',
@@ -370,6 +371,7 @@ describe('grid column order', () => {
 			'category',
 			'webSite',
 			'webPublished',
+			'webLabels',
 			'createdAt',
 		]);
 	});

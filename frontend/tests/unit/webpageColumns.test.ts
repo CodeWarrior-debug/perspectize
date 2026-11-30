@@ -8,8 +8,8 @@ import {
 } from '#lib/utils/grid-config.js';
 import { DATA_COLUMNS, defaultColumnVisibility } from '#lib/utils/libraryColumns/index.js';
 
-// The default Webpage set, exactly (spec §3): ◎, WebPage, Site, Category, Published, Added.
-const WEBPAGE_DEFAULT_SET = ['perspectize', 'item', 'webSite', 'category', 'webPublished', 'createdAt'];
+// The default Webpage set, exactly: ◎, WebPage, Site, Category, Published, Labels, Added.
+const WEBPAGE_DEFAULT_SET = ['perspectize', 'item', 'webSite', 'category', 'webPublished', 'webLabels', 'createdAt'];
 
 describe('Webpage type filter', () => {
 	it('offers Webpage as a type, with the value web_page', () => {
@@ -32,7 +32,7 @@ describe('Webpage column view', () => {
 		expect(itemColumnHeader('')).toBe('Item');
 	});
 
-	it('the default set at desktop width is exactly the six columns (the Category column among them)', () => {
+	it('the default set at desktop width is exactly the seven columns (the Category column among them)', () => {
 		const { visible } = defaultColumnVisibility('lg', 'webpage');
 		expect([...visible].sort()).toEqual([...WEBPAGE_DEFAULT_SET].sort());
 	});

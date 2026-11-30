@@ -26,7 +26,14 @@ import {
 	formatDate,
 	formatClaimDate,
 } from '#lib/utils/formatting.js';
-import { webPageAuthor, webPagePublished, webPageRoleLabel, webPageRolesOf, webPageSite } from '#lib/utils/webPage.js';
+import {
+	webPageAuthor,
+	webPageLabelsOf,
+	webPagePublished,
+	webPageRoleLabel,
+	webPageRolesOf,
+	webPageSite,
+} from '#lib/utils/webPage.js';
 
 /** Hover popover specs for the Library columns, referenced by each column definition. */
 export const TIP = {
@@ -106,6 +113,11 @@ export const TIP = {
 		mode: 'multi',
 		emptyText: 'No role set',
 		items: (c: CellCtx) => webPageRolesOf(c.data).map(webPageRoleLabel),
+	},
+	webLabels: {
+		mode: 'multi',
+		emptyText: 'No labels',
+		items: (c: CellCtx) => webPageLabelsOf(c.data),
 	},
 	webAuthor: {
 		emptyText: 'No author',
