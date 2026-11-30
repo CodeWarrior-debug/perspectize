@@ -48,7 +48,9 @@ type ContentRepository interface {
 	LockedClaimIDs(ctx context.Context, ids []int) (map[int]bool, error)
 	// DeleteOwnedClaim deletes an owned claim, with the owner's own perspectives
 	// and plan items on it, in one transaction. If another user depends on it,
-	// nothing is deleted and the error is domain.ErrClaimHasOthers.
+	// nothing is deleted and the error is domain.ErrClaimHasOthers. A dependency is
+	// another user's perspective or plan item on the claim, a child filed under it,
+	// or another user's claim that names it as parent or related item.
 	// A row the owner does not hold is domain.ErrNotFound.
 	DeleteOwnedClaim(ctx context.Context, id, ownerID int) error
 	// AnonymizeOwnedClaim hands an owned claim to the [deleted] sentinel user, so

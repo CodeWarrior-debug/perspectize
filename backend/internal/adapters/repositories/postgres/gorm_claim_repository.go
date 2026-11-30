@@ -123,7 +123,9 @@ func (r *GormContentRepository) LockedClaimIDs(ctx context.Context, ids []int) (
 
 // DeleteOwnedClaim deletes an owned claim together with the owner's own
 // perspectives and plan items on it. Another user's dependency blocks the delete:
-// nothing is removed and domain.ErrClaimHasOthers is returned. The row lock and
+// nothing is removed and domain.ErrClaimHasOthers is returned. A dependency is a
+// perspective or plan item by another user, a child filed under the claim, or
+// another user's claim that names it as parent or related item. The row lock and
 // the dependency check run in the same transaction as the deletes.
 func (r *GormContentRepository) DeleteOwnedClaim(ctx context.Context, id, ownerID int) error {
 	claimType := contentTypeToDBValue(domain.ContentTypeClaim)

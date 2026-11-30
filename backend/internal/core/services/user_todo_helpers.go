@@ -23,9 +23,6 @@ func canViewUserTodoRow(privacy domain.Privacy, ownerID int, viewerID *int) bool
 	return domain.Audience{Privacy: privacy, OwnerID: ownerID}.ReadableBy(viewer)
 }
 
-// notOwnedUserTodoError answers a write on a row the actor doesn't own. A PUBLIC
-// row is visible to the actor, so the refusal is ErrForbidden. A PRIVATE row
-// answers ErrNotFound, so its id isn't confirmed to exist.
 // emptyUserTodoPage is the page returned for a list the viewer may not see.
 func emptyUserTodoPage(includeTotalCount bool) *domain.PaginatedUserTodos {
 	page := &domain.PaginatedUserTodos{Items: []*domain.UserTodo{}}
@@ -36,6 +33,9 @@ func emptyUserTodoPage(includeTotalCount bool) *domain.PaginatedUserTodos {
 	return page
 }
 
+// notOwnedUserTodoError answers a write on a row the actor doesn't own. A PUBLIC
+// row is visible to the actor, so the refusal is ErrForbidden. A PRIVATE row
+// answers ErrNotFound, so its id isn't confirmed to exist.
 func notOwnedUserTodoError(privacy domain.Privacy) error {
 	if err := domain.NonOwnerWriteError(privacy); errors.Is(err, domain.ErrForbidden) {
 		return fmt.Errorf("%w: you can only modify your own items", domain.ErrForbidden)
