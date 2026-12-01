@@ -255,7 +255,7 @@ func main() {
 	// messages itself, so this is the only pruner.
 	if cfg.MessageRetentionMax > 0 {
 		sweeper := services.NewRetentionSweeper(
-			db, cfg.MessageRetentionMax,
+			messageRepo, cfg.MessageRetentionMax,
 			time.Duration(cfg.MessageRetentionSweepMinutes)*time.Minute,
 		)
 		go sweeper.Run(listenerCtx)
