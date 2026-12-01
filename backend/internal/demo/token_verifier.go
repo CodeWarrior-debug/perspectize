@@ -1,4 +1,4 @@
-package auth
+package demo
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/demo"
 )
 
 // DemoTokenVerifier accepts unsigned "demo.<persona>" bearer tokens and maps
@@ -33,11 +32,11 @@ var ErrInvalidDemoToken = errors.New("invalid demo token")
 
 // Verify resolves demo tokens locally and delegates everything else.
 func (v *DemoTokenVerifier) Verify(ctx context.Context, token string) (domain.Identity, error) {
-	if key, ok := strings.CutPrefix(token, demo.TokenPrefix); ok {
-		if !demo.ValidPersonaKey(key) {
+	if key, ok := strings.CutPrefix(token, TokenPrefix); ok {
+		if !ValidPersonaKey(key) {
 			return domain.Identity{}, ErrInvalidDemoToken
 		}
-		return domain.Identity{ClerkID: demo.ClerkIDFor(key)}, nil
+		return domain.Identity{ClerkID: ClerkIDFor(key)}, nil
 	}
 	return v.fallback.Verify(ctx, token)
 }

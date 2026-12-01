@@ -184,7 +184,7 @@ func TestGetMovie_DeadlinePreserved(t *testing.T) {
 
 func TestFindMovieByIMDbID_RejectsShortID(t *testing.T) {
 	c := NewClient(testToken)
-	if _, err := c.FindMovieByIMDbID(context.Background(), "tt123"); !errors.Is(err, ErrInvalidMovieInput) {
+	if _, err := c.FindMovieByIMDbID(context.Background(), "tt123"); !errors.Is(err, domain.ErrInvalidMovieInput) {
 		t.Errorf("want ErrInvalidMovieInput, got %v", err)
 	}
 }

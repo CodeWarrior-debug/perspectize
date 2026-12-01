@@ -332,33 +332,6 @@ func (r *queryResolver) PreviewWebPage(ctx context.Context, url string) (*model.
 	return webPagePreviewToModel(preview), nil
 }
 
-// SetPassageDisplayTitle is the resolver for the setPassageDisplayTitle field.
-func (r *mutationResolver) SetPassageDisplayTitle(ctx context.Context, input model.SetPassageDisplayTitleInput) (*model.Content, error) {
-	content, err := r.ContentService.SetPassageDisplayTitle(ctx, input.ContentID, input.Title)
-	if err != nil {
-		return nil, passageTitleError(err)
-	}
-	return domainToModel(content), nil
-}
-
-// ClearPassageDisplayTitle is the resolver for the clearPassageDisplayTitle field.
-// Admin-only: clearing reopens the first-write-wins title to anyone.
-func (r *mutationResolver) ClearPassageDisplayTitle(ctx context.Context, contentID int) (*model.Content, error) {
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("access denied: authentication required")
-	}
-	if authUser.Role != domain.UserRoleAdmin {
-		return nil, fmt.Errorf("access denied: admin only")
-	}
-
-	content, err := r.ContentService.ClearPassageDisplayTitle(ctx, contentID)
-	if err != nil {
-		return nil, passageTitleError(err)
-	}
-	return domainToModel(content), nil
-}
-
 // PassageText is the resolver for the passageText field.
 func (r *queryResolver) PassageText(ctx context.Context, startVerseID int, endVerseID int) (*model.PassageText, error) {
 	text, err := r.ContentService.PassageText(ctx, startVerseID, endVerseID)
@@ -407,18 +380,6 @@ func (r *queryResolver) PassageInterlinear(ctx context.Context, startVerseID int
 		verses[i] = &model.InterlinearVerse{VerseID: v.VerseID, Chapter: v.Chapter, Verse: v.Verse, Segments: segments, Words: words}
 	}
 	return &model.PassageInterlinear{Verses: verses}, nil
-}
-
-// passageTitleError maps title-mutation service errors to client-safe messages.
-func passageTitleError(err error) error {
-	if errors.Is(err, domain.ErrNotFound) {
-		return fmt.Errorf("content not found")
-	}
-	if errors.Is(err, domain.ErrInvalidInput) {
-		return fmt.Errorf("%w", err)
-	}
-	slog.Error("passage display title mutation failed", "error", err)
-	return fmt.Errorf("failed to update passage title")
 }
 
 // UpdateContentSourceData is the resolver for the updateContentSourceData field.

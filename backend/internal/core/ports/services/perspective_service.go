@@ -70,7 +70,7 @@ type UpdatePerspectiveInput struct {
 // PerspectiveService defines the contract for perspective business logic
 type PerspectiveService interface {
 	// Create creates a new perspective with validation
-	Create(ctx context.Context, input CreatePerspectiveInput) (*domain.Perspective, error)
+	Create(ctx context.Context, input CreatePerspectiveInput, actorUserID int) (*domain.Perspective, error)
 
 	// GetByID retrieves a perspective by ID
 	GetByID(ctx context.Context, id int) (*domain.Perspective, error)

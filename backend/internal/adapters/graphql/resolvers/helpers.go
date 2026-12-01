@@ -14,7 +14,6 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/dataloader"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/model"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/tmdb"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 	"github.com/vektah/gqlparser/v2/gqlerror"
@@ -84,7 +83,7 @@ func movieSearchPageToModel(page *portservices.MovieSearchPage) *model.MovieSear
 			Overview:    item.Overview,
 			PosterPath:  item.PosterPath,
 			VoteAverage: item.VoteAverage,
-			URL:         tmdb.CanonicalMovieURL(item.TMDBID),
+			URL:         domain.CanonicalMovieURL(item.TMDBID),
 		})
 	}
 	return out

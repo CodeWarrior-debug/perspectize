@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/url"
 
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/webpage"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 )
@@ -36,11 +35,11 @@ func (s *ContentService) CreateFromWebPage(ctx context.Context, in portservices.
 	return s.createContent(ctx, contentCreation{
 		precheck: true,
 		canonical: func(ctx context.Context) (string, error) {
-			canonical, err := webpage.Canonicalize(in.URL)
+			canonical, err := domain.CanonicalizeWebURL(in.URL)
 			if err != nil {
 				return "", err
 			}
-			if webpage.IsSiteRoot(canonical) {
+			if domain.IsWebSiteRoot(canonical) {
 				return "", fmt.Errorf("%w: %w", domain.ErrInvalidInput, domain.ErrWebPageIsWebsite)
 			}
 			roles, err = normaliseWebPageRoles(in.Roles)
@@ -96,7 +95,7 @@ func (s *ContentService) CreateFromWebsite(ctx context.Context, rawURL string, u
 	return s.createContent(ctx, contentCreation{
 		precheck: true,
 		canonical: func(ctx context.Context) (string, error) {
-			return webpage.SiteRoot(rawURL)
+			return domain.WebSiteRoot(rawURL)
 		},
 		build: func(ctx context.Context, root string) (*domain.Content, error) {
 			meta, err := s.fetchWebPage(ctx, root)
@@ -139,7 +138,7 @@ func (s *ContentService) validateWebsiteParent(ctx context.Context, parentID int
 	if parent == nil || parent.ContentType != domain.ContentTypeWebsite {
 		return fmt.Errorf("%w: %w", domain.ErrInvalidInput, domain.ErrParentNotWebsite)
 	}
-	if parent.URL == nil || !webpage.SameSite(*parent.URL, pageCanonical) {
+	if parent.URL == nil || !domain.SameWebSite(*parent.URL, pageCanonical) {
 		return fmt.Errorf("%w: %w", domain.ErrInvalidInput, domain.ErrParentOtherHost)
 	}
 	return nil
@@ -171,7 +170,7 @@ func (s *ContentService) PreviewWebPage(ctx context.Context, rawURL string) (*po
 	if s.webPage == nil {
 		return nil, ErrWebPageClientUnavailable
 	}
-	canonical, err := webpage.Canonicalize(rawURL)
+	canonical, err := domain.CanonicalizeWebURL(rawURL)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +203,7 @@ func (s *ContentService) PreviewWebPage(ctx context.Context, rawURL string) (*po
 // keyed on the canonical URL. Only an SSRF refusal (domain.ErrInvalidInput) is
 // returned as an error; every other outcome is carried in Fetch.Status.
 func (s *ContentService) fetchWebPage(ctx context.Context, rawURL string) (domain.WebPageMeta, error) {
-	fetchURL, err := webpage.FetchURL(rawURL)
+	fetchURL, err := domain.WebFetchURL(rawURL)
 	if err != nil {
 		return domain.WebPageMeta{}, err
 	}
@@ -221,7 +220,7 @@ func (s *ContentService) fetchWebPage(ctx context.Context, rawURL string) (domai
 // webPageKey is the URL the row is stored under: the page's declared canonical
 // when it names the host of the page actually read, else the requested canonical.
 func webPageKey(canonical string, meta domain.WebPageMeta) string {
-	return webpage.PreferDeclaredCanonical(canonical, meta.FinalURL, meta.DeclaredCanonical)
+	return domain.PreferDeclaredCanonical(canonical, meta.FinalURL, meta.DeclaredCanonical)
 }
 
 // webPageName is the page title, or host + path when the page has no title.

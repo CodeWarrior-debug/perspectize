@@ -99,7 +99,7 @@ func identityAdapters(isDemo bool) (portservices.ClerkDirectory, portservices.To
 	var directory portservices.ClerkDirectory = auth.NewClerkDirectory()
 	var verifier portservices.TokenVerifier = auth.NewClerkTokenVerifier()
 	if isDemo {
-		return demo.NewIdentityDirectory(directory), auth.NewDemoTokenVerifier(verifier)
+		return demo.NewIdentityDirectory(directory), demo.NewDemoTokenVerifier(verifier)
 	}
 	return directory, verifier
 }
@@ -108,7 +108,7 @@ func identityAdapters(isDemo bool) (portservices.ClerkDirectory, portservices.To
 // lister. Demo mode uses offline fixtures and has no Trending feed.
 func setYouTube(e *Externals, s Settings) {
 	if s.Demo {
-		e.YouTube = youtube.NewFixtureClient()
+		e.YouTube = NewFixtureYouTubeClient()
 		e.ImportListers[domain.ImportSourceYouTubeChannel] = demo.NewImportLister(domain.ImportSourceYouTubeChannel)
 		return
 	}
@@ -149,7 +149,7 @@ func setMovies(e *Externals, s Settings, limiterOpts []limiter.Option) {
 		enrich := limiter.New("tmdb_enrich", tmdb.PersonEnrichConcurrency, limiterOpts...)
 		e.ImportListers[domain.ImportSourceTMDBPerson] = tmdb.NewPersonLister(client, tmdb.WithEnrichLimiter(enrich))
 	case s.Demo:
-		e.Movie = tmdb.NewDemoClient()
+		e.Movie = NewDemoMovieClient()
 	default:
 		slog.Warn("TMDB_API_READ_ACCESS_TOKEN is empty — movie lookups will fail")
 	}

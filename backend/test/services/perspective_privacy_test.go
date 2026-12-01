@@ -78,7 +78,7 @@ func TestPerspectiveCreate_ContentPrivacy(t *testing.T) {
 				UserID:      tc.actor,
 				ContentID:   pvInt(privacyClaimID),
 				Description: pvStr("a view"),
-			})
+			}, tc.actor)
 
 			assert.Equal(t, 1, lookups, "content is looked up exactly once")
 			assert.Equal(t, tc.wantCreated, created, "perspective repo write")
@@ -109,7 +109,7 @@ func TestPerspectiveCreate_AnonymousCannotAttachPrivateContent(t *testing.T) {
 		UserID:      0,
 		ContentID:   pvInt(privacyClaimID),
 		Description: pvStr("a view"),
-	})
+	}, 0)
 
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, domain.ErrInvalidInput), "viewer 0 is rejected before any content lookup")
@@ -125,7 +125,7 @@ func TestPerspectiveCreate_NoContentIDSkipsLookup(t *testing.T) {
 	_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{
 		UserID:      privacyOtherID,
 		Description: pvStr("a view"),
-	})
+	}, privacyOtherID)
 
 	require.NoError(t, err)
 	assert.Equal(t, 0, lookups, "no content id means no content lookup")
@@ -141,7 +141,7 @@ func TestPerspectiveCreate_NoContentRepositorySkipsCheck(t *testing.T) {
 		UserID:      privacyOtherID,
 		ContentID:   pvInt(privacyClaimID),
 		Description: pvStr("a view"),
-	})
+	}, privacyOtherID)
 
 	require.NoError(t, err)
 }

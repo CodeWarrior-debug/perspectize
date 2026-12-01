@@ -65,7 +65,7 @@ func TestSetPassageDisplayTitle_LengthBoundary(t *testing.T) {
 		// Multi-byte runes: the limit counts characters, not bytes.
 		title := strings.Repeat("é", services.MaxPassageDisplayTitleLength)
 
-		got, err := svc.SetPassageDisplayTitle(context.Background(), 1, title)
+		got, err := svc.SetPassageDisplayTitle(context.Background(), 1, title, 1)
 
 		require.NoError(t, err)
 		require.NotNil(t, got.DisplayTitle)
@@ -75,7 +75,7 @@ func TestSetPassageDisplayTitle_LengthBoundary(t *testing.T) {
 	t.Run("one character over the max is rejected", func(t *testing.T) {
 		title := strings.Repeat("é", services.MaxPassageDisplayTitleLength+1)
 
-		_, err := svc.SetPassageDisplayTitle(context.Background(), 1, title)
+		_, err := svc.SetPassageDisplayTitle(context.Background(), 1, title, 1)
 
 		assert.ErrorIs(t, err, domain.ErrInvalidInput)
 	})

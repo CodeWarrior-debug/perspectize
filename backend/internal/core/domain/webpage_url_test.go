@@ -1,10 +1,9 @@
-package webpage
+package domain
 
 import (
 	"errors"
 	"testing"
 
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -30,7 +29,7 @@ func TestCanonicalize(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Canonicalize(tt.in)
+			got, err := CanonicalizeWebURL(tt.in)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -46,9 +45,9 @@ func TestCanonicalize_RejectsNonWebURLs(t *testing.T) {
 		"https:///no-host",
 	} {
 		t.Run(in, func(t *testing.T) {
-			_, err := Canonicalize(in)
+			_, err := CanonicalizeWebURL(in)
 			require.Error(t, err)
-			assert.True(t, errors.Is(err, domain.ErrInvalidInput), "want ErrInvalidInput, got %v", err)
+			assert.True(t, errors.Is(err, ErrInvalidInput), "want ErrInvalidInput, got %v", err)
 		})
 	}
 }
@@ -70,7 +69,7 @@ func TestFetchURL(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := FetchURL(tt.in)
+			got, err := WebFetchURL(tt.in)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -78,8 +77,8 @@ func TestFetchURL(t *testing.T) {
 
 	for _, in := range []string{"ftp://example.com/x", "//example.com/x", "https:///no-host"} {
 		t.Run("rejects "+in, func(t *testing.T) {
-			_, err := FetchURL(in)
-			assert.True(t, errors.Is(err, domain.ErrInvalidInput), "want ErrInvalidInput, got %v", err)
+			_, err := WebFetchURL(in)
+			assert.True(t, errors.Is(err, ErrInvalidInput), "want ErrInvalidInput, got %v", err)
 		})
 	}
 }
@@ -183,23 +182,23 @@ func TestIsSiteRoot(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			assert.Equal(t, tt.want, IsSiteRoot(tt.in))
+			assert.Equal(t, tt.want, IsWebSiteRoot(tt.in))
 		})
 	}
 }
 
 func TestSiteRoot(t *testing.T) {
-	got, err := SiteRoot("https://x.com/2020/a/")
+	got, err := WebSiteRoot("https://x.com/2020/a/")
 	require.NoError(t, err)
 	assert.Equal(t, "https://x.com/", got)
 
-	got, err = SiteRoot("http://www.X.com:8080/a?b=1#c")
+	got, err = WebSiteRoot("http://www.X.com:8080/a?b=1#c")
 	require.NoError(t, err)
 	assert.Equal(t, "http://x.com:8080/", got)
 
-	_, err = SiteRoot("ftp://x.com")
+	_, err = WebSiteRoot("ftp://x.com")
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, domain.ErrInvalidInput))
+	assert.True(t, errors.Is(err, ErrInvalidInput))
 }
 
 func TestSameSite(t *testing.T) {
@@ -215,7 +214,7 @@ func TestSameSite(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, SameSite(tt.a, tt.b))
+			assert.Equal(t, tt.want, SameWebSite(tt.a, tt.b))
 		})
 	}
 }

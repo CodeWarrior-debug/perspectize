@@ -46,7 +46,7 @@ func pipelineCases() []pipelineCase {
 				services.WithBibleReference(&mockBibleReferenceRepo{books: testBibleBooks()}))
 			return svc.CreateFromPassage(ctx, portservices.CreatePassageInput{
 				BookID: 2, StartChapter: 1, StartVerse: 1, EndChapter: 1, EndVerse: 2, UserID: 1,
-			})
+			}, 1)
 		}},
 		{"webpage", func(t *testing.T, ctx context.Context, repo *mockContentRepository) (*domain.Content, error) {
 			svc := newWebPageService(repo, okSite(t))

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/webpage"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
 )
@@ -44,7 +43,7 @@ func (s *ImportService) StageImportFromFile(ctx context.Context, actor *domain.A
 	var websiteURL, sourceTitle *string
 	if in.WebsiteURL != nil && strings.TrimSpace(*in.WebsiteURL) != "" {
 		w := strings.TrimSpace(*in.WebsiteURL)
-		if _, err := webpage.Canonicalize(w); err != nil {
+		if _, err := domain.CanonicalizeWebURL(w); err != nil {
 			return nil, fmt.Errorf("%w: websiteUrl is not an http or https link", domain.ErrInvalidInput)
 		}
 		websiteURL = &w
@@ -138,20 +137,20 @@ func validateFileRow(n int, in domain.StageImportFileItem, websiteURL *string) (
 		return nil, bad("position can't be negative")
 	}
 
-	canonical, err := webpage.Canonicalize(in.URL)
+	canonical, err := domain.CanonicalizeWebURL(in.URL)
 	if err != nil {
 		return nil, bad("url must be an http or https link")
 	}
-	if webpage.IsSiteRoot(canonical) {
+	if domain.IsWebSiteRoot(canonical) {
 		return nil, bad("url names a whole site, not a page")
 	}
-	if websiteURL != nil && !webpage.SameSite(canonical, *websiteURL) {
+	if websiteURL != nil && !domain.SameWebSite(canonical, *websiteURL) {
 		return nil, bad("url is not on the website %s", *websiteURL)
 	}
 
 	facts := in.Facts
 	if facts.ThumbnailURL != nil {
-		if _, err := webpage.FetchURL(*facts.ThumbnailURL); err != nil {
+		if _, err := domain.WebFetchURL(*facts.ThumbnailURL); err != nil {
 			return nil, bad("thumbnailUrl must be an http or https link")
 		}
 	}

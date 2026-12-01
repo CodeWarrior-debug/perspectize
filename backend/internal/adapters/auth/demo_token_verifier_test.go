@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/demo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -42,9 +43,9 @@ func TestDemoTokenVerifier(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fb := &recordingVerifier{id: domain.Identity{ClerkID: "user_real"}}
-			id, err := NewDemoTokenVerifier(fb).Verify(context.Background(), tt.token)
+			id, err := demo.NewDemoTokenVerifier(fb).Verify(context.Background(), tt.token)
 			if tt.wantErr {
-				require.ErrorIs(t, err, ErrInvalidDemoToken)
+				require.ErrorIs(t, err, demo.ErrInvalidDemoToken)
 				assert.Empty(t, fb.calls, "a malformed demo token must not reach the fallback")
 				return
 			}
@@ -57,7 +58,7 @@ func TestDemoTokenVerifier(t *testing.T) {
 
 func TestDemoTokenVerifier_FallbackErrorPropagates(t *testing.T) {
 	boom := errors.New("bad jwt")
-	_, err := NewDemoTokenVerifier(&recordingVerifier{err: boom}).Verify(context.Background(), "eyJ.x.y")
+	_, err := demo.NewDemoTokenVerifier(&recordingVerifier{err: boom}).Verify(context.Background(), "eyJ.x.y")
 	assert.ErrorIs(t, err, boom)
 }
 
@@ -84,7 +85,7 @@ func runDemoMiddleware(t *testing.T, resolver *fakeResolver, header string) (*do
 	t.Helper()
 	var seen *domain.AuthenticatedUser
 	var found, nextCalled bool
-	handler := Middleware(resolver, NewDemoTokenVerifier(NewClerkTokenVerifier()))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := Middleware(resolver, demo.NewDemoTokenVerifier(NewClerkTokenVerifier()))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		nextCalled = true
 		seen, found = ForContext(r.Context())
 	}))

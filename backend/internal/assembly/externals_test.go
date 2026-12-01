@@ -68,13 +68,13 @@ func TestNewExternals_LiveWithoutKeysIsUnconfigured(t *testing.T) {
 func TestNewExternals_DemoUsesFixturesForYouTubeImportsAndSignIn(t *testing.T) {
 	e := assembly.NewExternals(assembly.Settings{Demo: true, YouTubeAPIKey: "ignored in demo"})
 
-	assert.IsType(t, &youtube.FixtureClient{}, e.YouTube)
+	assert.IsType(t, &assembly.FixtureYouTubeClient{}, e.YouTube)
 	assert.Nil(t, e.YouTubeTrending, "no Trending fixture: Discover reports not configured")
-	assert.IsType(t, tmdb.DemoClient{}, e.Movie)
+	assert.IsType(t, assembly.DemoMovieClient{}, e.Movie)
 	assert.Equal(t, tmdb.UnconfiguredClient{}, e.MovieSearch)
 	assert.Equal(t, tmdb.UnconfiguredClient{}, e.MovieTrending)
 	assert.IsType(t, &demo.IdentityDirectory{}, e.ClerkDirectory)
-	assert.IsType(t, &auth.DemoTokenVerifier{}, e.TokenVerifier)
+	assert.IsType(t, &demo.DemoTokenVerifier{}, e.TokenVerifier)
 	require.Len(t, e.ImportListers, 2)
 	assert.IsType(t, &demo.ImportLister{}, e.ImportListers[domain.ImportSourceYouTubeChannel])
 	assert.IsType(t, &demo.ImportLister{}, e.ImportListers[domain.ImportSourceTMDBPerson])

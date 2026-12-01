@@ -74,15 +74,15 @@ func (m *mockContentService) UpdateClaim(ctx context.Context, input portservices
 	return nil, nil
 }
 
-func (m *mockContentService) CreateFromPassage(ctx context.Context, input portservices.CreatePassageInput) (*domain.Content, error) {
+func (m *mockContentService) CreateFromPassage(ctx context.Context, input portservices.CreatePassageInput, actorUserID int) (*domain.Content, error) {
 	return nil, nil
 }
 
-func (m *mockContentService) SetPassageDisplayTitle(ctx context.Context, contentID int, title string) (*domain.Content, error) {
+func (m *mockContentService) SetPassageDisplayTitle(ctx context.Context, contentID int, title string, actorUserID int) (*domain.Content, error) {
 	return nil, nil
 }
 
-func (m *mockContentService) ClearPassageDisplayTitle(ctx context.Context, contentID int) (*domain.Content, error) {
+func (m *mockContentService) ClearPassageDisplayTitle(ctx context.Context, contentID int, actor *domain.AuthenticatedUser) (*domain.Content, error) {
 	return nil, nil
 }
 
@@ -131,7 +131,7 @@ type mockPerspectiveService struct {
 	getByIDFn func(ctx context.Context, id int) (*domain.Perspective, error)
 }
 
-func (m *mockPerspectiveService) Create(ctx context.Context, input portservices.CreatePerspectiveInput) (*domain.Perspective, error) {
+func (m *mockPerspectiveService) Create(ctx context.Context, input portservices.CreatePerspectiveInput, actorUserID int) (*domain.Perspective, error) {
 	return nil, nil
 }
 

@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/repositories/postgres"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/youtube"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/assembly"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
@@ -259,7 +259,7 @@ func (s *seeder) seedContent(ctx context.Context) error {
 			return fmt.Errorf("lookup video %s: %w", v.ID, err)
 		}
 		if c == nil {
-			meta, err := youtube.FixtureMetadata(v)
+			meta, err := assembly.FixtureMetadata(v)
 			if err != nil {
 				return err
 			}
