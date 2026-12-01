@@ -27,7 +27,7 @@ A locked design ready to hand to `superpowers:writing-plans`: a spec for the two
   - Datamuse `sug` returns sensible suggestions; a key becomes required on 2027-02-01 and its CORS is unreliable from a browser (see the Datamuse research below).
   - Rejected: Merriam-Webster (non-commercial only, 1,000 queries per day, automated queries need written approval) and Wordnik (no caching on the basic plan).
 - Finding (updated 2026-11-29): a real parent column now exists. Migration `000039` added `content.parent_content_id` with a foreign key (`ON DELETE RESTRICT`), used by Webpage → Website, with a batched `parentContent` GraphQL field. Claims still keep their subject as `parentContentId` inside the JSON response, which is a different relation. The [spec](../../specs/2026-11-29-defined-term-content-type-design.md) proposes reusing the column for Definition → Defined term.
-- Proposal: [Defined term spec (2026-11-29)](../../specs/2026-11-29-defined-term-content-type-design.md). Tickets 04 to 06 were decided on 2026-11-30; the rest carry proposed defaults until the owner confirms them.
+- Proposal: [Defined term spec (2026-11-29)](../../specs/2026-11-29-defined-term-content-type-design.md). Tickets 04 to 06 were decided on 2026-11-30, and 08, 12 and spec T10–T11 on 2026-12-01; the rest carry proposed defaults until the owner confirms them.
 - Rules to follow: `.claude/docs/ADDING_CONTENT_TYPE.md` Decisions 1 to 9 (Discover is Decision 7, import preview is Decision 8, source terms are Decision 9). Query budget in `.docs/QUERY_BUDGET.md` applies to the lazy definitions list.
 - Consult the `grilling` and `domain-modeling` skills for grilling tickets, and the `content-type-preview` skill for the designer preview.
 
@@ -41,20 +41,22 @@ A locked design ready to hand to `superpowers:writing-plans`: a spec for the two
 - [Parent/child infrastructure](tickets/04-parent-child-infrastructure.md): a `term_definitions` table under the term (ADR 0003)
 - [Definition identity and editing](tickets/05-definition-identity-and-editing.md): light normalisation; editable until others depend on it; part of speech and usage note, no example
 - [Who sees a custom definition](tickets/06-visibility-ownership-abuse.md): always public; no type-specific abuse controls; judging later
+- [Columns and tooltips](tickets/08-columns-and-tooltips.md) (2026-12-01): six default Term columns; a term's perspective count is term-only, definitions' perspectives are counted per definition; tooltip wording settled in the preview
+- [Suggestion source](tickets/12-suggestion-source-and-datamuse-key.md) (2026-12-01): Wiktionary opensearch from the backend; Datamuse dropped, no key needed
+- Add flow (2026-12-01, spec T10): a bare word is never auto-detected; the user picks "Change type → Term"
+- Second sources (2026-12-01, spec T11): none in v1; WordNet and Easton's later as new `source` values
 
 ## Open tickets (frontier first)
 
 - [Contact for the User-Agent and a deploy-host probe](tickets/13-user-agent-contact-and-deploy-probe.md): task, HITL, unblocked
 - [The `@` reference picker](tickets/07-reference-picker.md): grilling, unblocked (ships in a second PR)
-- [Columns and tooltips](tickets/08-columns-and-tooltips.md): grilling, unblocked (terms only now)
 - [Discover tab](tickets/09-discover-tab.md): prototype, HITL, unblocked
-- [Suggestion source and the Datamuse key](tickets/12-suggestion-source-and-datamuse-key.md): grilling, HITL, unblocked
 - [Term details view and Add flows](tickets/10-details-view-and-add-flows.md): prototype, HITL, unblocked
-- [Designer preview for both types](tickets/11-designer-preview.md): prototype, HITL, blocked by columns, Discover and details view
+- [Designer preview](tickets/11-designer-preview.md): prototype, HITL, blocked by Discover and details view (columns are decided)
 
 ## Not yet specified
 
-- How the Add Content input treats a bare word. Detection today recognises links by host and never guesses; a typed word needs its own path.
+- ~~How the Add Content input treats a bare word.~~ Decided 2026-12-01 (spec T10): manual "Change type → Term", never auto-detected.
 - Building the Wiktextract bulk-data fallback (only if Wikimedia's endpoint proves unreliable or `rest_v1` is removed).
 - Refreshing a stored dictionary entry when Wiktionary changes it, and what happens to definitions already created from the old text (waits on the source research and definition identity).
 - A lawyer's review of the nine licence items at the end of the licence research, before launch.

@@ -21,7 +21,7 @@ A **Defined term** is a word or phrase ("worship", "born again", "sola scriptura
 |---|---|
 | Application code | **none.** No enum value, adapter, migration or UI. |
 | Glossary | Defined term, Definition, Dictionary/Custom definition are in `docs/glossary/content-types/GLOSSARY.md` (Definition updated for this model). |
-| Wayfinder tickets | 01, 02, 03 (research) and 04, 05, 06 (decided 2026-11-30) are closed. 07 has its timing decided and its details proposed. 08, 09, 10, 11, 12, 13 are open. |
+| Wayfinder tickets | 01, 02, 03 (research), 04, 05, 06 (decided 2026-11-30) and 08, 12 (decided 2026-12-01) are closed. 07 has its timing decided and its details proposed. 09, 10, 11, 13 are open. |
 | Source | Wiktionary `page/definition` returned 200 for `worship`, `born again`, `Holy Spirit` and `sola_scriptura` from a local machine on 2026-11-29 (research 04). The deploy-host probe (ticket 13) is still open. |
 
 ## 1. Dictionary source (Decisions 1 and 9)
@@ -31,7 +31,7 @@ A **Defined term** is a word or phrase ("worship", "born again", "sola scriptura
 | Role | Source | Endpoint | Why |
 |---|---|---|---|
 | Definitions | Wiktionary REST | `GET https://en.wiktionary.org/api/rest_v1/page/definition/{title}` | the origin of the data; senses grouped by part of speech; phrases work. 200 requests per minute for an identified client. |
-| Suggestions (**proposed**, ticket 12) | Wiktionary Action API | `GET https://en.wiktionary.org/w/api.php?action=opensearch&search={prefix}&limit=8&namespace=0` | same vendor, same User-Agent, no key, not part of RESTBase. Datamuse needs a key from 2027-02-01. |
+| Suggestions (**Decided**, ticket 12) | Wiktionary Action API | `GET https://en.wiktionary.org/w/api.php?action=opensearch&search={prefix}&limit=8&namespace=0` | same vendor, same User-Agent, no key, not part of RESTBase. Datamuse needs a key from 2027-02-01. |
 | Fallback (built only if needed) | Kaikki / Wiktextract bulk JSONL | raw file filtered to `lang_code = "en"` | removes the runtime dependency if `rest_v1` is removed |
 | Later sources (not v1) | Open English WordNet (CC BY 4.0), Easton's Bible Dictionary (public domain) | bulk loads | research 04; each is a new `source` value, with no migration |
 
@@ -154,13 +154,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_perspectives_user_content_definition_privac
 | Rule | Behaviour |
 |---|---|
 | Adding a definition | needs its term. "Write my own" on a term not yet in the library adds the term first, in one transaction (the glossary's force-add). |
-| No rollup | a term's perspective count shown on its grid row is every perspective with that `content_id`, including the ones on its definitions, because they are all perspectives on the term. The details view splits them: on the term itself and per definition. **Proposed**; confirm with T8. |
+| No rollup (**Decided**, T8) | a term's perspective figures on its grid row count **only perspectives on the term itself** (`term_definition_id IS NULL`). Perspectives on a definition are counted on that definition, in the details view. Every per-content perspective aggregate gets that clause: the count and averages behind `perspectiveCount` / `averageRating` / `qualityRatingCount` (the `PerspectiveAggregateByContentID` loader), `visiblePerspectiveCount`, the `minPerspectiveCount` filter and the perspective-count sort. Only terms ever set the column, so the clause changes nothing for other types; one test per path pins it. |
 | Delete | `ON DELETE RESTRICT`: a term with definitions cannot be deleted, and a definition with perspectives cannot be deleted. |
 | Reparent | never. A definition belongs to its term for life. |
 
 ## 6. Add flows (Decision 5, the checklist's "Add form")
 
-**A bare word is never auto-detected** (**proposed**, T10). `detectContentCandidates` recognises links and reference syntax and never guesses, and a plain word could be a title, a search or a term.
+**A bare word is never auto-detected** (**Decided**, T10). `detectContentCandidates` recognises links and reference syntax and never guesses, and a plain word could be a title, a search or a term.
 
 1. In the Add Content window, a typed value with no URL shows "No link detected" and the **Change type** select. Choosing **Term** turns the input into the term field.
 2. The backend runs `previewDefinedTerm(term)` (read-only, Decision 8). It returns the fetched senses, `senseCount`, "as of", and `alreadyInLibrary` (with its id). Nothing is written.
@@ -196,7 +196,7 @@ Limits: term 1 to 80 characters, at most 6 words, letters, spaces, `-` and `'` o
 
 **Content policy:** no adult gate. Wiktionary labels vulgar terms "(vulgar)". They are stored as fetched, with the label in the text.
 
-## 7. Grid, details view and tooltips (ticket 08, proposed; Decisions 6 and 8)
+## 7. Grid, details view and tooltips (ticket 08, columns **Decided**; Decisions 6 and 8)
 
 Definitions are not content, so **only terms are grid rows.** Definitions appear in the term's details view, and on perspectives as "on definition 3: *The devotion accorded to…*".
 
@@ -207,7 +207,7 @@ Definitions are not content, so **only terms are grid rows.** Definitions appear
 | What is it? | the term + its first dictionary sense | the text + part of speech |
 | How big? | number of definitions (dictionary + custom) | n/a: a single line of text |
 | How current? | dictionary "as of" date | the term's "as of" date (dictionary) or date added (custom) |
-| How well received? | perspective count | perspective count. Dictionaries carry no popularity, and the view says so once. |
+| How well received? | perspective count (on the term itself, not its definitions) | perspective count. Dictionaries carry no popularity, and the view says so once. |
 | What's in it? | all definitions, on click | full text, usage note, credit or author |
 
 ### Default columns (`DEFINED_TERM`, header "Item" → "Term")
@@ -223,7 +223,7 @@ Definitions are not content, so **only terms are grid rows.** Definitions appear
 
 **Mixed view (All types):** the shared Item column shows "worship · Term".
 
-**Header tooltips** (proposed text): Definitions: "Dictionary senses plus definitions people wrote." Dictionary as of: "When Wiktionary's entry was copied. Perspectize does not refresh it."
+**Header tooltips** (proposed text): Definitions: "Dictionary senses plus definitions people wrote." Dictionary as of: "When Wiktionary's entry was copied. Perspectize does not refresh it." Perspectize, on a term: "Perspectives on the term itself. Perspectives on each definition are counted in the term's details."
 
 ### Details view (ticket 10)
 
@@ -236,7 +236,7 @@ The term, "From Wiktionary · CC BY-SA 4.0 · as of 2026-11-29", **Write my own 
 ## 8. Discover (Decision 7, ticket 09; settled on the map: search only)
 
 - **Placement:** search only, no feed. Terms are typed, not browsed, and Wiktionary has no popularity data, so "trending" would be invented.
-- **Search:** `suggestTerms(prefix)` through the backend (proposed: Wiktionary opensearch, a 24-hour cache by normalised prefix, debounced 250 ms, at least 2 characters). Picking a suggestion runs `previewDefinedTerm` and shows the preview card from §6.
+- **Search:** `suggestTerms(prefix)` through the backend (**Decided**, T9: Wiktionary opensearch, English titles only, a 24-hour cache by normalised prefix, debounced 250 ms, at least 2 characters). Picking a suggestion runs `previewDefinedTerm` and shows the preview card from §6.
 - **Already in library:** the standard `LibraryStatus` badge through the `libraryItem` prop.
 - **No match:** an "Add *x* as your own term" card.
 - **Empty state:** the search box and the hint "Look up a word or phrase to see its dictionary definitions."
@@ -279,10 +279,10 @@ Proposed shape, so the first PR leaves room for it:
 | T5 | Private custom definitions? | **Decided:** no, always public | 06 |
 | T6 | Abuse controls | **Decided:** none specific to this type, same as other types; judging later | 06 |
 | T7 | `@` picker in v1? | **Decided:** no, a second PR | 07 |
-| T8 | Default columns, and whether a term's perspective count includes its definitions' | proposed: §7 table; yes, it includes them | 08 |
-| T9 | Suggestion source | proposed: **Wiktionary opensearch**; drop Datamuse | 12 |
-| T10 | Add a bare word by autodetect? | proposed: **no**; manual "Change type → Term" | map: not yet specified |
-| T11 | Second dictionary sources | proposed: none in v1; WordNet and Easton's later behind `source` | research 04 |
+| T8 | Default columns, and whether a term's perspective count includes its definitions' | **Decided:** the six columns in §7; the count is **term-only**, definitions' perspectives are counted per definition (§5) | 08 |
+| T9 | Suggestion source | **Decided:** Wiktionary opensearch; Datamuse dropped, so no key request | 12 |
+| T10 | Add a bare word by autodetect? | **Decided:** no; manual "Change type → Term" | map: not yet specified |
+| T11 | Second dictionary sources | **Decided:** none in v1; WordNet and Easton's later as new `source` values (each widens the `source` CHECK, a one-line migration) | research 04 |
 | T12 | User-Agent contact and deploy-host probe | owner action | 13 |
 
 ## Not yet specified (carried from the map)

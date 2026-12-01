@@ -4,7 +4,7 @@ Research added 2026-11-29 to support the [Defined term spec](../../../specs/2026
 
 ## Recommendation
 
-Nothing here changes the owner's decision. **Wiktionary's `page/definition` endpoint stays the only v1 dictionary source**, and **Wiktionary `opensearch` is the proposed suggestion source** (ticket 12). The Definition `source` field is an enum from day one, so the three sources below can be added later as new values without a migration:
+Nothing here changes the owner's decision. **Wiktionary's `page/definition` endpoint stays the only v1 dictionary source**, and **Wiktionary `opensearch` is the proposed suggestion source** (ticket 12). The Definition `source` field is an enum from day one, so the three sources below can be added later as new values. Since ADR 0003 that field is a `CHECK`-constrained column on `term_definitions`, so each new source is a one-line migration widening the check:
 
 | Source | Licence | Fit | When |
 |---|---|---|---|
