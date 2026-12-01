@@ -1,5 +1,1 @@
-B6 | internal/core/services/content_service.go | ContentService.CreateClaim has no actor or user id parameter
-B6 | internal/core/services/content_service.go | ContentService.DeleteClaim has no actor or user id parameter
-B6 | internal/core/services/content_service.go | ContentService.UpdateClaim has no actor or user id parameter
-B7 | internal/core/services/content_service.go | effective := time.Now().UTC().Format(claimDateLayout)
 services | internal/core/services/retention.go | gorm.io/gorm

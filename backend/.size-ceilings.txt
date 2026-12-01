@@ -1,4 +1,4 @@
-internal/adapters/graphql/resolvers/content.resolvers.go 840
+internal/adapters/graphql/resolvers/content.resolvers.go 837
 internal/adapters/graphql/resolvers/helpers.go 1333
 internal/adapters/graphql/resolvers/messaging.resolvers.go 512
 internal/adapters/repositories/postgres/gorm_content_repository.go 659
