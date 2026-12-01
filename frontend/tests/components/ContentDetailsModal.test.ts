@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 	mockToastSuccess: vi.fn(),
 	mockToastError: vi.fn(),
 	mockMutationState: { mutate: null as any, isPending: false },
-	mockQueryState: { isLoading: false, data: undefined as any },
+	mockQueryState: { isPending: false, data: undefined as any },
 }));
 
 vi.mock('@tanstack/svelte-query', () => ({
@@ -53,7 +53,7 @@ vi.mock('#lib/auth/useAuthState.js', () => ({
 function reset() {
 	vi.clearAllMocks();
 	mocks.mockMutationState.isPending = false;
-	mocks.mockQueryState.isLoading = false;
+	mocks.mockQueryState.isPending = false;
 	mocks.mockQueryState.data = undefined;
 }
 
@@ -174,7 +174,7 @@ describe('ContentDetailsModal', () => {
 	});
 
 	it('shows a loading indicator for perspectives and avg rating while the aggregates query is in flight', () => {
-		mocks.mockQueryState.isLoading = true;
+		mocks.mockQueryState.isPending = true;
 		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
 
 		expect(screen.getByText('Perspectives')).toBeInTheDocument();
@@ -571,7 +571,7 @@ describe('ContentDetailsModal', () => {
 		});
 
 		it('shows no row and no error while the aggregates are still loading', () => {
-			mocks.mockQueryState.isLoading = true;
+			mocks.mockQueryState.isPending = true;
 			mocks.mockQueryState.data = undefined;
 			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
 

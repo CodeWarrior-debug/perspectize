@@ -1,13 +1,7 @@
 <script lang="ts" module>
-	export interface PopoverState {
-		anchor: HTMLElement;
-		mode: 'single' | 'multi';
-		text: string;
-		copy: string | null;
-		items: string[];
-		/** Text copied per item (parallel to `items`); falls back to the item label. */
-		copyValues?: string[];
-	}
+	import type { PopoverState } from '#lib/utils/popoverState.js';
+
+	export type { PopoverState };
 </script>
 
 <script lang="ts">
@@ -93,8 +87,10 @@
 								class="tip-copy-btn"
 								data-testid="tip-copy"
 								aria-label="Copy value"
-								onclick={() => copy(popover.copy!)}><CopyIcon size={14} aria-hidden="true" /></button
+								onclick={() => copy(popover.copy!)}
 							>
+								<CopyIcon size={14} aria-hidden="true" />
+							</button>
 						{/if}
 					</div>
 				{:else}
@@ -106,26 +102,32 @@
 								data-selected={selected.has(item)}
 								aria-pressed={selected.has(item)}
 								data-testid={`tip-item-${item}`}
-								onclick={() => toggle(item)}>{item}</button
+								onclick={() => toggle(item)}
 							>
+								{item}
+							</button>
 						{/each}
 					</div>
 					<div class="tip-actions">
-						<button type="button" data-testid="tip-select-all" disabled={allSelected} onclick={selectAll}
-							>Select all</button
-						>
+						<button type="button" data-testid="tip-select-all" disabled={allSelected} onclick={selectAll}>
+							Select all
+						</button>
 						<button
 							type="button"
 							data-testid="tip-clear-selection"
 							disabled={selected.size === 0}
-							onclick={clearSelection}>Clear</button
+							onclick={clearSelection}
 						>
+							Clear
+						</button>
 						<button
 							type="button"
 							data-testid="tip-copy-selected"
 							disabled={selected.size === 0}
-							onclick={() => copy(itemsCopyText(popover.items, selected, popover.copyValues))}>Copy selected</button
+							onclick={() => copy(itemsCopyText(popover.items, selected, popover.copyValues))}
 						>
+							Copy selected
+						</button>
 					</div>
 				{/if}
 			</Popover.Content>

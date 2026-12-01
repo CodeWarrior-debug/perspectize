@@ -13,6 +13,9 @@ import { PLAN_HEADER_CHROME } from './grid-theme';
 import { ratingToDisplay } from './ratings';
 import { addPerspectiveDisabledReason, type TodoFocusField } from './plan-todo-helpers';
 import { planItemCellRenderer } from './planItemCellRenderer';
+import { planContentLabel } from './plan-content-label';
+
+export { planContentLabel };
 
 export type PlanColId =
 	| 'action'
@@ -198,11 +201,6 @@ export function planListLabel(list: { name: string } | null, position: number | 
 export function planPrivacyLabel(privacy: TodoPrivacy | null | undefined): string {
 	if (!privacy) return EMPTY_VALUE;
 	return privacy === 'PRIVATE' ? 'Private' : 'Public';
-}
-
-/** The content's name, else the free-text name, else a placeholder. */
-export function planContentLabel(todo: Pick<UserTodoItem, 'content' | 'name'>): string {
-	return todo.content?.name || todo.name || 'Untitled';
 }
 
 /** The content's type as the Activity Type column labels it, or a dash for a free-text todo. */

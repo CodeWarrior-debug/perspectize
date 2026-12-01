@@ -55,6 +55,16 @@ export const queryKeys = {
 		// content marks it stale.
 		ownedCount: (userId: number, username: string) =>
 			[...queryKeys.content.lists(), 'owned-count', userId, username] as const,
+		// The onboarding coach's small library read (OnboardingCoach.svelte). Under lists() so
+		// adding content marks it stale.
+		onboardingCoach: (userId: number) => [...queryKeys.content.lists(), 'onboarding-coach', userId] as const,
+	},
+
+	// The signed-in user (ME). Top-level, not under `all`, so the key stays `['me', clerkUserId]`;
+	// `all()` is the prefix that patches every viewer's ME entry at once.
+	me: {
+		all: () => ['me'] as const,
+		current: (clerkUserId: string | null | undefined) => [...queryKeys.me.all(), clerkUserId] as const,
 	},
 
 	bible: {

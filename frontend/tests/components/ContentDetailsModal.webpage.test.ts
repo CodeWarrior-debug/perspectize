@@ -8,7 +8,7 @@ import { warmUpRender } from '../helpers/warmUp';
 const mocks = vi.hoisted(() => ({
 	mockMutate: vi.fn(),
 	mockMutationState: { mutate: null as any, isPending: false },
-	mockQueryState: { isLoading: false, data: undefined as any },
+	mockQueryState: { isPending: false, data: undefined as any },
 }));
 
 vi.mock('@tanstack/svelte-query', () => ({

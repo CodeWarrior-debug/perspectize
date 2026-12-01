@@ -22,14 +22,12 @@ const { mockSetSelectedUserId, mockClearUserSelection, mockQueryClientClear, moc
 
 let capturedQueryOptions: any;
 
+// The me query is built by useMe(); this mock observes its options.
 vi.mock('@tanstack/svelte-query', () => ({
 	createQuery: vi.fn((optionsFn: () => any) => {
 		capturedQueryOptions = optionsFn();
 		return mockQueryState;
 	}),
-	useQueryClient: vi.fn(() => ({
-		clear: mockQueryClientClear,
-	})),
 }));
 
 // Tests that change auth mid-life need a $state-backed context, like the real
@@ -42,6 +40,7 @@ vi.mock('svelte-clerk', () => ({
 
 vi.mock('#lib/queries/client.js', () => ({
 	graphqlRequest: vi.fn(),
+	queryClient: { clear: mockQueryClientClear },
 }));
 
 vi.mock('#lib/queries/users/index.js', () => ({

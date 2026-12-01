@@ -1,7 +1,4 @@
-import { createQuery } from '@tanstack/svelte-query';
-import { graphqlRequest } from '#lib/queries/client.js';
-import { queryKeys } from '#lib/queries/keys.js';
-import { LIST_USERS, type UsersResponse } from '#lib/queries/users/index.js';
+import { useUserList } from './useUserList';
 
 /**
  * Reactive `userId → username` lookup, backed by the shared users-list cache.
@@ -11,11 +8,7 @@ import { LIST_USERS, type UsersResponse } from '#lib/queries/users/index.js';
  * the users list is one cached request for the whole session instead.
  */
 export function useUsernames() {
-	const usersQuery = createQuery(() => ({
-		queryKey: queryKeys.users.list(),
-		queryFn: () => graphqlRequest<UsersResponse>(LIST_USERS),
-		staleTime: 5 * 60 * 1000,
-	}));
+	const usersQuery = useUserList();
 
 	const byId = $derived(new Map((usersQuery.data?.users ?? []).map((u) => [u.id, u.username])));
 

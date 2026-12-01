@@ -1,21 +1,13 @@
 <script lang="ts">
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { useAuthState } from '#lib/auth/useAuthState.js';
-	import { graphqlRequest } from '#lib/queries/client.js';
-	import { ME, type MeResponse } from '#lib/queries/users/index.js';
+	import { queryClient } from '#lib/queries/client.js';
+	import { useMe } from '#lib/queries/users/useMe.svelte.js';
 	import { setSelectedUserId, clearUserSelection } from '#lib/stores/userSelection.svelte.js';
 
-	const queryClient = useQueryClient();
 	const auth = useAuthState();
+	const meState = useMe();
 
 	const clerkUserId = $derived(auth.userId);
-
-	const meQuery = createQuery(() => ({
-		queryKey: ['me', clerkUserId],
-		queryFn: () => graphqlRequest<MeResponse>(ME),
-		enabled: auth.isLoaded && !!clerkUserId,
-		staleTime: 5 * 60 * 1000,
-	}));
 
 	// Tracks the last clerkUserId we reacted to, so we only clear/resync on an
 	// actual transition (sign-in, sign-out, or account switch on a shared
@@ -43,8 +35,8 @@
 	});
 
 	$effect(() => {
-		if (auth.isLoaded && clerkUserId && meQuery.data?.me) {
-			setSelectedUserId(parseInt(meQuery.data.me.id, 10));
+		if (auth.isLoaded && clerkUserId && meState.me) {
+			setSelectedUserId(parseInt(meState.me.id, 10));
 		}
 	});
 </script>
