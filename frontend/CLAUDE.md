@@ -28,7 +28,7 @@ Components live in `src/lib/components/shadcn/` (not `ui/`). Install from `front
 
 **TypeScript 7 runs as `@typescript/native` (npm alias of `typescript@7`); `typescript` stays on 6.x.** `svelte-check` and `@sveltejs/kit` only declare TS ^5/^6 peers, and svelte-check refuses TS 7 unless 6.x is installed and `--tsgo` is passed. Keep both. Type-check with `pnpm run check` (passes `--tsgo`), not raw `node_modules/@typescript/native/bin/tsc` (16 false errors on `*.svelte` imports).
 
-**`pnpm run check` reporting errors in files that were moved, renamed or belong to another branch is a stale cache.** `frontend/.svelte-kit/.svelte-check` survives a branch switch in a reused worktree slot. Delete it (`rm -rf frontend/.svelte-kit/.svelte-check`) and rerun before chasing the errors.
+**Phantom `pnpm run check` errors after a branch switch or a moved file:** delete `frontend/.svelte-kit/.svelte-check` and rerun.
 
 **`pnpm exec` must run from `frontend/`** (repo root fails with `ERR_PNPM_RECURSIVE_EXEC_NO_PACKAGE`). Use `pnpm --dir frontend exec ...`.
 

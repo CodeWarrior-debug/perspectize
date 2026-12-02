@@ -408,12 +408,6 @@ The default shell is zsh. These fail quietly or confusingly:
 - Quote any `gh api` path containing `?`: `gh api "repos/<owner>/<repo>/contents/x?ref=<branch>"`.
 - An unquoted `$VAR` is not word-split, so `vitest run $FILES` passes one argument and runs 0 tests. Use `${=FILES}`.
 
-### graphify
-
-- `pipx inject graphifyy tree-sitter-sql` is needed for a pipx install, or `.sql` files add nothing to the graph.
-- `graphify update` writes dated copies of the graph unless `GRAPHIFY_NO_BACKUP=1` is set.
-- Adding a folder to `.graphifyignore` also removes its existing nodes on the next `graphify update`. Delete an untracked `.graphifyignore` before pulling a `main` that tracks one, or the pull refuses to overwrite it.
-
 ### Database Connection Issues
 
 ```bash

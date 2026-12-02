@@ -157,8 +157,8 @@ prosemirror-transform: 1.12.0   # exact: 1.12.1 satisfies ^1.12.0 too,
 An exact pin keeps winning over every later Dependabot bump of that package, so
 remove it once the reason ends (the bad version is superseded, or the release
 window has passed). A pin added only to get past `minimumReleaseAge` (#7) is the
-usual offender: `@lucide/svelte` sat on `1.43.0` from September and silently
-cancelled every bump. The `monthly-maintenance` dependency step lists the exact
+usual offender: a past `@lucide/svelte` pin on `1.43.0` silently cancelled every
+later bump. The `monthly-maintenance` dependency step lists the exact
 pins to review.
 
 **Exception — compound OR ranges for a skipped vulnerable band.** `nanoid`'s
