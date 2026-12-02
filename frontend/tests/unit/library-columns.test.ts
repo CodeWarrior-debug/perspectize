@@ -193,6 +193,12 @@ describe('grid ColDefs', () => {
 		expect(format({ value: 1999 })).toBe('1999');
 	});
 
+	it('names no single source in the Item header, which every view and content type shows', () => {
+		const tooltip = colDef('item').headerTooltip ?? '';
+		expect(tooltip).not.toMatch(/YouTube|TMDB/);
+		expect(tooltip).toBe('Title and thumbnail of each item');
+	});
+
 	it('keeps the perspective control as the pinned, never-sorted first column', () => {
 		expect(colDef('perspectize')).toMatchObject({ pinned: 'left', sortable: false, width: 50 });
 	});
