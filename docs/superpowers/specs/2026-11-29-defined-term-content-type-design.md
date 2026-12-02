@@ -223,7 +223,7 @@ Definitions are not content, so **only terms are grid rows.** Definitions appear
 
 **Mixed view (All types):** the shared Item column shows "worship · Term".
 
-**Header tooltips** (proposed text): Definitions: "Dictionary senses plus definitions people wrote." Dictionary as of: "When Wiktionary's entry was copied. Perspectize does not refresh it." Perspectize, on a term: "Perspectives on the term itself. Perspectives on each definition are counted in the term's details."
+**Header tooltips** (draft; the owner settles the wording in the designer preview, ticket 11): Definitions: "Dictionary senses plus definitions people wrote." Dictionary as of: "When Wiktionary's entry was copied. Perspectize does not refresh it." Perspectize, on a term: "Perspectives on the term itself. Perspectives on each definition are counted in the term's details."
 
 ### Details view (ticket 10)
 
@@ -232,6 +232,10 @@ The term, "From Wiktionary · CC BY-SA 4.0 · as of 2026-11-29", **Write my own 
 **Query budget:** one paged query on `term_definitions` plus one batched perspective-count query per page. That's two queries for a page of 50 definitions. A query-count test pins that, and a cache-contract test pins the TanStack key `['term-definitions', termID]` and its eviction after a create, edit or delete.
 
 **Mobile card list:** term, first sense, "14 definitions".
+
+**Previews (2026-12-01, for owner review):** [grid and details view](../../../tools/content-type-designer/previews/defined-term-activity.html) (built from [`defined-term.spec.json`](../../../.claude/skills/content-type-preview/examples/defined-term.spec.json)) and [add flows](../../../tools/content-type-designer/previews/defined-term-add.html). Dictionary senses in both are real Wiktionary text fetched that day.
+
+**Pointer senses (found in the preview data).** Wiktionary's only English sense for "born again" is "Alternative spelling of born-again". Proposed: store it like any sense, render it as a link to the `born-again` term with an offer to add that term, and never follow it silently. "Holy Spirit" returns two Proper noun groups (two etymology sections); they stay as two groups in Wiktionary order.
 
 ## 8. Discover (Decision 7, ticket 09; settled on the map: search only)
 
@@ -283,7 +287,7 @@ Proposed shape, so the first PR leaves room for it:
 | T9 | Suggestion source | **Decided:** Wiktionary opensearch; Datamuse dropped, so no key request | 12 |
 | T10 | Add a bare word by autodetect? | **Decided:** no; manual "Change type → Term" | map: not yet specified |
 | T11 | Second dictionary sources | **Decided:** none in v1; WordNet and Easton's later as new `source` values (each widens the `source` CHECK, a one-line migration) | research 04 |
-| T12 | User-Agent contact and deploy-host probe | owner action | 13 |
+| T12 | User-Agent contact and deploy-host probe | **Decided:** contact is the public GitHub repository URL (no email); deploy-host probe pending | 13 |
 
 ## Not yet specified (carried from the map)
 

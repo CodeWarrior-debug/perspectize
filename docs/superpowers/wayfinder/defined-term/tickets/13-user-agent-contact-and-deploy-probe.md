@@ -9,3 +9,4 @@ Nothing to decide here; two things must happen before the Wiktionary source can 
 ## Notes
 
 - 2026-11-29: four requests from a local (non-cloud) machine with a placeholder User-Agent (no contact) all returned 200: `worship`, `born again`, `Holy Spirit`, `sola_scriptura`. This supports the shared-egress explanation for the cloud 429s but does not replace the deploy-host probe with the real contact. Details: [research 04](../research/04-dictionary-sources-refresh.md#1-wiktionary-re-probe-local-machine-2026-11-29).
+- 2026-12-01: the owner chose the **public GitHub repository URL** as the contact. The backend sends `Perspectize/<version> (+https://github.com/CodeWarrior-debug/perspectize)`, set through `WIKTIONARY_CONTACT`. No email is sent. The deploy-host probe is to run through the Sevalla connector if it can run a command in the backend container; otherwise the owner pastes the curl commands into Sevalla's web terminal.
