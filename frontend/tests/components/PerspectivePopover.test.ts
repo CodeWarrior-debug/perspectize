@@ -1533,4 +1533,80 @@ describe('PerspectivePopover mobile layout', () => {
 		expect(scroller).not.toBeNull();
 		expect(scroller?.contains(screen.getByRole('button', { name: /save perspective/i }))).toBe(false);
 	});
+
+	// The sheet is a history entry: Back closes it instead of leaving the page.
+	describe('sheet as a history entry', () => {
+		let push: ReturnType<typeof vi.spyOn>;
+		let back: ReturnType<typeof vi.spyOn>;
+
+		beforeEach(() => {
+			push = vi.spyOn(window.history, 'pushState');
+			back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+		});
+
+		afterEach(() => {
+			push.mockRestore();
+			back.mockRestore();
+		});
+
+		it('open on a phone: pushes one history entry', async () => {
+			renderPopover({ open: true });
+			await tick();
+
+			expect(push).toHaveBeenCalledTimes(1);
+		});
+
+		it('Back while open: the sheet closes through onClose and no second history step is taken', async () => {
+			renderPopover({ open: true });
+			await tick();
+
+			window.dispatchEvent(new PopStateEvent('popstate'));
+			await tick();
+
+			expect(mocks.mockOnClose).toHaveBeenCalledTimes(1);
+			expect(back).not.toHaveBeenCalled();
+		});
+
+		it('closed by the parent (Cancel, Save, swipe): the pushed entry is removed with history.back', async () => {
+			const { rerender } = renderPopover({ open: true });
+			await tick();
+
+			await rerender({ open: false, onClose: mocks.mockOnClose });
+			await tick();
+
+			expect(back).toHaveBeenCalledTimes(1);
+			expect(mocks.mockOnClose).not.toHaveBeenCalled();
+		});
+
+		it('closed by the parent after a navigation pushed its own entry: the top entry is not popped', async () => {
+			const { rerender } = renderPopover({ open: true });
+			await tick();
+
+			// Top entry no longer carries the sheet marker, so history.back would undo the navigation.
+			window.history.replaceState({}, '');
+			await rerender({ open: false, onClose: mocks.mockOnClose });
+			await tick();
+
+			expect(back).not.toHaveBeenCalled();
+		});
+
+		it('desktop dialog: no history entry is added', async () => {
+			vi.stubGlobal(
+				'matchMedia',
+				vi.fn((query: string) => ({
+					matches: false,
+					media: query,
+					addEventListener: vi.fn(),
+					removeEventListener: vi.fn(),
+					addListener: vi.fn(),
+					removeListener: vi.fn(),
+					dispatchEvent: vi.fn(),
+				})),
+			);
+			renderPopover({ open: true });
+			await tick();
+
+			expect(push).not.toHaveBeenCalled();
+		});
+	});
 });

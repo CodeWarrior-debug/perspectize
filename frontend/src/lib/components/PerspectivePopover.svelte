@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { useSheetHistory } from '#lib/utils/sheetHistory.svelte.js';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import { MediaQuery } from 'svelte/reactivity';
 	import {
 		Dialog,
 		DialogContent,
@@ -204,7 +204,7 @@
 		}
 	});
 
-	const isMobile = new MediaQuery('(max-width: 639px)');
+	const isMobile = useSheetHistory(() => ({ open, setOpen: (next) => (open = next), onClose }));
 
 	// Save, delete, the review draft and the Plan follow-up all live in the module.
 	const saver = usePerspectiveSave(() => ({ userId, contentId }));
