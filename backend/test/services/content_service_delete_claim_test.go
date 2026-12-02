@@ -26,7 +26,7 @@ func TestDeleteClaim_OwnerDeletesWhenNoOneElseEngaged(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	err := svc.DeleteClaim(context.Background(), portservices.DeleteClaimInput{ContentID: 5, ActorUserID: 7})
+	err := svc.DeleteClaim(context.Background(), 7, portservices.DeleteClaimInput{ContentID: 5})
 
 	require.NoError(t, err)
 	assert.Equal(t, 5, gotID)
@@ -47,9 +47,8 @@ func TestDeleteClaim_KeepAnonymousReassignsInsteadOfDeleting(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	err := svc.DeleteClaim(context.Background(), portservices.DeleteClaimInput{
-		ContentID: 5, ActorUserID: 7, KeepAnonymous: true,
-	})
+	err := svc.DeleteClaim(context.Background(), 7, portservices.DeleteClaimInput{
+		ContentID: 5, KeepAnonymous: true})
 
 	require.NoError(t, err)
 	assert.Equal(t, 5, gotID)
@@ -64,7 +63,7 @@ func TestDeleteClaim_BlockedByOthersIsReportedAsSuch(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	err := svc.DeleteClaim(context.Background(), portservices.DeleteClaimInput{ContentID: 5, ActorUserID: 7})
+	err := svc.DeleteClaim(context.Background(), 7, portservices.DeleteClaimInput{ContentID: 5})
 
 	require.ErrorIs(t, err, domain.ErrClaimHasOthers)
 }
@@ -77,7 +76,7 @@ func TestDeleteClaim_NotOwnedIsNotFound(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	err := svc.DeleteClaim(context.Background(), portservices.DeleteClaimInput{ContentID: 5, ActorUserID: 9})
+	err := svc.DeleteClaim(context.Background(), 9, portservices.DeleteClaimInput{ContentID: 5})
 
 	require.True(t, errors.Is(err, domain.ErrNotFound))
 }
@@ -85,10 +84,11 @@ func TestDeleteClaim_NotOwnedIsNotFound(t *testing.T) {
 func TestDeleteClaim_InvalidIDsNeverReachRepo(t *testing.T) {
 	tests := []struct {
 		name  string
+		actor int
 		input portservices.DeleteClaimInput
 	}{
-		{"zero content id", portservices.DeleteClaimInput{ContentID: 0, ActorUserID: 7}},
-		{"zero actor id", portservices.DeleteClaimInput{ContentID: 5, ActorUserID: 0}},
+		{"zero content id", 7, portservices.DeleteClaimInput{ContentID: 0}},
+		{"zero actor id", 0, portservices.DeleteClaimInput{ContentID: 5}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -100,7 +100,7 @@ func TestDeleteClaim_InvalidIDsNeverReachRepo(t *testing.T) {
 			}
 			svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-			err := svc.DeleteClaim(context.Background(), tt.input)
+			err := svc.DeleteClaim(context.Background(), tt.actor, tt.input)
 
 			require.ErrorIs(t, err, domain.ErrInvalidInput)
 		})

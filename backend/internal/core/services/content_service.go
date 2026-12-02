@@ -374,15 +374,15 @@ func (s *ContentService) refreshMovie(ctx context.Context, existing *domain.Cont
 // optional; when set it must exist and be visible to the author. The claim text is stored raw (preserving @this/@here
 // tokens for display-time resolution) in Name and response.text; response.html
 // is the escaped, sanitised rendering.
-func (s *ContentService) CreateClaim(ctx context.Context, input portservices.CreateClaimInput) (*domain.Content, error) {
+func (s *ContentService) CreateClaim(ctx context.Context, actorUserID int, input portservices.CreateClaimInput) (*domain.Content, error) {
 	text, err := normalizeClaimText(input.Text)
 	if err != nil {
 		return nil, err
 	}
-	if input.UserID <= 0 {
+	if actorUserID <= 0 {
 		return nil, fmt.Errorf("%w: user id must be a positive integer", domain.ErrInvalidInput)
 	}
-	effective, evaluate, err := claimDates(input.EffectiveDate, input.EvaluateBy)
+	effective, evaluate, err := claimDates(s.clock(), input.EffectiveDate, input.EvaluateBy)
 	if err != nil {
 		return nil, err
 	}
@@ -409,7 +409,7 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 		}
 		// A private parent is invisible to everyone but its owner, so it
 		// answers exactly like a missing one.
-		if parent.Privacy == domain.PrivacyPrivate && parent.AddedByUserID != input.UserID {
+		if parent.Privacy == domain.PrivacyPrivate && parent.AddedByUserID != actorUserID {
 			return nil, fmt.Errorf("%w: parent content not found", domain.ErrNotFound)
 		}
 		responsePayload["parentContentId"] = parentID
@@ -427,7 +427,7 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 	created, err := s.repo.Create(ctx, &domain.Content{
 		Name:          text,
 		ContentType:   domain.ContentTypeClaim,
-		AddedByUserID: input.UserID,
+		AddedByUserID: actorUserID,
 		Response:      responseJSON,
 		Privacy:       privacy,
 		CustomFields:  customFields,
@@ -442,11 +442,11 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 // UpdateClaim replaces an owned claim's text and dates. The same text and date
 // rules as CreateClaim apply. Ownership is enforced in the repository's
 // owner-scoped UPDATE, so a claim the actor doesn't own is domain.ErrNotFound.
-func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.UpdateClaimInput) (*domain.Content, error) {
+func (s *ContentService) UpdateClaim(ctx context.Context, actorUserID int, input portservices.UpdateClaimInput) (*domain.Content, error) {
 	if input.ContentID <= 0 {
 		return nil, fmt.Errorf("%w: content id must be a positive integer", domain.ErrInvalidInput)
 	}
-	if input.ActorUserID <= 0 {
+	if actorUserID <= 0 {
 		return nil, fmt.Errorf("%w: user id must be a positive integer", domain.ErrInvalidInput)
 	}
 	text, err := normalizeClaimText(input.Text)
@@ -465,7 +465,7 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 			return nil, err
 		}
 	}
-	effective, evaluate, err := claimDates(effectiveIn, input.EvaluateBy)
+	effective, evaluate, err := claimDates(s.clock(), effectiveIn, input.EvaluateBy)
 	if err != nil {
 		return nil, err
 	}
@@ -475,7 +475,7 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 	}
 
 	// The repository clears evaluateBy unless the new object carries it.
-	updated, err := s.repo.UpdateClaim(ctx, input.ContentID, input.ActorUserID, text, claimHTML(text), customFields, input.Privacy)
+	updated, err := s.repo.UpdateClaim(ctx, input.ContentID, actorUserID, text, claimHTML(text), customFields, input.Privacy)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update claim: %w", err)
 	}
@@ -485,17 +485,17 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 // DeleteClaim deletes an owned claim, or with KeepAnonymous hands it to the
 // [deleted] sentinel user. A claim that another user has a perspective or plan
 // item on can only be kept anonymous: the plain delete returns ErrClaimHasOthers.
-func (s *ContentService) DeleteClaim(ctx context.Context, input portservices.DeleteClaimInput) error {
+func (s *ContentService) DeleteClaim(ctx context.Context, actorUserID int, input portservices.DeleteClaimInput) error {
 	if input.ContentID <= 0 {
 		return fmt.Errorf("%w: content id must be a positive integer", domain.ErrInvalidInput)
 	}
-	if input.ActorUserID <= 0 {
+	if actorUserID <= 0 {
 		return fmt.Errorf("%w: user id must be a positive integer", domain.ErrInvalidInput)
 	}
 	if input.KeepAnonymous {
-		return s.repo.AnonymizeOwnedClaim(ctx, input.ContentID, input.ActorUserID)
+		return s.repo.AnonymizeOwnedClaim(ctx, input.ContentID, actorUserID)
 	}
-	return s.repo.DeleteOwnedClaim(ctx, input.ContentID, input.ActorUserID)
+	return s.repo.DeleteOwnedClaim(ctx, input.ContentID, actorUserID)
 }
 
 // storedEffectiveDate returns the effective date a claim already holds, so an
@@ -537,10 +537,10 @@ func normalizeClaimText(raw string) (string, error) {
 	return text, nil
 }
 
-// claimDates resolves a claim's dates. The effective date defaults to today
-// (UTC) when unset; the evaluate-by date is optional and must not precede it.
-func claimDates(effectiveIn, evaluateIn *string) (string, *string, error) {
-	effective := time.Now().UTC().Format(claimDateLayout)
+// claimDates resolves a claim's dates. The effective date defaults to the day
+// of now (UTC) when unset; the evaluate-by date is optional and must not precede it.
+func claimDates(now time.Time, effectiveIn, evaluateIn *string) (string, *string, error) {
+	effective := now.UTC().Format(claimDateLayout)
 	if effectiveIn != nil && *effectiveIn != "" {
 		effective = *effectiveIn
 	}

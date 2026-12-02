@@ -424,9 +424,8 @@ func (r *mutationResolver) CreateClaim(ctx context.Context, input model.CreateCl
 		return nil, fmt.Errorf("access denied: cannot create content for another user")
 	}
 
-	content, err := r.ContentService.CreateClaim(ctx, portservices.CreateClaimInput{
+	content, err := r.ContentService.CreateClaim(ctx, authUser.ID, portservices.CreateClaimInput{
 		Text:            input.Text,
-		UserID:          authUser.ID,
 		ParentContentID: input.ParentContentID,
 		EffectiveDate:   input.EffectiveDate,
 		EvaluateBy:      input.EvaluateBy,
@@ -461,9 +460,8 @@ func (r *mutationResolver) DeleteClaim(ctx context.Context, id string, keepAnony
 		return false, fmt.Errorf("invalid content ID: %s", id)
 	}
 
-	err = r.ContentService.DeleteClaim(ctx, portservices.DeleteClaimInput{
+	err = r.ContentService.DeleteClaim(ctx, authUser.ID, portservices.DeleteClaimInput{
 		ContentID:     intID,
-		ActorUserID:   authUser.ID,
 		KeepAnonymous: keepAnonymous != nil && *keepAnonymous,
 	})
 	if err != nil {
@@ -497,9 +495,8 @@ func (r *mutationResolver) UpdateClaim(ctx context.Context, id string, input mod
 		return nil, fmt.Errorf("invalid content ID: %s", id)
 	}
 
-	content, err := r.ContentService.UpdateClaim(ctx, portservices.UpdateClaimInput{
+	content, err := r.ContentService.UpdateClaim(ctx, authUser.ID, portservices.UpdateClaimInput{
 		ContentID:     intID,
-		ActorUserID:   authUser.ID,
 		Text:          input.Text,
 		EffectiveDate: input.EffectiveDate,
 		EvaluateBy:    input.EvaluateBy,

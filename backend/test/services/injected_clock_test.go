@@ -2,10 +2,12 @@ package services_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
+	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/services"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,4 +72,50 @@ func TestMarkOnboardingSeen_StampsWithInjectedClock(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, o.CompletedAt)
 	assert.Equal(t, "2026-03-04T05:06:07Z", *o.CompletedAt)
+}
+
+// A claim with no effective date takes the injected clock's UTC day, not the wall clock's.
+func TestCreateClaim_EffectiveDateDefaultsToInjectedClockDay(t *testing.T) {
+	at := time.Date(2020, 1, 2, 23, 30, 0, 0, time.UTC)
+	var saved *domain.Content
+	repo := &mockContentRepository{
+		createFn: func(ctx context.Context, c *domain.Content) (*domain.Content, error) {
+			saved = c
+			return c, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil,
+		services.WithClock(func() time.Time { return at }))
+
+	_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{Text: "Rates rose today"})
+
+	require.NoError(t, err)
+	require.NotNil(t, saved)
+	var fields map[string]string
+	require.NoError(t, json.Unmarshal(saved.CustomFields, &fields))
+	assert.Equal(t, "2020-01-02", fields["effectiveDate"])
+}
+
+// An edit that leaves the effective date empty, on a claim with none stored, takes the injected clock's UTC day.
+func TestUpdateClaim_EmptyEffectiveDateUsesInjectedClockDay(t *testing.T) {
+	at := time.Date(2020, 1, 2, 23, 30, 0, 0, time.UTC)
+	var gotFields json.RawMessage
+	repo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return &domain.Content{ID: id, AddedByUserID: 7}, nil
+		},
+		updateClaimFn: func(ctx context.Context, id, ownerID int, text, html string, customFields json.RawMessage) (*domain.Content, error) {
+			gotFields = customFields
+			return &domain.Content{ID: id}, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil,
+		services.WithClock(func() time.Time { return at }))
+
+	_, err := svc.UpdateClaim(context.Background(), 7, portservices.UpdateClaimInput{ContentID: 5, Text: "Rates rose"})
+
+	require.NoError(t, err)
+	var fields map[string]string
+	require.NoError(t, json.Unmarshal(gotFields, &fields))
+	assert.Equal(t, "2020-01-02", fields["effectiveDate"])
 }
