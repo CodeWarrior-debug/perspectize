@@ -74,6 +74,39 @@ describe('/add page', () => {
 		expect(screen.getByTestId('type-chip')).toHaveTextContent('Detected: Bible passage');
 	});
 
+	describe('input that cannot be added', () => {
+		it.each([
+			['a playlist link', '?url=' + encodeURIComponent('https://www.youtube.com/playlist?list=PLabc123')],
+			['a bare video ID', '?text=' + encodeURIComponent('dQw4w9WgXcQ')],
+			['free text', '?text=' + encodeURIComponent('my favourite video')],
+		])('explains why %s cannot be added and leaves Add disabled', async (_label, search) => {
+			open(search);
+			await tick();
+			expect(screen.getByTestId('unsupported-input-hint')).toHaveTextContent(
+				"Playlists and bare video IDs can't be added",
+			);
+			expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+		});
+
+		it('shows no explanation for a supported link', async () => {
+			open('?url=' + encodeURIComponent('https://www.youtube.com/watch?v=dQw4w9WgXcQ'));
+			await tick();
+			expect(screen.queryByTestId('unsupported-input-hint')).not.toBeInTheDocument();
+		});
+
+		it('shows no explanation for a Bible reference', async () => {
+			open('?text=' + encodeURIComponent('John 3:16'));
+			await tick();
+			expect(screen.queryByTestId('unsupported-input-hint')).not.toBeInTheDocument();
+		});
+
+		it('shows no explanation before anything is entered', async () => {
+			open('');
+			await tick();
+			expect(screen.queryByTestId('unsupported-input-hint')).not.toBeInTheDocument();
+		});
+	});
+
 	it('shows the shared title as a hint only', async () => {
 		open('?url=https%3A%2F%2Fexample.com%2Fa&title=A%20page');
 		await tick();

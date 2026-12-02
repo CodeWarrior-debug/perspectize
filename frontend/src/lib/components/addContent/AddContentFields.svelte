@@ -38,6 +38,12 @@
 	{#if add.error}
 		<p class="text-sm text-red-600">{add.error}</p>
 	{/if}
+	{#if add.unrecognizedInput}
+		<p class="text-sm text-muted-foreground" data-testid="unsupported-input-hint">
+			Playlists and bare video IDs can't be added, and free text only works as a Bible reference. Paste a link to a
+			single video, movie, book or web page.
+		</p>
+	{/if}
 	{#if add.effectiveType === 'BOOK' && add.bookFailed}
 		<p class="text-sm text-red-600">
 			{add.notAllowedMessage ?? 'Could not add this book. Check the link and try again.'}
