@@ -217,13 +217,13 @@
 		</div>
 	</div>
 
-	<!-- Remove field button (X) — pinned to the field's top-right corner, so it stays attached to this field at every width -->
+	<!-- Remove field button (X) — pinned to the field's top-left corner, so it stays attached to this field at every width -->
 	{#if onRemove}
 		<button
 			type="button"
 			onclick={onRemove}
 			class="hover-tooltip flex items-center justify-center bg-card border border-border rounded-full shadow-sm text-muted-foreground hover:opacity-70 transition-opacity z-10"
-			style="position: absolute; top: -6px; right: -6px; width: 16px; height: 16px;"
+			style="position: absolute; top: -6px; left: -6px; width: 16px; height: 16px;"
 			aria-label="Remove {label}"
 			data-tooltip="Remove {label}"
 		>
