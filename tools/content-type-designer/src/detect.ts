@@ -130,7 +130,7 @@ export function detect(input: string, state: DraftState): DetectResult {
     rule: 'Free-text claim',
     source: APP_FILE,
     outcome: claim ? 'match' : 'no-match',
-    note: claim ? "the app then says claims can't be added from this card yet" : 'needs at least two words'
+    note: claim ? 'saved private to its owner (claim spec 2026-10-23 §2)' : 'needs at least two words'
   });
   if (claim) return done('CLAIM', 'Claim');
   return done(null, 'Select a type');

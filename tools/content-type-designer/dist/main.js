@@ -728,6 +728,8 @@ function renderSamples(current, grid) {
 const ICONS = {
     'play-badge': '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><polygon points="7 4 20 12 7 20"/></svg>',
     'book-cross': '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M12 8v6M9.5 10.5h5"/></svg>',
+    // Same outline glyph as CLAIM_ICON_PATH in frontend/src/lib/utils/formatting.ts.
+    'speech-bubble': '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.29 3.71A1 1 0 0 1 3 19V5a1 1 0 0 1 1-1zm2 4h12M6 10.5h8"/></svg>',
     palette: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.9 1.4-1.9-.5-1.2.3-2.3 1.6-2.3H17a4 4 0 0 0 4-4c0-5.2-4-9.8-9-9.8z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10" cy="7" r="1.2" fill="currentColor"/><circle cx="15" cy="7.5" r="1.2" fill="currentColor"/></svg>',
     default: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>'
 };
@@ -961,10 +963,28 @@ function renderAddCard() {
         for (const [v, label] of options)
             menu.append(el('option', { value: v, selected: v === r.type }, [label]));
         chipSlot.replaceChildren(el('span', { class: `m-chip${r.type ? ' on' : ''}` }, [r.type ? `Detected: ${r.label}` : 'Select a type']), menu);
-        addBtn.classList.toggle('disabled', !r.type || r.type === 'CLAIM');
+        // Claim rules mirror AddContentPopover (claim spec 2026-10-23 §2): at most 300 characters,
+        // no @this / @here without a parent (Add Content never sets one), always saved private.
+        const claimText = inputEl.value.trim();
+        const claimBlocked = r.type === 'CLAIM' && (claimText.length > 300 || /@this|@here/i.test(claimText));
+        addBtn.classList.toggle('disabled', !r.type || claimBlocked);
         const extras = [];
-        if (r.type === 'CLAIM')
-            extras.push(el('p', { class: 'm-muted small' }, ["Claims can't be added from here yet. Pick a type above to continue."]));
+        if (r.type === 'CLAIM') {
+            const lines = [];
+            if (/@this|@here/i.test(claimText))
+                lines.push('@this and @here need a parent item; claims added here stand alone.');
+            else if (claimText.length > 300)
+                lines.push(`${claimText.length} / 300 - shorten the claim to 300 characters.`);
+            else {
+                lines.push('Claims are private. Only you can see them for now.');
+                if (claimText.length >= 240)
+                    lines.push(`${claimText.length} / 300`);
+                if (claimText.endsWith('?'))
+                    lines.push('This reads as a question. Questions will get their own type; it will be saved as a claim for now.');
+            }
+            for (const line of lines)
+                extras.push(el('p', { class: 'm-muted small' }, [line]));
+        }
         if (r.type && r.type === d.enumValue && r.externalId) {
             extras.push(el('p', { class: 'm-muted small' }, [`On Add, the backend fetches ${r.externalId} from: ${d.enrichment.split(' — ')[0]}.`]));
             const match = samplesFor(d.id, state).find((row) => (cellText(row.identifier) ?? '').includes(r.externalId));

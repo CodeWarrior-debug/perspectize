@@ -138,9 +138,14 @@ Seventeen deliberately dissimilar types ship as seed data, so the catalog is not
 quietly YouTube-shaped:
 
 YouTube video · Movie · Book · Blog article · Podcast episode · Music track ·
-Propositional truth claim · Joke · Purchase · Another person's perspective ·
+Claim · Joke · Purchase · Another person's perspective ·
 Place visit · Research paper · Bible passage · TV show · TV season · TV episode ·
 Painting
+
+The Claim seed follows `docs/superpowers/specs/2026-10-23-claim-content-type-design.md`:
+text only (Claim, Category, Date Added by default), private, no URL, not on
+Discover. Its sample rows include the real claim 189 from the `pr-612` Neon
+preview branch.
 
 They differ on every axis that matters: API-enriched vs scraped vs manual vs
 internal-reference; URL-identified vs ISBN/DOI/GUID-identified vs text-hash

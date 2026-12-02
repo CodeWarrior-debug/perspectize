@@ -107,6 +107,20 @@ export const DETAILS: Partial<Record<TypeId, DetailsLayout>> = {
       'No source-data refresh — nothing is fetched.'
     ]
   },
+  claim: {
+    heading: 'Claim',
+    media: 'none',
+    subtitle: ['privacy'],
+    tiles: [PERSPECTIVES, AVG_RATING, { col: 'category' }, DATE_ADDED],
+    sections: [],
+    actions: ['Compare', 'Add to plan'],
+    notes: [
+      'Claim spec 2026-10-23 §8. No media box and no URL row: the full claim text is the title (serif 17px, pre-wrap, no clamp).',
+      'Privacy line under the title: lock + "Private - only you can see this claim." ("Public" after the gate).',
+      'Exactly four tiles. No Views / Likes / Duration / Date, no Description or Tags, and no "Update source data": a claim has no source.',
+      'Parent (@this target) is API-only in v1 and not shown. Room is left for a "Related" section from the Declare view (separate spec).'
+    ]
+  },
   movie: {
     heading: 'Movie',
     media: 'poster',

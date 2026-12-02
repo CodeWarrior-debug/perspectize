@@ -122,20 +122,36 @@ export const TYPES = [
         thumbnail: 'Cover Art Archive release front image'
     },
     {
+        // Decided in docs/superpowers/specs/2026-10-23-claim-content-type-design.md:
+        // a claim is its text, an owner and an optional (API-only) parent, created
+        // private. The earlier stance / verdict / confidence / claimant / asserted /
+        // context bindings were dropped by the owner and are no longer seeded.
         id: 'claim',
-        label: 'Propositional truth claim',
-        plural: 'Truth claims',
+        label: 'Claim',
+        plural: 'Claims',
         enumValue: 'CLAIM',
-        gist: 'A single proposition stated so it can be affirmed or denied.',
+        gist: 'A single proposition, written by its owner, private to them until a future public gate.',
         ingestion: 'manual',
-        enrichment: 'none — the proposition text is authored, not fetched',
+        enrichment: 'none — the text is written, not fetched. Category (Wikidata) is the only optional enrichment.',
         urlRequired: false,
-        urlPattern: 'n/a — a source URL is an attribute, not the identity',
-        identity: 'normalised proposition text (case/punctuation folded)',
-        icon: 'scales',
+        urlPattern: 'n/a — a claim has no URL (url is NULL; UNIQUE(url) allows any number of NULLs)',
+        identity: 'none global until the public gate. Per owner, an exact duplicate (lowercase, whitespace collapsed, trailing . ! ? stripped) is refused',
+        icon: 'speech-bubble',
         accent: '#C79A17',
         sharesUrlSpace: true,
-        thumbnail: 'none — render the proposition text as the tile'
+        thumbnail: 'none — 40×32 speech-bubble icon tile (bg-muted, text-primary); click opens details, there is no source to open',
+        discover: {
+            placement: 'not-on-discover',
+            status: 'proposed',
+            search: '',
+            feedLabel: '',
+            feedKind: 'none',
+            feedSource: '',
+            refresh: '',
+            fetchFrom: 'backend',
+            filters: [],
+            reason: 'Claims are private, so there is nothing to browse, and a claim is written rather than found. Revisit with the public gate: "recently published claims" (feed kind recent, backend) is the natural feed.'
+        }
     },
     {
         id: 'joke',
@@ -390,7 +406,11 @@ export const COLUMNS = [
             article: b('Article', 'required', 'scrape', 'name + og:image', true, { tooltip: 'Headline and lead image scraped from the page' }),
             podcast: b('Episode', 'required', 'api', 'name + episode artwork', true, { tooltip: 'Episode title and show artwork' }),
             music: b('Track', 'required', 'api', 'name + cover art', true, { tooltip: 'Track title and release cover art' }),
-            claim: b('Claim', 'required', 'user', 'name (the proposition)', true, { tooltip: 'The proposition as stated; no image' }),
+            claim: b('Claim', 'required', 'user', 'name (= response.text, trimmed, max 300 chars)', true, {
+                tooltip: 'The claim as you wrote it. Private claims are visible only to you.',
+                cellTip: 'The full text, unclamped, then "Private - only you can see this". Copy copies the raw text, never the clamped display.',
+                appearance: '40×32 speech-bubble icon tile in the thumbnail slot (no play overlay, no outbound link). Serif 13px title, line-clamp-2, whitespace-normal. 11px muted lock + "Private" subtitle while private. Clicking the tile or the title opens details.'
+            }),
             joke: b('Joke', 'required', 'user', 'name (setup line)', true, { tooltip: 'Setup line; full text in the description column' }),
             purchase: b('Item bought', 'required', 'user', 'name', true, { tooltip: 'What was purchased' }),
             perspective: b('Take', 'required', 'internal', 'name (summary of the take)', true, { tooltip: 'One-line summary of the perspective held' }),
@@ -614,7 +634,6 @@ export const COLUMNS = [
             article: b('Author', 'typical', 'scrape', "response->>'author'", true, { tooltip: 'Byline from the page, when one is published' }),
             podcast: b('Show', 'required', 'api', "response->>'showTitle'", true),
             music: b('Artist', 'required', 'api', "response->>'artist'", true),
-            claim: b('Claimant', 'optional', 'user', "response->>'claimant'", true, { tooltip: 'PLANNED — not written by CreateClaim today. Who asserts the claim, if attributed' }),
             joke: b('Comedian', 'optional', 'user', "response->>'teller'", true),
             purchase: b('Merchant', 'required', 'user', "response->>'merchant'", true),
             perspective: b('Holder', 'required', 'internal', "response->>'holder'", true, { tooltip: 'The person whose perspective this is' }),
@@ -764,7 +783,6 @@ export const COLUMNS = [
             article: b('Published', 'typical', 'scrape', "response->>'publishedTime'", true),
             podcast: b('Aired', 'required', 'api', "response->>'pubDate'", true),
             music: b('Released', 'typical', 'api', "response->>'releaseDate'", true),
-            claim: b('Asserted', 'optional', 'user', "response->>'assertedAt'", true, { tooltip: 'PLANNED — not written by CreateClaim today' }),
             joke: b('First told', 'optional', 'user', "response->>'firstToldAt'", false),
             purchase: b('Purchased', 'required', 'user', "response->>'purchasedAt'", true),
             perspective: b('Stated', 'typical', 'internal', "response->>'statedAt'", true),
@@ -902,7 +920,6 @@ export const COLUMNS = [
         filterable: true,
         gapFallback: 'hide-column',
         bindings: {
-            claim: b('Stance', 'required', 'user', "response->>'stance'", true, { tooltip: 'PLANNED — not written by CreateClaim today. Affirm / deny / undecided' }),
             perspective: b('Stance', 'required', 'internal', "response->>'stance'", true, { tooltip: 'Agrees / disagrees / mixed on the subject' })
         }
     },
@@ -918,7 +935,6 @@ export const COLUMNS = [
         gapFallback: 'hide-column',
         align: 'right',
         bindings: {
-            claim: b('Confidence', 'typical', 'user', "(response->>'confidence')::int", true, { tooltip: 'PLANNED — not written by CreateClaim today' }),
             perspective: b('Confidence', 'optional', 'internal', "(response->>'confidence')::int", false)
         }
     },
@@ -939,12 +955,13 @@ export const COLUMNS = [
         gapFallback: 'em-dash',
         bindings: {
             perspective: b('About', 'required', 'internal', 'subject_content_id → content', true),
-            // Backend field is response.parentContentId (JSONB), not a promoted column, and it's
-            // currently required (ContentService.CreateClaim rejects parentContentID <= 0). Product
-            // direction (2026-09-12): a claim should NOT need a parent — this stays 'optional' to
-            // reflect that target, and relaxing the backend constraint is tracked with the universal
-            // Add Content modal work, not done standalone. Update this note once that ships.
-            claim: b('Source', 'optional', 'user', "response->>'parentContentId' → content", false, { tooltip: 'The content the claim was drawn from, if any — not required' })
+            // response.parentContentId (JSONB), optional since PR #612. API-only in v1: Add Content
+            // never sets it and no surface shows it. It is the item @this / @here resolve to, not a
+            // hierarchy link and not the claim's source (sourcing is a relationship row of type
+            // `source`). Claim spec 2026-10-23 §1.
+            claim: b('About', 'optional', 'user', "response->>'parentContentId' → content (must be visible to the creator)", false, {
+                tooltip: 'API-only in v1: the item @this / @here refer to. Not set by Add Content and not shown anywhere yet.'
+            })
         }
     },
     {
@@ -971,7 +988,6 @@ export const COLUMNS = [
             podcast: b('Listened', 'optional', 'user', "response->>'progressStatus'", false),
             article: b('Read', 'optional', 'user', "response->>'progressStatus'", false),
             paper: b('Read', 'optional', 'user', "response->>'progressStatus'", false),
-            claim: b('Verdict', 'typical', 'user', "response->>'verdict'", true, { tooltip: 'PLANNED — not written by CreateClaim today. Unverified / supported / contested / refuted' }),
             painting: b('Seen', 'optional', 'user', "response->>'progressStatus'", false, { tooltip: 'Want to see / seen in person / seen in reproduction only' })
         }
     },
@@ -1020,7 +1036,9 @@ export const COLUMNS = [
         sortable: false,
         filterable: true,
         gapFallback: 'blank',
-        bindings: Object.fromEntries(TYPES.filter((t) => t.id !== 'tvSeason' && t.id !== 'tvEpisode').map((t) => [
+        bindings: Object.fromEntries(
+        // Claims have no tags (claim spec 2026-10-23 §6).
+        TYPES.filter((t) => t.id !== 'tvSeason' && t.id !== 'tvEpisode' && t.id !== 'claim').map((t) => [
             t.id,
             isTmdb(t.id)
                 ? b('Keywords', 'optional', 'api', "keywords (append_to_response=keywords)", false, {
@@ -1056,7 +1074,6 @@ export const COLUMNS = [
             article: b('Excerpt', 'typical', 'scrape', "response->>'excerpt'", false),
             podcast: b('Show notes', 'typical', 'api', "response->>'summary'", false),
             music: b('Notes', 'optional', 'user', "response->>'notes'", false),
-            claim: b('Context', 'typical', 'user', "response->>'context'", false, { tooltip: 'PLANNED — not written by CreateClaim today' }),
             joke: b('Full text', 'required', 'user', "response->>'body'", true, { tooltip: 'The joke in full — the setup alone is the title' }),
             purchase: b('Notes', 'optional', 'user', "response->>'notes'", false),
             perspective: b('The take', 'required', 'internal', "response->>'body'", true),
@@ -1645,6 +1662,69 @@ export const SAMPLES = {
             description: 'Then I saw a new heaven and a new earth, for the first heaven and earth had passed away…',
             category: 'New creation',
             createdAt: '2026-09-23'
+        }
+    ],
+    // Claims (spec 2026-10-23). The first row is the real claim 189 on the pr-612 Neon preview
+    // branch; the others are illustrative. Every row is private (owner-only), so User is always
+    // "you" and is left out. `privacy` and `subtitleNote` feed the details view only.
+    claim: [
+        {
+            item: {
+                text: 'The Biblical canon was preserved faithfully throughout the ages.',
+                sub: 'Private',
+                tip: 'The Biblical canon was preserved faithfully throughout the ages. · Private - only you can see this',
+                copy: 'The Biblical canon was preserved faithfully throughout the ages.'
+            },
+            category: 'Biblical canon',
+            createdAt: '2026-10-23',
+            updatedAt: '2026-10-23',
+            id: '189',
+            privacy: 'Private - only you can see this claim.',
+            perspectives: '0',
+            avgRating: '—'
+        },
+        {
+            item: {
+                text: 'Electric cars are cheaper to own than petrol cars over ten years.',
+                sub: 'Private',
+                tip: 'Electric cars are cheaper to own than petrol cars over ten years. · Private - only you can see this',
+                copy: 'Electric cars are cheaper to own than petrol cars over ten years.'
+            },
+            createdAt: '2026-10-20',
+            updatedAt: '2026-10-20',
+            id: '201',
+            privacy: 'Private - only you can see this claim.',
+            perspectives: '1',
+            avgRating: '4.0'
+        },
+        {
+            item: {
+                text: 'Moderate coffee drinking lowers the risk of type 2 diabetes for most adults, and the effect holds across large cohort studies on three continents.',
+                sub: 'Private',
+                tip: 'Full text, unclamped (the cell clamps at two lines). · Private - only you can see this',
+                copy: 'Moderate coffee drinking lowers the risk of type 2 diabetes for most adults, and the effect holds across large cohort studies on three continents.'
+            },
+            category: 'Coffee',
+            createdAt: '2026-10-18',
+            updatedAt: '2026-10-19',
+            id: '214',
+            privacy: 'Private - only you can see this claim.',
+            perspectives: '1',
+            avgRating: '3.5'
+        },
+        {
+            item: {
+                text: 'Did the glove fit?',
+                sub: 'Private',
+                tip: 'Ends in "?": saved as a claim until the QUESTION type ships (spec §2). · Private - only you can see this',
+                copy: 'Did the glove fit?'
+            },
+            createdAt: '2026-10-12',
+            updatedAt: '2026-10-12',
+            id: '230',
+            privacy: 'Private - only you can see this claim.',
+            perspectives: '0',
+            avgRating: '—'
         }
     ],
     // Real Met records, fetched 2026-09-26 from /public/collection/v1/objects/{id}.
