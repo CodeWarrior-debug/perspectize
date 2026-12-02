@@ -15,3 +15,13 @@ export const OPEN_CONTENT_PARAM = 'open';
 export function libraryContentHref(contentId: string): string {
 	return `${LIBRARY_PATH}?${OPEN_CONTENT_PARAM}=${encodeURIComponent(contentId)}`;
 }
+
+/**
+ * Deep link to the perspective editor for a content item on the Library page. The page reads
+ * `?perspective=<id>` (LibraryPerspectiveDeepLink), opens the editor, then strips the param.
+ */
+export const ADD_PERSPECTIVE_PARAM = 'perspective';
+
+export function libraryPerspectiveHref(contentId: string): string {
+	return `${LIBRARY_PATH}?${ADD_PERSPECTIVE_PARAM}=${encodeURIComponent(contentId)}`;
+}

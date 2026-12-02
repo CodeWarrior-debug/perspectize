@@ -107,7 +107,7 @@ describe('/add page', () => {
 		expect(screen.getByRole('heading', { name: 'Added' })).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Add your perspective' })).toHaveAttribute(
 			'href',
-			expect.stringContaining('42'),
+			'/content-library?perspective=42',
 		);
 	});
 

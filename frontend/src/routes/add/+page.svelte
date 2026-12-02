@@ -6,7 +6,7 @@
 	import { useAddContent } from '#lib/components/addContent/useAddContent.svelte.js';
 	import AuthShow from '#lib/components/auth/AuthShow.svelte';
 	import SignInTrigger from '#lib/components/auth/SignInTrigger.svelte';
-	import { libraryContentHref } from '#lib/utils/contentLinks.js';
+	import { libraryContentHref, libraryPerspectiveHref } from '#lib/utils/contentLinks.js';
 	import { pickAddInput } from '#lib/utils/sharedInput.js';
 
 	// This page is its own feedback: the hooks' toasts and navigation stay off.
@@ -39,7 +39,7 @@
 			<h1 class="text-lg font-semibold">{add.alreadySaved ? 'Already saved' : 'Added'}</h1>
 			<div class="flex gap-2">
 				{#if add.savedContentId != null}
-					<Button href={libraryContentHref(String(add.savedContentId))}>Add your perspective</Button>
+					<Button href={libraryPerspectiveHref(String(add.savedContentId))}>Add your perspective</Button>
 				{/if}
 				<Button variant="outline" onclick={done}>Done</Button>
 			</div>
