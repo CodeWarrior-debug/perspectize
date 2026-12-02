@@ -85,6 +85,7 @@ Target: one network call per distinct piece of data, deliberate freshness, exact
 - **Mutations evict exactly what changed** — affected lists/details/aggregates, never a root key (`queryKeys.all`, `content.all()`) "to be safe". Patch optimistically only caches of the _same row shape_, and roll back in `onError`. Test: `seed` affected + unrelated keys, run `onSuccess`, assert both `invalidationOutcome(...).invalidated` and `.untouched`.
 - **Mocked `invalidateQueries` assertions pass even when the key matches no cache entry.** Keep them for branch coverage; add a real-client eviction test.
 - Debounce fetches driven by keystrokes, and keep fetches out of `$effect`s that can loop.
+- **An account change evicts by allowlist** (`lib/queries/account/userScoped.ts`): only scripture passages and the Wikidata search survive, and everything else refetches. Content lists, rows, banners and pickers hold the viewer's own private rows even though their queries select no viewer field and their keys carry no viewer, so they must stay evicted. Classify a new `queryKeys` factory in `tests/unit/user-scoped-eviction.test.ts`, and allowlist it only after checking the backend resolver.
 
 Full table: [../.docs/QUERY_BUDGET.md](../.docs/QUERY_BUDGET.md).
 

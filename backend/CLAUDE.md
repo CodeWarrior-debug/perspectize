@@ -144,6 +144,8 @@ Backend subagents: `go-backend`, `graphql-designer`, `db-migration`, `code-revie
 - **Baselined violations** are in `.arch-baseline.txt`; **files over 500 lines** have a ceiling in `.size-ceilings.txt` (tests exempt). Both may only shrink. Never add a line to either to make a check pass; fix the code.
 - **Off-limits:** don't add code to a file listed in `.size-ceilings.txt` or to one named in `.arch-baseline.txt`. Put new code in a new file in the same package (a new `_<topic>.go` beside it).
 - After fixing a baselined violation run `scripts/arch-check.sh --update` and commit the smaller baseline.
+- **Build `go-arch-lint` with the repo's Go** (`GOTOOLCHAIN=go1.27.2 go install github.com/fe3dback/go-arch-lint@v1.19.2`, as CI does). A plain `go install` in a cloud container switches to go1.26 and gives a binary that skips the `deepScan: true` check, so a local pass can fail in CI.
+- **The last baselined import violation (`retention.go` → gorm) is masking the deep scan.** go-arch-lint prints no deep-scan results while any import violation exists, so fixing it alone makes CI fail with 34 `deepscan` findings (composition-root wiring in `cmd/server/main.go`). Don't baseline them; settle the `deepScan` setting in `.go-arch-lint.yml` first.
 
 ## Self-Verification
 
