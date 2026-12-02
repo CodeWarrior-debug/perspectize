@@ -537,7 +537,9 @@ export function perspectiveCellRenderer(params: {
 	if (hasPerspective) {
 		container.innerHTML = GLASSES_SVG;
 		container.title = 'Edit your perspective';
-		container.style.color = '#1a365d';
+		// row-accent is the primary, or the foreground when the primary is too close to the page to show
+		// (Midnight), so the glasses stay visible on every preset.
+		container.style.color = 'var(--color-row-accent)';
 	} else {
 		const span = document.createElement('span');
 		span.textContent = '+';
@@ -589,7 +591,7 @@ export function categoryCellRenderer(params: {
 	} else {
 		const plus = document.createElement('span');
 		plus.textContent = '+';
-		plus.style.cssText = 'color:#a3a3a3;font-size:18px;';
+		plus.style.cssText = 'color:color-mix(in srgb, var(--color-muted-foreground) 40%, transparent);font-size:18px;';
 		container.appendChild(plus);
 	}
 
