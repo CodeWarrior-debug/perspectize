@@ -59,6 +59,7 @@
 	import ListXIcon from '@lucide/svelte/icons/list-x';
 	import DataModeToggle from '#lib/components/DataModeToggle.svelte';
 	import FilterChips from '#lib/components/FilterChips.svelte';
+	import LibraryEmptyState from '#lib/components/library/LibraryEmptyState.svelte';
 	import ColumnRelevanceCallout from '#lib/components/ColumnRelevanceCallout.svelte';
 	import ContentDetailsModal from '#lib/components/ContentDetailsModal.svelte';
 	import LibraryCardList from '#lib/components/library/LibraryCardList.svelte';
@@ -500,7 +501,8 @@
 			// In "Loaded" mode, let AG Grid sort normally (default behavior)
 			if (mode === 'all') return;
 		},
-		overlayNoRowsTemplate: '<div class="py-12 text-center text-muted-foreground">No content yet</div>',
+		// LibraryEmptyState covers both cases (filtered and unfiltered), so AG Grid's overlay stays off.
+		suppressNoRowsOverlay: true,
 	};
 
 	// ---------------------------------------------------------------------------
@@ -557,15 +559,6 @@
 		if (gridApi) {
 			gridApi.setGridOption('loading', loading);
 		}
-	});
-
-	// Update empty state message based on active filters
-	$effect(() => {
-		if (!gridApi) return;
-		const template = hasActiveFilters
-			? '<div class="py-12 text-center"><p class="text-muted-foreground mb-1">No results match your filters</p><p class="text-xs text-muted-foreground/70">Try adjusting or clearing your filters</p></div>'
-			: '<div class="py-12 text-center text-muted-foreground">No content yet</div>';
-		gridApi.setGridOption('overlayNoRowsTemplate', template);
 	});
 
 	// Drop the grid API on destroy to prevent $effect callbacks hitting a destroyed grid
@@ -678,6 +671,13 @@
 		/>
 	{/if}
 
+	<LibraryEmptyState
+		{loading}
+		isError={list.isError}
+		displayedCount={cardMode ? view.cardRows(rowData).length : loadedItemsCount}
+		{hasActiveFilters}
+		onClearFilters={() => view.clearFilters()}
+	/>
 	<!-- Error State -->
 	{#if list.isError}
 		<div class="flex-1 min-h-0 flex items-center justify-center">
