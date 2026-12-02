@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { preloadLazy } from '../helpers/warmUp';
 
-const { mockMutate, mockInvalidateQueries, mockSetQueriesData, mockToastSuccess, mockToastError } = vi.hoisted(() => ({
+const { mockMutate, mockInvalidateQueries, mockSetQueriesData, mockSetQueryData, mockToastSuccess, mockToastError } = vi.hoisted(() => ({
 	mockMutate: vi.fn(),
 	mockInvalidateQueries: vi.fn(),
 	mockSetQueriesData: vi.fn(),
+	mockSetQueryData: vi.fn(),
 	mockToastSuccess: vi.fn(),
 	mockToastError: vi.fn(),
 }));
@@ -22,6 +23,7 @@ vi.mock('@tanstack/svelte-query', () => ({
 	useQueryClient: vi.fn(() => ({
 		invalidateQueries: mockInvalidateQueries,
 		setQueriesData: mockSetQueriesData,
+		setQueryData: mockSetQueryData,
 	})),
 }));
 

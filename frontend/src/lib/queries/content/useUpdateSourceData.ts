@@ -1,7 +1,13 @@
 import { createMutation, useQueryClient } from '@tanstack/svelte-query';
 import { toast } from 'svelte-sonner';
 import { graphqlRequest } from '../client';
-import { UPDATE_CONTENT_SOURCE_DATA, type UpdateContentSourceDataResponse, type ContentResponse } from './index';
+import {
+	UPDATE_CONTENT_SOURCE_DATA,
+	type UpdateContentSourceDataResponse,
+	type ContentResponse,
+	type ContentDetailsResponse,
+} from './index';
+import type { UserTodosResponse } from '../userTodos';
 import { queryKeys } from '../keys';
 import { isLibraryListKey } from './contentCreatedEviction';
 
@@ -37,6 +43,23 @@ export function useUpdateSourceData() {
 					};
 				},
 			);
+
+			// The row a details modal reads when it is opened from a deep link or the Plan
+			// board's "View content". Merged in place, so the open modal shows the refresh.
+			queryClient.setQueryData<ContentDetailsResponse>(queryKeys.content.row(updated.id), (old) =>
+				old?.contentByID ? { contentByID: { ...old.contentByID, ...updated } } : old,
+			);
+
+			// Plan todos embed a content summary (name, movie, book, displayTitle), and the
+			// mutation does not select displayTitle, so refetch the active Plan lists that show
+			// this item instead of patching them. Lists for other items are left alone.
+			queryClient.invalidateQueries({
+				queryKey: queryKeys.userTodos.lists(),
+				predicate: (query) =>
+					(query.state.data as UserTodosResponse | undefined)?.userTodos?.items.some(
+						(todo) => todo.content?.id === updated.id,
+					) ?? false,
+			});
 
 			// Mark stale for eventual consistency
 			queryClient.invalidateQueries({
