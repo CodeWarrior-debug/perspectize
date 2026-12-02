@@ -29,6 +29,14 @@ describe('row colours', () => {
 	});
 });
 
+describe('chrome', () => {
+	it('takes the tooltip, tab bar and side bar tint from a token, not Balham’s fixed cool grey', () => {
+		const params = LIBRARY_GRID_THEME.getParams();
+		expect(params.chromeBackgroundColor).toBe('var(--color-muted)');
+		expect(params.invalidColor).toBe('var(--color-destructive)');
+	});
+});
+
 describe('header', () => {
 	it('is a quiet band: muted background, foreground labels, no column dividers', () => {
 		expect(GRID_THEME_PARAMS.headerBackgroundColor).toBe('var(--color-muted)');

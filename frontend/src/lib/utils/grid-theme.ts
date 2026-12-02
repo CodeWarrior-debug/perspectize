@@ -19,6 +19,10 @@ export const GRID_THEME_PARAMS = {
 	foregroundColor: 'var(--color-foreground)',
 	borderColor: 'var(--color-border)',
 	accentColor: 'var(--color-primary)',
+	// Balham's chrome tint also paints tooltips, the tab bar and the side bar; left at its default it
+	// stays a fixed cool grey whatever the theme.
+	chromeBackgroundColor: 'var(--color-muted)',
+	invalidColor: 'var(--color-destructive)',
 	oddRowBackgroundColor: 'var(--color-row-alt)',
 	rowHoverColor: 'var(--color-row-hover)',
 	selectedRowBackgroundColor: 'var(--color-row-hover)',
