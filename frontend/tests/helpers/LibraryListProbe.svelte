@@ -10,7 +10,7 @@
 	let { qs, onList }: { qs: string; onList?: (list: ReturnType<typeof useLibraryList>) => void } = $props();
 
 	const params = $derived(parseGridParams(new URLSearchParams(qs)));
-	const list = useLibraryList(() => ({ params, withPlan: false }));
+	const list = useLibraryList(() => params);
 	// svelte-ignore state_referenced_locally
 	onList?.(list);
 </script>

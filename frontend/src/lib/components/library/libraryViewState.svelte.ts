@@ -52,8 +52,8 @@ export interface LibraryViewDeps {
 export interface LibraryViewState {
 	/** The URL state as grid params, for `useLibraryList`. */
 	readonly params: GridParams;
-	/** The list's inputs for `useLibraryList`: the params, and whether a plan column is shown. */
-	listSource(layoutVersion: number, cardMode: boolean): { params: GridParams; withPlan: boolean };
+	/** Whether a plan column is shown in the saved setup for this view (the plan cache fills only then). */
+	planShown(layoutVersion: number, cardMode: boolean): boolean;
 	readonly mode: DataMode;
 	/** Sorts in the URL. */
 	readonly sorts: SortSpec[];
@@ -140,14 +140,12 @@ export function createLibraryViewState({ url, resetCursors }: LibraryViewDeps): 
 			return current();
 		},
 		/**
-		 * The list's inputs: the URL params, and whether the saved column setup for this view shows a
-		 * plan column (so the list asks for the viewer's todos). `layoutVersion` is passed so a caller's
-		 * reactive read re-runs this after a column change.
+		 * Whether the saved column setup for this view shows a plan column, so the plan cache fills the
+		 * rows' todos. `layoutVersion` is passed so a caller's reactive read re-runs this after a column change.
 		 */
-		listSource(layoutVersion: number, cardMode: boolean): { params: GridParams; withPlan: boolean } {
+		planShown(layoutVersion: number, cardMode: boolean): boolean {
 			void layoutVersion;
-			const params = current();
-			return { params, withPlan: planColumnsOn(loadLayout(columnViewFor(params.filters.type)), cardMode) };
+			return planColumnsOn(loadLayout(columnViewFor(current().filters.type)), cardMode);
 		},
 		get mode() {
 			return current().mode;

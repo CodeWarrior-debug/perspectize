@@ -4,7 +4,8 @@
  * finished todos (hidden, so the cell reads as empty).
  */
 import { describe, it, expect } from 'vitest';
-import type { ListPlanTodo } from '#lib/queries/content/listContent.js';
+import type { ListPlanTodo } from '#lib/queries/userTodos/myTodosByContent.js';
+import { setPlanTodoReader } from '#lib/queries/userTodos/planTodoReader.js';
 import { EMPTY_VALUE } from '#lib/utils/formatting.js';
 import {
 	PLAN_PICKS,
@@ -76,11 +77,15 @@ describe('planCellValues and planCellText', () => {
 });
 
 describe('planCellRenderer', () => {
-	const render = (myTodos: ListPlanTodo[] | null | undefined) =>
-		planCellRenderer(PLAN_PICKS.action)({ data: { myTodos } });
+	// The cell reads its row's todos from the plan cache (readPlanTodos), keyed by the row id.
+	const render = (todos: ListPlanTodo[] | undefined) => {
+		setPlanTodoReader(todos === undefined ? null : () => todos);
+		return planCellRenderer(PLAN_PICKS.action)({ data: { id: '9' } });
+	};
 
-	it('signed out (null): renders nothing', () => {
-		expect(render(null)).toBe('');
+	it('signed out, or the row not filled yet (undefined): renders nothing', () => {
+		expect(render(undefined)).toBe('');
+		setPlanTodoReader(null);
 	});
 
 	it('no todos on the row: renders a muted em dash and no chip', () => {

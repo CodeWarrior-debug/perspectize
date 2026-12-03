@@ -32,15 +32,14 @@ export function libraryListQueryOptions(request: LibraryListRequest) {
  *
  * Call during component init (it creates a query and an effect).
  */
-export function useLibraryList(source: () => { params: GridParams; withPlan: boolean }) {
-	const params = () => source().params;
+export function useLibraryList(params: () => GridParams) {
 	let cursors = $state<(string | null)[]>([null]);
 	const currentCursor = $derived(cursors[params().page - 1] ?? null);
 
 	// Key and LIST_CONTENT variables come from one builder (libraryList.ts), so the cache key cannot
 	// drift from the request. Captured in the options getter so queryFn sends the variables its key
 	// was built from.
-	const request = $derived(libraryListRequest(params(), currentCursor, source().withPlan));
+	const request = $derived(libraryListRequest(params(), currentCursor));
 	const query = createQuery(() => libraryListQueryOptions(request));
 
 	// Advance the cursor stack from the loaded page, not from inside queryFn: a cache hit (the route

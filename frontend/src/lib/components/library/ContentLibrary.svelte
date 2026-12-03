@@ -67,6 +67,7 @@
 	import { createLibraryExport } from '#lib/components/library/libraryExport.svelte.js';
 	import { createColumnCharts } from '#lib/components/library/columnCharts.svelte.js';
 	import { useLibraryList } from '#lib/queries/content/useLibraryList.svelte.js';
+	import { usePlanTodos } from '#lib/queries/userTodos/usePlanTodos.svelte.js';
 	import { createLibraryViewState } from '#lib/components/library/libraryViewState.svelte.js';
 	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
 	import AddToPlanDialog from '#lib/components/plan/AddToPlanDialog.svelte';
@@ -299,10 +300,9 @@
 			[...perspectivesByContentId].map(([contentId, list]) => [contentId, list[0]] as const),
 		),
 	);
-
-	// The content list for the current URL params: rows, counts, and the cursor stack for "All" mode.
-	const list = useLibraryList(() => view.listSource(layoutVersion, cardMode));
+	const list = useLibraryList(() => view.params);
 	const rowData = $derived(list.rows);
+	usePlanTodos(() => ({ shown: view.planShown(layoutVersion, cardMode), rows: rowData, api: gridApi }));
 	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
 	// A deep-linked item (`?open=<id>`, e.g. from a "Go to" toast or a verse jump) is
 	// often not on the loaded page — fetch just that row so the modal can still open.
@@ -311,7 +311,6 @@
 		() => detailsModalRow === null && !list.isPending,
 	);
 	const detailsModalContent = $derived(detailsModalRow ?? detailsFallbackQuery.data?.contentByID ?? null);
-
 	// Consume `?open=<id>`: open that item's details, then strip the param (replaceState)
 	// so a refresh or later grid URL update doesn't reopen it.
 	$effect(() => {

@@ -1,5 +1,4 @@
 import { gql } from 'graphql-request';
-import type { ListPlanTodo } from './listContent';
 
 /** Content.lengthDisplay: the source of a length and the smallest unit it reports. */
 export interface LengthDisplay {
@@ -134,9 +133,6 @@ export interface ContentItem {
 	updatedAt: string;
 	// CLAIM rows only: the claim's dates (YYYY-MM-DD). Null on other types and on legacy claims without dates.
 	customFields?: { effectiveDate?: string; evaluateBy?: string } | null;
-	// The viewer's own plan todos on this row. Selected only with the plan columns on (LIST_CONTENT's
-	// withPlan); null for a signed-out viewer, absent when not selected.
-	myTodos?: ListPlanTodo[] | null;
 }
 
 export interface ContentResponse {

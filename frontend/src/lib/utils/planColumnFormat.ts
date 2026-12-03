@@ -2,11 +2,12 @@
  * Cells for the plan columns on the Activity table: the viewer's open plan todos on a row, one chip
  * per todo. Finished todos (DONE, DROPPED) are left out, so a row shows only what is still to do.
  *
- * `myTodos` is null for a signed-out viewer (nothing to show) and an empty list when the viewer has
- * no open todo on the row (an em dash, as for any empty value). The renderer builds DOM, so it is
- * tested under jsdom; the rest is pure.
+ * The todos come from the per-row plan cache (readPlanTodos). A row not yet filled, or a signed-out
+ * viewer, shows nothing; a filled row with no open todo shows an em dash, as for any empty value. The
+ * renderer builds DOM, so it is tested under jsdom; the rest is pure.
  */
-import type { ListPlanTodo } from '#lib/queries/content/listContent.js';
+import type { ListPlanTodo } from '#lib/queries/userTodos/myTodosByContent.js';
+import { readPlanTodos } from '#lib/queries/userTodos/planTodoReader.js';
 import { EMPTY_VALUE } from '#lib/utils/formatting.js';
 import {
 	planDateLabel,
@@ -49,11 +50,12 @@ export function planCellText(todos: readonly ListPlanTodo[] | null | undefined, 
 
 /**
  * AG Grid cell renderer for a plan column: a chip per open todo, or a muted dash when the viewer
- * has none open. A signed-out row (`myTodos` null) renders nothing.
+ * has none open. A row with no cache entry yet renders nothing (the fill refreshes it).
  */
 export function planCellRenderer(pick: PlanPick) {
-	return (params: { data?: { myTodos?: ListPlanTodo[] | null } }): HTMLElement | string => {
-		const todos = params.data?.myTodos;
+	return (params: { data?: { id?: string | number } }): HTMLElement | string => {
+		const id = params.data?.id;
+		const todos = id === undefined ? undefined : readPlanTodos(Number(id));
 		if (!todos) return '';
 		const box = document.createElement('div');
 		box.className = 'flex h-full w-full items-center gap-1 overflow-hidden';

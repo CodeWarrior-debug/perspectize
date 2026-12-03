@@ -2,6 +2,7 @@ import { createMutation, useQueryClient } from '@tanstack/svelte-query';
 import { graphqlRequest } from '../client';
 import { DELETE_USER_TODO_LIST, type DeleteUserTodoListResponse } from './index';
 import { queryKeys } from '../keys';
+import { invalidateAllMyTodos } from './myTodosByContent';
 
 export interface DeleteUserTodoListInput {
 	id: string;
@@ -28,6 +29,8 @@ export function useDeleteUserTodoList() {
 			queryClient.invalidateQueries({ queryKey: queryKeys.userTodos.todoLists(userId) });
 			queryClient.invalidateQueries({ queryKey: queryKeys.userTodos.lists() });
 			queryClient.invalidateQueries({ queryKey: queryKeys.userTodos.details() });
+			// A list's name shows on every row it holds: refresh the loaded plan entries.
+			void invalidateAllMyTodos(queryClient);
 		},
 	}));
 }

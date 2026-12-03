@@ -259,8 +259,9 @@ describe('eviction: each mutation evicts exactly the keys it changes', () => {
 		const unrelated = [DETAIL_8, ACTIONS, OWNER_LISTS, CONTENT_DETAIL];
 		seedAll([DETAIL_9, LIST_A, LIST_B, ...unrelated]);
 
-		const id = await m.mutationFn('9');
-		m.onSuccess(id, '9');
+		const input = { id: '9', contentId: 5 };
+		const id = await m.mutationFn(input);
+		m.onSuccess(id, input);
 
 		expect(client.getQueryState(DETAIL_9)).toBeUndefined();
 		const outcome = invalidationOutcome(client, [LIST_A, LIST_B, ...unrelated]);
@@ -268,10 +269,25 @@ describe('eviction: each mutation evicts exactly the keys it changes', () => {
 		expect(outcome.untouched).toEqual(unrelated);
 	});
 
+	it('useDeleteUserTodo: invalidates only the plan entry of the row the todo sat on', async () => {
+		graphqlRequest.mockResolvedValueOnce({ deleteUserTodo: true });
+		const m = asMutation(useDeleteUserTodo());
+		const onRow5 = queryKeys.myTodosByContent.entry(7, 5);
+		const onRow6 = queryKeys.myTodosByContent.entry(7, 6);
+		client.setQueryData(onRow5, []);
+		client.setQueryData(onRow6, []);
+
+		const input = { id: '9', contentId: 5 };
+		m.onSuccess(await m.mutationFn(input), input);
+
+		expect(client.getQueryState(onRow5)?.isInvalidated).toBe(true);
+		expect(client.getQueryState(onRow6)?.isInvalidated).toBe(false);
+	});
+
 	it('useDeleteUserTodo: a server answer of false is an error, not a silent success', async () => {
 		graphqlRequest.mockResolvedValueOnce({ deleteUserTodo: false });
 		const m = asMutation(useDeleteUserTodo());
-		await expect(m.mutationFn('9')).rejects.toThrow('Delete was not confirmed');
+		await expect(m.mutationFn({ id: '9', contentId: null })).rejects.toThrow('Delete was not confirmed');
 	});
 
 	it('useCreateTodoAction: invalidates the action picker only', async () => {

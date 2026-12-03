@@ -5,6 +5,7 @@
  */
 import type { LibraryColumn } from './definition';
 import { PLAN_PICKS, planCellRenderer, planCellText, type PlanPick } from '#lib/utils/planColumnFormat.js';
+import { readPlanTodos } from '#lib/queries/userTodos/planTodoReader.js';
 
 function planColumn(colId: string, label: string, width: number, headerTooltip: string, pick: PlanPick): LibraryColumn {
 	return {
@@ -12,7 +13,7 @@ function planColumn(colId: string, label: string, width: number, headerTooltip: 
 		label,
 		picker: 'data',
 		sort: false,
-		exportText: (row) => planCellText(row.myTodos, pick),
+		exportText: (row) => planCellText(readPlanTodos(Number(row.id)), pick),
 		grid: {
 			headerTooltip,
 			width,
