@@ -233,10 +233,6 @@ type Content {
   parentContentID: Int
   "The parent content row, batched per request; null when there is none or the viewer cannot read it."
   parentContent: Content
-  # The signed-in viewer's own plan todos on this row, one per action, in every
-  # status and privacy. Null when signed out; [] when the viewer has none. The
-  # owner is always the authenticated caller: there is no user argument.
-  myTodos: [UserTodo!]
   primaryCategory: Category
   # The import that created this row. Null for hand-added content, and when that
   # import is closed and the viewer isn't an admin.
@@ -1061,6 +1057,13 @@ type Query {
 
   # Get single content by ID
   contentByID(id: ID!): Content
+
+  # The signed-in viewer's own plan todos on the given content rows, in every
+  # status and privacy, flat across rows (group by UserTodo.content.id). Signed
+  # out returns []. The owner is always the authenticated caller: there is no
+  # user argument. Duplicate and non-positive ids are dropped; more than 200
+  # ids is rejected with an error, never truncated.
+  myTodosByContent(contentIds: [IntID!]!): [UserTodo!]!
 
   # Paginated content list with optional filtering
   content(
