@@ -111,6 +111,7 @@ type ComplexityRoot struct {
 		LengthUnits             func(childComplexity int) int
 		LikeCount               func(childComplexity int) int
 		Movie                   func(childComplexity int) int
+		MyTodos                 func(childComplexity int) int
 		Name                    func(childComplexity int) int
 		ParentContent           func(childComplexity int) int
 		ParentContentID         func(childComplexity int) int
@@ -671,6 +672,7 @@ type ContentResolver interface {
 	AddedBy(ctx context.Context, obj *model.Content) (*model.User, error)
 
 	ParentContent(ctx context.Context, obj *model.Content) (*model.Content, error)
+	MyTodos(ctx context.Context, obj *model.Content) ([]*model.UserTodo, error)
 	PrimaryCategory(ctx context.Context, obj *model.Content) (*model.Category, error)
 	ImportedFrom(ctx context.Context, obj *model.Content) (*model.ImportJobRef, error)
 
@@ -1120,6 +1122,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Content.Movie(childComplexity), true
+	case "Content.myTodos":
+		if e.ComplexityRoot.Content.MyTodos == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Content.MyTodos(childComplexity), true
 	case "Content.name":
 		if e.ComplexityRoot.Content.Name == nil {
 			break
@@ -4238,6 +4246,10 @@ type Content {
   parentContentID: Int
   "The parent content row, batched per request; null when there is none or the viewer cannot read it."
   parentContent: Content
+  # The signed-in viewer's own plan todos on this row, one per action, in every
+  # status and privacy. Null when signed out; [] when the viewer has none. The
+  # owner is always the authenticated caller: there is no user argument.
+  myTodos: [UserTodo!]
   primaryCategory: Category
   # The import that created this row. Null for hand-added content, and when that
   # import is closed and the viewer isn't an admin.
@@ -5590,6 +5602,8 @@ func (ec *executionContext) childFields_Content(ctx context.Context, field graph
 		return ec.fieldContext_Content_parentContentID(ctx, field)
 	case "parentContent":
 		return ec.fieldContext_Content_parentContent(ctx, field)
+	case "myTodos":
+		return ec.fieldContext_Content_myTodos(ctx, field)
 	case "primaryCategory":
 		return ec.fieldContext_Content_primaryCategory(ctx, field)
 	case "importedFrom":
@@ -9335,6 +9349,38 @@ func (ec *executionContext) fieldContext_Content_parentContent(_ context.Context
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Content(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Content_myTodos(ctx context.Context, field graphql.CollectedField, obj *model.Content) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Content_myTodos(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Content().MyTodos(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.UserTodo) graphql.Marshaler {
+			return ec.marshalOUserTodo2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐUserTodoᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Content_myTodos(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Content",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_UserTodo(ctx, field)
 		},
 	}
 	return fc, nil
@@ -25367,6 +25413,12 @@ func (ec *executionContext) _Content(ctx context.Context, sel ast.SelectionSet, 
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Content_parentContent(ctx, field, obj)
 				})
+		case "myTodos":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Content_myTodos(ctx, field, obj)
+				})
 		case "primaryCategory":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -31546,6 +31598,25 @@ func (ec *executionContext) marshalOUser2ᚖgithubᚗcomᚋCodeWarriorᚑdebug�
 		return graphql.Null
 	}
 	return ec._User(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOUserTodo2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐUserTodoᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.UserTodo) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNUserTodo2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐUserTodo(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalOUserTodo2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐUserTodo(ctx context.Context, sel ast.SelectionSet, v *model.UserTodo) graphql.Marshaler {

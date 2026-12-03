@@ -235,6 +235,10 @@ type Content {
   parentContentID: Int
   "The parent content row, batched per request; null when there is none or the viewer cannot read it."
   parentContent: Content
+  # The signed-in viewer's own plan todos on this row, one per action, in every
+  # status and privacy. Null when signed out; [] when the viewer has none. The
+  # owner is always the authenticated caller: there is no user argument.
+  myTodos: [UserTodo!]
   primaryCategory: Category
   # The import that created this row. Null for hand-added content, and when that
   # import is closed and the viewer isn't an admin.
