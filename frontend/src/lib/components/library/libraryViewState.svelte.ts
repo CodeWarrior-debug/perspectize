@@ -21,7 +21,15 @@ import {
 	type GridParams,
 	type SortSpec,
 } from '#lib/utils/gridUrlState.js';
-import { PERSON_FILTER_KEY, parsePersonFilter, rowMatchesPerson, type PersonFilter } from '#lib/utils/grid-config.js';
+import {
+	PERSON_FILTER_KEY,
+	columnViewFor,
+	parsePersonFilter,
+	rowMatchesPerson,
+	type PersonFilter,
+} from '#lib/utils/grid-config.js';
+import { loadLayout } from '#lib/utils/columnLayouts.js';
+import { planColumnsOn } from '#lib/utils/libraryColumns/columnsPlan.js';
 import { CLIENT_ONLY_SORT_COLS } from '#lib/utils/libraryColumns/index.js';
 import { compareContentBySorts, filterContentRows } from '#lib/utils/libraryColumns/clientRows.js';
 
@@ -44,6 +52,8 @@ export interface LibraryViewDeps {
 export interface LibraryViewState {
 	/** The URL state as grid params, for `useLibraryList`. */
 	readonly params: GridParams;
+	/** The list's inputs for `useLibraryList`: the params, and whether a plan column is shown. */
+	listSource(layoutVersion: number, cardMode: boolean): { params: GridParams; withPlan: boolean };
 	readonly mode: DataMode;
 	/** Sorts in the URL. */
 	readonly sorts: SortSpec[];
@@ -128,6 +138,16 @@ export function createLibraryViewState({ url, resetCursors }: LibraryViewDeps): 
 	return {
 		get params() {
 			return current();
+		},
+		/**
+		 * The list's inputs: the URL params, and whether the saved column setup for this view shows a
+		 * plan column (so the list asks for the viewer's todos). `layoutVersion` is passed so a caller's
+		 * reactive read re-runs this after a column change.
+		 */
+		listSource(layoutVersion: number, cardMode: boolean): { params: GridParams; withPlan: boolean } {
+			void layoutVersion;
+			const params = current();
+			return { params, withPlan: planColumnsOn(loadLayout(columnViewFor(params.filters.type)), cardMode) };
 		},
 		get mode() {
 			return current().mode;

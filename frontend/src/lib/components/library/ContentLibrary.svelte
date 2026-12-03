@@ -301,7 +301,7 @@
 	);
 
 	// The content list for the current URL params: rows, counts, and the cursor stack for "All" mode.
-	const list = useLibraryList(() => view.params);
+	const list = useLibraryList(() => view.listSource(layoutVersion, cardMode));
 	const rowData = $derived(list.rows);
 	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
 	// A deep-linked item (`?open=<id>`, e.g. from a "Go to" toast or a verse jump) is

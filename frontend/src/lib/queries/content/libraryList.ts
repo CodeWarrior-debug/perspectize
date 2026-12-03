@@ -30,8 +30,13 @@ export function cursorsAfterPage(
 	return [...cursors, pageInfo.endCursor];
 }
 
-/** Builds the Activity list key and request for `params` at cursor `after` (null = first page). */
-export function libraryListRequest(params: GridParams, after: string | null) {
+/**
+ * Builds the Activity list key and request for `params` at cursor `after` (null = first page).
+ * `withPlan` selects the viewer's plan todos on each row. It is left out of the key and the
+ * variables when false, so the default request (the anonymous prefetch) is unchanged.
+ */
+export function libraryListRequest(params: GridParams, after: string | null, withPlan = false) {
+	const plan = withPlan ? true : undefined;
 	const isAll = params.mode === 'all';
 	const graphqlSorts = sortsToGraphQL(params.sorts);
 	const sortBy = isAll ? (graphqlSorts?.[0]?.field ?? 'UPDATED_AT') : 'UPDATED_AT';
@@ -54,6 +59,7 @@ export function libraryListRequest(params: GridParams, after: string | null) {
 			after,
 			filter: filter as Record<string, unknown> | undefined,
 			mode: params.mode,
+			withPlan: plan,
 		}),
 		variables: {
 			first: isAll ? params.pageSize : LOADED_MODE_FIRST,
@@ -63,6 +69,7 @@ export function libraryListRequest(params: GridParams, after: string | null) {
 			sorts,
 			filter,
 			includeTotalCount: true,
+			withPlan: plan,
 		},
 	};
 }

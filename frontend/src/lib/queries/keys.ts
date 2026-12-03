@@ -19,6 +19,8 @@ export const queryKeys = {
 			after?: string | null;
 			filter?: Record<string, unknown>;
 			mode?: string;
+			/** Present only when the plan columns are on (the list then selects the viewer's todos). */
+			withPlan?: true;
 		}) => [...queryKeys.content.lists(), filters] as const,
 		details: () => [...queryKeys.content.all(), 'detail'] as const,
 		detail: (id: string) => [...queryKeys.content.details(), id] as const,

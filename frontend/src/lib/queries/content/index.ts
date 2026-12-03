@@ -1,4 +1,5 @@
 import { gql } from 'graphql-request';
+import type { ListPlanTodo } from './listContent';
 
 /** Content.lengthDisplay: the source of a length and the smallest unit it reports. */
 export interface LengthDisplay {
@@ -133,6 +134,9 @@ export interface ContentItem {
 	updatedAt: string;
 	// CLAIM rows only: the claim's dates (YYYY-MM-DD). Null on other types and on legacy claims without dates.
 	customFields?: { effectiveDate?: string; evaluateBy?: string } | null;
+	// The viewer's own plan todos on this row. Selected only with the plan columns on (LIST_CONTENT's
+	// withPlan); null for a signed-out viewer, absent when not selected.
+	myTodos?: ListPlanTodo[] | null;
 }
 
 export interface ContentResponse {
@@ -164,71 +168,7 @@ export interface UpdateContentSourceDataResponse {
 	updateContentSourceData: ContentItem;
 }
 
-export const LIST_CONTENT = gql`
-	query ListContent(
-		$first: Int
-		$after: String
-		$sortBy: ContentSortBy = UPDATED_AT
-		$sortOrder: SortOrder = DESC
-		$sorts: [ContentSortInput!]
-		$filter: ContentFilter
-		$includeTotalCount: Boolean = true
-	) {
-		content(
-			first: $first
-			after: $after
-			sortBy: $sortBy
-			sortOrder: $sortOrder
-			sorts: $sorts
-			filter: $filter
-			includeTotalCount: $includeTotalCount
-		) {
-			items {
-				id
-				name
-				addedByUserID
-				url
-				contentType
-				verseStartID
-				verseEndID
-				displayTitle
-				length
-				lengthUnits
-				lengthDisplay {
-					source
-					precision
-				}
-				viewCount
-				likeCount
-				channelTitle
-				publishedAt
-				tags
-				description
-				movie
-				customFields
-				book
-				webPage
-				primaryCategory {
-					id
-					wikidataQid
-					label
-					description
-					entityType
-					wikipediaUrl
-				}
-				createdAt
-				updatedAt
-			}
-			pageInfo {
-				hasNextPage
-				hasPreviousPage
-				startCursor
-				endCursor
-			}
-			totalCount
-		}
-	}
-`;
+export { LIST_CONTENT } from './listContent';
 
 // Compare page's "choose something to compare" picker: filters server-side to
 // content with 2+ perspectives the viewer can read (minPerspectiveCount) and
