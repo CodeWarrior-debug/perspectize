@@ -87,10 +87,12 @@ type Content struct {
 	LikeCount     *int                  `json:"likeCount,omitempty"`
 	CommentCount  *int                  `json:"commentCount,omitempty"`
 	ChannelTitle  *string               `json:"channelTitle,omitempty"`
-	PublishedAt   *string               `json:"publishedAt,omitempty"`
-	Tags          []string              `json:"tags,omitempty"`
-	Description   *string               `json:"description,omitempty"`
-	Response      map[string]any        `json:"response,omitempty"`
+	// YouTube channel ID of the video's channel; null for non-YouTube content and for rows stored before it was recorded (until refreshed).
+	ChannelID   *string        `json:"channelId,omitempty"`
+	PublishedAt *string        `json:"publishedAt,omitempty"`
+	Tags        []string       `json:"tags,omitempty"`
+	Description *string        `json:"description,omitempty"`
+	Response    map[string]any `json:"response,omitempty"`
 	// Movie-specific metadata (the shaped TMDB payload); null for other content types.
 	Movie map[string]any `json:"movie,omitempty"`
 	// Book-specific metadata (the shaped Open Library payload); null for other content types.
