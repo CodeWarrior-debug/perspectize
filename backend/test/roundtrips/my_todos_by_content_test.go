@@ -14,9 +14,8 @@ const myTodosByContentRoundTripQuery = `query($ids: [IntID!]!) {
   myTodosByContent(contentIds: $ids) { id content { id } }
 }`
 
-// TestMyTodosByContentRoundTrips pins the statements for one batch of rows: the
-// viewer's todos on all of them come back in one SELECT, however many rows the
-// Library asks for.
+// TestMyTodosByContentRoundTrips pins two statements for the batch: one SELECT
+// for the viewer's todos and one batched ContentByID SELECT for their content.
 func TestMyTodosByContentRoundTrips(t *testing.T) {
 	h := newHarness(t)
 	owner, token := h.user("my-todos")
@@ -41,6 +40,6 @@ func TestMyTodosByContentRoundTrips(t *testing.T) {
 		ids = append(ids, contentID)
 	}
 
-	data := h.roundTrips(1, token, myTodosByContentRoundTripQuery, map[string]any{"ids": ids})
+	data := h.roundTrips(2, token, myTodosByContentRoundTripQuery, map[string]any{"ids": ids})
 	require.Contains(t, string(data["myTodosByContent"]), `"id"`)
 }
