@@ -45,6 +45,9 @@ type Loaders struct {
 	// ImportJobByID batches Content.importedFrom lookups. Closed imports are
 	// returned too; the resolver decides who may see them.
 	ImportJobByID *dataloadgen.Loader[int, *domain.ImportJob]
+	// OwnedTodosByContent batches Content.myTodos lookups. The key carries the
+	// owner, so a todo is only ever returned to the user who holds it.
+	OwnedTodosByContent *dataloadgen.Loader[OwnedTodosKey, []*domain.UserTodo]
 }
 
 // ThreadStatsKey identifies one viewer's stats for one thread.
@@ -88,7 +91,9 @@ func NewLoaders(s Services) *Loaders {
 	tab := &todoActionBatcher{service: s.UserTodo}
 	tlb := &userTodoListBatcher{service: s.UserTodo}
 	ijb := &importJobBatcher{service: s.ImportJob}
+	otb := &ownedTodosBatcher{service: s.UserTodo}
 	return &Loaders{
+		OwnedTodosByContent:             dataloadgen.NewMappedLoader(otb.byKey),
 		CategoryByID:                    dataloadgen.NewMappedLoader(cb.byID),
 		PerspectiveAggregateByContentID: dataloadgen.NewMappedLoader(pb.byContentID),
 		VisiblePerspectiveCount:         dataloadgen.NewMappedLoader(pb.visibleByKey),

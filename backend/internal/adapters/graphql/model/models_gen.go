@@ -101,6 +101,7 @@ type Content struct {
 	ParentContentID *int `json:"parentContentID,omitempty"`
 	// The parent content row, batched per request; null when there is none or the viewer cannot read it.
 	ParentContent   *Content      `json:"parentContent,omitempty"`
+	MyTodos         []*UserTodo   `json:"myTodos,omitempty"`
 	PrimaryCategory *Category     `json:"primaryCategory,omitempty"`
 	ImportedFrom    *ImportJobRef `json:"importedFrom,omitempty"`
 	VerseStartID    *int          `json:"verseStartID,omitempty"`
