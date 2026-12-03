@@ -343,7 +343,6 @@
 		return `TMDB #${personFilter.id}`;
 	});
 	const chipFilterModel = $derived(view.chips(personChipLabel));
-	const hasActiveFilters = $derived(view.hasActiveFilters);
 
 	// ---------------------------------------------------------------------------
 	// Mode switch handler
@@ -675,7 +674,8 @@
 		{loading}
 		isError={list.isError}
 		displayedCount={cardMode ? view.cardRows(rowData).length : loadedItemsCount}
-		{hasActiveFilters}
+		hasActiveFilters={Object.keys(view.filters).length > 0}
+		hasSearch={view.params.q !== ''}
 		onClearFilters={() => view.clearFilters()}
 	/>
 	<!-- Error State -->
@@ -683,7 +683,7 @@
 		<div class="flex-1 min-h-0 flex items-center justify-center">
 			<div class="text-center py-12 px-4">
 				<p class="text-muted-foreground mb-2">Failed to load content. Please try again.</p>
-				{#if hasActiveFilters}
+				{#if view.hasActiveFilters}
 					<p class="text-xs text-muted-foreground/70 mb-4">
 						Your active filters may be causing this issue. Try clearing them.
 					</p>
