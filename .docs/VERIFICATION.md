@@ -125,7 +125,15 @@ viewport heights.
 
 ## 1. Start Services
 
-The everyday dev database is hosted on Neon (cloud PostgreSQL) — no local database setup needed. Docker runs on Colima (Homebrew `colima`, `docker`, `docker-compose`, `docker-buildx`) and is used only for the isolated demo stack (`make demo-up` / `demo-test` / `demo-record`, own Postgres on port 5434); start it with `colima start` if `docker info` can't reach the daemon. Colima shares only your home folder with containers, so bind-mount from the repo or `~`, never from `/tmp` or the session scratchpad (the mount shows up empty).
+The everyday dev database is hosted on Neon (cloud PostgreSQL) — no local database setup needed. Docker runs on Colima (Homebrew `colima`, `docker`, `docker-compose`, `docker-buildx`) and is used only for the isolated demo stack (`make demo-up` / `demo-test` / `demo-record`, own Postgres on port 5434); start it with `colima start` if `docker info` can't reach the daemon.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:743dfc8911be84bb43795aa84a5ff0888d1b9d71dc280664a67f35e372b28933 -->
+
+Run the demo stack from a checkout inside a directory shared with the Colima VM so Docker can bind-mount `backend/migrations`. Colima shares your home directory by default. If your checkout is outside the shared directories, move it under your home directory or add the checkout path to the active Colima profile’s `mounts` configuration and restart Colima before starting the demo stack.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Check if already running:**
 ```bash
