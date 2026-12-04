@@ -302,7 +302,7 @@
 	);
 	const list = useLibraryList(() => view.params);
 	const rowData = $derived(list.rows);
-	usePlanTodos(() => ({ shown: view.planShown(layoutVersion, cardMode), rows: rowData, api: gridApi }));
+	usePlanTodos(() => ({ shown: view.planShown(layoutVersion, cardMode), rows: rowData, api: gridApi, mode }));
 	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
 	// A deep-linked item (`?open=<id>`, e.g. from a "Go to" toast or a verse jump) is
 	// often not on the loaded page — fetch just that row so the modal can still open.

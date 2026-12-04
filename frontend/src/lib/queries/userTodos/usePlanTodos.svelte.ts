@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/svelte-query';
-import type { GridApi, IRowNode } from '@ag-grid-community/core';
+import type { GridApi } from '@ag-grid-community/core';
 import { graphqlRequest } from '../client';
 import { useMe } from '../users/useMe.svelte';
 import { MY_TODOS_BY_CONTENT, type ListPlanTodo, type MyTodosByContentResponse } from './myTodosByContent';
-import { PlanTodoCache, planSortOrFilterActive, type FetchPlanTodos } from './planTodoCache';
+import { PlanTodoCache, type FetchPlanTodos } from './planTodoCache';
+import { refreshPlanRows } from './planRowRefresh';
 import { setPlanTodoReader } from './planTodoReader';
-import { PLAN_COLUMN_IDS } from '#lib/utils/libraryColumns/columnsPlan.js';
 
 const fetchPlanTodos: FetchPlanTodos = async (contentIds) => {
 	const data = await graphqlRequest<MyTodosByContentResponse>(MY_TODOS_BY_CONTENT, { contentIds });
@@ -32,6 +32,8 @@ export interface PlanTodosSource {
 	rows: readonly { id: string | number }[];
 	/** The grid, once it exists. */
 	api: GridApi | null | undefined;
+	/** The Library's data mode. Only "Loaded" re-runs the client sort and filter after a fill. */
+	mode: 'all' | 'loaded';
 }
 
 export function usePlanTodos(source: () => PlanTodosSource) {
@@ -69,15 +71,7 @@ export function usePlanTodos(source: () => PlanTodosSource) {
 	});
 
 	function refreshRows(ids: number[]): void {
-		const grid = source().api;
-		if (!grid) return;
-		const rowNodes = ids
-			.map((id) => grid.getRowNode(String(id)))
-			.filter((node): node is IRowNode => node !== undefined);
-		if (rowNodes.length > 0) grid.refreshCells({ rowNodes, columns: [...PLAN_COLUMN_IDS], force: true });
-		if (planSortOrFilterActive(grid)) {
-			grid.onSortChanged();
-			grid.onFilterChanged();
-		}
+		const { api, mode } = source();
+		if (api) refreshPlanRows(api, ids, mode);
 	}
 }
