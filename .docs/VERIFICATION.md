@@ -135,6 +135,22 @@ Run the demo stack from a checkout inside a directory shared with the Colima VM 
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:59535dc683f6ff9412f2e22f5da9e8b2025d1ca9990dd4fab15c286031f00bcb -->
+
+On Apple silicon with Homebrew's default prefix, Compose and Buildx are installed in `/opt/homebrew/lib/docker/cli-plugins`, which Docker does not search by default. Before running the demo commands, add that absolute path to `cliPluginsExtraDirs` in `~/.docker/config.json`. Keep all existing JSON keys and, if `cliPluginsExtraDirs` already exists, add the path to its array without removing its other entries. Keep the file valid JSON. If the file does not exist, create it with:
+
+```json
+{
+  "cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]
+}
+```
+
+Check plugin discovery with `docker compose version` and `docker buildx version`.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 **Check if already running:**
 ```bash
 lsof -i :8080  # Backend
