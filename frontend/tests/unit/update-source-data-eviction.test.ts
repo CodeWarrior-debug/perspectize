@@ -57,6 +57,14 @@ function seedCache() {
 
 const libraryItems = () => (client.getQueryData(libraryList) as any).content.items as unknown[];
 
+// The row a details modal reads when it is opened from a deep link or from the Plan board's "View content".
+const rowKey = queryKeys.content.row('1');
+const rowItem = { id: '1', name: 'Old title', displayTitle: 'Old title', movie: { year: 1999 } } as any;
+// Plan todo lists embed a content summary per todo. Two lists: one shows content 1, the other content 2.
+const planWithContent1 = queryKeys.userTodos.list({} as any);
+const planWithOtherContent = queryKeys.userTodos.list({ first: 10 } as any);
+const planTodo = (contentId: string) => ({ id: `todo-${contentId}`, content: { id: contentId, name: 'Old title' } });
+
 describe('useUpdateSourceData onSuccess cache eviction', () => {
 	beforeEach(() => {
 		client = makeClient();
@@ -94,5 +102,33 @@ describe('useUpdateSourceData onSuccess cache eviction', () => {
 
 		expect(client.getQueryData(detail)).toEqual({ id: '1' });
 		expect(invalidationOutcome(client, [detail]).untouched).toEqual([detail]);
+	});
+
+	describe('a modal opened from a deep link or the Plan board', () => {
+		it('patches the cached row read by the details modal, keeping fields the mutation does not select', () => {
+			seed(client, rowKey, { contentByID: rowItem });
+
+			captured.onSuccess({ updateContentSourceData: refreshed });
+
+			expect((client.getQueryData(rowKey) as any).contentByID).toEqual({ ...rowItem, ...refreshed });
+		});
+
+		it('does not create a row entry when none is cached', () => {
+			captured.onSuccess({ updateContentSourceData: refreshed });
+
+			expect(client.getQueryData(rowKey)).toBeUndefined();
+		});
+
+		it('marks only the Plan todo lists that show the refreshed content as stale', () => {
+			seed(client, planWithContent1, { userTodos: { items: [planTodo('1')] } });
+			seed(client, planWithOtherContent, { userTodos: { items: [planTodo('2')] } });
+
+			captured.onSuccess({ updateContentSourceData: refreshed });
+
+			expect(invalidationOutcome(client, [planWithContent1, planWithOtherContent])).toEqual({
+				invalidated: [planWithContent1],
+				untouched: [planWithOtherContent],
+			});
+		});
 	});
 });
