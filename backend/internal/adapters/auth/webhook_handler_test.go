@@ -316,7 +316,7 @@ func TestWebhookHandler_UserUpdated(t *testing.T) {
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
 		assert.Equal(t, http.StatusOK, rec.Code)
 		require.Len(t, got, 2)
-		assert.Equal(t, "alice2-er_abc", got[1])
+		assert.Equal(t, "alice2-9cfc09aa76ff", got[1])
 	})
 
 	t.Run("a conflict that cannot be resolved is acknowledged so Svix stops redelivering", func(t *testing.T) {

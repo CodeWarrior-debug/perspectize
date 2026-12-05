@@ -63,15 +63,15 @@ func TestClerkProfile_DisambiguatedUsernameFitsAndIsStable(t *testing.T) {
 	p := domain.ClerkProfile{ClerkID: "user_2abcdefghijklmnop", Username: "james"}
 	got := p.DisambiguatedUsername()
 	require.LessOrEqual(t, len([]rune(got)), 24)
-	assert.Equal(t, "james-klmnop", got)
+	assert.Equal(t, "james-365de3cdf686", got)
 	assert.Equal(t, got, p.DisambiguatedUsername())
 }
 
 func TestClerkProfile_DisambiguatedUsernameTruncatesBase(t *testing.T) {
-	p := domain.ClerkProfile{ClerkID: "user_2abcdefghijklmnop", Username: "abcdefghijklmnopqrstuvwxyz"}
+	p := domain.ClerkProfile{ClerkID: "user_2abcdefghijklmnop", Username: strings.Repeat("é", 27)}
 	got := p.DisambiguatedUsername()
 	assert.Equal(t, 24, len([]rune(got)))
-	assert.Equal(t, "abcdefghijklmnopq-klmnop", got)
+	assert.Equal(t, strings.Repeat("é", 11)+"-365de3cdf686", got)
 }
 
 func TestClerkProfile_LocalUsernameIgnoresMalformedEmail(t *testing.T) {
