@@ -12,13 +12,12 @@ import (
 // PresenceConfig tunes the lifecycle timers. Zero value is not valid — use
 // DefaultPresenceConfig(). Tests pass small durations.
 type PresenceConfig struct {
-	OfflineGrace      time.Duration // wait this long after the last disconnect before publishing OFFLINE
-	HeartbeatInterval time.Duration // Touch the tracker this often while connected
+	OfflineGrace time.Duration // wait this long after the last disconnect before publishing OFFLINE
 }
 
 // DefaultPresenceConfig returns the default presence tracking configuration.
 func DefaultPresenceConfig() PresenceConfig {
-	return PresenceConfig{OfflineGrace: 15 * time.Second, HeartbeatInterval: 20 * time.Second}
+	return PresenceConfig{OfflineGrace: 15 * time.Second}
 }
 
 // presenceNotifier is the subset of *Hub this needs. *Hub satisfies it via
@@ -34,7 +33,8 @@ type presenceNotifier interface {
 //
 //   - On entry: PresenceTracker.Connect(userID); if this is the user's first
 //     connection, publish PRESENCE_CHANGED / ONLINE to each of the user's threads.
-//   - While connected: every cfg.HeartbeatInterval, PresenceTracker.Touch(userID).
+//   - While connected: nothing. The WebSocket ping/pong is the heartbeat: a
+//     client that stops answering has its socket closed, which cancels ctx.
 //   - On ctx.Done(): PresenceTracker.Disconnect(userID); if that was the last
 //     connection, after cfg.OfflineGrace re-check PresenceTracker.RefCount(userID)
 //     and, if it is still zero, publish PRESENCE_CHANGED / OFFLINE to the user's
@@ -52,29 +52,18 @@ func RunPresenceSession(
 		publishPresence(ctx, notifier, threadRepo, userID, domain.PresenceOnline)
 	}
 
-	ticker := time.NewTicker(cfg.HeartbeatInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			last := tracker.Disconnect(userID)
-			if !last {
-				return
-			}
-			// Detached grace check — use context.Background(), the connection
-			// ctx is already dead. userID is captured by value.
-			time.AfterFunc(cfg.OfflineGrace, func() {
-				if tracker.RefCount(userID) > 0 {
-					return
-				}
-				publishPresence(context.Background(), notifier, threadRepo, userID, domain.PresenceOffline)
-			})
-			return
-		case <-ticker.C:
-			tracker.Touch(userID)
-		}
+	<-ctx.Done()
+	if !tracker.Disconnect(userID) {
+		return
 	}
+	// Detached grace check — use context.Background(), the connection ctx is
+	// already dead. userID is captured by value.
+	time.AfterFunc(cfg.OfflineGrace, func() {
+		if tracker.RefCount(userID) > 0 {
+			return
+		}
+		publishPresence(context.Background(), notifier, threadRepo, userID, domain.PresenceOffline)
+	})
 }
 
 // publishPresence fans a PRESENCE_CHANGED envelope into every thread the user is

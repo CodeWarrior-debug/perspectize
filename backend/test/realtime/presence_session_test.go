@@ -95,8 +95,7 @@ var _ repositories.MessageThreadRepository = presenceStubThreadRepo{}
 // returns only once every earlier timer has fired and its work has finished,
 // however busy the machine is.
 var testCfg = realtime.PresenceConfig{
-	OfflineGrace:      40 * time.Millisecond,
-	HeartbeatInterval: 10 * time.Millisecond,
+	OfflineGrace: 40 * time.Millisecond,
 }
 
 func TestPresenceTracker_RefCount(t *testing.T) {

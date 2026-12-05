@@ -2,23 +2,15 @@ package realtime_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/realtime"
 	"github.com/stretchr/testify/assert"
 )
 
-func newClockedTracker(start time.Time) (*realtime.PresenceTracker, *time.Time) {
-	now := start
-	p := realtime.NewPresenceTracker()
-	p.NowFn = func() time.Time { return now }
-	return p, &now
-}
-
 // A Disconnect with no matching live connection must not drive the ref count
 // negative.
 func TestPresenceTracker_DisconnectWithoutConnectionDoesNotGoNegative(t *testing.T) {
-	p, _ := newClockedTracker(time.Unix(8000, 0))
+	p := realtime.NewPresenceTracker()
 
 	assert.True(t, p.Connect(1))
 	assert.True(t, p.Disconnect(1), "last connection closed")

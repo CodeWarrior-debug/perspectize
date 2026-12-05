@@ -1,80 +1,45 @@
 package realtime
 
-import (
-	"sync"
-	"time"
-)
+import "sync"
 
-// presenceEntry tracks one user's live connection count and the wall-clock time
-// of their most recent activity (connect, disconnect or heartbeat).
-type presenceEntry struct {
-	refs     int
-	lastSeen time.Time
-}
-
-// PresenceTracker is an in-memory, concurrency-safe record of which users have
-// at least one live realtime connection, with a short grace period after the
-// last connection closes. It holds no database state.
+// PresenceTracker is an in-memory, concurrency-safe count of each user's live
+// realtime connections. A user with at least one is online. It holds no
+// database state and no timestamps: liveness comes from the WebSocket
+// ping/pong, which closes a connection whose client stops answering, and
+// closing ends that connection's presence session (see RunPresenceSession).
 type PresenceTracker struct {
-	// NowFn supplies the current time. Defaults to time.Now; override in tests.
-	NowFn func() time.Time
-
-	mu      sync.Mutex
-	entries map[int]*presenceEntry
+	mu   sync.Mutex
+	refs map[int]int
 }
 
-// NewPresenceTracker returns an empty tracker using time.Now as its clock.
+// NewPresenceTracker returns an empty tracker.
 func NewPresenceTracker() *PresenceTracker {
-	return &PresenceTracker{
-		NowFn:   time.Now,
-		entries: make(map[int]*presenceEntry),
-	}
+	return &PresenceTracker{refs: make(map[int]int)}
 }
 
-// Connect records a new live connection for userID and stamps its activity.
-// It returns true when this is the user's first live connection.
+// Connect records a new live connection for userID. It returns true when this
+// is the user's first live connection.
 func (p *PresenceTracker) Connect(userID int) (firstConnection bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	e := p.entries[userID]
-	if e == nil {
-		e = &presenceEntry{}
-		p.entries[userID] = e
-	}
-	e.refs++
-	e.lastSeen = p.NowFn()
-	return e.refs == 1
+	p.refs[userID]++
+	return p.refs[userID] == 1
 }
 
-// Disconnect records that one live connection for userID has closed and stamps
-// its activity. It returns true when the user has no live connections left.
+// Disconnect records that one live connection for userID has closed. It
+// returns true when the user has no live connections left; the user's entry is
+// then dropped, so the map holds only online users.
 func (p *PresenceTracker) Disconnect(userID int) (lastConnection bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	e := p.entries[userID]
-	if e == nil {
-		return true
+	if p.refs[userID] > 1 {
+		p.refs[userID]--
+		return false
 	}
-	if e.refs > 0 {
-		e.refs--
-	}
-	e.lastSeen = p.NowFn()
-	return e.refs == 0
-}
-
-// Touch records a heartbeat for userID, refreshing the grace-period window.
-func (p *PresenceTracker) Touch(userID int) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	e := p.entries[userID]
-	if e == nil {
-		e = &presenceEntry{}
-		p.entries[userID] = e
-	}
-	e.lastSeen = p.NowFn()
+	delete(p.refs, userID)
+	return true
 }
 
 // RefCount reports the number of live connections currently held for userID
@@ -83,8 +48,5 @@ func (p *PresenceTracker) Touch(userID int) {
 func (p *PresenceTracker) RefCount(userID int) int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if e, ok := p.entries[userID]; ok {
-		return e.refs
-	}
-	return 0
+	return p.refs[userID]
 }
