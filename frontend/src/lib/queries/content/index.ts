@@ -8,8 +8,20 @@ export interface LengthDisplay {
 }
 
 export type { ContentFilterInput } from '#lib/utils/libraryColumns/filterCodec.js';
-export { LIST_CONTENT, LIST_COMPARABLE_CONTENT, LIST_CONTENT_PICKER } from './listQueries';
+export {
+	LIST_COMPARABLE_CONTENT,
+	LIST_CONTENT_PICKER,
+	DISCOVER_LIBRARY,
+	OWNED_CONTENT_IDS,
+	ONBOARDING_COACH_CONTENT,
+} from './listQueries';
 export type {
+	DiscoverLibraryItem,
+	DiscoverLibraryResponse,
+	OwnedContentIdsItem,
+	OwnedContentIdsResponse,
+	OnboardingCoachContentItem,
+	OnboardingCoachContentResponse,
 	ComparePickerContentItem,
 	ListComparableContentResponse,
 	ContentPickerItem,
@@ -238,7 +250,7 @@ export interface WebsitePagesResponse {
 
 // perspectiveCount/averageRating are computed aggregates over a content's
 // perspectives (see backend Content.perspectiveCount/averageRating resolvers)
-// — too expensive to include on every row of LIST_CONTENT, so they're
+// — too expensive to include on every row of the Library list, so they're
 // fetched lazily via this dedicated query only when the details modal opens.
 export interface ContentAggregates {
 	perspectiveCount: number | null;

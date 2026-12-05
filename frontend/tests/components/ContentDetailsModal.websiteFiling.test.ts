@@ -28,7 +28,7 @@ const request = vi.mocked(graphqlRequest);
 
 const SITE = { id: '500', name: 'Jordan Journey', url: 'https://jordans-journey.com/' };
 
-/** A list row (no parentContent: LIST_CONTENT never selects it). */
+/** A list row (no parentContent: the Library list never selects it). */
 function listRow(overrides: Record<string, unknown> = {}) {
 	return {
 		id: '77',

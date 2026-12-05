@@ -53,8 +53,9 @@ const libraryList = queryKeys.content.list({ sortBy: 'UPDATED_AT', first: 50 } a
 const claims = queryKeys.content.claimList();
 const itemPicker = queryKeys.content.itemPicker('', []);
 const comparePicker = queryKeys.content.comparePicker('');
+const discoverLibrary = queryKeys.content.discoverLibrary();
 const detail = queryKeys.content.detail('1');
-const allKeys = [libraryList, claims, itemPicker, comparePicker, detail];
+const allKeys = [libraryList, claims, itemPicker, comparePicker, discoverLibrary, detail];
 
 /** Every key an add hook may touch, plus a detail key it must leave alone. */
 function seedCache() {
@@ -63,6 +64,7 @@ function seedCache() {
 	seed(client, claims, [{ id: 'c1' }]);
 	seed(client, itemPicker, { content: { items: [existingRow] } });
 	seed(client, comparePicker, { content: { items: [existingRow] } });
+	seed(client, discoverLibrary, { content: { items: [existingRow] } });
 	seed(client, detail, { id: '1' });
 }
 
@@ -87,6 +89,7 @@ describe('content-created eviction', () => {
 			expect(isLibraryListKey(claims)).toBe(false);
 			expect(isLibraryListKey(itemPicker)).toBe(false);
 			expect(isLibraryListKey(comparePicker)).toBe(false);
+			expect(isLibraryListKey(discoverLibrary)).toBe(false);
 			expect(isLibraryListKey(detail)).toBe(false);
 		});
 	});
@@ -109,8 +112,10 @@ describe('content-created eviction', () => {
 
 			expect(libraryItems()).toEqual([newRow, existingRow]);
 			expect((client.getQueryData(libraryList) as any).content.totalCount).toBe(2);
+			// Discover's narrower rows are marked stale, never patched with a full row.
+			expect(client.getQueryData(discoverLibrary)).toEqual({ content: { items: [existingRow] } });
 			expect(invalidationOutcome(client, allKeys)).toEqual({
-				invalidated: [libraryList, claims, itemPicker, comparePicker],
+				invalidated: [libraryList, claims, itemPicker, comparePicker, discoverLibrary],
 				untouched: [detail],
 			});
 		});
@@ -158,7 +163,7 @@ describe('content-created eviction', () => {
 			// Find-or-create: the server can't say whether the row is new, so no prepend.
 			expect(libraryItems()).toEqual([existingRow]);
 			expect(invalidationOutcome(client, allKeys)).toEqual({
-				invalidated: [libraryList, claims, itemPicker, comparePicker],
+				invalidated: [libraryList, claims, itemPicker, comparePicker, discoverLibrary],
 				untouched: [detail],
 			});
 		});

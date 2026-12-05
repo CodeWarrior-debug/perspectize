@@ -21,7 +21,7 @@ export function useUpdateSourceData() {
 			toast.success(`Updated: ${updated.name}`);
 
 			// Patch just this one item in cached library lists. The mutation selects a
-			// subset of LIST_CONTENT's fields, so merge rather than replace: list-only
+			// subset of a Library row's fields, so merge rather than replace: list-only
 			// fields (primaryCategory, displayTitle, addedByUserID, ...) stay on the row.
 			// Claims and the pickers cache other shapes under the same prefix, so the
 			// predicate skips them; they are only marked stale below.

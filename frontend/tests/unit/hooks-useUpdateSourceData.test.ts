@@ -135,9 +135,11 @@ describe('UPDATE_CONTENT_SOURCE_DATA selection set', () => {
 	// so a result without them blanks the Book/Movie tiles (including the Open Library
 	// reading-log counts) until the next reload.
 	it('selects the typed payloads list rows carry, so a refreshed row keeps them', async () => {
-		const { UPDATE_CONTENT_SOURCE_DATA, LIST_CONTENT } = await import('#lib/queries/content/index.js');
+		const { UPDATE_CONTENT_SOURCE_DATA } = await import('#lib/queries/content/index.js');
+		const { libraryFragmentsByName } = await import('#lib/utils/libraryColumns/index.js');
+		const listRowFields = [...libraryFragmentsByName().values()].flatMap((f) => f.fields);
 		for (const field of ['book', 'movie']) {
-			expect(LIST_CONTENT).toMatch(new RegExp(`\\n\\s+${field}\\n`));
+			expect(listRowFields).toContain(field);
 			expect(UPDATE_CONTENT_SOURCE_DATA).toMatch(new RegExp(`\\n\\s+${field}\\n`));
 		}
 	});

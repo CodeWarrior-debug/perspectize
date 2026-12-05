@@ -55,6 +55,10 @@ export const queryKeys = {
 		// The viewer's own claims (Declare page). Under lists() so any content-list
 		// invalidation (create/update of a claim) also marks it stale.
 		claimList: () => [...queryKeys.content.lists(), 'claims'] as const,
+		// The Discover page's URL → library row map (useDiscoverLibrary). Under lists() so adding
+		// content marks it stale; the string segment keeps it out of isLibraryListKey, so a new
+		// row is never prepended to its narrower rows.
+		discoverLibrary: () => [...queryKeys.content.lists(), 'discover-library'] as const,
 		// How many rows one user added (useOwnedContentCount). Under lists() so adding
 		// content marks it stale.
 		ownedCounts: () => [...queryKeys.content.lists(), 'owned-count'] as const,

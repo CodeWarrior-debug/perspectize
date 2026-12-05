@@ -5,7 +5,7 @@ import { GET_CONTENT_DETAILS, type ContentDetailsResponse } from './index';
 import { queryKeys } from '../keys';
 
 /**
- * One content row (the LIST_CONTENT shape) for a details modal opened on an item
+ * One content row (every field a Library list row can select) for a details modal opened on an item
  * that isn't in a loaded content page: an Activity deep link (`?open=<id>`) or a
  * Plan todo's "View content". `enabled` lets a caller skip the fetch when it
  * already has the row.

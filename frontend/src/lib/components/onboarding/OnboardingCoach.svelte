@@ -19,7 +19,7 @@
 	import { ONBOARDING_VIDEOS, CURRENT_INTRO_VERSION } from '#lib/onboarding/config.js';
 	import { advanceCoachStep, coachStepTitle, coachStepBody, type CoachStep } from '#lib/onboarding/steps.js';
 	import { useMarkOnboardingSeen } from '#lib/queries/users/useMarkOnboardingSeen.js';
-	import type { ContentItem } from '#lib/queries/content/index.js';
+	import type { OnboardingCoachContentItem } from '#lib/queries/content/index.js';
 	import { useOnboardingCoachLibrary } from '#lib/queries/content/useOnboardingCoachLibrary.js';
 	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
 	import { setCoachForceOpen } from '#lib/onboarding/coachGate.svelte.js';
@@ -57,7 +57,7 @@
 	const perspectivesByContentId = $derived(perspectives.byContent);
 
 	/** Prefer owned content without a perspective; fall back to any owned item. */
-	const perspectiveTarget = $derived.by((): ContentItem | null => {
+	const perspectiveTarget = $derived.by((): OnboardingCoachContentItem | null => {
 		const without = ownedContent.find((c) => !perspectivesByContentId.has(c.id));
 		return without ?? ownedContent[0] ?? null;
 	});

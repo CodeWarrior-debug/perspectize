@@ -26,7 +26,7 @@ describe('ownedContentCountQuery', () => {
 		respondWithAdders('7');
 		await count();
 		expect(request).toHaveBeenCalledTimes(1);
-		expect(request.mock.calls[0][1]).toMatchObject({ filter: { addedByUsername: 'dana' } });
+		expect(request.mock.calls[0][1]).toEqual({ username: 'dana' });
 	});
 
 	it('counts only exact id matches, since the server matches usernames by substring', async () => {

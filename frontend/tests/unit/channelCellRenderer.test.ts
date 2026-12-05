@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { channelCellRenderer } from '#lib/utils/channelCellRenderer.js';
 import { youtubeChannelHref } from '#lib/utils/contentLinks.js';
-import { LIST_CONTENT } from '#lib/queries/content/index.js';
+import { libraryFragmentsByName } from '#lib/utils/libraryColumns/index.js';
 import { GET_CONTENT_DETAILS } from '#lib/queries/content/detailsQuery.js';
 
 const YOUTUBE = 'YOUTUBE_VIDEO';
@@ -71,8 +71,8 @@ describe('channelCellRenderer', () => {
 });
 
 describe('channel ID in the content queries', () => {
-	it('LIST_CONTENT selects channelId', () => {
-		expect(LIST_CONTENT).toMatch(/\bchannelId\b/);
+	it('a Library list fragment selects channelId', () => {
+		expect([...libraryFragmentsByName().values()].flatMap((f) => f.fields)).toContain('channelId');
 	});
 
 	it('GET_CONTENT_DETAILS selects channelId', () => {

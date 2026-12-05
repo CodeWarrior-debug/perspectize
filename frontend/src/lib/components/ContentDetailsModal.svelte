@@ -63,9 +63,9 @@
 		displayTitle?: string | null;
 		verseStartID?: number | null;
 		verseEndID?: number | null;
-		// MOVIE rows only: the shaped TMDB payload selected by LIST_CONTENT.
+		// MOVIE rows only: the shaped TMDB payload selected by the Library list.
 		movie?: unknown;
-		// BOOK rows only: the shaped Open Library payload selected by LIST_CONTENT / GET_CONTENT_DETAILS.
+		// BOOK rows only: the shaped Open Library payload selected by the Library list / GET_CONTENT_DETAILS.
 		book?: unknown;
 		// WEB_PAGE rows: the shaped list payload (site, published, roles, og image).
 		webPage?: WebPageListMeta | null;

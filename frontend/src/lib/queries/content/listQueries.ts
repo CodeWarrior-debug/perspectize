@@ -1,75 +1,84 @@
 import { gql } from 'graphql-request';
 
-export const LIST_CONTENT = gql`
-	query ListContent(
-		$first: Int
-		$after: String
-		$sortBy: ContentSortBy = UPDATED_AT
-		$sortOrder: SortOrder = DESC
-		$sorts: [ContentSortInput!]
-		$filter: ContentFilter
-		$includeTotalCount: Boolean = true
-	) {
-		content(
-			first: $first
-			after: $after
-			sortBy: $sortBy
-			sortOrder: $sortOrder
-			sorts: $sorts
-			filter: $filter
-			includeTotalCount: $includeTotalCount
-		) {
+/** A Discover-page library row: enough to mark a result "In Library" and link to the row. */
+export interface DiscoverLibraryItem {
+	id: string;
+	name: string;
+	url: string | null;
+}
+
+export interface DiscoverLibraryResponse {
+	content: { items: DiscoverLibraryItem[] };
+}
+
+/**
+ * The library rows the Discover cards compare by URL. Capped at the API's max page size (100);
+ * a larger library is only partly marked.
+ */
+export const DISCOVER_LIBRARY = gql`
+	query DiscoverLibrary {
+		content(first: 100, includeTotalCount: false) {
+			items {
+				id
+				name
+				url
+			}
+		}
+	}
+`;
+
+/** A row's id and adder, for counting the rows one user added. */
+export interface OwnedContentIdsItem {
+	id: string;
+	addedByUserID: string;
+}
+
+export interface OwnedContentIdsResponse {
+	content: { items: OwnedContentIdsItem[] };
+}
+
+/**
+ * Up to 100 rows whose adder's username contains `$username`. The server matches usernames by
+ * substring, so the caller keeps only exact `addedByUserID` matches.
+ */
+export const OWNED_CONTENT_IDS = gql`
+	query OwnedContentIds($username: String) {
+		content(first: 100, filter: { addedByUsername: $username }, includeTotalCount: false) {
+			items {
+				id
+				addedByUserID
+			}
+		}
+	}
+`;
+
+/** An onboarding-coach row: the viewer's own rows, and the name of the one to review. */
+export interface OnboardingCoachContentItem {
+	id: string;
+	name: string;
+	addedByUserID: string;
+}
+
+export interface OnboardingCoachContentResponse {
+	content: { items: OnboardingCoachContentItem[] };
+}
+
+/** The 50 most recently updated rows, for the onboarding coach's perspective step. */
+export const ONBOARDING_COACH_CONTENT = gql`
+	query OnboardingCoachContent {
+		content(first: 50, sortBy: UPDATED_AT, sortOrder: DESC, includeTotalCount: false) {
 			items {
 				id
 				name
 				addedByUserID
-				url
-				contentType
-				verseStartID
-				verseEndID
-				displayTitle
-				length
-				lengthUnits
-				lengthDisplay {
-					source
-					precision
-				}
-				viewCount
-				likeCount
-				channelTitle
-				channelId
-				publishedAt
-				tags
-				description
-				movie
-				customFields
-				book
-				webPage
-				primaryCategory {
-					id
-					wikidataQid
-					label
-					description
-					entityType
-					wikipediaUrl
-				}
-				createdAt
-				updatedAt
 			}
-			pageInfo {
-				hasNextPage
-				hasPreviousPage
-				startCursor
-				endCursor
-			}
-			totalCount
 		}
 	}
 `;
 
 // Compare page's "choose something to compare" picker: filters server-side to
 // content with 2+ perspectives the viewer can read (minPerspectiveCount) and
-// shows each row's visiblePerspectiveCount. A separate query from LIST_CONTENT
+// shows each row's visiblePerspectiveCount. A separate query from the Library list
 // (see the cost comment on GET_CONTENT_AGGREGATES below) — capped at a modest
 // `first` so the added per-row dataloader cost stays bounded to this one
 // picker fetch, not every Activity grid page load.
