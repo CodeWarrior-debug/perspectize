@@ -24,6 +24,7 @@
 	} from '#lib/utils/gridUrlState.js';
 	import { useMe } from '#lib/queries/users/useMe.svelte.js';
 	import { LIBRARY_PATH } from '#lib/utils/contentLinks.js';
+	import LibraryPerspectiveDeepLink from '#lib/components/library/LibraryPerspectiveDeepLink.svelte';
 
 	// Derive current grid params from URL
 	const gridParams = $derived(parseGridParams(new URLSearchParams(page.url.search)));
@@ -190,4 +191,5 @@
 			{/await}
 		</div>
 	</div>
+	<LibraryPerspectiveDeepLink />
 </main>
