@@ -64,10 +64,10 @@ describe('buildTableQuery', () => {
 		expect(buildTableQuery(shape, [base, A]).fieldSetKey).toBe('A');
 	});
 
-	it('returns the identical string instance for the same key', () => {
-		const first = buildTableQuery(shape, [A, B]).query;
-		const second = buildTableQuery(shape, [B, A]).query;
-		expect(Object.is(first, second)).toBe(true);
+	it('returns the same result object for the same key, and a new one for another key', () => {
+		const first = buildTableQuery(shape, [A, B]);
+		expect(buildTableQuery(shape, [B, A, B])).toBe(first);
+		expect(buildTableQuery(shape, [A])).not.toBe(first);
 	});
 
 	it('lays the query out as the operation, then the base, then fragments by name', () => {
