@@ -1,18 +1,18 @@
 package domain
 
-import "strings"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+)
 
 // maxUsernameRunes matches users.username (varchar(24)) and the admin-create
 // validation in UserService.
 const maxUsernameRunes = 24
 
-// disambiguatedBaseRunes leaves room for "-" and the Clerk ID suffix within
-// maxUsernameRunes.
-const disambiguatedBaseRunes = 17
+const neutralUsernameTailRunes = 6
 
-// disambiguatedSuffixRunes is how many trailing Clerk ID characters make a
-// username unique again after a collision.
-const disambiguatedSuffixRunes = 6
+// usernameDigestBytes gives the retry name a 12-character hex suffix.
+const usernameDigestBytes = 6
 
 // ClerkEmail is one email address on a Clerk user. Verified is true only when
 // Clerk reports the address as verified; a missing or any other status is false.
@@ -60,32 +60,28 @@ func (p ClerkProfile) PrimaryEmailVerified() bool {
 	return e.Verified
 }
 
-// LocalUsername returns the Clerk username, else the primary email's local
-// part, else the Clerk ID, truncated to the username column's length.
+// neutralUsernamePrefix starts the name given to a user who has no Clerk
+// username yet.
+const neutralUsernamePrefix = "user-"
+
+// LocalUsername returns the Clerk username truncated to the username column's
+// length, else a neutral name ("user-" plus the tail of the Clerk ID).
+// Usernames are public, so no part of the email address is ever used.
 func (p ClerkProfile) LocalUsername() string {
-	base := p.Username
-	if base == "" {
-		base = emailLocalPart(p.PrimaryEmail())
+	if p.Username == "" {
+		return neutralUsernamePrefix + lastRunes(p.ClerkID, neutralUsernameTailRunes)
 	}
-	if base == "" {
-		base = p.ClerkID
-	}
-	return firstRunes(base, maxUsernameRunes)
+	return firstRunes(p.Username, maxUsernameRunes)
 }
 
 // DisambiguatedUsername is the retry name after LocalUsername collides with an
-// existing user: the base name plus the tail of the Clerk ID. It is stable for
-// a given Clerk user, so a retried create always derives the same name.
+// existing user. The suffix hashes the full Clerk ID so users with the same
+// ID tail can retry with different names.
 func (p ClerkProfile) DisambiguatedUsername() string {
-	base := firstRunes(p.LocalUsername(), disambiguatedBaseRunes)
-	return base + "-" + lastRunes(p.ClerkID, disambiguatedSuffixRunes)
-}
-
-func emailLocalPart(email string) string {
-	if i := strings.IndexByte(email, '@'); i >= 0 {
-		return email[:i]
-	}
-	return ""
+	digest := sha256.Sum256([]byte(p.ClerkID))
+	suffix := hex.EncodeToString(digest[:usernameDigestBytes])
+	base := firstRunes(p.LocalUsername(), maxUsernameRunes-1-len(suffix))
+	return base + "-" + suffix
 }
 
 func firstRunes(s string, n int) string {

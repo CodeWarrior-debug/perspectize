@@ -33,11 +33,21 @@ func TestClerkProfile_LocalUsernameOrder(t *testing.T) {
 	withName := domain.ClerkProfile{ClerkID: "user_abc", Username: "jamesj", Emails: []domain.ClerkEmail{{ID: "e1", Address: "james@x.com"}}, PrimaryEmailID: "e1"}
 	assert.Equal(t, "jamesj", withName.LocalUsername())
 
-	emailOnly := domain.ClerkProfile{ClerkID: "user_abc", Emails: []domain.ClerkEmail{{ID: "e1", Address: "james@x.com"}}, PrimaryEmailID: "e1"}
-	assert.Equal(t, "james", emailOnly.LocalUsername())
+	// Without a Clerk username the name is neutral: usernames are public, so
+	// no part of the email address may appear in one.
+	emailOnly := domain.ClerkProfile{ClerkID: "user_2abcdefghijklmnop", Emails: []domain.ClerkEmail{{ID: "e1", Address: "james@x.com"}}, PrimaryEmailID: "e1"}
+	assert.Equal(t, "user-klmnop", emailOnly.LocalUsername())
+	assert.NotContains(t, emailOnly.LocalUsername(), "james")
 
-	idOnly := domain.ClerkProfile{ClerkID: "user_abc"}
-	assert.Equal(t, "user_abc", idOnly.LocalUsername())
+	idOnly := domain.ClerkProfile{ClerkID: "user_2abcdefghijklmnop"}
+	assert.Equal(t, "user-klmnop", idOnly.LocalUsername())
+}
+
+func TestClerkProfile_NeutralUsernameIsStableAndFits(t *testing.T) {
+	p := domain.ClerkProfile{ClerkID: "user_2abcdefghijklmnop", Emails: []domain.ClerkEmail{{ID: "e1", Address: "james@x.com"}}, PrimaryEmailID: "e1"}
+	assert.Equal(t, p.LocalUsername(), p.LocalUsername())
+	assert.LessOrEqual(t, len([]rune(p.DisambiguatedUsername())), 24)
+	assert.NotContains(t, p.DisambiguatedUsername(), "james")
 }
 
 func TestClerkProfile_LocalUsernameTruncatesTo24Runes(t *testing.T) {
@@ -53,20 +63,20 @@ func TestClerkProfile_DisambiguatedUsernameFitsAndIsStable(t *testing.T) {
 	p := domain.ClerkProfile{ClerkID: "user_2abcdefghijklmnop", Username: "james"}
 	got := p.DisambiguatedUsername()
 	require.LessOrEqual(t, len([]rune(got)), 24)
-	assert.Equal(t, "james-klmnop", got)
+	assert.Equal(t, "james-365de3cdf686", got)
 	assert.Equal(t, got, p.DisambiguatedUsername())
 }
 
 func TestClerkProfile_DisambiguatedUsernameTruncatesBase(t *testing.T) {
-	p := domain.ClerkProfile{ClerkID: "user_2abcdefghijklmnop", Username: "abcdefghijklmnopqrstuvwxyz"}
+	p := domain.ClerkProfile{ClerkID: "user_2abcdefghijklmnop", Username: strings.Repeat("é", 27)}
 	got := p.DisambiguatedUsername()
 	assert.Equal(t, 24, len([]rune(got)))
-	assert.Equal(t, "abcdefghijklmnopq-klmnop", got)
+	assert.Equal(t, strings.Repeat("é", 11)+"-365de3cdf686", got)
 }
 
-func TestClerkProfile_LocalUsernameEmailWithoutAtFallsBackToClerkID(t *testing.T) {
+func TestClerkProfile_LocalUsernameIgnoresMalformedEmail(t *testing.T) {
 	p := domain.ClerkProfile{ClerkID: "user_abc", PrimaryEmailID: "e1", Emails: []domain.ClerkEmail{{ID: "e1", Address: "no-at-sign"}}}
-	assert.Equal(t, "user_abc", p.LocalUsername())
+	assert.Equal(t, "user-er_abc", p.LocalUsername())
 }
 
 func TestClerkProfile_UsernameConflictSentinelsWrapAlreadyExists(t *testing.T) {
