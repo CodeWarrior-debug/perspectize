@@ -41,6 +41,7 @@ spawning a new one.
 | `context7-docs` | Sonnet | Current library/framework docs (gqlgen, SvelteKit, TanStack Query, GORM, …) as a distilled, cited answer |
 | `figma-designer` | Sonnet | Figma links, design-to-code, tokens, Code Connect |
 | `sevalla-mcp-ops` | Haiku | Sevalla deployments, SHAs, logs, env vars, domains, metrics |
+| `neon-mcp-ops` | Sonnet | Only what the `neon` CLI and `psql` don't cover well: slow-query and tuning analysis (index experiments on a temporary branch), Neon platform logs, schema comparison between branches, Neon docs. Read-only on production; never applies migrations. Plain SQL goes through `psql` / `db-perspectize-queries` |
 
 ### Legacy (GSD)
 
