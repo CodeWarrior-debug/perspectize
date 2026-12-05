@@ -1,7 +1,7 @@
-import { createQuery, hashKey, keepPreviousData, useQueryClient, type QueryClient } from '@tanstack/svelte-query';
+import { createQuery, keepPreviousData, useQueryClient, type QueryClient } from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
 import { graphqlRequest } from '../client';
-import { largerCachedEntry } from '../fieldSelection/index.js';
+import { largerCachedEntry, listArgumentsHash } from '../fieldSelection/index.js';
 import { useUsernames } from '../users/useUsernames.svelte';
 import type { ContentItem, ContentResponse } from './index';
 import { LIBRARY_LIST_STALE_TIME_MS, cursorsAfterPage, libraryListRequest } from './libraryList';
@@ -75,11 +75,12 @@ export function useLibraryList(params: () => GridParams, layoutVersion: () => nu
 
 	const usernames = useUsernames();
 	// The default server order (updatedAt desc) can put an edited row first on a refetch, so the row
-	// jumps out of view. Keep rows where they were while the list (its query key) stays the same.
+	// jumps out of view. Keep rows where they were while the list stays the same: the same query key
+	// apart from its field set, so showing or hiding a column keeps the order too.
 	const rowOrder = createRowOrderMemory();
 	const rows = $derived(
 		rowOrder.apply(
-			hashKey(request.queryKey),
+			listArgumentsHash(request.queryKey),
 			(query.data?.content.items ?? []).map((item): ContentItem => ({
 				...item,
 				addedByUsername: usernames.byId.get(item.addedByUserID) ?? null,

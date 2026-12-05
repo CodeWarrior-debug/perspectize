@@ -17,6 +17,15 @@ function argumentsHash(queryKey: QueryKey, segment: FieldsSegment): string {
 }
 
 /**
+ * A hash of `queryKey` that ignores its field set: equal for two keys of the same list (same sort,
+ * filter, cursor and so on) that select different columns. A key with no `fields` hashes whole.
+ */
+export function listArgumentsHash(queryKey: QueryKey): string {
+	const segment = fieldsSegment(queryKey);
+	return segment ? argumentsHash(queryKey, segment) : hashKey(queryKey);
+}
+
+/**
  * A cached entry for the same list as `queryKey` (same key apart from `fields`: same sort, filter,
  * cursor and so on) whose field set covers the requested one, so its rows already carry every
  * field the request selects. For keys whose last segment is an object carrying `fields` (a

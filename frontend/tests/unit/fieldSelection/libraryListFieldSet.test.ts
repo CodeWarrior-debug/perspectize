@@ -16,13 +16,16 @@ import { libraryListQueryOptions } from '#lib/queries/content/useLibraryList.sve
 import { largerCachedEntry } from '#lib/queries/fieldSelection/reuseLargerFieldSet.js';
 import { buildTableQuery } from '#lib/queries/fieldSelection/index.js';
 import { COLUMN_LAYOUTS_KEY, saveLayout } from '#lib/utils/columnLayouts.js';
-import { defaultColumnVisibility, libraryColumn } from '#lib/utils/libraryColumns/index.js';
+import { LIBRARY_COLUMNS, defaultColumnVisibility, libraryColumn } from '#lib/utils/libraryColumns/index.js';
 import { parseGridParams } from '#lib/utils/gridUrlState.js';
 import { countingFetch, makeClient, mountConsumers } from '../../helpers/queryBudget';
 
 vi.mock('#lib/queries/client.js', () => ({ graphqlRequest: vi.fn(), graphqlRequestAnonymous: vi.fn() }));
 
 const params = (qs: string) => parseGridParams(new URLSearchParams(qs));
+
+/** A saved layout with an entry for every column: `on` shown, the rest hidden. */
+const only = (...on: string[]) => Object.fromEntries(LIBRARY_COLUMNS.map((c) => [c.colId, on.includes(c.colId)]));
 
 const rows = (id: string): ContentResponse =>
 	({
@@ -44,24 +47,35 @@ describe('libraryChosenColIds', () => {
 	});
 
 	it('a saved layout gives its true entries plus the pinned perspectize and item', () => {
-		const chosen = libraryChosenColIds(params('sort=none&f=none'), { views: true, channel: true, tags: false });
+		const chosen = libraryChosenColIds(params('sort=none&f=none'), only('views', 'channel'));
 		expect(new Set(chosen)).toEqual(new Set(['perspectize', 'item', 'views', 'channel']));
 	});
 
 	it('a sort on views adds views, and a URL filter on a hidden column adds that column', () => {
-		const chosen = libraryChosenColIds(params('sort=views.desc&f.channel=abc'), { tags: true });
+		const chosen = libraryChosenColIds(params('sort=views.desc&f.channel=abc'), only('tags'));
 		expect(chosen).toContain('views');
 		expect(chosen).toContain('channel');
 		expect(chosen).toContain('tags');
 	});
 
+	it('a column the saved layout has no entry for keeps the view default (a column added later)', () => {
+		const defaults = defaultColumnVisibility('lg', 'general', null).visible;
+		const added = defaults.find((colId) => libraryColumn(colId)?.data && colId !== 'tags');
+		expect(added, 'a default general column with its own fragment').toBeDefined();
+		const fragment = libraryColumn(added!)!.data!.name;
+
+		const withoutEntry = Object.fromEntries(Object.entries(only('tags')).filter(([colId]) => colId !== added));
+		expect(libraryListQuery(params('sort=none&f=none'), withoutEntry).fieldSetKey.split(',')).toContain(fragment);
+		expect(libraryListQuery(params('sort=none&f=none'), only('tags')).fieldSetKey.split(',')).not.toContain(fragment);
+	});
+
 	it('ignores retired and unknown layout entries', () => {
-		const chosen = libraryChosenColIds(params('sort=none&f=none'), { percentLiked: true, nope: true, tags: true });
+		const chosen = libraryChosenColIds(params('sort=none&f=none'), { ...only('tags'), percentLiked: true, nope: true });
 		expect(new Set(chosen)).toEqual(new Set(['perspectize', 'item', 'tags']));
 	});
 
 	it('the built query selects the chosen columns’ fragments only', () => {
-		const built = libraryListQuery(params('sort=none&f=none'), { tags: true, views: true });
+		const built = libraryListQuery(params('sort=none&f=none'), only('tags', 'views'));
 		expect(built.fieldSetKey).toBe('LibCol_tags');
 		expect(built.query).toMatch(/^query ListContent\b/);
 		expect(built).toBe(buildTableQuery(LIBRARY_LIST_SHAPE, [libraryColumn('tags')!.data!]));
@@ -97,7 +111,7 @@ describe('savedLayoutFor: fallback to the default columns', () => {
 
 describe('libraryListRequest: the field set is in the key, not the variables', () => {
 	it('carries fields: fieldSetKey in the key and sends the built query', () => {
-		const layout = { tags: true, channel: true };
+		const layout = only('tags', 'channel');
 		const req = libraryListRequest(params(''), null, layout);
 		const built = libraryListQuery(params(''), layout);
 		expect(req.queryKey.at(-1)).toMatchObject({ fields: built.fieldSetKey });
@@ -109,17 +123,17 @@ describe('libraryListRequest: the field set is in the key, not the variables', (
 	});
 
 	it('adding a column changes the key, and removing one changes it too', () => {
-		const base = { tags: true, channel: true };
+		const base = only('tags', 'channel');
 		const key = (layout: Record<string, boolean>) => hashKey(libraryListRequest(params(''), null, layout).queryKey);
-		expect(key({ ...base, description: true })).not.toBe(key(base));
-		expect(key({ tags: true })).not.toBe(key(base));
+		expect(key(only('tags', 'channel', 'description'))).not.toBe(key(base));
+		expect(key(only('tags'))).not.toBe(key(base));
 	});
 });
 
 describe('reusing a cached list with a larger field set', () => {
 	let client: QueryClient;
-	const larger = { tags: true, channel: true, description: true };
-	const smaller = { tags: true };
+	const larger = only('tags', 'channel', 'description');
+	const smaller = only('tags');
 
 	beforeEach(() => {
 		client = makeClient();
@@ -164,7 +178,7 @@ describe('reusing a cached list with a larger field set', () => {
 	});
 
 	it('largerCachedEntry ignores an entry whose field set does not cover the request', () => {
-		client.setQueryData(libraryListRequest(params(''), null, { channel: true }).queryKey, rows('other'));
+		client.setQueryData(libraryListRequest(params(''), null, only('channel')).queryKey, rows('other'));
 		expect(largerCachedEntry(client, libraryListRequest(params(''), null, smaller).queryKey)).toBeUndefined();
 	});
 

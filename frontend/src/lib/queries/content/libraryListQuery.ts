@@ -42,19 +42,24 @@ const PINNED_COL_IDS: readonly string[] = LIBRARY_COLUMNS.filter((c) => c.picker
 
 /**
  * The colIds whose data the list fetches, in column order: the layout's visible columns (unknown
- * and retired colIds dropped) and the pinned columns, or the view's default columns when there is
- * no saved layout; plus every sorted column and every URL-filtered column.
+ * and retired colIds dropped), the view's default columns the layout has no entry for, and the
+ * pinned columns; or the view's default columns when there is no saved layout. Plus every sorted
+ * column and every URL-filtered column.
  */
 export function libraryChosenColIds(params: GridParams, layout: ColumnLayout | null): string[] {
 	const type = params.filters.type;
+	const defaults = defaultColumnVisibility('lg', columnViewFor(type), soloTypeFilter(type)).visible;
+	// A saved layout names only the columns that existed when it was saved. A column it has no entry
+	// for keeps the view's default (the grid leaves it as is), so its fields are fetched when it shows.
 	const visible = layout
 		? [
 				...Object.entries(layout)
 					.filter(([, shown]) => shown)
 					.map(([colId]) => colId),
+				...defaults.filter((colId) => !(colId in layout)),
 				...PINNED_COL_IDS,
 			]
-		: defaultColumnVisibility('lg', columnViewFor(type), soloTypeFilter(type)).visible;
+		: defaults;
 	const sorted = params.sorts.map((s) => s.col);
 	const filtered = Object.keys(params.filters).flatMap((key) => {
 		const colId = FILTER_KEY_TO_COL.get(key);
