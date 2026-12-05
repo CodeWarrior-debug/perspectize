@@ -174,6 +174,9 @@ The rules come from `prometheus/otlptranslator` v1.0.0 (`metric_namer.go`):
 | `db.client.connection.wait_count` | counter | `db_client_connection_wait_count_total` | |
 | `db.client.connection.wait_duration` | counter, `s` | `db_client_connection_wait_duration_seconds_total` | |
 | `app.build.info` | gauge (=1) | `app_build_info` | `service_version`, `vcs_ref_head_revision` |
+| `source_data.sweep.runs` | counter, `{run}` | `source_data_sweep_runs_total` | `trigger` (`schedule`/`manual`), `outcome` (`success`/`failure`) |
+| `source_data.sweep.rows_cleared` | counter, `{row}` | `source_data_sweep_rows_cleared_total` | |
+| `source_data.sweep.last_success` | gauge, `s` (Unix time) | `source_data_sweep_last_success_seconds` | absent until this process has seen a success |
 | `app.client.requests` | counter | `app_client_requests_total` | `client_version`, `client_platform` |
 | Go runtime (`contrib/instrumentation/runtime` v0.71) | e.g. `go.goroutine.count` `{goroutine}`, `go.memory.used` `By` | `go_goroutine_count`, `go_memory_used_bytes` | |
 
@@ -197,6 +200,63 @@ queries these exact names and fails if any is missing. The `go_*` names are also
 otel-lgtm's own Go example test (`examples/go/oats-case.yaml`: `go_goroutine_count`).
 Grafana Cloud's OTLP gateway uses the same `_seconds`/`_total` suffix conventions, but
 check the names in Cloud's Explore after the first deploy (Manual step M5).
+
+## Source data sweep
+
+The backend deletes stored YouTube view/like/comment counts that are 28 full days old
+(design: `docs/superpowers/specs/2026-11-20-source-data-expiry-design.md`). The API already hides
+them from day 28; the sweep makes that permanent. It runs **daily at 08:00 UTC** (3 AM US Eastern
+in winter, 4 AM in summer) and is **off until `SOURCE_DATA_SWEEP_ENABLED=true`**.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SOURCE_DATA_MAX_AGE_DAYS` | `28` | Full days counts are kept. Read path, sweep and the "expired" flag all use it. |
+| `SOURCE_DATA_SWEEP_ENABLED` | `false` | `true` runs the daily sweep. Anything else leaves it off; startup logs which. |
+| `SOURCE_DATA_SWEEP_HOUR_UTC` | `8` | UTC hour of the run. Change it twice a year if you want 3 AM through daylight saving. |
+
+Env changes on Sevalla apply at the next deploy.
+
+**Turning it on** (first time): deploy, run the sweep once by hand (below), then set
+`SOURCE_DATA_SWEEP_ENABLED=true` and redeploy. The first run deletes every count older than 28
+days, which for rows with no fetch stamp is anything created more than 28 days ago. The manual run
+also arms the stale-run alert (it starts watching after the first successful sweep).
+
+**Running it by hand:** Postman collection `.docs/postman/source-data-sweep.postman_collection.json`,
+request 1, or `mutation { runSourceDataSweep { rowsCleared maxAgeDays } }` as an admin. It calls the
+same function as the schedule. A second run straight after returns `rowsCleared: 0`.
+
+**Alert pathway:**
+
+```
+backend sweep ──OTLP, every 30s──▶ Grafana Cloud Prometheus (datasource grafanacloud-prom)
+   └─ logs "source data sweep …" ──▶ Loki ({service_name="perspectize-backend"})
+                                         │
+   alert rules, folder Perspectize, group perspectize-source-data (5m evaluation)
+                                         │ rule's own notification_settings.receiver
+                                         ▼
+                              contact point "Perspectize email"  ──▶  email
+```
+
+The Grafana root notification policy has no routes (it points at an empty receiver), so each rule
+names its receiver itself, as the existing "Perspectize backend has stopped reporting" rule does. A
+new rule that omits `notification_settings.receiver` notifies nobody.
+
+| Rule (uid) | Fires when | What to do |
+|---|---|---|
+| Source data sweep failed (`perspectize-source-data-sweep-failed`) | a scheduled or manual run errored in the last hour | Read the error: Loki `{service_name="perspectize-backend"} \|= "source data sweep failed"`. Fix the cause, then run the sweep by hand. |
+| No successful source data sweep in 26 hours (`perspectize-source-data-sweep-stale`) | the latest success (scheduled or manual) is over 26h old | Run the sweep by hand now, then find why it did not run: Sevalla runtime logs for "source data sweep", and that `SOURCE_DATA_SWEEP_ENABLED` is `true`. |
+
+Counts are deleted 28 to 29 days after fetch, so the 26-hour alert leaves about a day before any
+count could be 30 days old. If the backend restarts at 08:00 UTC the run is skipped, not retried:
+tomorrow's run covers it, and the alert covers a second miss.
+
+**Importing the rules into Grafana Cloud** (after the first deploy that exports the metrics): in
+Explore, confirm `source_data_sweep_runs_total` and `source_data_sweep_last_success_seconds` exist
+(the names come from the mapping rules above, same caveat as M5). Then create the two rules from
+`ops/grafana/alerts/perspectize-alerts.yaml` with `datasourceUid: grafanacloud-prom`, folder uid
+`perspectize`, rule group `perspectize-source-data`, and `notification_settings.receiver:
+"Perspectize email"`. Both rules answer "no data" as OK, so creating them before the metrics exist
+is harmless but they only protect once the metrics do.
 
 ## Caveats
 

@@ -82,3 +82,13 @@ provisioning, so use one of these options:
   `annotations`), plus `folderUID` and `ruleGroup`.
 
 Before the rule can notify anyone, set a contact point (Manual step M6 in the plan).
+
+In the Perspectize Grafana Cloud stack, the Prometheus datasource uid is `grafanacloud-prom`,
+the folder uid is `perspectize`, and the contact point is `Perspectize email`. Rules there set
+`notification_settings.receiver` themselves, because the root notification policy has no routes. The
+local file omits `notification_settings` on purpose: otel-lgtm has no such contact point and would
+refuse to load the rule. Add it when importing into Cloud.
+
+The `perspectize-source-data` group (sweep failed, no successful sweep in 26h) follows the same
+rules. Its runbook and alert path are in
+[.docs/OBSERVABILITY.md](../../.docs/OBSERVABILITY.md#source-data-sweep).

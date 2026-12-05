@@ -80,3 +80,139 @@ groups:
             Open the "Perspectize API" dashboard, then Explore -> Tempo with
             {resource.service.name="perspectize-backend" && duration > 1s}
             to find the slow traces.
+
+  # Source-data sweep (the nightly job that deletes expired YouTube counts).
+  # Metrics: backend/pkg/telemetry/sweep_metrics.go. Runbook: .docs/OBSERVABILITY.md
+  # (Source data sweep). The group evaluates every 5m; the job runs once a day.
+  - orgId: 1
+    name: perspectize-source-data
+    folder: Perspectize
+    interval: 5m
+    rules:
+      - uid: perspectize-source-data-sweep-failed
+        title: Source data sweep failed
+        condition: C
+        data:
+          # A: failed runs (scheduled or manual) in the last hour. The counter is
+          # created at 0 on startup, so the first failure is visible to increase().
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: >-
+                sum(increase(source_data_sweep_runs_total{job="perspectize-backend",
+                outcome="failure"}[1h]))
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+          # C: fire on any failure.
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        for: 0s
+        # No data means the backend has not exported the metric yet (not deployed,
+        # or the sweep is not enabled), which is not a failure.
+        noDataState: OK
+        execErrState: Error
+        isPaused: false
+        labels:
+          service: perspectize-backend
+          severity: critical
+        annotations:
+          summary: "Source data sweep failed; expired YouTube counts may not have been deleted"
+          description: >-
+            A scheduled or manual source-data sweep returned an error in the last
+            hour. Expired counts are already hidden from the API, but they are
+            still stored. Read the error in Loki:
+            {service_name="perspectize-backend"} |= "source data sweep failed".
+            Then fix the cause and run the sweep by hand: Postman collection
+            .docs/postman/source-data-sweep.postman_collection.json, request 1.
+            Counts must be deleted before they are 30 days old.
+
+      - uid: perspectize-source-data-sweep-stale
+        title: No successful source data sweep in 26 hours
+        condition: C
+        data:
+          # A: seconds since the latest successful sweep. The 3d range keeps the
+          # last value across backend restarts and deploys (the gauge itself only
+          # reports once the new process has seen a success). The outer max()
+          # collapses the per-version series: without it, a deploy leaves the old
+          # version's series ageing and the rule would fire even though the new
+          # version's sweeps succeed.
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              editorMode: code
+              expr: >-
+                time() - max(max_over_time(source_data_sweep_last_success_seconds{job="perspectize-backend"}[3d]))
+              instant: true
+              range: false
+              intervalMs: 60000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+          # C: fire when the last success is more than 26 hours old (a daily job
+          # plus two hours of grace).
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 93600
+        for: 0s
+        # Armed by the first successful sweep (scheduled or manual) seen after
+        # the metric exists. Until then there is no data and nothing fires.
+        noDataState: OK
+        execErrState: Error
+        isPaused: false
+        labels:
+          service: perspectize-backend
+          severity: critical
+        annotations:
+          summary: "No successful source data sweep for {{ humanizeDuration $values.B.Value }}"
+          description: >-
+            The daily sweep (08:00 UTC, 3 AM US Eastern in winter) has not
+            succeeded in over 26 hours. Counts are deleted 28 to 29 days after
+            fetch, so this leaves about a day before any are 30 days old. Run
+            the sweep by hand now: Postman collection
+            .docs/postman/source-data-sweep.postman_collection.json, request 1.
+            Then check why it did not run: Sevalla runtime logs for
+            "source data sweep", and that SOURCE_DATA_SWEEP_ENABLED is true.
