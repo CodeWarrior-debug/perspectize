@@ -36,6 +36,8 @@ export default defineConfig({
 			'tests/unit/bibleVersion.test.ts',
 			'tests/unit/buildTag.test.ts',
 			'tests/unit/contentTypes/registry.test.ts',
+			// Validates built queries against backend/*.graphql (tests/helpers/schemaValidation.ts).
+			'tests/unit/fieldSelection/**',
 		],
 		environment: 'jsdom',
 		globals: true,
