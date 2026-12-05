@@ -398,6 +398,19 @@ For a quick "what am I actually running" check without touching the UI:
   variable, so unlike the frontend the backend can't derive its own tag from the SHA
   alone — it reports whatever `BUILD_TAG` is set to, or `"unknown"` if that's unset.
 
+## Dead code
+
+**The rule:** a function or export is live only if it has at least one **non-test** caller. A test that calls it does not keep it alive. Both tools below are report-only (not CI gates) for now.
+
+```bash
+make -C backend deadcode          # backend: functions unreachable from main packages
+pnpm --dir frontend run lint:unused   # frontend: unused files, exports, dependencies
+```
+
+- **Backend:** `golang.org/x/tools/cmd/deadcode`, pinned as a `tool` directive in `backend/go.mod` and run with `go tool deadcode ./...`. It excludes tests by default, so do not add `-test`. Do not use `golangci-lint`'s `unused` linter for this rule: `run.tests` defaults to true, so a test call keeps code "used".
+- **Frontend:** `knip`, configured in `frontend/knip.json`. Test files are not entry points and are not in the project, so only `src/` (plus `scripts/` and the tool configs) counts as usage. Test-only devDependencies such as `@testing-library/*` show as unused: that is the rule, not a bug.
+- Triage the output in a separate PR, not the PR that introduces a change. Keep a deliberate keep (an owner decision) in the tool's ignore list with a reason, not by adding a test caller.
+
 ## Troubleshooting
 
 ### zsh Shell Traps

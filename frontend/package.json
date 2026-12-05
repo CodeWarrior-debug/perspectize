@@ -30,7 +30,8 @@
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint:arch": "eslint src && depcruise src --config .dependency-cruiser.cjs --ignore-known",
-		"lint:arch:update": "eslint src --suppress-all && depcruise src --config .dependency-cruiser.cjs --output-type baseline > .dependency-cruiser-known-violations.json"
+		"lint:arch:update": "eslint src --suppress-all && depcruise src --config .dependency-cruiser.cjs --output-type baseline > .dependency-cruiser-known-violations.json",
+		"lint:unused": "knip --no-exit-code"
 	},
 	"devDependencies": {
 		"@grafana/faro-rollup-plugin": "0.13.2",
@@ -58,6 +59,7 @@
 		"eslint": "^10.16.0",
 		"jscpd": "^5.4.3",
 		"jsdom": "^31.0.1",
+		"knip": "^6.51.1",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.2.0",
 		"svelte": "^5.59.2",
