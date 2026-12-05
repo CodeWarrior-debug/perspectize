@@ -183,10 +183,7 @@ func parseSearch(raw []byte, page int) (*services.BookSearchPage, error) {
 		// Deliberately not wrapping err: decoder errors can echo upstream content.
 		return nil, fmt.Errorf("%w: failed to parse search response", ErrOpenLibraryAPI)
 	}
-	items := make([]services.BookSearchResult, 0, len(body.Docs))
-	for _, d := range body.Docs {
-		items = append(items, d.toSearchResult())
-	}
+	items := workResults(body.Docs)
 	totalPages := 0
 	if body.NumFound > 0 {
 		totalPages = (body.NumFound + searchLimit - 1) / searchLimit
@@ -277,12 +274,23 @@ func parseTrending(raw []byte, page int) (*services.BookSearchPage, error) {
 		// Deliberately not wrapping err: decoder errors can echo upstream content.
 		return nil, fmt.Errorf("%w: failed to parse trending response", ErrOpenLibraryAPI)
 	}
-	items := make([]services.BookSearchResult, 0, len(body.Works))
-	for _, w := range body.Works {
-		items = append(items, w.toSearchResult())
-	}
 	return &services.BookSearchPage{
-		Items: items,
+		Items: workResults(body.Works),
 		Page:  page,
 	}, nil
+}
+
+// workResults maps search or trending entries to results, keeping only those
+// whose key is a work id (OL…W). Open Library can list an edition (OL…M) under
+// a works path; such a key would otherwise be stored as a work.
+func workResults(works []olWork) []services.BookSearchResult {
+	items := make([]services.BookSearchResult, 0, len(works))
+	for _, w := range works {
+		item := w.toSearchResult()
+		if !workIDRe.MatchString(item.WorkKey) {
+			continue
+		}
+		items = append(items, item)
+	}
+	return items
 }
