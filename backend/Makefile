@@ -1,4 +1,4 @@
-.PHONY: build run dev test docker-up docker-down clean migrate-up migrate-up-n migrate-down migrate-down-n migrate-create graphql-gen fmt lint test-coverage test-duplication install-hooks mutate mutate-diff mutate-preflight
+.PHONY: build run dev test docker-up docker-down clean migrate-up migrate-up-n migrate-down migrate-down-n migrate-create graphql-gen fmt lint deadcode test-coverage test-duplication install-hooks mutate mutate-diff mutate-preflight
 
 # Load .env file if it exists
 ifneq (,$(wildcard .env))
@@ -80,6 +80,12 @@ fmt:
 # Linting (requires golangci-lint)
 lint:
 	golangci-lint run ./...
+
+# Dead-code report (report-only, not gating). Pinned via the `tool` directive in go.mod.
+# Reachability from main packages with tests excluded, so a test calling a function does not
+# keep it live: the project rule is "live only with a non-test caller". Do not pass -test.
+deadcode:
+	go tool deadcode ./...
 
 # Install git hooks (shared hooks in repo root .hooks/)
 install-hooks:

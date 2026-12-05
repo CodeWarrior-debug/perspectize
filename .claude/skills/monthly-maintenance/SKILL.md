@@ -57,6 +57,11 @@ The run log lives in [ROUTINES.md](../../../ROUTINES.md) at the repo root — re
    - Root `README.md`: check its Tech Stack and Prerequisites version claims (Go, Node, pnpm, PostgreSQL) against `backend/go.mod`, `.github/workflows/ci.yml` (Node, Postgres, pnpm) and the Dockerfiles, and fix any that drifted.
    - Patch/minor bumps with no known breaking changes can be applied directly (verify with `go build`/`go test` or `pnpm run test:run` per `CLAUDE.md`'s self-verification checklist). Majors — especially interdependent ones (e.g. Vite + its Svelte plugin + Vitest) — get flagged in the doc for a follow-up PR rather than bundled into this routine's commit.
 
+6b. **Dead-code sweep.**
+   - Run `make -C backend deadcode` and `pnpm --dir frontend run lint:unused`. The rule is in [CODING_STANDARDS.md](../../../CODING_STANDARDS.md#dead-code): a function or export is live only with a non-test caller.
+   - Triage the output in one PR: delete the dead code, or add a deliberate keep to the tool's ignore list with a reason. Never keep code alive by adding a test caller.
+   - Both tools are report-only and there is no CI job; this step is the only enforcement. Record the counts (backend functions, frontend unused files/exports) in the routine's PR body.
+
 7. **Measure app bundle size and speed.**
    - `pnpm run build` in `frontend/` (static adapter → output in `frontend/build/`).
    - Record total size of `frontend/build/` (`du -sk frontend/build`) and of the client JS/CSS in `frontend/build/_app/immutable/` (raw and gzipped: e.g. `find frontend/build/_app/immutable -name '*.js' -exec cat {} + | wc -c` and the same piped through `gzip -c | wc -c`; repeat for `*.css`).
