@@ -6,31 +6,57 @@
  * field no fixture row reads fails).
  */
 import { describe, expect, it } from 'vitest';
-import { Kind, parse, type FieldNode, type OperationDefinitionNode } from 'graphql';
 import { buildTableQuery, type ColumnFragment, type TableQueryShape } from '#lib/queries/fieldSelection/index.js';
-import { LIST_CONTENT } from '#lib/queries/content/listQueries.js';
 import type { ContentItem } from '#lib/queries/content/index.js';
 import { LIBRARY_COLUMNS, libraryFragmentsByName, type LibraryColumn } from '#lib/utils/libraryColumns/index.js';
 import { LIBRARY_BASE } from '#lib/utils/libraryColumns/base.js';
 import { itemColumn, perspectizeColumn } from '#lib/utils/libraryColumns/columnsGeneral.js';
 import { resolveSpec, type CellCtx } from '#lib/utils/tooltipSpec.js';
-import { validateAgainstSchema } from '../../helpers/schemaValidation';
+import { schemaTypeFieldNames, validateAgainstSchema } from '../../helpers/schemaValidation';
 
 // validateAgainstSchema reads backend/*.graphql, outside frontend/, so this folder is
 // excluded from the Stryker sandbox run (vitest.config.stryker.ts).
 
-/** The top-level fields today's LIST_CONTENT selects per row: the universe a column may read from. */
-const LIST_ITEM_FIELDS: readonly string[] = (() => {
-	const op = parse(LIST_CONTENT).definitions[0] as OperationDefinitionNode;
-	const content = op.selectionSet.selections[0] as FieldNode;
-	const items = content.selectionSet!.selections.find(
-		(s): s is FieldNode => s.kind === Kind.FIELD && s.name.value === 'items',
-	)!;
-	return items.selectionSet!.selections.map((s) => (s as FieldNode).name.value);
-})();
-const UNIVERSE: ReadonlySet<string> = new Set(LIST_ITEM_FIELDS);
+/**
+ * The row fields the Library list selects today: base and column fragments together must select
+ * exactly these (a snapshot, so a field added or dropped is a deliberate change).
+ */
+const TODAY_ROW_FIELDS: readonly string[] = [
+	'id',
+	'name',
+	'addedByUserID',
+	'url',
+	'contentType',
+	'verseStartID',
+	'verseEndID',
+	'displayTitle',
+	'length',
+	'lengthUnits',
+	'lengthDisplay',
+	'viewCount',
+	'likeCount',
+	'channelTitle',
+	'channelId',
+	'publishedAt',
+	'tags',
+	'description',
+	'movie',
+	'customFields',
+	'book',
+	'webPage',
+	'primaryCategory',
+	'createdAt',
+	'updatedAt',
+];
 
-// LIST_CONTENT's variables and root call, verbatim, so every variable is used (NoUnusedVariables).
+/**
+ * Every Content field a row could select: the proxy's universe. `response` is exempt: the Item
+ * renderer and the movie and book helpers fall back to it when `movie`/`book` is absent, and list
+ * rows never select it, so reading it is harmless and always yields undefined.
+ */
+const UNIVERSE: ReadonlySet<string> = new Set(schemaTypeFieldNames('Content').filter((f) => f !== 'response'));
+
+// The Library list's variables and root call, verbatim, so every variable is used (NoUnusedVariables).
 const TEST_SHAPE_PARTS = {
 	variableDefs:
 		'($first: Int, $after: String, $sortBy: ContentSortBy = UPDATED_AT, $sortOrder: SortOrder = DESC, $sorts: [ContentSortInput!], $filter: ContentFilter, $includeTotalCount: Boolean = true)',
@@ -49,7 +75,7 @@ function testQuery(operationName: string, fragments: readonly ColumnFragment[]):
 const withData = LIBRARY_COLUMNS.filter((c): c is LibraryColumn & { data: ColumnFragment } => !!c.data);
 
 // ---------------------------------------------------------------------------
-// Fixtures: one full row per content type, every LIST_CONTENT field set
+// Fixtures: one full row per content type, every field the list selects today set
 // ---------------------------------------------------------------------------
 
 const COMMON = {
@@ -199,9 +225,9 @@ const FIXTURES: Record<string, Record<string, unknown>> = {
 };
 
 describe('fixtures', () => {
-	it('set every LIST_CONTENT row field on every content type', () => {
+	it('set every row field the list selects today, on every content type', () => {
 		for (const [type, row] of Object.entries(FIXTURES)) {
-			for (const field of LIST_ITEM_FIELDS) expect(row, `${type}.${field}`).toHaveProperty(field);
+			for (const field of TODAY_ROW_FIELDS) expect(row, `${type}.${field}`).toHaveProperty(field);
 		}
 	});
 });
@@ -211,9 +237,9 @@ describe('fixtures', () => {
 // ---------------------------------------------------------------------------
 
 /**
- * A row that allows only `allowed` of the LIST_CONTENT fields: reading any other of them throws,
- * as the field would be missing from the fetched row. Keys outside LIST_CONTENT (`response`, which
- * list rows never carry, and the client-filled `addedByUsername`) read through to the fixture.
+ * A row that allows only `allowed` of the Content fields: reading any other of them throws, as the
+ * field would be missing from the fetched row. Keys that are not Content fields (the client-filled
+ * `addedByUsername`) and the exempt `response` read through to the fixture.
  */
 function recordingRow(fixture: Record<string, unknown>, allowed: ReadonlySet<string>, reads: Set<string>) {
 	return new Proxy(fixture, {
@@ -294,9 +320,9 @@ describe('schema', () => {
 		).toEqual([]);
 	});
 
-	it('the base and the fragments together select exactly the fields LIST_CONTENT selects today', () => {
+	it('the base and the fragments together select exactly the row fields the list selects today', () => {
 		const union = new Set([...LIBRARY_BASE.fields, ...withData.flatMap((c) => c.data.fields)]);
-		expect([...union].sort()).toEqual([...LIST_ITEM_FIELDS].sort());
+		expect([...union].sort()).toEqual([...TODAY_ROW_FIELDS].sort());
 	});
 });
 
