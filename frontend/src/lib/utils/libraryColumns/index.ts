@@ -6,7 +6,9 @@
 import type { ContentItem } from '#lib/queries/content/index.js';
 import { EMPTY_VALUE } from '#lib/utils/formatting.js';
 import { columnViewFor, type ColumnView, type ResponsiveTier } from '#lib/utils/grid-config.js';
+import type { ColumnFragment } from '#lib/queries/fieldSelection/index.js';
 import type { LibraryColumn } from './definition';
+import { LIBRARY_BASE } from './base';
 import {
 	perspectizeColumn,
 	itemColumn,
@@ -179,6 +181,15 @@ export const GRID_COLUMNS: readonly LibraryColumn[] = GRID_ORDER.map((colId) => 
 
 if (GRID_COLUMNS.length !== LIBRARY_COLUMNS.length) {
 	throw new Error('GRID_ORDER must list every column exactly once');
+}
+
+const FRAGMENTS_BY_NAME: ReadonlyMap<string, ColumnFragment> = new Map(
+	[LIBRARY_BASE, ...LIBRARY_COLUMNS.flatMap((c) => (c.data ? [c.data] : []))].map((f) => [f.name, f]),
+);
+
+/** Every Library fragment by name: the base (`LibBase`) and each column's `LibCol_<colId>`. */
+export function libraryFragmentsByName(): ReadonlyMap<string, ColumnFragment> {
+	return FRAGMENTS_BY_NAME;
 }
 
 /** The definition for a grid colId, or undefined for an unknown or retired one. */

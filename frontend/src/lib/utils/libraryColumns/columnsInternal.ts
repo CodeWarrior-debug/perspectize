@@ -3,12 +3,14 @@
  * picker-only (the admin three are offered to admins alone). `unmanaged` columns are never forced
  * on or off by a view's default layout.
  */
+import { columnFragment } from '#lib/queries/fieldSelection/index.js';
 import { dateValueFormatter } from '#lib/utils/formatting.js';
 import { dateRangeFields } from './filterCodec';
 import type { LibraryColumn } from './definition';
 
 export const createdAtColumn: LibraryColumn = {
 	colId: 'createdAt',
+	data: columnFragment('fragment LibCol_createdAt on Content { createdAt }'),
 	label: 'Date Added',
 	picker: 'data',
 	sort: { server: 'CREATED_AT', client: (row) => row.createdAt },
@@ -35,6 +37,7 @@ export const createdAtColumn: LibraryColumn = {
 
 export const updatedAtColumn: LibraryColumn = {
 	colId: 'updatedAt',
+	data: columnFragment('fragment LibCol_updatedAt on Content { updatedAt }'),
 	label: 'Updated',
 	picker: 'data',
 	sort: { server: 'UPDATED_AT', client: (row) => row.updatedAt },
