@@ -84,24 +84,32 @@ export function usePlanTodos(source: () => PlanTodosSource, getViewerId: () => n
 		if (current && api && !api.isDestroyed() && shown) untrack(() => refreshPlanRows(api, ids, mode));
 	});
 
+	function missingSpreadsheetRows(): number[] | null {
+		const { shown, api } = source();
+		const viewerId = getViewerId();
+		if (!shown || viewerId === null) return [];
+		if (!api || api.isDestroyed() || !active || active.viewerId !== viewerId) return null;
+		// Both the set of displayed rows and the cache can change without a new list response.
+		modelRevision;
+		cacheRevision;
+		const { cache } = active;
+		const missing: number[] = [];
+		api.forEachNodeAfterFilterAndSort(({ data }) => {
+			if (data && cache.read(Number(data.id)) === undefined) missing.push(Number(data.id));
+		});
+		return missing;
+	}
+
 	return {
 		modelUpdated() {
 			modelRevision++;
 		},
 		get spreadsheetReady() {
-			const { shown, api } = source();
-			const viewerId = getViewerId();
-			if (!shown || viewerId === null) return true;
-			if (!api || api.isDestroyed() || !active || active.viewerId !== viewerId) return false;
-			// Both the set of displayed rows and the cache can change without a new list response.
-			modelRevision;
-			cacheRevision;
-			const { cache } = active;
-			let ready = true;
-			api.forEachNodeAfterFilterAndSort(({ data }) => {
-				if (data && cache.read(Number(data.id)) === undefined) ready = false;
-			});
-			return ready;
+			return missingSpreadsheetRows()?.length === 0;
+		},
+		retrySpreadsheetRows() {
+			const missing = missingSpreadsheetRows();
+			if (missing?.length) active?.cache.ensure(missing);
 		},
 	};
 }

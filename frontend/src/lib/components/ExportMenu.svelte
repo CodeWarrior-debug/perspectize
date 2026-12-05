@@ -8,6 +8,7 @@
 	interface Props {
 		disabled: boolean;
 		spreadsheetDisabled?: boolean;
+		onRetrySpreadsheet?: () => void;
 		onPrintAsSeen: () => void;
 		onPrintAsList: () => void;
 		/** The "Download CSV" item renders only when this is given. */
@@ -16,7 +17,15 @@
 		onCopy?: () => void;
 	}
 
-	let { disabled, spreadsheetDisabled = false, onPrintAsSeen, onPrintAsList, onDownloadCsv, onCopy }: Props = $props();
+	let {
+		disabled,
+		spreadsheetDisabled = false,
+		onRetrySpreadsheet,
+		onPrintAsSeen,
+		onPrintAsList,
+		onDownloadCsv,
+		onCopy,
+	}: Props = $props();
 
 	let open = $state(false);
 
@@ -54,6 +63,9 @@
 		{/if}
 		{#if spreadsheetDisabled}
 			<p class="px-2 py-1 text-xs text-muted-foreground">Plan data must load before exporting.</p>
+			{#if onRetrySpreadsheet}
+				<button type="button" class={itemClass} onclick={onRetrySpreadsheet}>Retry loading plan data</button>
+			{/if}
 		{/if}
 		<button type="button" class={itemClass} onclick={() => choose(onPrintAsSeen)}>
 			<PrinterIcon class="size-4" />

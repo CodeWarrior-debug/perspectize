@@ -70,6 +70,40 @@ it('waits for the displayed rows only, reacts to a same-count filter change, and
 	expect(screen.getByText('Ready')).toBeTruthy();
 });
 
+it('retries a failed initial load for missing displayed rows without changing the model', async () => {
+	const { props, seed, showRows } = setup();
+	showRows([2, 4]);
+	seed(7, 2, []);
+	const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+	try {
+		const failure = new Error('offline');
+		graphqlRequest.mockRejectedValueOnce(failure);
+		render(PlanTodosHarness, { props: props(7) });
+		await waitFor(() => expect(logged).toHaveBeenCalledWith('Loading plan todos failed', failure));
+		expect(screen.getByText('Waiting')).toBeTruthy();
+		expect(graphqlRequest).toHaveBeenCalledTimes(1);
+
+		let finishRetry!: (value: { myTodosByContent: [] }) => void;
+		graphqlRequest.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishRetry = resolve;
+				}),
+		);
+		const retry = screen.getByRole('button', { name: 'Retry loading plan data' });
+		await fireEvent.click(retry);
+		await fireEvent.click(retry);
+		expect(graphqlRequest).toHaveBeenCalledTimes(2);
+		expect(graphqlRequest).toHaveBeenLastCalledWith(expect.any(String), { contentIds: [4] });
+		expect(screen.getByText('Waiting')).toBeTruthy();
+
+		finishRetry({ myTodosByContent: [] });
+		await screen.findByText('Ready');
+	} finally {
+		logged.mockRestore();
+	}
+});
+
 it('redraws after clearing the old reader and when the next viewer reuses fresh entries', async () => {
 	const { props, redraws, seed } = setup();
 	for (const [viewer, label] of [

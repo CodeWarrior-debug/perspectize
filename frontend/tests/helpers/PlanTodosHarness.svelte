@@ -19,4 +19,5 @@
 </script>
 
 <button onclick={plan.modelUpdated}>Update model</button>
+<button onclick={plan.retrySpreadsheetRows}>Retry loading plan data</button>
 <output>{plan.spreadsheetReady ? 'Ready' : 'Waiting'}</output>

@@ -153,7 +153,6 @@
 		handleAddToPlan({ id: contentId, name: row?.name ?? '' });
 	}
 
-	// Mobile card-list breakpoint (< 860px) — replaces the AG Grid entirely, per design handoff.
 	const card = useCardMode();
 	const grid = createGridHandle<ContentItem>();
 	const exporter = createLibraryExport({ grid, normalDomLayout: () => normalDomLayout });
@@ -772,6 +771,7 @@
 				<ExportMenu
 					disabled={exportDisabled}
 					spreadsheetDisabled={!planTodos.spreadsheetReady}
+					onRetrySpreadsheet={planTodos.retrySpreadsheetRows}
 					onDownloadCsv={exporter.downloadCsv}
 					onCopy={exporter.copy}
 					onPrintAsSeen={exporter.printAsSeen}
