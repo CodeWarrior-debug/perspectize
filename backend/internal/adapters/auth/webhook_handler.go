@@ -105,22 +105,14 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch event.Type {
 	case "user.created":
-		if _, err := h.Resolver.Provision(ctx, profile); err != nil && !acknowledgeConflict(userData.ID, err) {
+		if _, err := h.Resolver.Provision(ctx, profile); err != nil && !acknowledgeConflict(userData.ID, "provision user", err) {
 			http.Error(w, "failed to create user", http.StatusInternalServerError)
 			return
 		}
 		slog.Info("webhook: user created", "clerk_id", userData.ID, "username", profile.LocalUsername())
 
 	case "user.updated":
-		err = h.UserRepo.UpdateByClerkID(ctx, userData.ID, profile.LocalUsername(), profile.PrimaryEmail())
-		if errors.Is(err, domain.ErrNotFound) {
-			slog.Warn("webhook: user not found for update, provisioning", "clerk_id", userData.ID)
-			if _, err = h.Resolver.Provision(ctx, profile); err != nil && !acknowledgeConflict(userData.ID, err) {
-				http.Error(w, "failed to create user on update", http.StatusInternalServerError)
-				return
-			}
-		} else if err != nil {
-			slog.Error("webhook: failed to update user", "clerk_id", userData.ID, "error", err)
+		if err := h.Resolver.SyncProfile(ctx, profile); err != nil && !acknowledgeConflict(userData.ID, "sync user", err) {
 			http.Error(w, "failed to update user", http.StatusInternalServerError)
 			return
 		}
@@ -143,16 +135,17 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`{"status":"ok"}`))
 }
 
-// acknowledgeConflict reports whether a failed provision may be answered with
-// 200. A permanent conflict (a username or email that retrying cannot resolve)
-// is acknowledged so Svix stops redelivering it. Anything else is transient and
-// must be a 500 so Svix retries.
-func acknowledgeConflict(clerkID string, err error) bool {
+// acknowledgeConflict reports whether a failed provision or sync may be answered
+// with 200. A permanent conflict (a username or email that retrying cannot
+// resolve) is acknowledged so Svix stops redelivering it. Anything else is
+// transient and must be a 500 so Svix retries. action names the failed step in
+// the log ("provision user", "sync user").
+func acknowledgeConflict(clerkID, action string, err error) bool {
 	if errors.Is(err, domain.ErrAlreadyExists) {
 		slog.Error("webhook: identity conflict cannot be resolved, acknowledged so it is not redelivered",
-			"clerk_id", clerkID, "error", err)
+			"clerk_id", clerkID, "action", action, "error", err)
 		return true
 	}
-	slog.Error("webhook: failed to provision user", "clerk_id", clerkID, "error", err)
+	slog.Error("webhook: failed to "+action, "clerk_id", clerkID, "error", err)
 	return false
 }

@@ -61,7 +61,7 @@ func TestWebhook_UserUpdated_NotFound_CreateFallback(t *testing.T) {
 
 			require.True(t, created, "an unknown user on update must be created")
 			assert.Equal(t, map[bool]int{true: http.StatusInternalServerError, false: http.StatusOK}[tt.wantErrorLog], rec.Code)
-			assert.Equal(t, tt.wantErrorLog, bytes.Contains(logs.Bytes(), []byte("failed to provision user")),
+			assert.Equal(t, tt.wantErrorLog, bytes.Contains(logs.Bytes(), []byte("failed to sync user")),
 				"logs: %s", logs.String())
 		})
 	}

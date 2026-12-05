@@ -126,6 +126,57 @@ func TestIdentityBudget_WebhookAfterHTTPHitsWarmCache(t *testing.T) {
 	assert.Equal(t, 0, dir.calls)
 }
 
+func TestSyncProfile_QueryBudget(t *testing.T) {
+	profile := domain.ClerkProfile{
+		ClerkID:        "user_alice",
+		Username:       "alice",
+		PrimaryEmailID: "e1",
+		Emails:         []domain.ClerkEmail{{ID: "e1", Address: "alice@example.com"}},
+	}
+
+	for _, tc := range []struct {
+		name  string
+		setup func(sqlmock.Sqlmock)
+		want  int
+	}{
+		{
+			name: "updates existing user",
+			setup: func(mock sqlmock.Sqlmock) {
+				mock.ExpectExec(`UPDATE "users" SET`).WillReturnResult(sqlmock.NewResult(0, 1))
+			},
+			want: 1,
+		},
+		{
+			name: "retries after username collision",
+			setup: func(mock sqlmock.Sqlmock) {
+				mock.ExpectExec(`UPDATE "users" SET`).WillReturnError(&pgconn.PgError{Code: "23505", ConstraintName: "users_unique_username"})
+				mock.ExpectExec(`UPDATE "users" SET`).WillReturnResult(sqlmock.NewResult(0, 1))
+			},
+			want: 2,
+		},
+		{
+			name: "provisions missing user",
+			setup: func(mock sqlmock.Sqlmock) {
+				mock.ExpectExec(`UPDATE "users" SET`).WillReturnResult(sqlmock.NewResult(0, 0))
+				mock.ExpectQuery(`SELECT \* FROM "users"`).WillReturnRows(identityUserRows())
+				mock.ExpectQuery(`INSERT INTO "users"`).WillReturnRows(identityUserRows(identityUserRow(42, "user_alice", "alice", "alice@example.com", true)))
+			},
+			want: 3,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock, users := newIdentityFixture(t)
+			resolver := services.NewIdentityResolver(users, &fixedDirectory{})
+			counter := querycount.Attach(t, db)
+			tc.setup(mock)
+
+			require.NoError(t, resolver.SyncProfile(context.Background(), profile))
+			counter.AssertExactly(t, tc.want)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
 func TestIdentityBudget_EmailLinkCostsFour(t *testing.T) {
 	db, mock, users := newIdentityFixture(t)
 	dir := &fixedDirectory{profile: domain.ClerkProfile{ClerkID: "user_alice", Username: "alice", PrimaryEmailID: "e1", Emails: []domain.ClerkEmail{{ID: "e1", Address: "alice@example.com", Verified: true}}}}
