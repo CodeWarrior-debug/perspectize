@@ -31,6 +31,10 @@
 	// /add keeps a shared link on screen while the visitor signs in.
 	const SIGNED_OUT_ROUTES = new Set(['/add']);
 	const openToGuests = $derived(SIGNED_OUT_ROUTES.has(page.route.id ?? ''));
+	// Quick-add pages open in a small launcher window, where the app header is clipped and the
+	// chat bubble has nothing to do. The page has its own sign-in and its own way out.
+	const CHROMELESS_ROUTES = new Set(['/add']);
+	const chromeless = $derived(CHROMELESS_ROUTES.has(page.route.id ?? ''));
 	const pageTitle = $derived(pageTitleFor(page.url.pathname));
 
 	const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
@@ -76,7 +80,9 @@
 			<DemoBanner />
 			<DemoPersonaDialog />
 		{/if}
-		<Header />
+		{#if !chromeless}
+			<Header />
+		{/if}
 		{#if !openToGuests}
 			<AuthShow when="signed-out">
 				<GuestLanding />
@@ -84,7 +90,9 @@
 		{/if}
 		<AuthShow when="signed-in">
 			<InboxStreamMount />
-			<MessagingWidget />
+			{#if !chromeless}
+				<MessagingWidget />
+			{/if}
 			<OnboardingShell />
 			{#if !openToGuests}
 				{@render children()}
