@@ -400,7 +400,7 @@ For a quick "what am I actually running" check without touching the UI:
 
 ## Dead code
 
-**The rule:** a function or export is live only if it has at least one **non-test** caller. A test that calls it does not keep it alive. Both tools below are report-only (not CI gates) for now.
+The rule itself is in [CODING_STANDARDS.md](../CODING_STANDARDS.md#dead-code). Both tools below are report-only (not CI gates); the monthly routine runs them.
 
 ```bash
 make -C backend deadcode          # backend: functions unreachable from main packages
