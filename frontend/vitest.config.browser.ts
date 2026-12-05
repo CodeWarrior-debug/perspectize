@@ -3,6 +3,14 @@ import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { playwright } from '@vitest/browser-playwright';
 
+declare module 'vitest/browser' {
+	interface BrowserCommands {
+		stubYouTubeThumbnails: (enabled: boolean) => Promise<void>;
+	}
+}
+
+const youtubeThumbnailUrl = 'https://i.ytimg.com/vi/*/default.jpg';
+
 /**
  * All visual output — screenshots AND video — lands in one folder that is
  * already part of the self-verify workflow (see .docs/VERIFICATION.md), rather
@@ -72,6 +80,20 @@ export default defineConfig({
 		attachmentsDir: SCREENSHOT_DIR,
 		browser: {
 			enabled: true,
+			commands: {
+				async stubYouTubeThumbnails({ page }, enabled: boolean) {
+					if (enabled) {
+						await page.route(youtubeThumbnailUrl, (route) =>
+							route.fulfill({
+								contentType: 'image/svg+xml',
+								body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+							}),
+						);
+					} else {
+						await page.unroute(youtubeThumbnailUrl);
+					}
+				},
+			},
 			provider: playwright({
 				contextOptions: { recordVideo },
 				...(executablePath ? { launchOptions: { executablePath } } : {}),

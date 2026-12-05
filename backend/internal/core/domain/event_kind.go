@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 // EventKind names one thread event on the pg_notify wire. It is a struct rather
 // than a string so that an unknown kind cannot be written as a literal: the
 // only kinds that exist are the package-level values below. The JSON form is
@@ -29,6 +31,9 @@ var allEventKinds = []EventKind{
 	KindPresenceChanged,
 	KindStreamReset,
 }
+
+// AllEventKinds returns a copy of the known event kinds.
+func AllEventKinds() []EventKind { return slices.Clone(allEventKinds) }
 
 // Known reports whether k is one of the declared kinds. The zero value is not.
 func (k EventKind) Known() bool {
