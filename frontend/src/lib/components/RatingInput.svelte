@@ -149,7 +149,7 @@
 	);
 </script>
 
-<div class="flex flex-col items-center" class:space-y-1.5={!compact} class:space-y-1={compact}>
+<div class="relative flex flex-col items-center" class:space-y-1.5={!compact} class:space-y-1={compact}>
 	<!-- Label -->
 	<label for={name} class="text-xs font-medium text-center text-muted-foreground">
 		{label}
@@ -214,22 +214,22 @@
 					<XIcon class="size-3" strokeWidth={1.25} />
 				</button>
 			{/if}
-
-			<!-- Remove field button (X) — snug to the right of the stepper row, vertically centered on it -->
-			{#if onRemove}
-				<button
-					type="button"
-					onclick={onRemove}
-					class="hover-tooltip flex items-center justify-center bg-card border border-border rounded-full shadow-sm text-muted-foreground hover:opacity-70 transition-opacity z-10"
-					style="position: absolute; top: 50%; left: 100%; margin-left: 10px; transform: translateY(-50%); width: 16px; height: 16px;"
-					aria-label="Remove {label}"
-					data-tooltip="Remove {label}"
-				>
-					<XIcon class="size-2" strokeWidth={3} />
-				</button>
-			{/if}
 		</div>
 	</div>
+
+	<!-- Remove field button (X) — pinned to the field's top-left corner, so it stays attached to this field at every width -->
+	{#if onRemove}
+		<button
+			type="button"
+			onclick={onRemove}
+			class="hover-tooltip flex items-center justify-center bg-card border border-border rounded-full shadow-sm text-muted-foreground hover:opacity-70 transition-opacity z-10"
+			style="position: absolute; top: -6px; left: -6px; width: 16px; height: 16px;"
+			aria-label="Remove {label}"
+			data-tooltip="Remove {label}"
+		>
+			<XIcon class="size-2" strokeWidth={3} />
+		</button>
+	{/if}
 
 	<!-- Progress bar -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->

@@ -510,6 +510,7 @@ type ComplexityRoot struct {
 		MessageThreads     func(childComplexity int, first *int, before *string) int
 		MovieSearch        func(childComplexity int, query string, page *int) int
 		MovieTrending      func(childComplexity int, window *domain.TrendingWindow, page *int) int
+		MyTodosByContent   func(childComplexity int, contentIds []int) int
 		PassageInterlinear func(childComplexity int, startVerseID int, endVerseID int) int
 		PassageText        func(childComplexity int, startVerseID int, endVerseID int) int
 		PerspectiveByID    func(childComplexity int, id string) int
@@ -757,6 +758,7 @@ type PerspectiveResolver interface {
 type QueryResolver interface {
 	Me(ctx context.Context) (*model.User, error)
 	ContentByID(ctx context.Context, id string) (*model.Content, error)
+	MyTodosByContent(ctx context.Context, contentIds []int) ([]*model.UserTodo, error)
 	Content(ctx context.Context, first *int, after *string, last *int, before *string, sortBy *domain.ContentSortBy, sortOrder *domain.SortOrder, sorts []*model.ContentSortInput, includeTotalCount *bool, filter *model.ContentFilter) (*model.PaginatedContent, error)
 	PassageText(ctx context.Context, startVerseID int, endVerseID int) (*model.PassageText, error)
 	PassageInterlinear(ctx context.Context, startVerseID int, endVerseID int) (*model.PassageInterlinear, error)
@@ -3150,6 +3152,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MovieTrending(childComplexity, args["window"].(*domain.TrendingWindow), args["page"].(*int)), true
+	case "Query.myTodosByContent":
+		if e.ComplexityRoot.Query.MyTodosByContent == nil {
+			break
+		}
+
+		args, err := ec.field_Query_myTodosByContent_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MyTodosByContent(childComplexity, args["contentIds"].([]int)), true
 	case "Query.passageInterlinear":
 		if e.ComplexityRoot.Query.PassageInterlinear == nil {
 			break
@@ -5050,7 +5063,9 @@ type Mutation {
   # Admin only: stage a file of candidates as an approved import with one READY
   # source. The whole file is checked first; one bad row refuses it, naming the row.
   stageImportFromFile(input: StageImportFromFileInput!): ImportJob! @auth
-  # Admin only. Sets labels on staged rows and on the pages imported from them.
+  # Admin only. Sets labels on staged rows and on every webpage whose URL is one
+  # of those rows' URLs, however it was added. Refused for a closed import, and
+  # when rows with one URL ask for different labels.
   setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult! @auth
   # Queues the picked rows and imports them in the background as the caller.
   importItems(input: ImportItemsInput!): ImportItemsResult! @auth
@@ -5062,6 +5077,13 @@ type Query {
 
   # Get single content by ID
   contentByID(id: ID!): Content
+
+  # The signed-in viewer's own plan todos on the given content rows, in every
+  # status and privacy, flat across rows (group by UserTodo.content.id). Signed
+  # out returns []. The owner is always the authenticated caller: there is no
+  # user argument. Duplicate and non-positive ids are dropped; more than 200
+  # ids is rejected with an error, never truncated.
+  myTodosByContent(contentIds: [IntID!]!): [UserTodo!]!
 
   # Paginated content list with optional filtering
   content(
@@ -7629,6 +7651,20 @@ func (ec *executionContext) field_Query_movieTrending_args(ctx context.Context, 
 		return nil, err
 	}
 	args["page"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_myTodosByContent_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "contentIds",
+		func(ctx context.Context, v any) ([]int, error) {
+			return ec.unmarshalNIntID2ᚕintᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["contentIds"] = arg0
 	return args, nil
 }
 
@@ -17346,6 +17382,50 @@ func (ec *executionContext) fieldContext_Query_contentByID(ctx context.Context, 
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_contentByID_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_myTodosByContent(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_myTodosByContent(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().MyTodosByContent(ctx, fc.Args["contentIds"].([]int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.UserTodo) graphql.Marshaler {
+			return ec.marshalNUserTodo2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐUserTodoᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_myTodosByContent(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_UserTodo(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_myTodosByContent_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -27928,6 +28008,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_contentByID(ctx, field)
+				})
+		case "myTodosByContent":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_myTodosByContent(ctx, field)
 				})
 		case "content":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

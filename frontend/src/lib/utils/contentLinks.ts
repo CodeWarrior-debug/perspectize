@@ -32,3 +32,13 @@ export function youtubeChannelHref(row: YouTubeChannelRow): string | null {
 	if (row.contentType !== 'YOUTUBE_VIDEO' || !row.channelId || !row.channelTitle) return null;
 	return `https://www.youtube.com/channel/${encodeURIComponent(row.channelId)}`;
 }
+
+/**
+ * Deep link to the perspective editor for a content item on the Library page. The page reads
+ * `?perspective=<id>` (LibraryPerspectiveDeepLink), opens the editor, then strips the param.
+ */
+export const ADD_PERSPECTIVE_PARAM = 'perspective';
+
+export function libraryPerspectiveHref(contentId: string): string {
+	return `${LIBRARY_PATH}?${ADD_PERSPECTIVE_PARAM}=${encodeURIComponent(contentId)}`;
+}

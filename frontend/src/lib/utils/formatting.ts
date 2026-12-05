@@ -462,8 +462,7 @@ export class PerspectiveHeaderRenderer {
 		this.eGui = document.createElement('div');
 		this.eGui.className = 'flex items-center justify-center w-full h-full';
 		this.eGui.innerHTML = GLASSES_SVG;
-		// No native `title` — the column's `headerTooltip` already shows this text,
-		// and a title on top of it renders two stacked tooltips.
+		// The column's headerTooltip already shows this text; a native title would duplicate it.
 	}
 
 	getGui(): HTMLElement {
@@ -488,7 +487,8 @@ export function perspectiveCellRenderer(params: {
 	if (hasPerspective) {
 		container.innerHTML = GLASSES_SVG;
 		container.title = 'Edit your perspective';
-		container.style.color = '#1a365d';
+		// Row accent falls back to the foreground if the primary lacks contrast (e.g. Midnight).
+		container.style.color = 'var(--color-row-accent)';
 	} else {
 		const span = document.createElement('span');
 		span.textContent = '+';
@@ -540,7 +540,7 @@ export function categoryCellRenderer(params: {
 	} else {
 		const plus = document.createElement('span');
 		plus.textContent = '+';
-		plus.style.cssText = 'color:#a3a3a3;font-size:18px;';
+		plus.style.cssText = 'color:color-mix(in srgb, var(--color-muted-foreground) 40%, transparent);font-size:18px;';
 		container.appendChild(plus);
 	}
 

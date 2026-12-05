@@ -28,6 +28,8 @@ Components live in `src/lib/components/shadcn/` (not `ui/`). Install from `front
 
 **TypeScript 7 runs as `@typescript/native` (npm alias of `typescript@7`); `typescript` stays on 6.x.** `svelte-check` and `@sveltejs/kit` only declare TS ^5/^6 peers, and svelte-check refuses TS 7 unless 6.x is installed and `--tsgo` is passed. Keep both. Type-check with `pnpm run check` (passes `--tsgo`), not raw `node_modules/@typescript/native/bin/tsc` (16 false errors on `*.svelte` imports).
 
+**Phantom `pnpm run check` errors after a branch switch or a moved file:** delete `frontend/.svelte-kit/.svelte-check` and rerun.
+
 **`pnpm exec` must run from `frontend/`** (repo root fails with `ERR_PNPM_RECURSIVE_EXEC_NO_PACKAGE`). Use `pnpm --dir frontend exec ...`.
 
 **Cloud/CI sandboxes start with no `frontend/node_modules`**, and `check`/`test:run` then fail with confusing module-resolution errors. Run `pnpm install --frozen-lockfile --config.engine-strict=false` once in `frontend/` (cloud Node 22.22.0 fails jsdom's ^22.22.2 engine check otherwise; easy to miss when output is redirected).

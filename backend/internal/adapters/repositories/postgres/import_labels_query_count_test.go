@@ -17,8 +17,8 @@ func TestQueryCount_ImportSetItemLabels_IsOneStatementForAnyBatchSize(t *testing
 	for _, n := range []int{1, 50} {
 		db, mock := newMockDB(t)
 		mock.ExpectQuery(`UPDATE import_job_items`).
-			WillReturnRows(sqlmock.NewRows([]string{"items_updated", "pages_updated", "unknown"}).
-				AddRow(2, 1, []byte(`["gone"]`)))
+			WillReturnRows(sqlmock.NewRows([]string{"open", "conflicting", "items_updated", "pages_updated", "unknown"}).
+				AddRow(true, nil, 2, 1, []byte(`["gone"]`)))
 		items := make([]domain.ItemLabels, n)
 		for i := range items {
 			items[i] = domain.ItemLabels{ExternalID: fmt.Sprint(i), Labels: []string{"History"}}

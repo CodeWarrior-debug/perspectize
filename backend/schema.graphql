@@ -1047,7 +1047,9 @@ type Mutation {
   # Admin only: stage a file of candidates as an approved import with one READY
   # source. The whole file is checked first; one bad row refuses it, naming the row.
   stageImportFromFile(input: StageImportFromFileInput!): ImportJob! @auth
-  # Admin only. Sets labels on staged rows and on the pages imported from them.
+  # Admin only. Sets labels on staged rows and on every webpage whose URL is one
+  # of those rows' URLs, however it was added. Refused for a closed import, and
+  # when rows with one URL ask for different labels.
   setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult! @auth
   # Queues the picked rows and imports them in the background as the caller.
   importItems(input: ImportItemsInput!): ImportItemsResult! @auth
@@ -1059,6 +1061,13 @@ type Query {
 
   # Get single content by ID
   contentByID(id: ID!): Content
+
+  # The signed-in viewer's own plan todos on the given content rows, in every
+  # status and privacy, flat across rows (group by UserTodo.content.id). Signed
+  # out returns []. The owner is always the authenticated caller: there is no
+  # user argument. Duplicate and non-positive ids are dropped; more than 200
+  # ids is rejected with an error, never truncated.
+  myTodosByContent(contentIds: [IntID!]!): [UserTodo!]!
 
   # Paginated content list with optional filtering
   content(

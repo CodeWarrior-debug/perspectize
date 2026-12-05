@@ -86,7 +86,8 @@ export const itemColumn: LibraryColumn = {
 		filterValueGetter: (params) => params.data?.name ?? '',
 		cellRenderer: libraryItemCellRenderer,
 		cellStyle: { padding: 0 },
-		headerTooltip: 'Video title and thumbnail from YouTube API',
+		// Item is shown in every view and holds every content type, so the header names no source.
+		headerTooltip: 'Title and thumbnail of each item',
 	},
 };
 
@@ -257,6 +258,9 @@ export const durationColumn: LibraryColumn = {
 		maxWidth: 140,
 		filter: 'agNumberColumnFilter',
 		filterParams: {
+			// Applied on Apply, not per keystroke: a partly typed "20:00" reads as 20 seconds and would
+			// empty the table before the ":00" arrives.
+			buttons: ['apply', 'reset'],
 			allowedCharPattern: '\\d\\:',
 			numberParser: parseDurationInput,
 			numberFormatter: (value: number | null) => (value == null ? null : formatDurationSeconds(value)),

@@ -193,6 +193,20 @@ describe('grid ColDefs', () => {
 		expect(format({ value: 1999 })).toBe('1999');
 	});
 
+	it('names no single source in the Item header, which every view and content type shows', () => {
+		const tooltip = colDef('item').headerTooltip ?? '';
+		expect(tooltip).not.toMatch(/YouTube|TMDB/);
+		expect(tooltip).toBe('Title and thumbnail of each item');
+	});
+
+	it('gives the Duration filter Apply and Reset buttons, so a partly typed m:ss range is not applied', () => {
+		expect(colDef('duration').filterParams).toMatchObject({ buttons: ['apply', 'reset'] });
+	});
+
+	it('leaves the other number filters live (no buttons), so they still filter as you type', () => {
+		expect(colDef('views').filterParams?.buttons).toBeUndefined();
+	});
+
 	it('keeps the perspective control as the pinned, never-sorted first column', () => {
 		expect(colDef('perspectize')).toMatchObject({ pinned: 'left', sortable: false, width: 50 });
 	});
