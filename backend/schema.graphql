@@ -36,6 +36,14 @@ enum SourceDataTarget {
   YOUTUBE_STATISTICS
 }
 
+# What one run of the source-data sweep did.
+type SourceDataSweepResult {
+  # Rows that lost their stored counts in this run.
+  rowsCleared: Int!
+  # The retention window, in days, the run applied.
+  maxAgeDays: Int!
+}
+
 # Perspective enums
 enum Privacy {
   PUBLIC
@@ -900,6 +908,9 @@ type Mutation {
   # more than olderThanDays days ago (at least 1), keeping the rows themselves.
   # Returns how many rows were cleared. The scheduled sweep runs the same code.
   purgeSourceData(target: SourceDataTarget!, olderThanDays: Int!): Int! @auth
+  # Admin only. Runs exactly the sweep the daily schedule runs, now, at the
+  # configured retention window (no arguments). Safe to repeat.
+  runSourceDataSweep: SourceDataSweepResult! @auth
 
   # Movie mutations
   createContentFromMovie(input: CreateContentFromMovieInput!): Content! @auth

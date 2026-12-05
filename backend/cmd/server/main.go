@@ -319,15 +319,29 @@ func main() {
 			"interval_minutes", cfg.MessageRetentionSweepMinutes)
 	}
 
-	// Source-data retention: the window applies to every read; the scheduled
-	// sweep that deletes expired counts is opt-in (SOURCE_DATA_SWEEP_HOURS > 0).
+	// Source-data retention: the window applies to every read; the daily sweep
+	// that deletes expired counts is opt-in (SOURCE_DATA_SWEEP_ENABLED=true).
+	// The admin runSourceDataSweep mutation runs the same sweep on demand.
 	domain.SetSourceDataMaxAgeDays(cfg.SourceDataMaxAgeDays)
-	sourceDataRetention := services.NewSourceDataRetention(db)
-	if cfg.SourceDataSweepHours > 0 {
-		go sourceDataRetention.Run(listenerCtx, cfg.SourceDataMaxAgeDays,
-			time.Duration(cfg.SourceDataSweepHours)*time.Hour)
+	// A nil recorder (not a nil *SweepMetrics inside the interface) when the
+	// metrics could not be created: the sweep still runs, it is just not graphed.
+	var sweepRecorder services.SweepRecorder
+	if sm, err := telemetry.NewSweepMetrics(telemetry.Meter(),
+		string(services.SweepTriggerSchedule), string(services.SweepTriggerManual)); err != nil {
+		slog.Warn("source data sweep metrics not registered", "error", err)
+	} else {
+		sweepRecorder = sm
+	}
+	sourceDataRetention := services.NewSourceDataRetention(db, sweepRecorder)
+	if cfg.SourceDataSweepEnabled {
+		go sourceDataRetention.RunSchedule(listenerCtx, services.SystemClock, cfg.SourceDataSweepHourUTC)
 		slog.Info("source data sweep enabled",
-			"max_age_days", cfg.SourceDataMaxAgeDays, "interval_hours", cfg.SourceDataSweepHours)
+			"max_age_days", domain.SourceDataMaxAgeDays(),
+			"daily_at_hour_utc", cfg.SourceDataSweepHourUTC,
+			"next_run", services.NextDailyRun(time.Now(), cfg.SourceDataSweepHourUTC).Format(time.RFC3339))
+	} else {
+		slog.Info("source data sweep disabled; set SOURCE_DATA_SWEEP_ENABLED=true to run it daily",
+			"max_age_days", domain.SourceDataMaxAgeDays())
 	}
 
 	// Shared Clerk token verifier — reused by HTTP middleware and the

@@ -394,6 +394,7 @@ type ComplexityRoot struct {
 		RemovePrimaryCategory           func(childComplexity int, contentID int) int
 		ReorderUserTodoList             func(childComplexity int, listID int, todoIds []int) int
 		ReviewImportJob                 func(childComplexity int, input model.ReviewImportJobInput) int
+		RunSourceDataSweep              func(childComplexity int) int
 		SendMessage                     func(childComplexity int, input model.SendMessageInput) int
 		SetImportItemsExcluded          func(childComplexity int, input model.SetImportItemsExcludedInput) int
 		SetOnboardingDisplayNextSession func(childComplexity int, displayNextSession bool) int
@@ -527,6 +528,11 @@ type ComplexityRoot struct {
 		LastReadSeq func(childComplexity int) int
 		ThreadID    func(childComplexity int) int
 		UserID      func(childComplexity int) int
+	}
+
+	SourceDataSweepResult struct {
+		MaxAgeDays  func(childComplexity int) int
+		RowsCleared func(childComplexity int) int
 	}
 
 	StreamReset struct {
@@ -691,6 +697,7 @@ type MutationResolver interface {
 	CreateContentFromYouTube(ctx context.Context, input model.CreateContentFromYouTubeInput) (*model.CreateContentResult, error)
 	UpdateContentSourceData(ctx context.Context, contentID int) (*model.Content, error)
 	PurgeSourceData(ctx context.Context, target domain.SourceDataTarget, olderThanDays int) (int, error)
+	RunSourceDataSweep(ctx context.Context) (*model.SourceDataSweepResult, error)
 	CreateContentFromMovie(ctx context.Context, input model.CreateContentFromMovieInput) (*model.Content, error)
 	CreateContentFromBook(ctx context.Context, input model.CreateContentFromBookInput) (*model.Content, error)
 	CreateContentFromWebPage(ctx context.Context, input model.CreateContentFromWebPageInput) (*model.CreateContentResult, error)
@@ -2476,6 +2483,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ReviewImportJob(childComplexity, args["input"].(model.ReviewImportJobInput)), true
+	case "Mutation.runSourceDataSweep":
+		if e.ComplexityRoot.Mutation.RunSourceDataSweep == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mutation.RunSourceDataSweep(childComplexity), true
 	case "Mutation.sendMessage":
 		if e.ComplexityRoot.Mutation.SendMessage == nil {
 			break
@@ -3272,6 +3285,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ReadReceiptChanged.UserID(childComplexity), true
 
+	case "SourceDataSweepResult.maxAgeDays":
+		if e.ComplexityRoot.SourceDataSweepResult.MaxAgeDays == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SourceDataSweepResult.MaxAgeDays(childComplexity), true
+	case "SourceDataSweepResult.rowsCleared":
+		if e.ComplexityRoot.SourceDataSweepResult.RowsCleared == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SourceDataSweepResult.RowsCleared(childComplexity), true
+
 	case "StreamReset.threadId":
 		if e.ComplexityRoot.StreamReset.ThreadID == nil {
 			break
@@ -3959,6 +3985,14 @@ type User {
 enum SourceDataTarget {
   # View, like and comment counts stored for YouTube videos.
   YOUTUBE_STATISTICS
+}
+
+# What one run of the source-data sweep did.
+type SourceDataSweepResult {
+  # Rows that lost their stored counts in this run.
+  rowsCleared: Int!
+  # The retention window, in days, the run applied.
+  maxAgeDays: Int!
 }
 
 # Perspective enums
@@ -4825,6 +4859,9 @@ type Mutation {
   # more than olderThanDays days ago (at least 1), keeping the rows themselves.
   # Returns how many rows were cleared. The scheduled sweep runs the same code.
   purgeSourceData(target: SourceDataTarget!, olderThanDays: Int!): Int! @auth
+  # Admin only. Runs exactly the sweep the daily schedule runs, now, at the
+  # configured retention window (no arguments). Safe to repeat.
+  runSourceDataSweep: SourceDataSweepResult! @auth
 
   # Movie mutations
   createContentFromMovie(input: CreateContentFromMovieInput!): Content! @auth
@@ -6038,6 +6075,16 @@ func (ec *executionContext) childFields_Perspective(ctx context.Context, field g
 		return ec.fieldContext_Perspective_updatedAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Perspective", field.Name)
+}
+
+func (ec *executionContext) childFields_SourceDataSweepResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "rowsCleared":
+		return ec.fieldContext_SourceDataSweepResult_rowsCleared(ctx, field)
+	case "maxAgeDays":
+		return ec.fieldContext_SourceDataSweepResult_maxAgeDays(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SourceDataSweepResult", field.Name)
 }
 
 func (ec *executionContext) childFields_ThreadParticipant(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -13132,6 +13179,51 @@ func (ec *executionContext) fieldContext_Mutation_purgeSourceData(ctx context.Co
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_runSourceDataSweep(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_runSourceDataSweep(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Mutation().RunSourceDataSweep(ctx)
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Auth == nil {
+					var zeroVal *model.SourceDataSweepResult
+					return zeroVal, errors.New("directive auth is not implemented")
+				}
+				return ec.Directives.Auth(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.SourceDataSweepResult) graphql.Marshaler {
+			return ec.marshalNSourceDataSweepResult2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐSourceDataSweepResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_runSourceDataSweep(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SourceDataSweepResult(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createContentFromMovie(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -18408,6 +18500,52 @@ func (ec *executionContext) _ReadReceiptChanged_lastReadSeq(ctx context.Context,
 }
 func (ec *executionContext) fieldContext_ReadReceiptChanged_lastReadSeq(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ReadReceiptChanged", field, false, false, "IntID")
+}
+
+func (ec *executionContext) _SourceDataSweepResult_rowsCleared(ctx context.Context, field graphql.CollectedField, obj *model.SourceDataSweepResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SourceDataSweepResult_rowsCleared(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RowsCleared, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SourceDataSweepResult_rowsCleared(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SourceDataSweepResult", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SourceDataSweepResult_maxAgeDays(ctx context.Context, field graphql.CollectedField, obj *model.SourceDataSweepResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SourceDataSweepResult_maxAgeDays(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MaxAgeDays, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SourceDataSweepResult_maxAgeDays(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SourceDataSweepResult", field, false, false, "Int")
 }
 
 func (ec *executionContext) _StreamReset_threadId(ctx context.Context, field graphql.CollectedField, obj *model.StreamReset) (ret graphql.Marshaler) {
@@ -26163,6 +26301,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "runSourceDataSweep":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_runSourceDataSweep(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createContentFromMovie":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createContentFromMovie(ctx, field)
@@ -27271,6 +27416,44 @@ func (ec *executionContext) _ReadReceiptChanged(ctx context.Context, sel ast.Sel
 			}
 		case "lastReadSeq":
 			out.Values[i] = ec._ReadReceiptChanged_lastReadSeq(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var sourceDataSweepResultImplementors = []string{"SourceDataSweepResult"}
+
+func (ec *executionContext) _SourceDataSweepResult(ctx context.Context, sel ast.SelectionSet, obj *model.SourceDataSweepResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, sourceDataSweepResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SourceDataSweepResult")
+		case "rowsCleared":
+			out.Values[i] = ec._SourceDataSweepResult_rowsCleared(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "maxAgeDays":
+			out.Values[i] = ec._SourceDataSweepResult_maxAgeDays(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -29392,6 +29575,14 @@ func (ec *executionContext) marshalNSortOrder2githubᚗcomᚋCodeWarriorᚑdebug
 		graphql.AddInvalidNullFromMarshaler(ctx, "SortOrder!")
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNSourceDataSweepResult2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐSourceDataSweepResult(ctx context.Context, sel ast.SelectionSet, v *model.SourceDataSweepResult) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SourceDataSweepResult!")
+		return graphql.Null
+	}
+	return ec._SourceDataSweepResult(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNSourceDataTarget2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐSourceDataTarget(ctx context.Context, v any) (domain.SourceDataTarget, error) {

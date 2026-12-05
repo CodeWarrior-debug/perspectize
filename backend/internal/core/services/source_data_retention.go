@@ -10,19 +10,42 @@ import (
 	"gorm.io/gorm"
 )
 
-// SourceDataRetention deletes stored source-API counts once they are older
-// than a chosen number of days. Only the counts go: the row, its title,
-// description and the people's perspectives stay, and a refresh restores the
-// numbers. The scheduled sweep and the admin purgeSourceData mutation both call
-// Purge, so there is one code path to trust.
-type SourceDataRetention struct {
-	db  *gorm.DB
-	now func() time.Time
+// SweepTrigger says what started a sweep. It labels the sweep's metrics, so the
+// values are fixed constants, never request input.
+type SweepTrigger string
+
+const (
+	// SweepTriggerSchedule is the daily run.
+	SweepTriggerSchedule SweepTrigger = "schedule"
+	// SweepTriggerManual is an admin running the sweep by hand.
+	SweepTriggerManual SweepTrigger = "manual"
+)
+
+// SweepRecorder receives the outcome of every sweep so it can be graphed and
+// alerted on. It uses plain types so the telemetry package can implement it
+// without importing this one.
+type SweepRecorder interface {
+	RecordSweep(trigger string, ok bool, rowsCleared int64, at time.Time)
 }
 
-// NewSourceDataRetention builds the service.
-func NewSourceDataRetention(db *gorm.DB) *SourceDataRetention {
-	return &SourceDataRetention{db: db, now: time.Now}
+// sweepTargets are the kinds of stored source data the sweep clears.
+var sweepTargets = []domain.SourceDataTarget{domain.SourceDataTargetYouTubeStatistics}
+
+// SourceDataRetention deletes stored source-API counts once they are older
+// than the retention window. Only the counts go: the row, its title,
+// description and the people's perspectives stay, and a refresh restores the
+// numbers. The daily schedule and the admin runSourceDataSweep mutation both
+// call Sweep, so there is one code path to trust.
+type SourceDataRetention struct {
+	db       *gorm.DB
+	now      func() time.Time
+	recorder SweepRecorder
+}
+
+// NewSourceDataRetention builds the service. recorder may be nil, in which
+// case sweeps are logged but not recorded as metrics.
+func NewSourceDataRetention(db *gorm.DB, recorder SweepRecorder) *SourceDataRetention {
+	return &SourceDataRetention{db: db, now: time.Now, recorder: recorder}
 }
 
 // purgeSQL per target. content_type is stored lowercase (the repository
@@ -65,26 +88,49 @@ func (s *SourceDataRetention) purge(ctx context.Context, target domain.SourceDat
 	return res.RowsAffected, nil
 }
 
-// Run purges every target at the configured retention age immediately, then on
-// every interval tick until ctx is done. A non-positive interval disables it.
-func (s *SourceDataRetention) Run(ctx context.Context, maxAgeDays int, interval time.Duration) {
-	if interval <= 0 || maxAgeDays < 1 {
-		return
+// Sweep clears every target's stored data older than the retention window
+// (domain.SourceDataMaxAgeDays, the same value the read path hides by) and
+// records the outcome. It is the one function the daily schedule and the
+// runSourceDataSweep mutation both call. Safe to run at any time and any number
+// of times: it only removes data the read path already hides.
+func (s *SourceDataRetention) Sweep(ctx context.Context, trigger SweepTrigger) (domain.SourceDataSweepResult, error) {
+	days := domain.SourceDataMaxAgeDays()
+	res := domain.SourceDataSweepResult{MaxAgeDays: days}
+	for _, target := range sweepTargets {
+		n, err := s.purge(ctx, target, days)
+		res.RowsCleared += n
+		if err != nil {
+			slog.Error("source data sweep failed",
+				"trigger", trigger, "target", target, "max_age_days", days, "error", err)
+			s.record(trigger, false, res.RowsCleared)
+			return res, err
+		}
 	}
-	t := time.NewTicker(interval)
-	defer t.Stop()
-	for {
-		for _, target := range []domain.SourceDataTarget{domain.SourceDataTargetYouTubeStatistics} {
-			if n, err := s.purge(ctx, target, maxAgeDays); err != nil {
-				slog.Error("source data sweep failed", "target", target, "error", err)
-			} else if n > 0 {
-				slog.Info("source data sweep cleared counts", "target", target, "rows", n, "older_than_days", maxAgeDays)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
+	slog.Info("source data sweep finished",
+		"trigger", trigger, "rows_cleared", res.RowsCleared, "max_age_days", days)
+	s.record(trigger, true, res.RowsCleared)
+	return res, nil
+}
+
+// RunSweep is the admin-triggered entry point to Sweep: it refuses anyone who
+// is not an admin, then runs exactly what the daily schedule runs.
+func (s *SourceDataRetention) RunSweep(ctx context.Context, actor *domain.AuthenticatedUser) (domain.SourceDataSweepResult, error) {
+	if !isAdmin(actor) {
+		return domain.SourceDataSweepResult{}, domain.ErrForbidden
+	}
+	return s.Sweep(ctx, SweepTriggerManual)
+}
+
+// RunSchedule sweeps once a day at hourUTC:00 UTC until ctx is done. A failed
+// sweep is logged and recorded by Sweep; the next day's run still happens.
+func (s *SourceDataRetention) RunSchedule(ctx context.Context, clock Clock, hourUTC int) {
+	RunDaily(ctx, clock, hourUTC, func(ctx context.Context) {
+		_, _ = s.Sweep(ctx, SweepTriggerSchedule)
+	})
+}
+
+func (s *SourceDataRetention) record(trigger SweepTrigger, ok bool, rows int64) {
+	if s.recorder != nil {
+		s.recorder.RecordSweep(string(trigger), ok, rows, s.now())
 	}
 }

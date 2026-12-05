@@ -497,6 +497,27 @@ func (r *mutationResolver) PurgeSourceData(ctx context.Context, target domain.So
 	return int(n), nil
 }
 
+// RunSourceDataSweep is the resolver for the runSourceDataSweep field.
+func (r *mutationResolver) RunSourceDataSweep(ctx context.Context) (*model.SourceDataSweepResult, error) {
+	actor, err := auth.RequireAuth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.SourceData == nil {
+		return nil, fmt.Errorf("source data sweep is not configured")
+	}
+	// The service logs and records a failed sweep itself, so this only decides
+	// what the caller is told.
+	res, err := r.SourceData.RunSweep(ctx, actor)
+	if err != nil {
+		if errors.Is(err, domain.ErrForbidden) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("failed to run source data sweep")
+	}
+	return &model.SourceDataSweepResult{RowsCleared: int(res.RowsCleared), MaxAgeDays: res.MaxAgeDays}, nil
+}
+
 // UpdateContentSourceData is the resolver for the updateContentSourceData field.
 func (r *mutationResolver) UpdateContentSourceData(ctx context.Context, contentID int) (*model.Content, error) {
 	// The mutation is @auth, so a viewer is normally present. Viewer 0 is the

@@ -632,6 +632,11 @@ type SetPrimaryCategoryInput struct {
 	EntityType  *string `json:"entityType,omitempty"`
 }
 
+type SourceDataSweepResult struct {
+	RowsCleared int `json:"rowsCleared"`
+	MaxAgeDays  int `json:"maxAgeDays"`
+}
+
 type StreamReset struct {
 	ThreadID string `json:"threadId"`
 }
