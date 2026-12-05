@@ -3,7 +3,6 @@ import {
 	setCoachForceOpen,
 	getCoachForceOpen,
 	markQuietGraduateAttempted,
-	resetQuietGraduateAttempt,
 	getQuietGraduateAttempted,
 	replayCoach,
 	getCoachReplayNonce,
@@ -12,7 +11,6 @@ import {
 describe('coachGate', () => {
 	beforeEach(() => {
 		setCoachForceOpen(false);
-		resetQuietGraduateAttempt();
 	});
 
 	it('replayCoach force-opens and bumps the nonce so the coach remounts', () => {
@@ -22,10 +20,8 @@ describe('coachGate', () => {
 		expect(getCoachReplayNonce()).toBe(before + 1);
 	});
 
-	it('remembers a quiet graduate attempt until reset', () => {
+	it('remembers a quiet graduate attempt', () => {
 		markQuietGraduateAttempted();
 		expect(getQuietGraduateAttempted()).toBe(true);
-		resetQuietGraduateAttempt();
-		expect(getQuietGraduateAttempted()).toBe(false);
 	});
 });

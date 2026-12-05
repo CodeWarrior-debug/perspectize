@@ -138,32 +138,6 @@ describe('AG Grid Lifecycle', () => {
 // Cell Rendering
 // ---------------------------------------------------------------------------
 describe('AG Grid Cell Rendering', () => {
-	it('renders item cells with clickable links', async () => {
-		render(AGGridTestHarness, { testRowData: SAMPLE_ROWS });
-		await waitForGridReady();
-
-		const links = document.querySelectorAll('.ag-cell[col-id="item"] a');
-		expect(links.length).toBe(3);
-
-		const firstLink = links[0] as HTMLAnchorElement;
-		expect(firstLink.href).toContain('youtube.com/watch');
-		expect(firstLink.target).toBe('_blank');
-		expect(firstLink.rel).toContain('noopener');
-		expect(firstLink.textContent).toBe('Understanding TypeScript Generics');
-	});
-
-	it('renders YouTube thumbnails in item cells', async () => {
-		render(AGGridTestHarness, { testRowData: SAMPLE_ROWS });
-		await waitForGridReady();
-
-		// Rows appear before their cell renderers draw, so poll rather than count once.
-		const selector = '.ag-cell[col-id="item"] img';
-		await expect.poll(() => document.querySelectorAll(selector).length).toBe(3);
-
-		const firstImg = document.querySelector(selector) as HTMLImageElement;
-		expect(firstImg.src).toContain('i.ytimg.com/vi/abc123');
-	});
-
 	it('renders type cells with YouTube SVG icon', async () => {
 		render(AGGridTestHarness, { testRowData: SAMPLE_ROWS });
 		await waitForGridReady();

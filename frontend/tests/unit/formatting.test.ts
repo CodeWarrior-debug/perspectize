@@ -15,9 +15,7 @@ import {
 	formatTags,
 	truncateDescription,
 	extractVideoIdFromUrl,
-	itemCellRenderer,
 	typeCellRenderer,
-	nameCellRenderer,
 	categoryCellRenderer,
 	durationValueGetter,
 	durationFilterValueGetter,
@@ -427,42 +425,6 @@ describe('contentRowId', () => {
 		expect(contentRowId({ data: undefined })).toBe('');
 	});
 });
-
-describe('nameCellRenderer', () => {
-	it('returns empty string when data is missing', () => {
-		expect(nameCellRenderer({ data: undefined })).toBe('');
-	});
-
-	it('returns anchor element when URL is present', () => {
-		const result = nameCellRenderer({
-			data: { name: 'My Video', url: 'https://youtube.com/watch?v=abc' },
-		});
-		expect(result).toBeInstanceOf(HTMLAnchorElement);
-		const anchor = result as HTMLAnchorElement;
-		expect(anchor.href).toBe('https://youtube.com/watch?v=abc');
-		expect(anchor.textContent).toBe('My Video');
-		expect(anchor.target).toBe('_blank');
-		expect(anchor.rel).toBe('noopener noreferrer');
-		expect(anchor.className).toBe('text-primary hover:underline');
-	});
-
-	it('returns span element when URL is null', () => {
-		const result = nameCellRenderer({
-			data: { name: 'No URL Video', url: null },
-		});
-		expect(result).toBeInstanceOf(HTMLSpanElement);
-		expect((result as HTMLSpanElement).textContent).toBe('No URL Video');
-	});
-
-	it('returns span element when URL is empty string', () => {
-		const result = nameCellRenderer({
-			data: { name: 'Empty URL', url: '' as unknown as null },
-		});
-		expect(result).toBeInstanceOf(HTMLSpanElement);
-		expect((result as HTMLSpanElement).textContent).toBe('Empty URL');
-	});
-});
-
 describe('formatCount', () => {
 	it('returns — for null', () => {
 		expect(formatCount(null)).toBe('—');
@@ -643,53 +605,6 @@ describe('extractVideoIdFromUrl', () => {
 		expect(extractVideoIdFromUrl('https://www.youtube.com/channel/UC123')).toBeNull();
 	});
 });
-
-describe('itemCellRenderer', () => {
-	it('returns empty string when data is missing', () => {
-		expect(itemCellRenderer({ data: undefined })).toBe('');
-	});
-
-	it('renders container with thumbnail and title link', () => {
-		const result = itemCellRenderer({
-			data: { name: 'My Video', url: 'https://youtube.com/watch?v=abc123' },
-		}) as HTMLElement;
-
-		expect(result).toBeInstanceOf(HTMLDivElement);
-		expect(result.className).toContain('flex');
-		expect(result.className).toContain('items-center');
-
-		const img = result.querySelector('img');
-		expect(img).toBeTruthy();
-		expect(img?.src).toBe('https://i.ytimg.com/vi/abc123/default.jpg');
-		expect(img?.className).toContain('w-10');
-
-		const link = result.querySelector('a');
-		expect(link).toBeTruthy();
-		expect(link?.href).toBe('https://youtube.com/watch?v=abc123');
-		expect(link?.textContent).toBe('My Video');
-		expect(link?.target).toBe('_blank');
-	});
-
-	it('renders without thumbnail when no video ID', () => {
-		const result = itemCellRenderer({
-			data: { name: 'No URL', url: null },
-		}) as HTMLElement;
-
-		expect(result.querySelector('img')).toBeNull();
-		const span = result.querySelector('span');
-		expect(span?.textContent).toBe('No URL');
-	});
-
-	it('adds thumbnail-mobile-hide class to thumbnail', () => {
-		const result = itemCellRenderer({
-			data: { name: 'Video with thumbnail', url: 'https://youtube.com/watch?v=test123' },
-		}) as HTMLElement;
-
-		const img = result.querySelector('img');
-		expect(img?.className).toContain('thumbnail-mobile-hide');
-	});
-});
-
 describe('typeCellRenderer', () => {
 	it('returns empty string when data is missing', () => {
 		expect(typeCellRenderer({ data: undefined })).toBe('');

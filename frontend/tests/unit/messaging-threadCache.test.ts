@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import type { Message, MessageThread, MessagePageInfo } from '#lib/queries/messaging/index.js';
 import type { ThreadEvent } from '#lib/messaging/events.js';
 import {
-	emptyThreadMessagesCache,
 	applyMessagePosted,
 	prependOlderPage,
 	seedFromApiPage,
@@ -92,7 +91,7 @@ describe('threadCache — message list', () => {
 	});
 
 	it('nextSinceSeq returns the max seq, or null when empty', () => {
-		expect(nextSinceSeq(emptyThreadMessagesCache())).toBeNull();
+		expect(nextSinceSeq(seedFromApiPage([], pageInfo()))).toBeNull();
 		expect(nextSinceSeq(seedFromApiPage([msg(9), msg(4)], pageInfo()))).toBe(9);
 	});
 });

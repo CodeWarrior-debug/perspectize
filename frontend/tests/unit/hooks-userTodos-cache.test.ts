@@ -22,7 +22,6 @@ import { useUserTodoLists } from '#lib/queries/userTodos/useUserTodoLists.js';
 import { useTodoActions } from '#lib/queries/userTodos/useTodoActions.js';
 import { useCreateUserTodo } from '#lib/queries/userTodos/useCreateUserTodo.js';
 import { useUpdateUserTodo } from '#lib/queries/userTodos/useUpdateUserTodo.js';
-import { useDeleteUserTodo } from '#lib/queries/userTodos/useDeleteUserTodo.js';
 import { useCreateTodoAction } from '#lib/queries/userTodos/useCreateTodoAction.js';
 import { useReorderUserTodoList } from '#lib/queries/userTodos/useReorderUserTodoList.js';
 import { useCreateUserTodoList } from '#lib/queries/userTodos/useCreateUserTodoList.js';
@@ -252,28 +251,6 @@ describe('eviction: each mutation evicts exactly the keys it changes', () => {
 		expect(outcome.invalidated).toEqual([DETAIL_9, LIST_A, LIST_B]);
 		expect(outcome.untouched).toEqual(unrelated);
 	});
-
-	it('useDeleteUserTodo: removes the deleted todo detail and invalidates the lists', async () => {
-		graphqlRequest.mockResolvedValueOnce({ deleteUserTodo: true });
-		const m = asMutation(useDeleteUserTodo());
-		const unrelated = [DETAIL_8, ACTIONS, OWNER_LISTS, CONTENT_DETAIL];
-		seedAll([DETAIL_9, LIST_A, LIST_B, ...unrelated]);
-
-		const id = await m.mutationFn('9');
-		m.onSuccess(id, '9');
-
-		expect(client.getQueryState(DETAIL_9)).toBeUndefined();
-		const outcome = invalidationOutcome(client, [LIST_A, LIST_B, ...unrelated]);
-		expect(outcome.invalidated).toEqual([LIST_A, LIST_B]);
-		expect(outcome.untouched).toEqual(unrelated);
-	});
-
-	it('useDeleteUserTodo: a server answer of false is an error, not a silent success', async () => {
-		graphqlRequest.mockResolvedValueOnce({ deleteUserTodo: false });
-		const m = asMutation(useDeleteUserTodo());
-		await expect(m.mutationFn('9')).rejects.toThrow('Delete was not confirmed');
-	});
-
 	it('useCreateTodoAction: invalidates the action picker only', async () => {
 		graphqlRequest.mockResolvedValueOnce({ createTodoAction: { id: '20', key: 'mentor', label: 'Mentor' } });
 		const m = asMutation(useCreateTodoAction());

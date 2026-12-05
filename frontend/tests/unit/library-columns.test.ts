@@ -11,12 +11,10 @@ import {
 	DATA_COLUMNS,
 	INTERNAL_COLUMNS,
 	SORTABLE_COLUMNS,
-	CLIENT_ONLY_FILTER_COLS,
 	CLIENT_ONLY_SORT_COLS,
 	COL_TO_FILTER_KEY,
 	COL_TO_SORT,
 	RETIRED_COL_IDS,
-	NUMERIC_COL_IDS,
 	EXPORT_EXCLUDED_COLIDS,
 	RENDERED_TEXT_COLIDS,
 	SPREADSHEET_FORMATTED_COLIDS,
@@ -76,7 +74,11 @@ describe('column definitions', () => {
 	});
 
 	it('the client-only filters are the Webpage Site, Published and Author (until the server fields ship)', () => {
-		expect([...CLIENT_ONLY_FILTER_COLS].sort()).toEqual(['webAuthor', 'webPublished', 'webSite']);
+		expect(
+			LIBRARY_COLUMNS.filter((c) => c.filter?.clientOnly)
+				.map((c) => c.colId)
+				.sort(),
+		).toEqual(['webAuthor', 'webPublished', 'webSite']);
 	});
 
 	it('Released has a server sort (RELEASE_DATE) and is not client-only', () => {
@@ -214,10 +216,11 @@ describe('grid ColDefs', () => {
 
 describe('numeric and chart columns', () => {
 	it('right-aligns the numeric columns, Book pages and rating included', () => {
-		expect([...NUMERIC_COL_IDS].sort()).toEqual(
+		const numericColIds = new Set(LIBRARY_COLUMNS.filter((c) => c.numeric).map((c) => c.colId));
+		expect([...numericColIds].sort()).toEqual(
 			['boxOffice', 'budget', 'duration', 'likes', 'pages', 'rating', 'tmdbScore', 'views', 'vsBudget', 'votes'].sort(),
 		);
-		for (const id of NUMERIC_COL_IDS) expect(colDef(id).type, id).toBe('rightAligned');
+		for (const id of numericColIds) expect(colDef(id).type, id).toBe('rightAligned');
 		expect(colDef('published').type).toBeUndefined();
 		expect(colDef('tmdbId').type).toBeUndefined();
 	});

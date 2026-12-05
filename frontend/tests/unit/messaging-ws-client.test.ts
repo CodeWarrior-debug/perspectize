@@ -110,15 +110,3 @@ describe('subscribeGraphql', () => {
 		expect(disposer).toHaveBeenCalled();
 	});
 });
-
-describe('disposeWsClient', () => {
-	it('disposes and lets the next getWsClient build a fresh client', async () => {
-		const mod = await import('#lib/messaging/ws-client.svelte.js');
-		mod.getWsClient();
-		mod.disposeWsClient();
-		expect(mockDispose).toHaveBeenCalled();
-		expect(mod.wsStatus.value).toBe('closed');
-		mod.getWsClient();
-		expect(mockCreateClient).toHaveBeenCalledTimes(2);
-	});
-});
