@@ -99,13 +99,22 @@ The builder's input is **visible columns plus active needs**:
 
 | Need | Source |
 | --- | --- |
-| Visible columns | the committed column layout for the current view and responsive tier |
+| Visible columns | the committed column layout for the current view, at every responsive tier (see below) |
 | Active sorts | every column in the sort list. "Loaded" mode sorts client-side and must hold the value. All Items mode sorts on the server and adds nothing, but including it is harmless and simpler; builder's call |
 | Active filters | every column with a URL filter. Loaded mode matches client-side |
 | Charts switched on | chart columns' fragments, normally already visible |
 | Card list | when in card mode (<860px), the card list's fragment (if not in the base) |
 
-**Hidden-by-width columns:** a column the user chose but the current responsive tier hides is still visible at a wider width. Proposal: **include it.** A window resize must not trigger a fetch, and the cost is small.
+**Hidden-by-width columns:** a column the user chose but the current responsive tier hides is still visible at a wider width. **Decision (owner, provisional): include it.** A window resize must not trigger a fetch.
+
+**Owner's reservation: mobile.** The cost of this rule lands on phones, where data and speed matter most:
+- On a phone, Plan shows only Action, Item and Priority (`minTier: 'xs'`), but fetches every chosen column, including Comments, Start, End and Privacy.
+- Below 860px the Library shows the card list, not the grid, yet still fetches every chosen grid column.
+- Phones rarely cross tiers (rotation at most), so "resizing never fetches" buys little there.
+
+So the rule stands for this work, with two conditions:
+1. §9 measures a phone view too (Plan and Library at phone width). Report what the hidden columns cost there.
+2. If that cost is material, the follow-up is **tier-scoped field sets with widen-only fetching**: select only what the current tier (or card mode) shows; widening across a tier fetches once; narrowing never does (the larger cached set is reused, as in §5). The builder keeps the tier as an input so this is a small change later, not a redesign.
 
 ### 5. When a fetch happens, and when it doesn't
 
@@ -177,6 +186,8 @@ The PR records before and after figures from a local run, signed in as the agent
 | Library, Book, default columns | | | |
 | Library, no filter, default columns | | | |
 | Plan, default columns | | | |
+| Library, YouTube, phone width (card list) | | | |
+| Plan, phone width | | | |
 | Library, add one column (chooser commit) | n/a before (0 requests) | time until the new cells fill | |
 
 Expected: load bytes fall sharply in every view; adding a column costs one request where it cost none before, and that's the accepted trade.
@@ -200,7 +211,7 @@ Expected: load bytes fall sharply in every view; adding a column costs one reque
 These are the author's calls, not owner decisions:
 
 1. **Removing columns never fetches.** The new view reuses the larger cached rows (§5).
-2. **Columns hidden only by screen width still count as chosen,** so resizing never fetches (§4).
+2. **Columns hidden only by screen width still count as chosen,** so resizing never fetches (§4). *Owner: kept for now, with a reservation about mobile; phone width is measured in §9, and tier-scoped field sets are the follow-up if the cost is material.*
 3. **The details modal and the Plan edit dialog always fetch the full row on open,** with a hover pre-fetch (§7).
 4. **A list missing a new row's fields is refetched,** not given a partial row (§7).
 5. **A viewer-scoped column skips the anonymous prefetch** (§5).
