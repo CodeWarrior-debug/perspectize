@@ -15,6 +15,7 @@ const (
 	ContentTypeMovie        ContentType = "MOVIE"
 	ContentTypeBook         ContentType = "BOOK"
 	ContentTypeWebPage      ContentType = "WEB_PAGE"
+	ContentTypeWebsite      ContentType = "WEBSITE"
 )
 
 // WebPageRole is a role a webpage plays, chosen by the person who added it
@@ -56,6 +57,7 @@ const (
 	FetchStatusTimeout  FetchStatus = "TIMEOUT"
 	FetchStatusNotHTML  FetchStatus = "NOT_HTML"
 	FetchStatusTooLarge FetchStatus = "TOO_LARGE"
+	FetchStatusImported FetchStatus = "IMPORTED" // facts came from an import file; no fetch was made
 )
 
 // WebPageSchemaVersion is the version of the stored WebPageMeta shape.
@@ -83,6 +85,7 @@ type WebPageMeta struct {
 	PublishedAt   *string       `json:"publishedAt"`
 	Roles         []WebPageRole `json:"webPageRoles"`
 	Author        *string       `json:"author"`
+	Labels        []string      `json:"labels,omitempty"`
 	Lang          *string       `json:"lang"`
 	Fetch         WebPageFetch  `json:"fetch"`
 	// DeclaredCanonical is the page's <link rel=canonical>, absolute. It drives
@@ -176,8 +179,11 @@ type Content struct {
 	// ImportJobID is the import that created this row; nil for hand-added content.
 	// Set once at insert: a later re-add of the same URL never changes it.
 	ImportJobID *int
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// ParentContentID is the content row this one is filed under (a WEB_PAGE under
+	// its WEBSITE); nil when it has no parent.
+	ParentContentID *int
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // VisibleTo reports whether viewerID may read this row. A PRIVATE row is visible
@@ -185,8 +191,11 @@ type Content struct {
 // (PUBLIC, or unset) is visible to everyone. A caller that gets false should
 // answer exactly as it would for a missing row.
 func (c *Content) VisibleTo(viewerID int) bool {
-	if c.Privacy != PrivacyPrivate {
-		return true
-	}
-	return viewerID > 0 && viewerID == c.AddedByUserID
+	return c.Audience().ReadableBy(viewerID)
+}
+
+// Audience is the content row's audience. An unset privacy is PUBLIC, the same
+// default the mappers write.
+func (c *Content) Audience() Audience {
+	return ContentAudience(c.Privacy, c.AddedByUserID)
 }

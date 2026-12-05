@@ -8,3 +8,4 @@ Each record has **Status** (Proposed / Accepted / Superseded by NNNN), **Date**,
 |---|---|---|
 | [0001](0001-defer-facebook-video-content-type.md) | Defer the Facebook video / Reel content type | Accepted |
 | [0002](0002-sharing-model.md) | Long-term sharing model: two slots, private audiences (direction, not scheduled) | Accepted |
+| [0003](0003-term-definitions-table.md) | Definitions live in their own table under a Defined term, not as content | Accepted |

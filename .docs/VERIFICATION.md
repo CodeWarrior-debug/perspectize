@@ -71,9 +71,28 @@ Notes:
 - Alternative: keep `sv-chrome.sh` running (it exposes `:9222`) and use
   `--browserUrl=http://127.0.0.1:9222` instead of `--userDataDir`.
 
-**Agent rule:** assume the session is live. If you hit a signed-out state, STOP
-and ask the human to re-run the sign-in — never authenticate or enter
-credentials yourself.
+### Agent sign-in
+
+Assume the session is live. If it is signed out, a **local** agent may sign in as
+the agent-only test user with these per-machine scripts (outside the repo). Each
+reads the secrets inside its own process, so no value reaches the agent.
+
+Open a tab on the target in the Chrome on `:9222` first, then run:
+
+| Target | Script |
+|---|---|
+| Local app, `http://localhost:5173` only | `node ~/.claude/tools/video-capture/demos/demo-localhost-signin/localhost-signin.mjs --url http://localhost:5173/` |
+| PR commit preview, `https://<name>-commit-<sha>.sevalla.page` | `node ~/.claude/tools/video-capture/demos/demo-preview-signin/preview-signin.mjs --url <preview url>` |
+
+- If `:9222` is not listening, start it with `.claude/scripts/sv-chrome.sh` from
+  the main checkout (that is where the profile lives).
+- Never type credentials yourself, read the secrets file, or loosen a script's
+  origin guard. Never sign in to production or the dev/staging site.
+- Signing in does not permit writes: local and preview apps use the shared
+  database, so ask before any create, update or delete.
+- Script missing or failing, or a cloud session: stop and ask the human. Don't
+  retry in a loop (Clerk locks the account out).
+- A preview serves only the frontend; verify a PR with backend changes locally.
 
 ### c. Scripted checks over CDP (no MCP needed)
 
@@ -106,7 +125,31 @@ viewport heights.
 
 ## 1. Start Services
 
-The everyday dev database is hosted on Neon (cloud PostgreSQL) — no local database setup needed. Docker Desktop is installed and is used only for the isolated demo stack (`make demo-up` / `demo-test` / `demo-record`, own Postgres on port 5434); start it with `open -a Docker` if the daemon isn't running.
+The everyday dev database is hosted on Neon (cloud PostgreSQL) — no local database setup needed. Docker runs on Colima (Homebrew `colima`, `docker`, `docker-compose`, `docker-buildx`) and is used only for the isolated demo stack (`make demo-up` / `demo-test` / `demo-record`, own Postgres on port 5434); start it with `colima start` if `docker info` can't reach the daemon.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:743dfc8911be84bb43795aa84a5ff0888d1b9d71dc280664a67f35e372b28933 -->
+
+Run the demo stack from a checkout inside a directory shared with the Colima VM so Docker can bind-mount `backend/migrations`. Colima shares your home directory by default. If your checkout is outside the shared directories, move it under your home directory or add the checkout path to the active Colima profile’s `mounts` configuration and restart Colima before starting the demo stack.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:59535dc683f6ff9412f2e22f5da9e8b2025d1ca9990dd4fab15c286031f00bcb -->
+
+On Apple silicon with Homebrew's default prefix, Compose and Buildx are installed in `/opt/homebrew/lib/docker/cli-plugins`, which Docker does not search by default. Before running the demo commands, add that absolute path to `cliPluginsExtraDirs` in `~/.docker/config.json`. Keep all existing JSON keys and, if `cliPluginsExtraDirs` already exists, add the path to its array without removing its other entries. Keep the file valid JSON. If the file does not exist, create it with:
+
+```json
+{
+  "cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]
+}
+```
+
+Check plugin discovery with `docker compose version` and `docker buildx version`.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Check if already running:**
 ```bash

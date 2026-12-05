@@ -25,7 +25,7 @@ func TestParseBookInput_Accepts(t *testing.T) {
 		{"edition url with slug", "https://openlibrary.org/books/OL22640535M/East_of_Eden", bookInputEditionID, "OL22640535M"},
 		{"hyphenated isbn-13", "978-0-434-74002-4", bookInputISBN, "9780434740024"},
 		{"spaced isbn-10", "0 434 74002 0", bookInputISBN, "0434740020"},
-		{"isbn-10 with trailing x", "043474002x", bookInputISBN, "043474002X"},
+		{"isbn-10 with trailing x", "080442957x", bookInputISBN, "080442957X"},
 		{"plain isbn-13", "9780434740024", bookInputISBN, "9780434740024"},
 	}
 	for _, tt := range tests {
@@ -56,6 +56,11 @@ func TestParseBookInput_Rejects(t *testing.T) {
 		{"12-digit number", "978043474002"},
 		{"14-digit number", "97804347400241"},
 		{"isbn with a letter", "97804347400X4"},
+		{"isbn-13 with a wrong check digit", "9999999999999"},
+		{"isbn-13 off by one check digit", "9780434740025"},
+		{"isbn-10 with a wrong check digit", "0434740021"},
+		{"isbn-10 with x where the check digit is 0", "043474002X"},
+		{"hyphenated isbn-13 with a wrong check digit", "978-0-434-74002-5"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

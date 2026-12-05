@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { beforeNavigate } from '$app/navigation';
-	import { updated } from '$app/state';
+	import { page, updated } from '$app/state';
 	import { onMount } from 'svelte';
 	import { ClerkProvider, ClerkLoaded, ClerkLoading } from 'svelte-clerk';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
@@ -19,12 +19,23 @@
 	import GuestLanding from '#lib/components/onboarding/GuestLanding.svelte';
 	import OnboardingShell from '#lib/components/onboarding/OnboardingShell.svelte';
 	import { initTelemetry } from '#lib/telemetry.js';
+	import { pageTitleFor } from '#lib/utils/pageTitle.js';
 	import { watchForNewVersion } from '#lib/utils/versionWatch.js';
 	import { attachVersionHotkey } from '#lib/utils/versionHotkey.js';
 	import { printVersionInfo } from '#lib/utils/versionInfo.js';
 	import '../app.css';
 
 	let { children } = $props();
+
+	// Routes that render their own signed-out state instead of the guest landing page.
+	// /add keeps a shared link on screen while the visitor signs in.
+	const SIGNED_OUT_ROUTES = new Set(['/add']);
+	const openToGuests = $derived(SIGNED_OUT_ROUTES.has(page.route.id ?? ''));
+	// Quick-add pages open in a small launcher window, where the app header is clipped and the
+	// chat bubble has nothing to do. The page has its own sign-in and its own way out.
+	const CHROMELESS_ROUTES = new Set(['/add']);
+	const chromeless = $derived(CHROMELESS_ROUTES.has(page.route.id ?? ''));
+	const pageTitle = $derived(pageTitleFor(page.url.pathname));
 
 	const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
@@ -58,6 +69,7 @@
 </script>
 
 <svelte:head>
+	<title>{pageTitle}</title>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
@@ -68,16 +80,28 @@
 			<DemoBanner />
 			<DemoPersonaDialog />
 		{/if}
-		<Header />
-		<AuthShow when="signed-out">
-			<GuestLanding />
-		</AuthShow>
+		{#if !chromeless}
+			<Header />
+		{/if}
+		{#if !openToGuests}
+			<AuthShow when="signed-out">
+				<GuestLanding />
+			</AuthShow>
+		{/if}
 		<AuthShow when="signed-in">
 			<InboxStreamMount />
-			<MessagingWidget />
+			{#if !chromeless}
+				<MessagingWidget />
+			{/if}
 			<OnboardingShell />
-			{@render children()}
+			{#if !openToGuests}
+				{@render children()}
+			{/if}
 		</AuthShow>
+		<!-- Outside the auth wrappers so signing in does not remount the page and drop its input. -->
+		{#if openToGuests}
+			{@render children()}
+		{/if}
 	</div>
 {/snippet}
 

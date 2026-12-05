@@ -1,16 +1,13 @@
 <script lang="ts">
 	import type { LibraryItem } from './libraryItem';
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { Button, Input } from '#lib/components/shadcn/index.js';
 	import BookCard from './BookCard.svelte';
 	import BookTrendingFeed from './BookTrendingFeed.svelte';
+	import { useBookSearch } from '#lib/queries/discover/useBookSearch.js';
 	import {
 		BOOK_SEARCH_DEBOUNCE_MS,
 		BOOK_SEARCH_MAX_LENGTH,
 		BOOK_SEARCH_MIN_LENGTH,
-		BOOK_SEARCH_STALE_TIME,
-		openLibraryKeys,
-		searchBooks,
 		type BookSearchPage,
 	} from '#lib/services/openLibraryApi.js';
 	import type { TrendingWindow } from '#lib/services/tmdbApi.js';
@@ -62,17 +59,11 @@
 	const searchEnabled = $derived(debounced.length >= BOOK_SEARCH_MIN_LENGTH);
 	const isDebouncing = $derived(trimmed.length >= BOOK_SEARCH_MIN_LENGTH && debounced !== trimmed);
 
-	const queryClient = useQueryClient();
-
-	const search = createQuery(() => {
-		const term = debounced;
-		return {
-			queryKey: openLibraryKeys.search(term, 1),
-			queryFn: () => searchBooks(term, 1),
-			enabled: searchEnabled,
-			staleTime: BOOK_SEARCH_STALE_TIME,
-		};
-	});
+	const books = useBookSearch(
+		() => debounced,
+		() => searchEnabled,
+	);
+	const search = books.query;
 
 	// Pages after the first, loaded by "Load More". Tagged with the term they belong to, so a term
 	// change drops them without an effect.
@@ -99,11 +90,7 @@
 		const nextPage = lastPage.page + 1;
 		more = { query: term, pages: moreForTerm.pages, loading: true, error: null };
 		try {
-			const next = await queryClient.fetchQuery({
-				queryKey: openLibraryKeys.search(term, nextPage),
-				queryFn: () => searchBooks(term, nextPage),
-				staleTime: BOOK_SEARCH_STALE_TIME,
-			});
+			const next = await books.fetchPage(term, nextPage);
 			// Ignore a response for a term the user has since replaced.
 			if (more.query === term) {
 				more = { query: term, pages: [...more.pages, next], loading: false, error: null };

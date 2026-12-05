@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
-	"gorm.io/gorm"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
 )
 
 // SourceDataRetention deletes stored source-API counts once they are older
@@ -16,26 +16,13 @@ import (
 // numbers. The scheduled sweep and the admin purgeSourceData mutation both call
 // Purge, so there is one code path to trust.
 type SourceDataRetention struct {
-	db  *gorm.DB
-	now func() time.Time
+	repo repositories.SourceDataRepository
+	now  func() time.Time
 }
 
 // NewSourceDataRetention builds the service.
-func NewSourceDataRetention(db *gorm.DB) *SourceDataRetention {
-	return &SourceDataRetention{db: db, now: time.Now}
-}
-
-// purgeSQL per target. content_type is stored lowercase (the repository
-// converts to and from the domain's uppercase). Each clears the counts only, leaves updated_at alone
-// (a clear is not a refresh) and ages a row from its fetch stamp, falling back
-// to created_at when it has none.
-var purgeSQL = map[domain.SourceDataTarget]string{
-	domain.SourceDataTargetYouTubeStatistics: `
-		UPDATE content
-		SET response = response #- '{items,0,statistics}'
-		WHERE content_type IN ('youtube_video', '')
-		  AND response #> '{items,0,statistics}' IS NOT NULL
-		  AND COALESCE(NULLIF(response->>'perspectizeFetchedAt', '')::timestamptz, created_at) < ?`,
+func NewSourceDataRetention(repo repositories.SourceDataRepository) *SourceDataRetention {
+	return &SourceDataRetention{repo: repo, now: time.Now}
 }
 
 // Purge is the admin-triggered entry point: it refuses anyone who is not an
@@ -58,11 +45,7 @@ func (s *SourceDataRetention) purge(ctx context.Context, target domain.SourceDat
 		return 0, fmt.Errorf("%w: olderThanDays must be at least 1", domain.ErrInvalidInput)
 	}
 	cutoff := s.now().Add(-time.Duration(olderThanDays) * 24 * time.Hour)
-	res := s.db.WithContext(ctx).Exec(purgeSQL[target], cutoff)
-	if res.Error != nil {
-		return 0, fmt.Errorf("purge source data: %w", res.Error)
-	}
-	return res.RowsAffected, nil
+	return s.repo.ClearOlderThan(ctx, target, cutoff)
 }
 
 // Run purges every target at the configured retention age immediately, then on

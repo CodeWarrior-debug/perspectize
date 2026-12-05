@@ -55,7 +55,8 @@ Status key: **Adopt** = in the plan · **Adopt (exists)** = already present, jus
 | `depguard` | Import allow/deny lists per path — the cheap way to enforce hexagonal layering | **Adopt** |
 | `gocritic`, `revive` | General smells / style | **Adopt (exists)** — extend rule sets |
 | `go-arch-lint` / `arch-go` | Declarative architecture file (components, allowed deps) with its own report | **Evaluate** (only if `depguard` rules get unwieldy) |
-| `staticcheck`, `go vet` | Bugs, dead code (`unused`) | **Adopt (exists)** via `default: standard`; `go vet` already runs for perf tag |
+| `staticcheck`, `go vet` | Bugs | **Adopt (exists)** via `default: standard`; `go vet` already runs for perf tag |
+| `golangci-lint` `unused` (in `default: standard`) | Dead code | **Not the dead-code gate.** `run.tests` defaults to true, so a call from a `_test.go` file keeps code "used". The backend dead-code tool is `golang.org/x/tools/cmd/deadcode` (`make deadcode`, pinned in `backend/go.mod`), which excludes tests by default. |
 | `godepgraph` / `go mod graph` | Package dependency visualization | **Defer** (one-off, on demand) |
 
 ### B. Spaghetti code: TypeScript / Svelte (`frontend/`)
@@ -179,7 +180,7 @@ Each phase is its own PR. Run the stack's tests and build before each (CLAUDE.md
 **Phase 3: Frontend dependencies and dead code**
 
 14. Add `dependency-cruiser` with rules: no cycles, no orphans (excluding entry points and route files), and the layer rules from the architecture section. Generate and commit the known-violations baseline. Add `pnpm run lint:deps`.
-15. Add `knip` configured for SvelteKit (entry points: routes, hooks, `vite.config.ts`, test files). Run report-only, triage (delete dead code in a separate PR, not in this one), then gate.
+15. Add `knip` configured for SvelteKit (entry points: routes, hooks, `src/env.ts`, `vite.config.ts`, `gen-preset-css.mjs`, `scripts/`, and the tool configs; test files are **not** entry points and are not in the project, so a test that imports a module does not keep it live). That is the dead-code rule: a function or export is live only with at least one non-test caller. Run report-only, triage (delete dead code in a separate PR, not in this one), then gate. Shipped as `pnpm run lint:unused` with `frontend/knip.json`; see [.docs/LOCAL_DEVELOPMENT.md](../../../.docs/LOCAL_DEVELOPMENT.md#dead-code).
 16. Raise the existing `jscpd` run to a gate: set `threshold` from current output, keep `--min-lines 3 --min-tokens 25` or tune after review, and exclude generated code.
 
 **Phase 4: Structure checks**
