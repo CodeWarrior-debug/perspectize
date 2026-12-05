@@ -16,6 +16,23 @@ export function libraryContentHref(contentId: string): string {
 	return `${LIBRARY_PATH}?${OPEN_CONTENT_PARAM}=${encodeURIComponent(contentId)}`;
 }
 
+/** The fields a YouTube channel link needs from a content row. */
+export interface YouTubeChannelRow {
+	contentType: string;
+	channelId?: string | null;
+	channelTitle?: string | null;
+}
+
+/**
+ * Link target for a row's channel: the YouTube channel page, for YouTube rows
+ * that have both a channel ID and a channel title to show. Null otherwise, so
+ * the caller renders plain text. Rows stored before a refresh have no channel ID.
+ */
+export function youtubeChannelHref(row: YouTubeChannelRow): string | null {
+	if (row.contentType !== 'YOUTUBE_VIDEO' || !row.channelId || !row.channelTitle) return null;
+	return `https://www.youtube.com/channel/${encodeURIComponent(row.channelId)}`;
+}
+
 /**
  * Deep link to the perspective editor for a content item on the Library page. The page reads
  * `?perspective=<id>` (LibraryPerspectiveDeepLink), opens the editor, then strips the param.

@@ -2,6 +2,7 @@
  * General (YouTube and other non-single-type views) and claim columns. Column order within this
  * file is not the registry order; index.ts lists the columns in picker order.
  */
+import { channelCellRenderer } from '#lib/utils/channelCellRenderer.js';
 import {
 	typeCellRenderer,
 	categoryCellRenderer,
@@ -364,6 +365,7 @@ export const channelColumn: LibraryColumn = {
 		field: 'channelTitle',
 		flex: 1.2,
 		maxWidth: 200,
+		cellRenderer: channelCellRenderer,
 		filter: 'agTextColumnFilter',
 		headerTooltip: 'Channel name from YouTube API',
 	},

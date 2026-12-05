@@ -462,8 +462,7 @@ export class PerspectiveHeaderRenderer {
 		this.eGui = document.createElement('div');
 		this.eGui.className = 'flex items-center justify-center w-full h-full';
 		this.eGui.innerHTML = GLASSES_SVG;
-		// No native `title` — the column's `headerTooltip` already shows this text,
-		// and a title on top of it renders two stacked tooltips.
+		// The column's headerTooltip already shows this text; a native title would duplicate it.
 	}
 
 	getGui(): HTMLElement {
@@ -488,8 +487,7 @@ export function perspectiveCellRenderer(params: {
 	if (hasPerspective) {
 		container.innerHTML = GLASSES_SVG;
 		container.title = 'Edit your perspective';
-		// row-accent is the primary, or the foreground when the primary is too close to the page to show
-		// (Midnight), so the glasses stay visible on every preset.
+		// Row accent falls back to the foreground if the primary lacks contrast (e.g. Midnight).
 		container.style.color = 'var(--color-row-accent)';
 	} else {
 		const span = document.createElement('span');

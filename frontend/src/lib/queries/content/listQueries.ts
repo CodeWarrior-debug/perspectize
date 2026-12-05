@@ -37,6 +37,7 @@ export const LIST_CONTENT = gql`
 				viewCount
 				likeCount
 				channelTitle
+				channelId
 				publishedAt
 				tags
 				description
