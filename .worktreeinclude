@@ -16,3 +16,6 @@ frontend/.env.local
 # Machine-local Claude Code settings/hooks
 .claude/*.local.md
 .claude/*.local.json
+
+# Machine-local project skill (kept out of git through .git/info/exclude)
+.claude/skills/db-perspectize-queries/
