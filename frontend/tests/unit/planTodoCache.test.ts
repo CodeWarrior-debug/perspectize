@@ -5,7 +5,12 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { QueryClient } from '@tanstack/svelte-query';
-import { PLAN_TODOS_GC_TIME_MS, PlanTodoCache, planSortOrFilterActive } from '#lib/queries/userTodos/planTodoCache.js';
+import {
+	PLAN_TODOS_GC_TIME_MS,
+	PLAN_TODOS_STALE_TIME_MS,
+	PlanTodoCache,
+	planSortOrFilterActive,
+} from '#lib/queries/userTodos/planTodoCache.js';
 import { readPlanTodos, setPlanTodoReader } from '#lib/queries/userTodos/planTodoReader.js';
 import {
 	invalidateAllMyTodos,
@@ -111,6 +116,23 @@ describe('PlanTodoCache fill', () => {
 
 		expect(onChanged).toHaveBeenCalledTimes(1);
 		expect([...onChanged.mock.calls[0][0]].sort((a: number, b: number) => a - b)).toEqual([2, 4, 5]);
+	});
+
+	it('reuses fresh entries and refetches expired entries only once', async () => {
+		const { queryClient, cache, requests } = setup();
+		queryClient.setQueryData(entry(2), [todo(2, 'fresh')]);
+		queryClient.setQueryData(entry(4), [todo(4, 'expired')], {
+			updatedAt: Date.now() - PLAN_TODOS_STALE_TIME_MS,
+		});
+
+		cache.ensure([2, 4]);
+		await Promise.resolve();
+		cache.ensure([2, 4]);
+		await settle();
+
+		expect(requests).toEqual([[4]]);
+		expect(cache.read(2)).toEqual([todo(2, 'fresh')]);
+		expect(cache.read(4)).toEqual([todo(4)]);
 	});
 
 	it('keeps displayed data past cache GC and releases rows that leave the Library', async () => {

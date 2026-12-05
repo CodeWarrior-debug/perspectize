@@ -2,7 +2,14 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import ExportMenu from '#lib/components/ExportMenu.svelte';
 
-function setup(props: Partial<{ disabled: boolean; onDownloadCsv: () => void; onCopy: () => void }> = {}) {
+function setup(
+	props: Partial<{
+		disabled: boolean;
+		spreadsheetDisabled: boolean;
+		onDownloadCsv: () => void;
+		onCopy: () => void;
+	}> = {},
+) {
 	const onPrintAsSeen = vi.fn();
 	const onPrintAsList = vi.fn();
 	render(ExportMenu, { props: { disabled: false, onPrintAsSeen, onPrintAsList, ...props } });
@@ -39,6 +46,14 @@ describe('ExportMenu', () => {
 		await fireEvent.click(trigger());
 		expect(await screen.findByText('Download CSV')).toBeTruthy();
 		expect(screen.getByText('Copy for spreadsheet')).toBeTruthy();
+	});
+
+	it('disables spreadsheet actions while plan data is missing and leaves print available', async () => {
+		setup({ spreadsheetDisabled: true, onDownloadCsv: vi.fn(), onCopy: vi.fn() });
+		await fireEvent.click(trigger());
+		expect(await screen.findByRole('button', { name: 'Download CSV' })).toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Copy for spreadsheet' })).toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Print as seen…' })).toBeEnabled();
 	});
 
 	it('does not open while disabled', async () => {

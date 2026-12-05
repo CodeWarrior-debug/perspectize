@@ -2,7 +2,7 @@
  * The per-row plan cache behind the Plan columns. Pure (no runes, no grid): it fills the (viewer,
  * content id) entries of the shared QueryClient in batches and reports which rows changed.
  *
- * - Fill: `ensure(ids)` requests only ids with no entry or an invalidated one. Requests made in the same
+ * - Fill: `ensure(ids)` requests only ids with no fresh entry. Requests made in the same
  *   tick are coalesced into one flush, and a flush splits into chunks of MY_TODOS_BY_CONTENT_MAX_IDS.
  * - Write: results land with setQueryData inside notifyManager.batch, so one batch notifies once.
  * - Observe: a success write reports its rows to `onChanged` (one call per batch). Displayed entries
@@ -34,7 +34,7 @@ export function planSortOrFilterActive(api: {
 	return sorted || filtered;
 }
 
-/** Entries are served from the cache until a todo mutation invalidates them. gcTime is kept >= staleTime. */
+/** Fresh entries are reused for five minutes unless a mutation invalidates them first. */
 export const PLAN_TODOS_STALE_TIME_MS = 5 * 60_000;
 export const PLAN_TODOS_GC_TIME_MS = 10 * 60_000;
 
@@ -82,7 +82,7 @@ export class PlanTodoCache {
 		return this.#options.queryClient.getQueryData<ListPlanTodo[]>(this.#key(contentId));
 	}
 
-	/** Tracks the current Library rows so eviction and mutations can refill them. */
+	/** Tracks the current Library rows so they stay cached and mutations can refill them. */
 	setDisplayedRows(contentIds: readonly number[]): void {
 		this.#displayed = new Set(contentIds);
 		for (const [id, unsubscribe] of this.#rowObservers) {
@@ -96,14 +96,14 @@ export class PlanTodoCache {
 		this.ensure(contentIds);
 	}
 
-	/** Requests the rows that have no fresh entry. Cached rows are not requested again. */
+	/** Requests rows with missing, invalidated, or expired entries. */
 	ensure(contentIds: readonly number[]): void {
 		const cache = this.#options.queryClient.getQueryCache();
 		let queued = false;
 		for (const id of contentIds) {
 			if (this.#pending.has(id) || this.#inFlight.has(id)) continue;
 			const query = cache.find({ queryKey: this.#key(id), exact: true });
-			if (query && query.state.data !== undefined && !query.state.isInvalidated) continue;
+			if (query && !query.isStaleByTime(PLAN_TODOS_STALE_TIME_MS)) continue;
 			this.#pending.add(id);
 			queued = true;
 		}

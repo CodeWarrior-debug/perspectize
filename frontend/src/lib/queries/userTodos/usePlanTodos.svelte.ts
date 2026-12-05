@@ -1,7 +1,7 @@
+import { untrack } from 'svelte';
 import { useQueryClient } from '@tanstack/svelte-query';
 import type { GridApi } from '@ag-grid-community/core';
 import { graphqlRequest } from '../client';
-import { useMe } from '../users/useMe.svelte';
 import { MY_TODOS_BY_CONTENT, type ListPlanTodo, type MyTodosByContentResponse } from './myTodosByContent';
 import { PlanTodoCache, type FetchPlanTodos } from './planTodoCache';
 import { refreshPlanRows } from './planRowRefresh';
@@ -36,41 +36,72 @@ export interface PlanTodosSource {
 	mode: 'all' | 'loaded';
 }
 
-export function usePlanTodos(source: () => PlanTodosSource) {
+export function usePlanTodos(source: () => PlanTodosSource, getViewerId: () => number | null) {
 	const queryClient = useQueryClient();
-	const me = useMe();
-	let cache = $state.raw<PlanTodoCache | null>(null);
+	let active = $state.raw<{ viewerId: number; cache: PlanTodoCache } | null>(null);
+	let cacheRevision = $state(0);
+	let modelRevision = $state(0);
 
 	// One cache per signed-in viewer. Its subscriptions are torn down with the viewer or the page.
 	$effect(() => {
-		const viewer = me.me;
-		if (!viewer) return;
+		const viewerId = getViewerId();
+		if (viewerId === null) return;
 		const next = new PlanTodoCache({
 			queryClient,
-			viewerId: Number(viewer.id),
+			viewerId,
 			fetchTodos: fetchPlanTodos,
-			onChanged: (ids) => refreshRows(ids),
+			onChanged: (ids) => {
+				cacheRevision++;
+				const { api, mode } = source();
+				if (api && !api.isDestroyed()) refreshPlanRows(api, ids, mode);
+			},
 			onError: (error) => console.error('Loading plan todos failed', error),
 		});
-		cache = next;
+		active = { viewerId, cache: next };
 		setPlanTodoReader((id) => next.read(id));
 		return () => {
 			next.dispose();
-			if (cache === next) cache = null;
+			active = null;
 			setPlanTodoReader(null);
+			untrack(() => {
+				const { api, mode, rows } = source();
+				if (api && !api.isDestroyed())
+					refreshPlanRows(
+						api,
+						rows.map((row) => Number(row.id)),
+						mode,
+					);
+			});
 		};
 	});
 
-	// Request the loaded rows that have no fresh entry. Keyed on the rows, the flag and the cache, so a
-	// row change or a column toggle re-runs it, and a fill that writes entries does not.
 	$effect(() => {
-		const current = cache;
-		const { rows, shown } = source();
-		current?.setDisplayedRows(shown ? rows.map((row) => Number(row.id)) : []);
+		const current = active?.cache;
+		const { rows, shown, api, mode } = source();
+		const ids = shown ? rows.map((row) => Number(row.id)) : [];
+		current?.setDisplayedRows(ids);
+		// A different reader can supply fresh cached data without a write to notify the grid.
+		if (current && api && !api.isDestroyed() && shown) untrack(() => refreshPlanRows(api, ids, mode));
 	});
 
-	function refreshRows(ids: number[]): void {
-		const { api, mode } = source();
-		if (api) refreshPlanRows(api, ids, mode);
-	}
+	return {
+		modelUpdated() {
+			modelRevision++;
+		},
+		get spreadsheetReady() {
+			const { shown, api } = source();
+			const viewerId = getViewerId();
+			if (!shown || viewerId === null) return true;
+			if (!api || api.isDestroyed() || !active || active.viewerId !== viewerId) return false;
+			// Both the set of displayed rows and the cache can change without a new list response.
+			modelRevision;
+			cacheRevision;
+			const { cache } = active;
+			let ready = true;
+			api.forEachNodeAfterFilterAndSort(({ data }) => {
+				if (data && cache.read(Number(data.id)) === undefined) ready = false;
+			});
+			return ready;
+		},
+	};
 }

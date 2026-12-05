@@ -303,10 +303,11 @@
 	);
 	const list = useLibraryList(() => view.params);
 	const rowData = $derived(list.rows);
-	usePlanTodos(() => ({ shown: view.planShown(layoutVersion, cardMode), rows: rowData, api: gridApi, mode }));
+	const planTodos = usePlanTodos(
+		() => ({ shown: view.planShown(layoutVersion, cardMode), rows: rowData, api: gridApi, mode }),
+		() => currentUserId,
+	);
 	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
-	// A deep-linked item (`?open=<id>`, e.g. from a "Go to" toast or a verse jump) is
-	// often not on the loaded page — fetch just that row so the modal can still open.
 	const detailsFallbackQuery = useContentDetails(
 		() => detailsModalContentId,
 		() => detailsModalRow === null && !list.isPending,
@@ -324,8 +325,7 @@
 		goto(search ? `?${search}` : page.url.pathname, { replace: true, reset: false });
 	});
 	const totalCount = $derived(list.totalCount);
-	// The grid reports its displayed (post-filter) row count through onModelUpdated, which also
-	// fires when row data is replaced under an active filter; the count is cleared on grid teardown.
+	// onModelUpdated tracks the post-filter row count until the grid is torn down.
 	$effect(() => {
 		rowData;
 		hover.close(); // AG Grid recycles cell DOM; a stale anchor would mislead
@@ -486,10 +486,10 @@
 		doesExternalFilterPass: (node) => (personFilter && node.data ? rowMatchesPerson(node.data, personFilter) : false),
 		onModelUpdated: (event) => {
 			displayedRowCount = event.api.getDisplayedRowCount();
+			planTodos.modelUpdated();
 		},
 		onFilterChanged: (event: FilterChangedEvent) => {
 			hover.close();
-			displayedRowCount = event.api.getDisplayedRowCount();
 			// The view state shows the model at once and writes it to the URL after a short debounce.
 			view.gridFilterChanged(event.api.getFilterModel());
 		},
@@ -771,6 +771,7 @@
 			{#if !cardMode}
 				<ExportMenu
 					disabled={exportDisabled}
+					spreadsheetDisabled={!planTodos.spreadsheetReady}
 					onDownloadCsv={exporter.downloadCsv}
 					onCopy={exporter.copy}
 					onPrintAsSeen={exporter.printAsSeen}
