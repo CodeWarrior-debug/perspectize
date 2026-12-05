@@ -85,7 +85,8 @@ export const itemColumn: LibraryColumn = {
 		filterValueGetter: (params) => params.data?.name ?? '',
 		cellRenderer: libraryItemCellRenderer,
 		cellStyle: { padding: 0 },
-		headerTooltip: 'Video title and thumbnail from YouTube API',
+		// Item is shown in every view and holds every content type, so the header names no source.
+		headerTooltip: 'Title and thumbnail of each item',
 	},
 };
 
