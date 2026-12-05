@@ -17,7 +17,9 @@
  *                      `[data-testid="plan-card-list"] li`), i.e. ms since navigation start.
  *   Runs are paced (6 s apart) to stay under the backend's per-IP rate limit; a run that saw a
  *   429 or failed to show rows is discarded and redone after 30 s (up to 4 attempts). A full
- *   6-view x 5-run pass takes about 5 minutes.
+ *   6-view x 5-run pass takes about 5 minutes. A run with no finished response for the view's
+ *   table operation (Library: ListContent, Plan: UserTodos) stops the script with an error
+ *   instead of reporting 0 bytes. `require()`-ing the file exports the pure helpers and runs nothing.
  *
  * INPUTS
  *   --base <url>   frontend origin, e.g. http://localhost:5173 (required)
@@ -47,13 +49,15 @@ const COLUMN_KEYS = ['perspectize:activityColumns:v1', 'perspectize:planColumns:
 const MEASURED_OPS = new Set(['ListContent', 'UserTodos']);
 const ROW_SELECTOR = '.ag-row, [data-testid="activity-card-list"] > div, [data-testid="plan-card-list"] li';
 const PHONE = { width: 375, height: 812, deviceScaleFactor: 3, mobile: true };
+// `op` is the table's GraphQL operation. A run where no response for it finished fails, so a
+// renamed or unnamed operation can't show up as `bytes: 0` (a false 100% saving).
 const VIEWS = [
-	{ view: 'library-youtube', path: '/content-library?f.type=youtube' },
-	{ view: 'library-book', path: '/content-library?f.type=book' },
-	{ view: 'library-all', path: '/content-library' },
-	{ view: 'plan', path: '/plan' },
-	{ view: 'library-youtube-phone', path: '/content-library?f.type=youtube', phone: true },
-	{ view: 'plan-phone', path: '/plan', phone: true },
+	{ view: 'library-youtube', path: '/content-library?f.type=youtube', op: 'ListContent' },
+	{ view: 'library-book', path: '/content-library?f.type=book', op: 'ListContent' },
+	{ view: 'library-all', path: '/content-library', op: 'ListContent' },
+	{ view: 'plan', path: '/plan', op: 'UserTodos' },
+	{ view: 'library-youtube-phone', path: '/content-library?f.type=youtube', op: 'ListContent', phone: true },
+	{ view: 'plan-phone', path: '/plan', op: 'UserTodos', phone: true },
 ];
 const DEBUG = process.env.MEASURE_DEBUG === '1';
 const FIRST_ROWS_TIMEOUT_MS = 30000;
@@ -151,7 +155,24 @@ const FIRST_ROWS_PROBE = `(() => {
 	obs.observe(document, { childList: true, subtree: true });
 })();`;
 
-async function measureOnce(cdp, url) {
+/**
+ * Throws when no response for the view's expected operation finished during the run.
+ * `finishedOps` is the operation names (null when unparseable) of the GraphQL POSTs that finished.
+ * The error is marked `fatal`: a missing operation is not transient, so it is not retried.
+ */
+function assertExpectedOp(finishedOps, expectedOp, url) {
+	if (finishedOps.includes(expectedOp)) return;
+	const seen = finishedOps.map((op) => op ?? '<unnamed>').join(', ') || 'none';
+	const err = new Error(
+		`no finished ${expectedOp} response at ${url}; GraphQL operations seen: ${seen}. ` +
+			'The table query was renamed, split or sent without an operation name: fix the query or the script, bytes would read 0.',
+	);
+	err.fatal = true;
+	throw err;
+}
+
+async function measureOnce(cdp, url, expectedOp) {
+	const finishedOps = [];
 	const requests = new Map(); // requestId -> { op, ts }
 	let docTs = null;
 	let bytes = 0;
@@ -177,6 +198,7 @@ async function measureOnce(cdp, url) {
 			lastActivity = Date.now();
 			const r = requests.get(p.requestId);
 			if (DEBUG && r) console.error(`  [graphql] ${r.op} ${method === 'Network.loadingFinished' ? `${p.encodedDataLength} B` : p.errorText} at ${Math.round((p.timestamp - docTs) * 1000)} ms`);
+			if (r && method === 'Network.loadingFinished') finishedOps.push(r.op);
 			if (r && method === 'Network.loadingFinished' && MEASURED_OPS.has(r.op)) bytes += p.encodedDataLength;
 		} else if (method === 'Network.responseReceived' || method === 'Network.dataReceived') {
 			lastActivity = Date.now();
@@ -206,6 +228,7 @@ async function measureOnce(cdp, url) {
 		const cutoff = docTs + firstRowsMs / 1000;
 		const graphqlRequests = [...requests.values()].filter((r) => r.ts <= cutoff).length;
 		if (rateLimited) throw new Error(`${rateLimited} GraphQL request(s) got 429 (backend rate limit)`);
+		assertExpectedOp(finishedOps, expectedOp, url);
 		return { bytes, firstRowsMs: Math.round(firstRowsMs), graphqlRequests };
 	} finally {
 		off();
@@ -216,6 +239,12 @@ function median(values) {
 	const s = [...values].sort((a, b) => a - b);
 	const mid = Math.floor(s.length / 2);
 	return s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2);
+}
+
+// Loaded with require() (checks of the pure helpers), it exports them and runs nothing.
+if (require.main !== module) {
+	module.exports = { assertExpectedOp, operationName, median, VIEWS };
+	return;
 }
 
 (async () => {
@@ -252,8 +281,9 @@ function median(values) {
 					for (let attempt = 1; !run; attempt++) {
 						await sleep(RUN_GAP_MS);
 						try {
-							run = await measureOnce(cdp, `${args.base}${v.path}`);
+							run = await measureOnce(cdp, `${args.base}${v.path}`, v.op);
 						} catch (e) {
+							if (e.fatal) throw e;
 							// A rate-limited run, or a page that showed its load error (seen when
 							// UserTodos got a 429), is redone after a pause; repeated failure is real.
 							if (attempt >= MAX_ATTEMPTS) throw e;
