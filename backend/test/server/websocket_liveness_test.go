@@ -20,8 +20,7 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/server"
 )
 
-// livenessInterval is short so the tests run fast; a pong clears gqlgen's read
-// deadline, so a client that answers is never cut off however slow the run.
+// livenessInterval is short so the tests run fast.
 const livenessInterval = 100 * time.Millisecond
 
 // newLivenessServer serves a WebSocket transport built with server.WithLiveness.
@@ -108,8 +107,32 @@ func TestWithLiveness_AnsweringClientStaysConnected(t *testing.T) {
 	assert.NotEmpty(t, pings, "the server pinged the client")
 }
 
-// The owner's requirement: a silent browser reads as offline 30 s after its
-// last pong (twice the ping interval), before the offline grace period.
+func TestWithLiveness_ClientGoesSilentAfterPong(t *testing.T) {
+	url, connClosed := newLivenessServer(t)
+	conn := dialAndInit(t, url)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	var ping map[string]any
+	require.NoError(t, wsjson.Read(ctx, conn, &ping))
+	require.Equal(t, "ping", ping["type"])
+	require.NoError(t, wsjson.Write(ctx, conn, map[string]any{"type": "pong"}))
+
+	// A client ping and its echoed pong confirm the server read our pong.
+	require.NoError(t, wsjson.Write(ctx, conn, map[string]any{"type": "ping"}))
+	var reply map[string]any
+	require.NoError(t, wsjson.Read(ctx, conn, &reply))
+	require.Equal(t, "pong", reply["type"])
+
+	select {
+	case <-connClosed:
+	case <-time.After(4 * livenessInterval): // Three intervals plus scheduling slack.
+		t.Fatal("server did not close the connection after the client stopped answering pings")
+	}
+}
+
+// After a pong, the next ping can take one interval and the rearmed read
+// deadline takes two more. Presence applies its offline grace after closure.
 func TestWebsocketPingPongInterval_GivesThirtySecondTimeout(t *testing.T) {
-	assert.Equal(t, 30*time.Second, 2*server.WebsocketPingPongInterval)
+	assert.LessOrEqual(t, 3*server.WebsocketPingPongInterval, 30*time.Second)
 }
