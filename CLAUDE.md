@@ -39,6 +39,8 @@
 
 ## Coding Conventions
 
+**Repo-wide standards** (dead code: a function or export is live only with a non-test caller) are in [CODING_STANDARDS.md](CODING_STANDARDS.md).
+
 **zsh traps:** quote globs and `?` in `gh api` paths, and use `${=VAR}` to split a variable ([details](.docs/LOCAL_DEVELOPMENT.md#zsh-shell-traps)).
 
 **Learning comments:** mark temporary explanatory comments with `*TEMP*` (e.g. `// *TEMP* - defer runs after function returns`) for easy grep/removal.
