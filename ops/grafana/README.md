@@ -72,8 +72,8 @@ provisioning, so use one of these options:
   1. Alerting → Alert rules → New alert rule. Paste query A's PromQL from the YAML and
      pick the Cloud Prometheus datasource.
   2. Add reduce B (Last, "Drop non-numeric values") and threshold C (the rule's value in
-     the YAML). Set the rule's pending period, no-data → OK, and folder/group
-     `Perspectize` / `perspectize-api`.
+     the YAML). Set the rule's pending period, no-data → OK, folder `Perspectize` and
+     the rule's group (`perspectize-api` or `perspectize-source-data`).
   3. Then More → Export → YAML, and commit the export over `alerts/perspectize-alerts.yaml`.
 - **Provisioning HTTP API:** replace `datasourceUid: prometheus` with the Cloud uid.
   Find it under Connections → Data sources → the Prometheus datasource, where it's the
@@ -92,3 +92,10 @@ built-in rules, and routing the default to email would send their alerts too.
 Contact points and recipient addresses stay in Grafana, not in this repo. If you export
 a rule over the YAML, remove its `notification_settings` block, because the local stack
 has no contact point of that name.
+
+In the Perspectize Grafana Cloud stack, the Prometheus datasource uid is `grafanacloud-prom`,
+the folder uid is `perspectize`, and the contact point is `Perspectize email`.
+
+The `perspectize-source-data` group (sweep failed, no successful sweep in 26h) follows the same
+rules. Its runbook and alert path are in
+[.docs/OBSERVABILITY.md](../../.docs/OBSERVABILITY.md#source-data-sweep).

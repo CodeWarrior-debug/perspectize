@@ -29,14 +29,30 @@ type Config struct {
 
 	// SourceDataMaxAgeDays is how old fetched source counts (YouTube views,
 	// likes, comments) may get before they are hidden and swept. 0 (unset) means
-	// the domain default. Set via SOURCE_DATA_MAX_AGE_DAYS.
+	// the domain default (domain.DefaultSourceDataMaxAgeDays, 28 days). A value
+	// from 1 to MaxSourceDataMaxAgeDays is used as given; anything else leaves it
+	// unset. Set via SOURCE_DATA_MAX_AGE_DAYS.
 	SourceDataMaxAgeDays int `json:"source_data_max_age_days"`
 
-	// SourceDataSweepHours is how often the scheduled sweep clears counts older
-	// than SourceDataMaxAgeDays. 0 (the default) disables the schedule; the
-	// admin purgeSourceData mutation still works. Set via SOURCE_DATA_SWEEP_HOURS.
-	SourceDataSweepHours int `json:"source_data_sweep_hours"`
+	// SourceDataSweepEnabled turns on the daily sweep that clears counts older
+	// than SourceDataMaxAgeDays. Off by default, because the sweep deletes data;
+	// the admin runSourceDataSweep mutation works either way. Set via
+	// SOURCE_DATA_SWEEP_ENABLED (true/false).
+	SourceDataSweepEnabled bool `json:"source_data_sweep_enabled"`
+
+	// SourceDataSweepHourUTC is the UTC hour (0-23) the daily sweep runs at.
+	// Default 8, which is 3 AM US Eastern in winter (4 AM in summer; it does
+	// not follow daylight saving). Set via SOURCE_DATA_SWEEP_HOUR_UTC.
+	SourceDataSweepHourUTC int `json:"source_data_sweep_hour_utc"`
 }
+
+// DefaultSourceDataSweepHourUTC is 3 AM US Eastern Standard Time.
+const DefaultSourceDataSweepHourUTC = 8
+
+// MaxSourceDataMaxAgeDays bounds SOURCE_DATA_MAX_AGE_DAYS (ten years). A value
+// near 200000 days overflows time.Duration to a negative window, which would
+// hide every count and fail every sweep.
+const MaxSourceDataMaxAgeDays = 3650
 
 // DefaultMessageRetentionSweepMinutes is the sweep cadence when retention is
 // enabled but MESSAGE_RETENTION_SWEEP_MINUTES is unset or invalid.
@@ -164,13 +180,23 @@ func Load(configPath string) (*Config, error) {
 	// Unset leaves 0, which keeps the domain's default window (config does not
 	// import the domain, so the default lives in one place).
 	if v := os.Getenv("SOURCE_DATA_MAX_AGE_DAYS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= MaxSourceDataMaxAgeDays {
 			cfg.SourceDataMaxAgeDays = n
 		}
 	}
-	if v := os.Getenv("SOURCE_DATA_SWEEP_HOURS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			cfg.SourceDataSweepHours = n
+	// Only a value strconv.ParseBool reads as true enables the sweep; anything
+	// else (unset, "no", a typo) leaves it off. main logs which state it chose.
+	if v := os.Getenv("SOURCE_DATA_SWEEP_ENABLED"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.SourceDataSweepEnabled = b
+		}
+	}
+	// 0 is a valid hour (midnight UTC), so parse directly instead of treating 0
+	// as unset.
+	cfg.SourceDataSweepHourUTC = DefaultSourceDataSweepHourUTC
+	if v := os.Getenv("SOURCE_DATA_SWEEP_HOUR_UTC"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 23 {
+			cfg.SourceDataSweepHourUTC = n
 		}
 	}
 
