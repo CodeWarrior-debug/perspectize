@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strconv"
+	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/model"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
@@ -52,11 +53,37 @@ func applyYouTubeFields(m *model.Content, c *domain.Content) {
 			m.Description = &item.Snippet.Description
 		}
 
-		// Extract statistics — empty strings from YouTube API default to 0
+		// Past the retention window (or already cleared) the counts stay null so a
+		// missing number never reads as 0; the response the client also receives
+		// loses its statistics too.
+		if isYouTubeContent(c.ContentType) &&
+			domain.YouTubeStatisticsExpired(c.Response, c.CreatedAt, time.Now(), domain.SourceDataMaxAge()) {
+			m.SourceDataExpired = true
+			stripExpiredStatistics(m.Response)
+			return
+		}
+
+		// Extract statistics; a count the response leaves empty stays nil
 		stats := item.Statistics
 		m.ViewCount = parseStatCount(stats.ViewCount, "viewCount", c.ID)
 		m.LikeCount = parseStatCount(stats.LikeCount, "likeCount", c.ID)
 		m.CommentCount = parseStatCount(stats.CommentCount, "commentCount", c.ID)
+	}
+}
+
+func isYouTubeContent(t domain.ContentType) bool {
+	return t == domain.ContentTypeYouTubeVideo || t == ""
+}
+
+// stripExpiredStatistics removes items[0].statistics from the response map the
+// client receives.
+func stripExpiredStatistics(response map[string]interface{}) {
+	items, ok := response["items"].([]interface{})
+	if !ok || len(items) == 0 {
+		return
+	}
+	if first, ok := items[0].(map[string]interface{}); ok {
+		delete(first, "statistics")
 	}
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/web/handlers"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/assembly"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/config"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/services"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/server"
 	"github.com/CodeWarrior-debug/perspectize/backend/pkg/database"
@@ -264,6 +265,18 @@ func main() {
 			"interval_minutes", cfg.MessageRetentionSweepMinutes)
 	}
 
+	// Source-data retention: the window applies to every read; the scheduled
+	// sweep that deletes expired counts is opt-in (SOURCE_DATA_SWEEP_HOURS > 0).
+	domain.SetSourceDataMaxAgeDays(cfg.SourceDataMaxAgeDays) // 0 (unset) keeps the domain default
+	sourceDataMaxAgeDays := int(domain.SourceDataMaxAge() / (24 * time.Hour))
+	sourceDataRetention := services.NewSourceDataRetention(postgres.NewGormSourceDataRepository(db))
+	if cfg.SourceDataSweepHours > 0 {
+		go sourceDataRetention.Run(listenerCtx, sourceDataMaxAgeDays,
+			time.Duration(cfg.SourceDataSweepHours)*time.Hour)
+		slog.Info("source data sweep enabled",
+			"max_age_days", sourceDataMaxAgeDays, "interval_hours", cfg.SourceDataSweepHours)
+	}
+
 	// Identity resolution: the one place a verified Clerk identity becomes a
 	// local user.
 	identity := services.NewIdentityResolver(userRepo, ext.ClerkDirectory)
@@ -279,6 +292,7 @@ func main() {
 		UserTodoService:     userTodoService,
 		MessagingService:    messagingService,
 		ImportService:       importService,
+		SourceData:          sourceDataRetention,
 		Identity:            identity,
 		ThreadRepo:          threadRepo,
 		Hub:                 hub,
