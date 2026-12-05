@@ -32,7 +32,9 @@ var allEventKinds = []EventKind{
 	KindStreamReset,
 }
 
-// AllEventKinds returns a copy of the known event kinds.
+// AllEventKinds returns a copy of the known event kinds. Only tests call it: the
+// hub route test sends every kind through the hub, so a kind declared here
+// without a route fails it.
 func AllEventKinds() []EventKind { return slices.Clone(allEventKinds) }
 
 // Known reports whether k is one of the declared kinds. The zero value is not.

@@ -62,7 +62,7 @@ Because the inbox stream is mounted in the root layout, **a signed-in, active us
 - **Tracker** (`realtime/presence.go`): per-process connection counts and pending offline timers per user. The count entry is removed on the last disconnect.
 - **Session** (`realtime/presence_session.go`, `RunPresenceSession`): started by `InitFunc` for every authenticated socket, including a socket that only carries an import stream.
   - First connection → `PRESENCE_CHANGED` / `ONLINE`. For each presence change, `publishPresence` requests at most 100 threads and sends one event per returned thread.
-  - Last connection closes → schedule `OFFLINE` after a 15 s grace (`DefaultPresenceConfig().OfflineGrace`). A reconnect cancels the pending timer; the next last disconnect starts a full grace period.
+  - Last connection closes → schedule `OFFLINE` after a 15 s grace (`DefaultPresenceConfig().OfflineGrace`). A reconnect cancels the pending timer; the next last disconnect starts a full grace period. The grace absorbs reloads, reconnects and redeploys.
 
 <!-- /coderabbit-ai-generated:v1 -->
 - **Heartbeat: WebSocket ping/pong** (`server/websocket_liveness.go`). The server pings every 10 s (`WebsocketPingPongInterval`). In gqlgen a pong clears the socket's read deadline, and the next ping sets it again to twice the interval. So a client that stops answering is closed 20 to 30 s after it went silent, at most three intervals after its last pong. Closing the socket ends the session as above. The `graphql-ws` client answers pings itself. This is what catches a browser that vanished without closing its socket (laptop asleep, lost network).
