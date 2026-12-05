@@ -2,7 +2,6 @@ import { descriptorFor } from '#lib/contentTypes/registry.js';
 import type { LengthDisplay } from '#lib/queries/content/index.js';
 import { EMPTY_VALUE } from './emptyValue';
 export * from './movieFormatting';
-
 export { EMPTY_VALUE };
 
 /**
@@ -20,7 +19,6 @@ export function formatDuration(length: number | null, lengthUnits: string | null
 	return `${length} ${lengthUnits}`;
 }
 
-/** h:mm from seconds, for lengths a source reports to the minute (142 min -> "2:22", 45 -> "0:45"). */
 export function formatDurationMinutes(seconds: number): string {
 	const totalMinutes = Math.round(seconds / 60);
 	return `${Math.floor(totalMinutes / 60)}:${(totalMinutes % 60).toString().padStart(2, '0')}`;

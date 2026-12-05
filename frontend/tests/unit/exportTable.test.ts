@@ -34,7 +34,20 @@ function row(overrides: Partial<ContentItem> = {}): ContentItem {
 
 describe('column id constants', () => {
 	it('lists the renderer-only and excluded columns', () => {
-		expect([...RENDERED_TEXT_COLIDS].sort()).toEqual(['author', 'cast', 'category', 'item', 'webLabels', 'webRoles']);
+		expect([...RENDERED_TEXT_COLIDS].sort()).toEqual([
+			'author',
+			'cast',
+			'category',
+			'item',
+			'planAction',
+			'planDue',
+			'planList',
+			'planPercent',
+			'planPriority',
+			'planStatus',
+			'webLabels',
+			'webRoles',
+		]);
 		expect([...EXPORT_EXCLUDED_COLIDS]).toEqual(['perspectize']);
 	});
 });

@@ -1,5 +1,10 @@
 import { gql } from 'graphql-request';
 
+/**
+ * The Activity list. Viewer-free: it selects no per-viewer field, so the route prefetch
+ * (routes/content-library/+page.ts) can fill it anonymously. The viewer's plan todos come from
+ * myTodosByContent (queries/userTodos/myTodosByContent.ts), keyed per content row.
+ */
 export const LIST_CONTENT = gql`
 	query ListContent(
 		$first: Int

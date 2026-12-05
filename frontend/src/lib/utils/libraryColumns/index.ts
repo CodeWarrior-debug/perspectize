@@ -52,6 +52,7 @@ import {
 	webRolesColumn,
 	webAuthorColumn,
 } from './columnsBookWeb';
+import { planColumns } from './columnsPlan';
 import { webLabelsColumn } from './columnsWebLabels';
 import {
 	createdAtColumn,
@@ -78,6 +79,7 @@ export const LIBRARY_COLUMNS: readonly LibraryColumn[] = [
 	myQualityColumn,
 	myImportanceColumn,
 	myAgreementColumn,
+	...planColumns,
 	genreColumn,
 	ratedColumn,
 	castColumn,
@@ -132,6 +134,12 @@ const GRID_ORDER: readonly string[] = [
 	'myQuality',
 	'myImportance',
 	'myAgreement',
+	'planAction',
+	'planPriority',
+	'planStatus',
+	'planPercent',
+	'planDue',
+	'planList',
 	'genre',
 	'rated',
 	'cast',

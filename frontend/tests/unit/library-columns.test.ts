@@ -260,7 +260,20 @@ describe('client-side rows', () => {
 
 describe('exports', () => {
 	it('reads renderer-only columns from the row, and excludes the perspective control', () => {
-		expect([...RENDERED_TEXT_COLIDS].sort()).toEqual(['author', 'cast', 'category', 'item', 'webLabels', 'webRoles']);
+		expect([...RENDERED_TEXT_COLIDS].sort()).toEqual([
+			'author',
+			'cast',
+			'category',
+			'item',
+			'planAction',
+			'planDue',
+			'planList',
+			'planPercent',
+			'planPriority',
+			'planStatus',
+			'webLabels',
+			'webRoles',
+		]);
 		expect([...EXPORT_EXCLUDED_COLIDS]).toEqual(['perspectize']);
 	});
 
@@ -295,6 +308,12 @@ describe('grid column order', () => {
 			'myQuality',
 			'myImportance',
 			'myAgreement',
+			'planAction',
+			'planPriority',
+			'planStatus',
+			'planPercent',
+			'planDue',
+			'planList',
 			'genre',
 			'rated',
 			'cast',

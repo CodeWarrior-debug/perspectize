@@ -128,6 +128,14 @@ export const queryKeys = {
 		todoLists: (userId: number | null) => [...queryKeys.userTodos.todoListsAll(), { userId }] as const,
 	},
 
+	// The viewer's plan todos on one Activity row (myTodosByContent, filled in batches by planTodoCache.ts).
+	// Top-level, not under `userTodos.all()`, so the Plan's own list invalidations leave these entries alone;
+	// only a todo mutation on that row evicts one (invalidateMyTodosForContents).
+	myTodosByContent: {
+		all: () => [...queryKeys.all, 'myTodosByContent'] as const,
+		entry: (viewerId: number, contentId: number) => [...queryKeys.myTodosByContent.all(), viewerId, contentId] as const,
+	},
+
 	// Import staging. `detail(id)` is one import's sheet (job + every row);
 	// `itemDetails(id)` is one row's lazily loaded description/chapters/tags.
 	imports: {

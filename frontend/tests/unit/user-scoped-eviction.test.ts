@@ -72,6 +72,10 @@ const SCOPE: Record<string, Scope> = {
 	'perspectives.details': 'scoped',
 	'perspectives.detail': 'scoped',
 
+	// The viewer's plan todos per row: viewer-keyed, and private rows of the viewer, so an account change evicts them.
+	'myTodosByContent.all': 'scoped',
+	'myTodosByContent.entry': 'scoped',
+
 	'userTodos.all': 'scoped',
 	'userTodos.lists': 'scoped',
 	'userTodos.list': 'scoped',
