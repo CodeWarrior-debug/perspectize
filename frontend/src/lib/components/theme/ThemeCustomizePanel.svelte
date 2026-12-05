@@ -207,7 +207,7 @@
 						onblur={() => handleColorBlur(row.key)}
 						aria-label="{row.label} value ({unit})"
 						aria-invalid={invalidRows[row.key] === true}
-						class="h-7 w-36 shrink-0 font-mono text-xs"
+						class="h-7 w-[calc(24ch+1.5rem+2px)] max-w-[60%] shrink-0 font-mono text-xs"
 					/>
 				</div>
 				{#if openRow === row.key}

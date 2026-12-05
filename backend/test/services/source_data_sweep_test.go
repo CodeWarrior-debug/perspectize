@@ -2,7 +2,6 @@ package services_test
 
 import (
 	"context"
-	"database/sql/driver"
 	"errors"
 	"sync"
 	"testing"
@@ -10,8 +9,6 @@ import (
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/services"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/perf/querycount"
-	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -40,18 +37,47 @@ func (f *fakeRecorder) got() []recordedSweep {
 	return append([]recordedSweep(nil), f.calls...)
 }
 
-// cutoffAround matches the UPDATE's time argument: "now minus days", give or
-// take a minute for test run time.
-type cutoffAround struct{ days int }
+type clearResult struct {
+	rows int64
+	err  error
+}
 
-func (c cutoffAround) Match(v driver.Value) bool {
-	got, ok := v.(time.Time)
-	if !ok {
-		return false
+// scriptedRepo answers ClearOlderThan from a queue (zero rows and no error once
+// the queue is empty), records every call, and fails a call made with a
+// cancelled context the way a database driver does.
+type scriptedRepo struct {
+	mu      sync.Mutex
+	results []clearResult
+	calls   []fakeClearCall
+}
+
+func (r *scriptedRepo) ClearOlderThan(ctx context.Context, target domain.SourceDataTarget, cutoff time.Time) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls = append(r.calls, fakeClearCall{target, cutoff})
+	if err := ctx.Err(); err != nil {
+		return 0, err
 	}
-	want := time.Now().Add(-time.Duration(c.days) * 24 * time.Hour)
-	d := got.Sub(want)
-	return d > -time.Minute && d < time.Minute
+	if len(r.results) == 0 {
+		return 0, nil
+	}
+	next := r.results[0]
+	r.results = r.results[1:]
+	return next.rows, next.err
+}
+
+func (r *scriptedRepo) got() []fakeClearCall {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]fakeClearCall(nil), r.calls...)
+}
+
+// assertCutoff checks a call cleared data older than days days, give or take a
+// minute for test run time.
+func assertCutoff(t *testing.T, call fakeClearCall, days int) {
+	t.Helper()
+	assert.Equal(t, domain.SourceDataTargetYouTubeStatistics, call.target)
+	assert.WithinDuration(t, time.Now().Add(-time.Duration(days)*24*time.Hour), call.cutoff, time.Minute)
 }
 
 // withMaxAgeDays sets the process-wide retention window for one test.
@@ -71,31 +97,27 @@ func TestDefaultRetentionWindowIs28FullDays(t *testing.T) {
 func TestSweep_UsesTheConfiguredWindowAndRecordsSuccess(t *testing.T) {
 	for _, days := range []int{28, 14} { // 28 is the default; 14 proves it follows the variable
 		withMaxAgeDays(t, days)
-		db, mock := newSweeperMockDB(t)
+		repo := &scriptedRepo{results: []clearResult{{rows: 3}}}
 		rec := &fakeRecorder{}
-		svc := services.NewSourceDataRetention(db, rec)
-
-		mock.ExpectExec(`UPDATE content`).WithArgs(cutoffAround{days}).WillReturnResult(sqlmock.NewResult(0, 3))
-		counter := querycount.Attach(t, db)
+		svc := services.NewSourceDataRetention(repo, rec)
 
 		res, err := svc.Sweep(context.Background(), services.SweepTriggerSchedule)
 		require.NoError(t, err)
 		assert.EqualValues(t, 3, res.RowsCleared)
 		assert.Equal(t, days, res.MaxAgeDays)
 		assert.Equal(t, []recordedSweep{{"schedule", true, 3}}, rec.got())
-		counter.AssertExactly(t, 1) // one UPDATE however many rows qualify
-		require.NoError(t, mock.ExpectationsWereMet())
+		calls := repo.got()
+		require.Len(t, calls, 1, "one statement however many rows qualify")
+		assertCutoff(t, calls[0], days)
 	}
 }
 
 func TestSweep_RecordsAFailureAndReturnsTheError(t *testing.T) {
 	withMaxAgeDays(t, 28)
-	db, mock := newSweeperMockDB(t)
-	rec := &fakeRecorder{}
-	svc := services.NewSourceDataRetention(db, rec)
-
 	boom := errors.New("connection reset")
-	mock.ExpectExec(`UPDATE content`).WillReturnError(boom)
+	repo := &scriptedRepo{results: []clearResult{{err: boom}}}
+	rec := &fakeRecorder{}
+	svc := services.NewSourceDataRetention(repo, rec)
 
 	res, err := svc.Sweep(context.Background(), services.SweepTriggerManual)
 	require.ErrorIs(t, err, boom)
@@ -107,9 +129,8 @@ func TestSweep_AnInterruptedRunIsNotRecordedAsAFailure(t *testing.T) {
 	// A deploy (SIGTERM) or a dropped admin request cancels the context. That
 	// must not count as a failed sweep, or every deploy mid-sweep would page.
 	withMaxAgeDays(t, 28)
-	db, _ := newSweeperMockDB(t)
 	rec := &fakeRecorder{}
-	svc := services.NewSourceDataRetention(db, rec)
+	svc := services.NewSourceDataRetention(&scriptedRepo{}, rec)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -120,34 +141,31 @@ func TestSweep_AnInterruptedRunIsNotRecordedAsAFailure(t *testing.T) {
 
 func TestSweep_WorksWithoutARecorder(t *testing.T) {
 	withMaxAgeDays(t, 28)
-	db, mock := newSweeperMockDB(t)
-	svc := services.NewSourceDataRetention(db, nil)
-	mock.ExpectExec(`UPDATE content`).WillReturnResult(sqlmock.NewResult(0, 0))
+	svc := services.NewSourceDataRetention(&scriptedRepo{}, nil)
 
 	res, err := svc.Sweep(context.Background(), services.SweepTriggerSchedule)
 	require.NoError(t, err)
 	assert.EqualValues(t, 0, res.RowsCleared)
 }
 
-func TestRunSweep_RefusesNonAdminsWithoutTouchingTheDatabase(t *testing.T) {
-	db, mock := newSweeperMockDB(t) // no expectations: any SQL fails the test
+func TestRunSweep_RefusesNonAdminsWithoutTouchingTheRepository(t *testing.T) {
+	repo := &scriptedRepo{}
 	rec := &fakeRecorder{}
-	svc := services.NewSourceDataRetention(db, rec)
+	svc := services.NewSourceDataRetention(repo, rec)
 
 	for _, actor := range []*domain.AuthenticatedUser{nil, {ID: 1, Role: domain.UserRoleDefault}} {
 		_, err := svc.RunSweep(context.Background(), actor)
 		assert.ErrorIs(t, err, domain.ErrForbidden)
 	}
 	assert.Empty(t, rec.got())
-	require.NoError(t, mock.ExpectationsWereMet())
+	assert.Empty(t, repo.got())
 }
 
 func TestRunSweep_RunsTheSameSweepAsTheScheduleWithAManualTrigger(t *testing.T) {
 	withMaxAgeDays(t, 28)
-	db, mock := newSweeperMockDB(t)
+	repo := &scriptedRepo{results: []clearResult{{rows: 5}}}
 	rec := &fakeRecorder{}
-	svc := services.NewSourceDataRetention(db, rec)
-	mock.ExpectExec(`UPDATE content`).WithArgs(cutoffAround{28}).WillReturnResult(sqlmock.NewResult(0, 5))
+	svc := services.NewSourceDataRetention(repo, rec)
 
 	admin := &domain.AuthenticatedUser{ID: 1, Role: domain.UserRoleAdmin}
 	res, err := svc.RunSweep(context.Background(), admin)
@@ -155,15 +173,16 @@ func TestRunSweep_RunsTheSameSweepAsTheScheduleWithAManualTrigger(t *testing.T) 
 	assert.EqualValues(t, 5, res.RowsCleared)
 	assert.Equal(t, 28, res.MaxAgeDays)
 	assert.Equal(t, []recordedSweep{{"manual", true, 5}}, rec.got())
+	calls := repo.got()
+	require.Len(t, calls, 1)
+	assertCutoff(t, calls[0], 28)
 }
 
 func TestRunSchedule_SweepsOnTheScheduleWithAScheduleTrigger(t *testing.T) {
 	withMaxAgeDays(t, 28)
-	db, mock := newSweeperMockDB(t)
+	repo := &scriptedRepo{results: []clearResult{{rows: 2}, {rows: 0}}}
 	rec := &fakeRecorder{}
-	svc := services.NewSourceDataRetention(db, rec)
-	mock.ExpectExec(`UPDATE content`).WithArgs(cutoffAround{28}).WillReturnResult(sqlmock.NewResult(0, 2))
-	mock.ExpectExec(`UPDATE content`).WithArgs(cutoffAround{28}).WillReturnResult(sqlmock.NewResult(0, 0))
+	svc := services.NewSourceDataRetention(repo, rec)
 
 	clock := newFakeClock(utc(2026, 12, 5, 14, 0))
 	ctx, cancel := context.WithCancel(context.Background())
@@ -186,16 +205,14 @@ func TestRunSchedule_SweepsOnTheScheduleWithAScheduleTrigger(t *testing.T) {
 
 	cancel()
 	recv(t, done, "RunSchedule to stop after cancel")
-	require.NoError(t, mock.ExpectationsWereMet())
+	assert.Len(t, repo.got(), 2)
 }
 
 func TestRunSchedule_AFailedSweepDoesNotStopTomorrowsRun(t *testing.T) {
 	withMaxAgeDays(t, 28)
-	db, mock := newSweeperMockDB(t)
+	repo := &scriptedRepo{results: []clearResult{{err: errors.New("db down")}, {rows: 4}}}
 	rec := &fakeRecorder{}
-	svc := services.NewSourceDataRetention(db, rec)
-	mock.ExpectExec(`UPDATE content`).WillReturnError(errors.New("db down"))
-	mock.ExpectExec(`UPDATE content`).WillReturnResult(sqlmock.NewResult(0, 4))
+	svc := services.NewSourceDataRetention(repo, rec)
 
 	clock := newFakeClock(utc(2026, 12, 5, 7, 0))
 	ctx, cancel := context.WithCancel(context.Background())

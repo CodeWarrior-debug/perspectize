@@ -2,15 +2,21 @@
 
 A deterministic decision form for adding a new content type to Perspectize.
 
-Open `index.html` in a browser. Nothing is fetched, no model is called, and the
-same answers always produce the same output text — the emitted spec is pure
-string assembly over the form state.
+Open `standalone.html` in a browser (a double-click works). Nothing is fetched,
+no model is called, and the same answers always produce the same output text —
+the emitted spec is pure string assembly over the form state.
+
+`standalone.html` is generated: it is `index.html` with `dist/` bundled inline.
+`index.html` itself loads `dist/main.js` as an ES module, which browsers refuse
+from `file://`, so serve the folder to use it (`python3 -m http.server`, then
+`http://localhost:8000`).
 
 ```bash
-# Only needed if you change the TypeScript. dist/ is committed so the tool
-# works from a plain file:// open with no toolchain.
+# Only needed if you change the TypeScript. dist/ and standalone.html are
+# committed so the tool opens with no toolchain.
 npm install
-npm run build     # tsc -p tsconfig.json  →  dist/
+npm run build              # tsc → dist/, then scripts/build_standalone.mjs → standalone.html
+npm run check:standalone   # exits 1 if standalone.html is behind index.html or dist/
 ```
 
 ## Single-type view (top of the page)
@@ -29,7 +35,7 @@ that type filtered in**:
   "2h 47m"). Genres and keywords use the multi-mode checklist. A dashed footer
   in each popover shows the planner notes (source path, unit, appearance).
 - **The content details view** — click a title (or "Open … details view") for
-  a mock of `ActivityDetailsModal` built from `src/details.ts`: media, breadcrumb,
+  a mock of `ContentDetailsModal` built from `src/details.ts`: media, breadcrumb,
   tiles, sections, prev/next, TMDB attribution. Tiles have tooltips too;
   **Show field sources** annotates every value with where it comes from.
 
@@ -112,7 +118,7 @@ Sections 4–6 show the new type the way a user would meet it:
   works offline and inside a claude.ai artifact (its CSP blocks remote
   images). Re-run it after adding a sample `img`.
 - **Row details & perspective** (section 5): mockups of
-  `ActivityDetailsModal.svelte` and `PerspectivePopover.svelte`, built from
+  `ContentDetailsModal.svelte` and `PerspectivePopover.svelte`, built from
   the bindings, the type's `detailOnly` fields and the focused row. They follow
   the row fill state, so Minimum shows the sparsest details view.
 - **Add Content card** (section 6): a live input that runs `src/detect.ts`.
@@ -228,5 +234,6 @@ Two deterministic documents, copyable or downloadable:
 | `src/modal.ts` | The details-modal mock |
 | `src/detect.ts` | Mirror of the app's Add Content link detection, plus the draft's rule |
 | `src/thumbs.ts` | Generated inline thumbnails (`scripts/build_thumbs.py`) |
+| `standalone.html` | Generated single-file build (`scripts/build_standalone.mjs`, run by `npm run build`). Never hand-edit; rebuild |
 | `src/main.ts` | Form rendering and localStorage persistence |
 | `previews/<type>-activity.html` | Throwaway single-type previews, built by the `content-type-preview` skill (`.claude/skills/content-type-preview/`) from its `examples/<type>.spec.json`. Never hand-edit; rebuild |

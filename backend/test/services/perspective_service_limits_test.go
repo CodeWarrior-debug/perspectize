@@ -37,7 +37,7 @@ func TestPerspectiveCreate_LimitBoundaries(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := services.NewPerspectiveService(&mockPerspectiveRepository{}, &mockUserRepoForPerspective{})
 
-			_, err := svc.Create(context.Background(), tt.input)
+			_, err := svc.Create(context.Background(), tt.input, tt.input.UserID)
 
 			if tt.wantErr {
 				assert.ErrorIs(t, err, domain.ErrInvalidInput)

@@ -5,20 +5,13 @@ import (
 	"time"
 )
 
-// Clock is the time source RunDaily waits on. Production code passes
-// SystemClock; tests pass a fake so a run "at 3 AM" needs no sleeping.
+// Clock is the time source RunDaily waits on. The server's composition root
+// passes the real clock (cmd/server/clock.go); tests pass a fake so a run "at
+// 3 AM" needs no sleeping.
 type Clock interface {
 	Now() time.Time
 	After(d time.Duration) <-chan time.Time
 }
-
-type systemClock struct{}
-
-func (systemClock) Now() time.Time                         { return time.Now() }
-func (systemClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
-
-// SystemClock is the real clock.
-var SystemClock Clock = systemClock{}
 
 // NextDailyRun returns the first hourUTC:00:00 UTC strictly after now. A fixed
 // UTC hour never shifts with daylight saving, so a job set to 08:00 UTC runs at

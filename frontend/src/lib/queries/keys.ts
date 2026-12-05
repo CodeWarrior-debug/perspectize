@@ -30,6 +30,8 @@ export const queryKeys = {
 		// Full ContentItem row (GET_CONTENT_DETAILS) for a details modal opened on an
 		// item that isn't in the loaded Activity rows (e.g. via `?open=<id>`).
 		row: (id: string) => [...queryKeys.content.details(), 'row', id] as const,
+		// The pages filed under one WEBSITE (LIST_WEBSITE_PAGES), for its details view.
+		websitePages: (websiteId: string) => [...queryKeys.content.details(), 'website-pages', websiteId] as const,
 		// Viewer-scoped aggregates for one content (GET_CONTENT_AGGREGATES). A child of
 		// `detail(id)`, so mutations that invalidate `detail(id)` still evict it. Keyed per
 		// viewer: perspective counts and the import a row came from both resolve per viewer.
@@ -38,25 +40,44 @@ export const queryKeys = {
 		// ListComparableContent (ComparePicker.svelte) — a distinct shape/query
 		// from `list` above (adds perspectiveCount, no pagination), keyed by
 		// the debounced search term.
-		comparePicker: (search: string) => [...queryKeys.content.lists(), 'compare-picker', search] as const,
+		comparePickers: () => [...queryKeys.content.lists(), 'compare-picker'] as const,
+		comparePicker: (search: string) => [...queryKeys.content.comparePickers(), search] as const,
 		// ListContentPicker (plan/ItemPicker.svelte): keyed by the debounced search
 		// and the pressed type chips (ContentType enum values, sorted).
 		itemPicker: (search: string, types: readonly string[]) =>
 			[...queryKeys.content.lists(), 'item-picker', search, types] as const,
 		// PreviewWebPage (the Add dialog's import preview): one entry per url. Deliberately not under
 		// `lists()`, so a list invalidation after a create does not refetch the preview.
-		webPagePreview: (url: string) => [...queryKeys.content.all(), 'web-page-preview', url] as const,
+		webPagePreviews: () => [...queryKeys.content.all(), 'web-page-preview'] as const,
+		webPagePreview: (url: string) => [...queryKeys.content.webPagePreviews(), url] as const,
 		// The viewer's own claims (Declare page). Under lists() so any content-list
 		// invalidation (create/update of a claim) also marks it stale.
 		claimList: () => [...queryKeys.content.lists(), 'claims'] as const,
+		// How many rows one user added (useOwnedContentCount). Under lists() so adding
+		// content marks it stale.
+		ownedCounts: () => [...queryKeys.content.lists(), 'owned-count'] as const,
+		ownedCount: (userId: number, username: string) => [...queryKeys.content.ownedCounts(), userId, username] as const,
+		// The onboarding coach's small library read (OnboardingCoach.svelte). Under lists() so
+		// adding content marks it stale.
+		onboardingCoaches: () => [...queryKeys.content.lists(), 'onboarding-coach'] as const,
+		onboardingCoach: (userId: number) => [...queryKeys.content.onboardingCoaches(), userId] as const,
+	},
+
+	// The signed-in user (ME). Top-level, not under `all`, so the key stays `['me', clerkUserId]`;
+	// `all()` is the prefix that patches every viewer's ME entry at once.
+	me: {
+		all: () => ['me'] as const,
+		current: (clerkUserId: string | null | undefined) => [...queryKeys.me.all(), clerkUserId] as const,
 	},
 
 	bible: {
 		all: () => [...queryKeys.all, 'bible'] as const,
+		passages: () => [...queryKeys.bible.all(), 'passage'] as const,
 		passageText: (startVerseId: number, endVerseId: number) =>
-			[...queryKeys.bible.all(), 'passage', startVerseId, endVerseId] as const,
+			[...queryKeys.bible.passages(), startVerseId, endVerseId] as const,
+		interlinears: () => [...queryKeys.bible.all(), 'interlinear'] as const,
 		passageInterlinear: (startVerseId: number, endVerseId: number) =>
-			[...queryKeys.bible.all(), 'interlinear', startVerseId, endVerseId] as const,
+			[...queryKeys.bible.interlinears(), startVerseId, endVerseId] as const,
 	},
 
 	users: {
@@ -69,7 +90,8 @@ export const queryKeys = {
 
 	categories: {
 		all: () => [...queryKeys.all, 'categories'] as const,
-		search: (query: string) => [...queryKeys.categories.all(), 'search', query] as const,
+		searches: () => [...queryKeys.categories.all(), 'search'] as const,
+		search: (query: string) => [...queryKeys.categories.searches(), query] as const,
 	},
 
 	perspectives: {

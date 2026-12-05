@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
-	"gorm.io/gorm"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
 )
 
 // SweepTrigger says what started a sweep. It labels the sweep's metrics, so the
@@ -37,28 +37,15 @@ var sweepTargets = []domain.SourceDataTarget{domain.SourceDataTargetYouTubeStati
 // numbers. The daily schedule and the admin runSourceDataSweep mutation both
 // call Sweep, so there is one code path to trust.
 type SourceDataRetention struct {
-	db       *gorm.DB
+	repo     repositories.SourceDataRepository
 	now      func() time.Time
 	recorder SweepRecorder
 }
 
 // NewSourceDataRetention builds the service. recorder may be nil, in which
 // case sweeps are logged but not recorded as metrics.
-func NewSourceDataRetention(db *gorm.DB, recorder SweepRecorder) *SourceDataRetention {
-	return &SourceDataRetention{db: db, now: time.Now, recorder: recorder}
-}
-
-// purgeSQL per target. content_type is stored lowercase (the repository
-// converts to and from the domain's uppercase). Each clears the counts only, leaves updated_at alone
-// (a clear is not a refresh) and ages a row from its fetch stamp, falling back
-// to created_at when it has none.
-var purgeSQL = map[domain.SourceDataTarget]string{
-	domain.SourceDataTargetYouTubeStatistics: `
-		UPDATE content
-		SET response = response #- '{items,0,statistics}'
-		WHERE content_type IN ('youtube_video', '')
-		  AND response #> '{items,0,statistics}' IS NOT NULL
-		  AND COALESCE(NULLIF(response->>'perspectizeFetchedAt', '')::timestamptz, created_at) < ?`,
+func NewSourceDataRetention(repo repositories.SourceDataRepository, recorder SweepRecorder) *SourceDataRetention {
+	return &SourceDataRetention{repo: repo, now: time.Now, recorder: recorder}
 }
 
 // Purge is the admin-triggered entry point: it refuses anyone who is not an
@@ -71,8 +58,8 @@ func (s *SourceDataRetention) Purge(ctx context.Context, actor *domain.Authentic
 	return s.purge(ctx, target, olderThanDays)
 }
 
-// purge validates the arguments and runs the clearing statement; the scheduled
-// sweep calls it directly because it has no actor.
+// purge validates the arguments and runs the clearing statement; the sweep
+// calls it directly because the schedule has no actor.
 func (s *SourceDataRetention) purge(ctx context.Context, target domain.SourceDataTarget, olderThanDays int) (int64, error) {
 	if !target.IsValid() {
 		return 0, fmt.Errorf("%w: unknown source data target %q", domain.ErrInvalidInput, target)
@@ -81,11 +68,7 @@ func (s *SourceDataRetention) purge(ctx context.Context, target domain.SourceDat
 		return 0, fmt.Errorf("%w: olderThanDays must be at least 1", domain.ErrInvalidInput)
 	}
 	cutoff := s.now().Add(-time.Duration(olderThanDays) * 24 * time.Hour)
-	res := s.db.WithContext(ctx).Exec(purgeSQL[target], cutoff)
-	if res.Error != nil {
-		return 0, fmt.Errorf("purge source data: %w", res.Error)
-	}
-	return res.RowsAffected, nil
+	return s.repo.ClearOlderThan(ctx, target, cutoff)
 }
 
 // Sweep clears every target's stored data older than the retention window

@@ -268,7 +268,7 @@ func channelVideoToItem(v channelVideo, kind domain.ImportItemKind, position int
 	item := domain.ImportItem{
 		ExternalID:      v.ID,
 		DestinationType: domain.ContentTypeYouTubeVideo,
-		CanonicalURL:    NormalizeYouTubeURL(v.ID),
+		CanonicalURL:    domain.NormalizeYouTubeURL(v.ID),
 		Title:           v.Snippet.Title,
 		Facts: domain.ImportFacts{
 			Kind:         kind,

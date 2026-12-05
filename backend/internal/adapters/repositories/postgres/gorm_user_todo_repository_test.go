@@ -773,17 +773,20 @@ func TestGormUserTodoListRepository_Delete(t *testing.T) {
 		assertAllExpectationsMet(t, mock)
 	})
 
-	t.Run("todos still in the list block the delete as ErrInvalidInput", func(t *testing.T) {
-		db, mock := newMockDB(t)
-		mock.ExpectExec(`DELETE FROM "user_todo_lists"`).WillReturnError(&pgconn.PgError{
-			Code: "23503", ConstraintName: "user_todos_list_fk",
-		})
+	// PostgreSQL 17 reports a blocked ON DELETE RESTRICT as 23503, 18 as 23001.
+	for _, code := range []string{"23503", "23001"} {
+		t.Run("todos still in the list block the delete as ErrInvalidInput, SQLSTATE "+code, func(t *testing.T) {
+			db, mock := newMockDB(t)
+			mock.ExpectExec(`DELETE FROM "user_todo_lists"`).WillReturnError(&pgconn.PgError{
+				Code: code, ConstraintName: "user_todos_list_fk",
+			})
 
-		err := NewGormUserTodoListRepository(db).Delete(ctx, 1, 7)
-		assert.True(t, errors.Is(err, domain.ErrInvalidInput), "expected ErrInvalidInput, got %v", err)
-		assert.Contains(t, err.Error(), "list still has todos")
-		assertAllExpectationsMet(t, mock)
-	})
+			err := NewGormUserTodoListRepository(db).Delete(ctx, 1, 7)
+			assert.True(t, errors.Is(err, domain.ErrInvalidInput), "expected ErrInvalidInput, got %v", err)
+			assert.Contains(t, err.Error(), "list still has todos")
+			assertAllExpectationsMet(t, mock)
+		})
+	}
 
 	t.Run("zero rows, no row at all means ErrNotFound", func(t *testing.T) {
 		db, mock := newMockDB(t)

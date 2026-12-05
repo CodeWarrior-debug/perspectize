@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 )
 
 // Config represents the application configuration
@@ -30,9 +28,10 @@ type Config struct {
 	MessageRetentionSweepMinutes int `json:"message_retention_sweep_minutes"`
 
 	// SourceDataMaxAgeDays is how old fetched source counts (YouTube views,
-	// likes, comments) may get before they are hidden and swept. Default 28
-	// (domain.DefaultSourceDataMaxAgeDays); 1 to MaxSourceDataMaxAgeDays, anything
-	// else falls back to the default. Set via SOURCE_DATA_MAX_AGE_DAYS.
+	// likes, comments) may get before they are hidden and swept. 0 (unset) means
+	// the domain default (domain.DefaultSourceDataMaxAgeDays, 28 days). A value
+	// from 1 to MaxSourceDataMaxAgeDays is used as given; anything else leaves it
+	// unset. Set via SOURCE_DATA_MAX_AGE_DAYS.
 	SourceDataMaxAgeDays int `json:"source_data_max_age_days"`
 
 	// SourceDataSweepEnabled turns on the daily sweep that clears counts older
@@ -178,7 +177,8 @@ func Load(configPath string) (*Config, error) {
 		}
 	}
 
-	cfg.SourceDataMaxAgeDays = domain.DefaultSourceDataMaxAgeDays
+	// Unset leaves 0, which keeps the domain's default window (config does not
+	// import the domain, so the default lives in one place).
 	if v := os.Getenv("SOURCE_DATA_MAX_AGE_DAYS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= MaxSourceDataMaxAgeDays {
 			cfg.SourceDataMaxAgeDays = n

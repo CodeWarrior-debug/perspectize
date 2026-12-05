@@ -815,7 +815,7 @@ func TestCreateFromPassage_NewRange_UsesCanonicalStringsAndComputedOrdinals(t *t
 	// Exodus 1:1-2 → ordinals after Genesis's 80 verses: 81..82
 	result, err := svc.CreateFromPassage(context.Background(), portservices.CreatePassageInput{
 		BookID: 2, StartChapter: 1, StartVerse: 1, EndChapter: 1, EndVerse: 2, UserID: 42,
-	})
+	}, 42)
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -841,7 +841,7 @@ func TestCreateFromPassage_ExistingRange_ReturnsContentAndErrAlreadyExists(t *te
 
 	result, err := svc.CreateFromPassage(context.Background(), portservices.CreatePassageInput{
 		BookID: 1, StartChapter: 1, StartVerse: 1, EndChapter: 1, EndVerse: 3, UserID: 1,
-	})
+	}, 1)
 
 	assert.ErrorIs(t, err, domain.ErrAlreadyExists)
 	assert.Same(t, existing, result)
@@ -859,7 +859,7 @@ func TestCreateFromPassage_Validation(t *testing.T) {
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := svc.CreateFromPassage(context.Background(), input)
+			_, err := svc.CreateFromPassage(context.Background(), input, input.UserID)
 			assert.ErrorIs(t, err, domain.ErrInvalidPassage)
 			assert.ErrorIs(t, err, domain.ErrInvalidInput)
 		})
@@ -870,12 +870,12 @@ func TestCreateFromPassage_BibleRepoErrorAndMissingConfig(t *testing.T) {
 	in := portservices.CreatePassageInput{BookID: 1, StartChapter: 1, StartVerse: 1, EndChapter: 1, EndVerse: 1, UserID: 1}
 
 	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil, services.WithBibleReference(&mockBibleReferenceRepo{err: errors.New("db down")}))
-	_, err := svc.CreateFromPassage(context.Background(), in)
+	_, err := svc.CreateFromPassage(context.Background(), in, in.UserID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "db down")
 
 	unconfigured := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil)
-	_, err = unconfigured.CreateFromPassage(context.Background(), in)
+	_, err = unconfigured.CreateFromPassage(context.Background(), in, in.UserID)
 	require.Error(t, err)
 }
 

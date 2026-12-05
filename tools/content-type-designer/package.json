@@ -4,10 +4,13 @@
   "version": "1.0.0",
   "description": "Deterministic decision form for adding a new Perspectize content type",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/build_standalone.mjs",
+    "build:standalone": "node scripts/build_standalone.mjs",
+    "check:standalone": "node scripts/build_standalone.mjs --check",
     "watch": "tsc -p tsconfig.json --watch"
   },
   "devDependencies": {
+    "esbuild": "0.24.0",
     "typescript": "^5.6.3"
   }
 }

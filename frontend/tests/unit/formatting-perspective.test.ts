@@ -165,6 +165,15 @@ describe('perspectiveCellRenderer function', () => {
 		});
 	});
 
+	describe('with no perspective, colour', () => {
+		it('draws the "+" from the muted text token at 40%, not a fixed grey', () => {
+			const element = perspectiveCellRenderer({ data: { id: 'content-1' }, context: {} });
+			const span = element.querySelector('span');
+			expect(span?.style.cssText).toContain('var(--color-muted-foreground)');
+			expect(span?.style.cssText).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i);
+		});
+	});
+
 	describe('with existing perspective', () => {
 		it('returns an HTMLElement', () => {
 			const map = new Map([['content-1', {}]]);
@@ -202,14 +211,13 @@ describe('perspectiveCellRenderer function', () => {
 			expect(element.title).toBe('Edit your perspective');
 		});
 
-		it('has dark blue color style', () => {
+		it('colours the glasses from the row-accent token, so they stay visible on every preset', () => {
 			const map = new Map([['content-1', {}]]);
 			const element = perspectiveCellRenderer({
 				data: { id: 'content-1' },
 				context: { perspectivesByContentId: map },
 			});
-			// JSDOM normalizes hex to rgb
-			expect(element.style.color).toBe('rgb(26, 54, 93)');
+			expect(element.style.color).toBe('var(--color-row-accent)');
 		});
 	});
 

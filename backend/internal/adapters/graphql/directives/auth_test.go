@@ -62,27 +62,27 @@ func (m *mockContentService) ListContent(ctx context.Context, params domain.Cont
 	return nil, nil
 }
 
-func (m *mockContentService) CreateClaim(ctx context.Context, input portservices.CreateClaimInput) (*domain.Content, error) {
+func (m *mockContentService) CreateClaim(ctx context.Context, actorUserID int, input portservices.CreateClaimInput) (*domain.Content, error) {
 	return nil, nil
 }
 
-func (m *mockContentService) DeleteClaim(ctx context.Context, input portservices.DeleteClaimInput) error {
+func (m *mockContentService) DeleteClaim(ctx context.Context, actorUserID int, input portservices.DeleteClaimInput) error {
 	return nil
 }
 
-func (m *mockContentService) UpdateClaim(ctx context.Context, input portservices.UpdateClaimInput) (*domain.Content, error) {
+func (m *mockContentService) UpdateClaim(ctx context.Context, actorUserID int, input portservices.UpdateClaimInput) (*domain.Content, error) {
 	return nil, nil
 }
 
-func (m *mockContentService) CreateFromPassage(ctx context.Context, input portservices.CreatePassageInput) (*domain.Content, error) {
+func (m *mockContentService) CreateFromPassage(ctx context.Context, input portservices.CreatePassageInput, actorUserID int) (*domain.Content, error) {
 	return nil, nil
 }
 
-func (m *mockContentService) SetPassageDisplayTitle(ctx context.Context, contentID int, title string) (*domain.Content, error) {
+func (m *mockContentService) SetPassageDisplayTitle(ctx context.Context, contentID int, title string, actorUserID int) (*domain.Content, error) {
 	return nil, nil
 }
 
-func (m *mockContentService) ClearPassageDisplayTitle(ctx context.Context, contentID int) (*domain.Content, error) {
+func (m *mockContentService) ClearPassageDisplayTitle(ctx context.Context, contentID int, actor *domain.AuthenticatedUser) (*domain.Content, error) {
 	return nil, nil
 }
 
@@ -102,7 +102,11 @@ func (m *mockContentService) CreateFromBook(ctx context.Context, rawURLOrISBN st
 	return nil, nil
 }
 
-func (m *mockContentService) CreateFromWebPage(ctx context.Context, rawURL string, roles []domain.WebPageRole, userID int) (*domain.Content, error) {
+func (m *mockContentService) CreateFromWebPage(ctx context.Context, in portservices.CreateWebPageInput, userID int) (*domain.Content, error) {
+	return nil, nil
+}
+
+func (m *mockContentService) CreateFromWebsite(ctx context.Context, rawURL string, userID int) (*domain.Content, error) {
 	return nil, nil
 }
 
@@ -127,7 +131,7 @@ type mockPerspectiveService struct {
 	getByIDFn func(ctx context.Context, id int) (*domain.Perspective, error)
 }
 
-func (m *mockPerspectiveService) Create(ctx context.Context, input portservices.CreatePerspectiveInput) (*domain.Perspective, error) {
+func (m *mockPerspectiveService) Create(ctx context.Context, input portservices.CreatePerspectiveInput, actorUserID int) (*domain.Perspective, error) {
 	return nil, nil
 }
 
@@ -158,11 +162,11 @@ func (m *mockPerspectiveService) CountVisibleByContentIDs(ctx context.Context, c
 	return map[int]int{}, nil
 }
 
-func (m *mockPerspectiveService) FeelingStats(ctx context.Context, contentID *int, emoji string, label *string) (*domain.FeelingStats, error) {
+func (m *mockPerspectiveService) FeelingStats(ctx context.Context, contentID *int, emoji string, label *string, viewerID *int) (*domain.FeelingStats, error) {
 	return &domain.FeelingStats{Emoji: emoji, Label: label}, nil
 }
 
-func (m *mockPerspectiveService) CustomFieldStats(ctx context.Context, contentID *int, key string) (*domain.CustomFieldStats, error) {
+func (m *mockPerspectiveService) CustomFieldStats(ctx context.Context, contentID *int, key string, viewerID *int) (*domain.CustomFieldStats, error) {
 	return &domain.CustomFieldStats{Key: key}, nil
 }
 

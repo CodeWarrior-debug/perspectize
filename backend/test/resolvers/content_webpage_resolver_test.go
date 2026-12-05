@@ -36,7 +36,7 @@ func setupWebPageServer(repo *mockContentRepository, client stubWebPageClient) *
 	userService := services.NewUserService(userRepo, repo, perspectiveRepo, nil, nil, nil)
 	perspectiveService := services.NewPerspectiveService(perspectiveRepo, userRepo)
 	categoryService := services.NewCategoryService(&mockCategoryRepository{}, repo, &mockWikidataClient{})
-	resolver := resolvers.NewResolver(contentService, userService, perspectiveService, categoryService, nil, nil, nil, nil)
+	resolver := resolvers.NewResolver(contentService, userService, perspectiveService, categoryService, nil, nil, nil)
 	directiveRoot := directives.NewDirectiveRoot(contentService, perspectiveService)
 	srv := handler.NewDefaultServer(generated.NewExecutableSchema(generated.Config{
 		Resolvers:  resolver,
@@ -103,7 +103,7 @@ func TestCreateContentFromWebPage_BlockedAddressGivesGenericMessage(t *testing.T
 	server := setupWebPageServer(repo, stubWebPageClient{err: refused})
 	defer server.Close()
 
-	result := executeGraphQL(t, server, `mutation { createContentFromWebPage(input: { url: "https://internal.example/" }) { alreadyExisted } }`)
+	result := executeGraphQL(t, server, `mutation { createContentFromWebPage(input: { url: "https://internal.example/page" }) { alreadyExisted } }`)
 	require.NotEmpty(t, result.Errors)
 	assert.Contains(t, result.Errors[0].Message, "invalid webpage URL")
 	assert.NotContains(t, result.Errors[0].Message, "10.0.0.1", "the blocked address must not reach the client")

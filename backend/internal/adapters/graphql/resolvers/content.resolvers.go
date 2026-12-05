@@ -246,68 +246,76 @@ func (r *Resolver) fetchPerspectiveAggregate(ctx context.Context, contentID int)
 	return agg, found, nil
 }
 
+// CreateContent is the resolver for the createContent field.
+func (r *mutationResolver) CreateContent(ctx context.Context, input model.CreateContentInput) (*model.CreateContentResult, error) {
+	return r.dispatchCreateContent(ctx, input)
+}
+
 // CreateContentFromYouTube is the resolver for the createContentFromYouTube field.
+// Deprecated: use CreateContent.
 func (r *mutationResolver) CreateContentFromYouTube(ctx context.Context, input model.CreateContentFromYouTubeInput) (*model.CreateContentResult, error) {
-	// Always derive identity from the authenticated session (mirrors CreatePerspective).
-	// A client-supplied userID is only accepted if it matches the session; anything
-	// else is an attempt to attribute content to another user.
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("access denied: authentication required")
-	}
-	if input.UserID != 0 && input.UserID != authUser.ID {
-		return nil, fmt.Errorf("access denied: cannot create content for another user")
-	}
-	userID := authUser.ID
-
-	content, err := r.ContentService.CreateFromYouTube(ctx, input.URL, userID)
-
-	// Handle idempotent duplicate: service returns (content, ErrAlreadyExists)
-	if errors.Is(err, domain.ErrAlreadyExists) && content != nil {
-		return &model.CreateContentResult{
-			Content:        domainToModel(content),
-			AlreadyExisted: true,
-		}, nil
-	}
-
-	if err != nil {
-		if errors.Is(err, domain.ErrInvalidURL) {
-			return nil, fmt.Errorf("invalid YouTube URL")
-		}
-
-		// Generic error for any other failure (including YouTube API errors)
-		// Details are already logged server-side by service layer
-		return nil, fmt.Errorf("failed to create content from YouTube")
-	}
-
-	return &model.CreateContentResult{
-		Content:        domainToModel(content),
-		AlreadyExisted: false,
-	}, nil
+	return r.dispatchCreateContent(ctx, model.CreateContentInput{Youtube: &input})
 }
 
 // CreateContentFromWebPage is the resolver for the createContentFromWebPage field.
-// The roles are the adder's picks; the service stores them in order.
+// Deprecated: use CreateContent.
 func (r *mutationResolver) CreateContentFromWebPage(ctx context.Context, input model.CreateContentFromWebPageInput) (*model.CreateContentResult, error) {
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("access denied: authentication required")
-	}
+	return r.dispatchCreateContent(ctx, model.CreateContentInput{WebPage: &input})
+}
 
-	content, err := r.ContentService.CreateFromWebPage(ctx, input.URL, input.WebPageRoles, authUser.ID)
-	if errors.Is(err, domain.ErrAlreadyExists) && content != nil {
-		return &model.CreateContentResult{Content: domainToModel(content), AlreadyExisted: true}, nil
-	}
+// CreateContentFromWebsite is the resolver for the createContentFromWebsite field.
+// Deprecated: use CreateContent.
+func (r *mutationResolver) CreateContentFromWebsite(ctx context.Context, input model.CreateContentFromWebsiteInput) (*model.CreateContentResult, error) {
+	return r.dispatchCreateContent(ctx, model.CreateContentInput{Website: &input})
+}
+
+// CreateContentFromMovie is the resolver for the createContentFromMovie field.
+// Deprecated: use CreateContent. It returns the row without alreadyExisted.
+func (r *mutationResolver) CreateContentFromMovie(ctx context.Context, input model.CreateContentFromMovieInput) (*model.Content, error) {
+	result, err := r.dispatchCreateContent(ctx, model.CreateContentInput{Movie: &input})
 	if err != nil {
-		if msg := webPageInputMessage(err); msg != "" {
-			// The message never says why (an SSRF refusal names no address).
-			return nil, errors.New(msg)
-		}
-		// Details are already logged server-side by the service layer.
-		slog.Error("creating webpage content failed", "userID", authUser.ID, "error", err)
-		return nil, fmt.Errorf("failed to save webpage")
+		return nil, err
 	}
-	return &model.CreateContentResult{Content: domainToModel(content), AlreadyExisted: false}, nil
+	return result.Content, nil
+}
+
+// CreateContentFromBook is the resolver for the createContentFromBook field.
+// Deprecated: use CreateContent. It returns the row without alreadyExisted.
+func (r *mutationResolver) CreateContentFromBook(ctx context.Context, input model.CreateContentFromBookInput) (*model.Content, error) {
+	result, err := r.dispatchCreateContent(ctx, model.CreateContentInput{Book: &input})
+	if err != nil {
+		return nil, err
+	}
+	return result.Content, nil
+}
+
+// CreateContentFromPassage is the resolver for the createContentFromPassage field.
+// Deprecated: use CreateContent. It returns the row without alreadyExisted.
+func (r *mutationResolver) CreateContentFromPassage(ctx context.Context, input model.CreateContentFromPassageInput) (*model.Content, error) {
+	result, err := r.dispatchCreateContent(ctx, model.CreateContentInput{Passage: &input})
+	if err != nil {
+		return nil, err
+	}
+	return result.Content, nil
+}
+
+// ParentContent is the resolver for the parentContent field. The parent comes from
+// the per-request content loader, so a page of rows costs one query however many
+// of them share a parent. Null when the row has no parent, the parent is gone, or
+// the viewer may not read it.
+func (r *contentResolver) ParentContent(ctx context.Context, obj *model.Content) (*model.Content, error) {
+	if obj.ParentContentID == nil {
+		return nil, nil
+	}
+	parent, err := r.contentByID(ctx, *obj.ParentContentID)
+	if err != nil {
+		slog.Error("resolving parent content failed", "contentID", obj.ID, "parentContentID", *obj.ParentContentID, "error", err)
+		return nil, nil
+	}
+	if parent == nil || !canViewContent(ctx, parent.Privacy, parent.AddedByUserID) {
+		return nil, nil
+	}
+	return domainToModel(parent), nil
 }
 
 // PreviewWebPage is the resolver for the previewWebPage field. It reads the
@@ -322,97 +330,6 @@ func (r *queryResolver) PreviewWebPage(ctx context.Context, url string) (*model.
 		return nil, fmt.Errorf("failed to read webpage")
 	}
 	return webPagePreviewToModel(preview), nil
-}
-
-// CreateContentFromMovie is the resolver for the createContentFromMovie field.
-func (r *mutationResolver) CreateContentFromMovie(ctx context.Context, input model.CreateContentFromMovieInput) (*model.Content, error) {
-	// Identity comes from the session only; the input carries just the URL.
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("access denied: authentication required")
-	}
-
-	content, err := r.ContentService.CreateFromMovie(ctx, input.URL, authUser.ID)
-	// Idempotent duplicate: return the existing row.
-	if errors.Is(err, domain.ErrAlreadyExists) && content != nil {
-		return domainToModel(content), nil
-	}
-	if err != nil {
-		switch {
-		case errors.Is(err, domain.ErrInvalidInput):
-			return nil, fmt.Errorf("invalid movie URL: use a TMDB or IMDb movie link")
-		case errors.Is(err, domain.ErrNotFound):
-			return nil, fmt.Errorf("movie not found")
-		case errors.Is(err, domain.ErrContentNotAllowed):
-			return nil, &gqlerror.Error{
-				Message:    domain.ErrContentNotAllowed.Error(),
-				Extensions: map[string]any{"code": "CONTENT_NOT_ALLOWED"},
-			}
-		}
-		// Details are already logged server-side by the service layer.
-		return nil, fmt.Errorf("failed to create content from movie")
-	}
-	return domainToModel(content), nil
-}
-
-// CreateContentFromPassage is the resolver for the createContentFromPassage field.
-func (r *mutationResolver) CreateContentFromPassage(ctx context.Context, input model.CreateContentFromPassageInput) (*model.Content, error) {
-	// Identity comes from the session; a client-supplied userID only has to match it.
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("access denied: authentication required")
-	}
-	if input.UserID != 0 && input.UserID != authUser.ID {
-		return nil, fmt.Errorf("access denied: cannot create content for another user")
-	}
-
-	content, err := r.ContentService.CreateFromPassage(ctx, portservices.CreatePassageInput{
-		BookID:       input.BookID,
-		StartChapter: input.StartChapter,
-		StartVerse:   input.StartVerse,
-		EndChapter:   input.EndChapter,
-		EndVerse:     input.EndVerse,
-		UserID:       authUser.ID,
-	})
-	// Idempotent duplicate: the passage row already exists — same as a fresh create for the caller.
-	if errors.Is(err, domain.ErrAlreadyExists) && content != nil {
-		return domainToModel(content), nil
-	}
-	if err != nil {
-		if errors.Is(err, domain.ErrInvalidInput) {
-			return nil, fmt.Errorf("%w", err)
-		}
-		slog.Error("failed to create passage content", "userID", authUser.ID, "error", err)
-		return nil, fmt.Errorf("failed to create passage")
-	}
-	return domainToModel(content), nil
-}
-
-// SetPassageDisplayTitle is the resolver for the setPassageDisplayTitle field.
-func (r *mutationResolver) SetPassageDisplayTitle(ctx context.Context, input model.SetPassageDisplayTitleInput) (*model.Content, error) {
-	content, err := r.ContentService.SetPassageDisplayTitle(ctx, input.ContentID, input.Title)
-	if err != nil {
-		return nil, passageTitleError(err)
-	}
-	return domainToModel(content), nil
-}
-
-// ClearPassageDisplayTitle is the resolver for the clearPassageDisplayTitle field.
-// Admin-only: clearing reopens the first-write-wins title to anyone.
-func (r *mutationResolver) ClearPassageDisplayTitle(ctx context.Context, contentID int) (*model.Content, error) {
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("access denied: authentication required")
-	}
-	if authUser.Role != domain.UserRoleAdmin {
-		return nil, fmt.Errorf("access denied: admin only")
-	}
-
-	content, err := r.ContentService.ClearPassageDisplayTitle(ctx, contentID)
-	if err != nil {
-		return nil, passageTitleError(err)
-	}
-	return domainToModel(content), nil
 }
 
 // PassageText is the resolver for the passageText field.
@@ -465,59 +382,6 @@ func (r *queryResolver) PassageInterlinear(ctx context.Context, startVerseID int
 	return &model.PassageInterlinear{Verses: verses}, nil
 }
 
-// passageTitleError maps title-mutation service errors to client-safe messages.
-func passageTitleError(err error) error {
-	if errors.Is(err, domain.ErrNotFound) {
-		return fmt.Errorf("content not found")
-	}
-	if errors.Is(err, domain.ErrInvalidInput) {
-		return fmt.Errorf("%w", err)
-	}
-	slog.Error("passage display title mutation failed", "error", err)
-	return fmt.Errorf("failed to update passage title")
-}
-
-// PurgeSourceData is the resolver for the purgeSourceData field.
-func (r *mutationResolver) PurgeSourceData(ctx context.Context, target domain.SourceDataTarget, olderThanDays int) (int, error) {
-	actor, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if r.SourceData == nil {
-		return 0, fmt.Errorf("source data purge is not configured")
-	}
-	n, err := r.SourceData.Purge(ctx, actor, target, olderThanDays)
-	if err != nil {
-		if errors.Is(err, domain.ErrForbidden) || errors.Is(err, domain.ErrInvalidInput) {
-			return 0, err
-		}
-		slog.Error("purge source data failed", "target", target, "error", err)
-		return 0, fmt.Errorf("failed to purge source data")
-	}
-	return int(n), nil
-}
-
-// RunSourceDataSweep is the resolver for the runSourceDataSweep field.
-func (r *mutationResolver) RunSourceDataSweep(ctx context.Context) (*model.SourceDataSweepResult, error) {
-	actor, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if r.SourceData == nil {
-		return nil, fmt.Errorf("source data sweep is not configured")
-	}
-	// The service logs and records a failed sweep itself, so this only decides
-	// what the caller is told.
-	res, err := r.SourceData.RunSweep(ctx, actor)
-	if err != nil {
-		if errors.Is(err, domain.ErrForbidden) {
-			return nil, err
-		}
-		return nil, fmt.Errorf("failed to run source data sweep")
-	}
-	return &model.SourceDataSweepResult{RowsCleared: int(res.RowsCleared), MaxAgeDays: res.MaxAgeDays}, nil
-}
-
 // UpdateContentSourceData is the resolver for the updateContentSourceData field.
 func (r *mutationResolver) UpdateContentSourceData(ctx context.Context, contentID int) (*model.Content, error) {
 	// The mutation is @auth, so a viewer is normally present. Viewer 0 is the
@@ -560,9 +424,8 @@ func (r *mutationResolver) CreateClaim(ctx context.Context, input model.CreateCl
 		return nil, fmt.Errorf("access denied: cannot create content for another user")
 	}
 
-	content, err := r.ContentService.CreateClaim(ctx, portservices.CreateClaimInput{
+	content, err := r.ContentService.CreateClaim(ctx, authUser.ID, portservices.CreateClaimInput{
 		Text:            input.Text,
-		UserID:          authUser.ID,
 		ParentContentID: input.ParentContentID,
 		EffectiveDate:   input.EffectiveDate,
 		EvaluateBy:      input.EvaluateBy,
@@ -597,9 +460,8 @@ func (r *mutationResolver) DeleteClaim(ctx context.Context, id string, keepAnony
 		return false, fmt.Errorf("invalid content ID: %s", id)
 	}
 
-	err = r.ContentService.DeleteClaim(ctx, portservices.DeleteClaimInput{
+	err = r.ContentService.DeleteClaim(ctx, authUser.ID, portservices.DeleteClaimInput{
 		ContentID:     intID,
-		ActorUserID:   authUser.ID,
 		KeepAnonymous: keepAnonymous != nil && *keepAnonymous,
 	})
 	if err != nil {
@@ -633,9 +495,8 @@ func (r *mutationResolver) UpdateClaim(ctx context.Context, id string, input mod
 		return nil, fmt.Errorf("invalid content ID: %s", id)
 	}
 
-	content, err := r.ContentService.UpdateClaim(ctx, portservices.UpdateClaimInput{
+	content, err := r.ContentService.UpdateClaim(ctx, authUser.ID, portservices.UpdateClaimInput{
 		ContentID:     intID,
-		ActorUserID:   authUser.ID,
 		Text:          input.Text,
 		EffectiveDate: input.EffectiveDate,
 		EvaluateBy:    input.EvaluateBy,
@@ -777,7 +638,8 @@ func (r *queryResolver) Content(ctx context.Context, first *int, after *string, 
 		params.Filter.MaxPages = filter.MaxPages
 		params.Filter.MinBookRating = filter.MinBookRating
 		params.Filter.MaxBookRating = filter.MaxBookRating
-		params.Filter.WebPageRoles = filter.WebPageRoles
+		applyWebPageFilterInput(filter, params.Filter)
+		params.Filter.ParentContentID = filter.ParentContentID
 		params.Filter.MinViewCount = filter.MinViewCount
 		params.Filter.MaxViewCount = filter.MaxViewCount
 		params.Filter.MinLikeCount = filter.MinLikeCount
@@ -802,8 +664,8 @@ func (r *queryResolver) Content(ctx context.Context, first *int, after *string, 
 
 	result, err := r.ContentService.ListContent(ctx, params)
 	if err != nil {
-		if errors.Is(err, domain.ErrInvalidInput) {
-			return nil, fmt.Errorf("invalid pagination parameters: %w", err)
+		if domain.KindOf(err) == domain.KindInvalid {
+			return nil, invalidPagingError(err)
 		}
 		slog.Error("listing content failed", "error", err)
 		return nil, fmt.Errorf("failed to list content")
@@ -816,13 +678,8 @@ func (r *queryResolver) Content(ctx context.Context, first *int, after *string, 
 	}
 
 	conn := &model.PaginatedContent{
-		Items: items,
-		PageInfo: &model.PageInfo{
-			HasNextPage:     result.HasNext,
-			HasPreviousPage: result.HasPrev,
-			StartCursor:     result.StartCursor,
-			EndCursor:       result.EndCursor,
-		},
+		Items:      items,
+		PageInfo:   pageInfoToModel(result.HasNext, result.HasPrev, result.StartCursor, result.EndCursor),
 		TotalCount: result.TotalCount,
 	}
 
@@ -871,7 +728,7 @@ func (r *queryResolver) YoutubeTrending(ctx context.Context, regionCode *string,
 
 // MovieSearch is the resolver for the movieSearch field. It is public (no @auth)
 // like youtubeTrending; adding a found movie still requires sign-in through
-// createContentFromMovie. TMDB failures are logged server-side and returned as a
+// createContent (movie field). TMDB failures are logged server-side and returned as a
 // generic message, so the token and upstream details never reach the client.
 func (r *queryResolver) MovieSearch(ctx context.Context, query string, page *int) (*model.MovieSearchPage, error) {
 	pageNum := 0 // service treats 0 as page 1
@@ -914,43 +771,9 @@ func (r *queryResolver) MovieTrending(ctx context.Context, window *domain.Trendi
 	return movieSearchPageToModel(result), nil
 }
 
-// CreateContentFromBook is the resolver for the createContentFromBook field.
-// Mirrors CreateContentFromMovie's structure: identity comes from the session
-// only, and an idempotent duplicate returns the existing row rather than an error.
-func (r *mutationResolver) CreateContentFromBook(ctx context.Context, input model.CreateContentFromBookInput) (*model.Content, error) {
-	authUser, err := auth.RequireAuth(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("access denied: authentication required")
-	}
-
-	// The input may be an Open Library work URL or a raw ISBN-10/13. Strip
-	// hyphens from hyphenated ISBNs (e.g. "978-0-434-74002-4") before they
-	// reach ContentService: its isbnRe only matches bare-digit ISBNs, so a
-	// hyphenated one would otherwise be misclassified and rejected with
-	// ErrInvalidInput (carried forward from Task 5's review).
-	rawURLOrISBN := normalizeHyphenatedISBN(input.URL)
-
-	content, err := r.ContentService.CreateFromBook(ctx, rawURLOrISBN, authUser.ID)
-	// Idempotent duplicate: return the existing row.
-	if errors.Is(err, domain.ErrAlreadyExists) && content != nil {
-		return domainToModel(content), nil
-	}
-	if err != nil {
-		switch {
-		case errors.Is(err, domain.ErrInvalidInput):
-			return nil, fmt.Errorf("invalid book URL or ISBN: use an Open Library work link or an ISBN-10/13")
-		case errors.Is(err, domain.ErrNotFound):
-			return nil, fmt.Errorf("book not found")
-		}
-		// Details are already logged server-side by the service layer.
-		return nil, fmt.Errorf("failed to create content from book")
-	}
-	return domainToModel(content), nil
-}
-
 // BookSearch is the resolver for the bookSearch field. It is public (no @auth)
 // like movieSearch; adding a found book still requires sign-in through
-// createContentFromBook. Open Library failures are logged server-side and
+// createContent (book field). Open Library failures are logged server-side and
 // returned as a generic message.
 func (r *queryResolver) BookSearch(ctx context.Context, query string, page *int) (*model.BookSearchPage, error) {
 	pageNum := 0 // service treats 0 as page 1
@@ -999,11 +822,7 @@ func (r *queryResolver) BookTrending(ctx context.Context, window *domain.Trendin
 // record for the ISBN, so the client can show "not found" without surfacing
 // a GraphQL error.
 func (r *queryResolver) BookByIsbn(ctx context.Context, isbn string) (*model.BookSearchResult, error) {
-	// See CreateContentFromBook: normalize a hyphenated ISBN before it reaches
-	// ContentService's bare-digit isbnRe (Task 5 finding).
-	raw := normalizeHyphenatedISBN(isbn)
-
-	result, err := r.ContentService.ResolveBookISBN(ctx, raw)
+	result, err := r.ContentService.ResolveBookISBN(ctx, isbn)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil, nil
