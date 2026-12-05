@@ -180,7 +180,7 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 		assert.Equal(t, "alice@example.com", gotEmail)
 	})
 
-	t.Run("derives the username from the email prefix when Clerk sends none", func(t *testing.T) {
+	t.Run("gives a neutral username, never the email prefix, when Clerk sends none", func(t *testing.T) {
 		body := `{
 			"type": "user.created",
 			"data": {
@@ -200,7 +200,7 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, body))
 		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, "bob", gotUsername)
+		assert.Equal(t, "user-er_abc", gotUsername)
 	})
 
 	t.Run("repository failure yields 500", func(t *testing.T) {

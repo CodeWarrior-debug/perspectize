@@ -1,7 +1,5 @@
 package domain
 
-import "strings"
-
 // maxUsernameRunes matches users.username (varchar(24)) and the admin-create
 // validation in UserService.
 const maxUsernameRunes = 24
@@ -60,17 +58,18 @@ func (p ClerkProfile) PrimaryEmailVerified() bool {
 	return e.Verified
 }
 
-// LocalUsername returns the Clerk username, else the primary email's local
-// part, else the Clerk ID, truncated to the username column's length.
+// neutralUsernamePrefix starts the name given to a user who has no Clerk
+// username yet.
+const neutralUsernamePrefix = "user-"
+
+// LocalUsername returns the Clerk username truncated to the username column's
+// length, else a neutral name ("user-" plus the tail of the Clerk ID).
+// Usernames are public, so no part of the email address is ever used.
 func (p ClerkProfile) LocalUsername() string {
-	base := p.Username
-	if base == "" {
-		base = emailLocalPart(p.PrimaryEmail())
+	if p.Username == "" {
+		return neutralUsernamePrefix + lastRunes(p.ClerkID, disambiguatedSuffixRunes)
 	}
-	if base == "" {
-		base = p.ClerkID
-	}
-	return firstRunes(base, maxUsernameRunes)
+	return firstRunes(p.Username, maxUsernameRunes)
 }
 
 // DisambiguatedUsername is the retry name after LocalUsername collides with an
@@ -79,13 +78,6 @@ func (p ClerkProfile) LocalUsername() string {
 func (p ClerkProfile) DisambiguatedUsername() string {
 	base := firstRunes(p.LocalUsername(), disambiguatedBaseRunes)
 	return base + "-" + lastRunes(p.ClerkID, disambiguatedSuffixRunes)
-}
-
-func emailLocalPart(email string) string {
-	if i := strings.IndexByte(email, '@'); i >= 0 {
-		return email[:i]
-	}
-	return ""
 }
 
 func firstRunes(s string, n int) string {
