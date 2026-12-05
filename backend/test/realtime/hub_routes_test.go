@@ -23,6 +23,38 @@ func captureDefaultLogger(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
+// Every kind the domain knows has a route: a kind the hub does not route is
+// logged as unknown and its event silently never reaches a subscriber. The
+// list is written out here because the domain's known set is unexported; the
+// Known() check below fails if a kind is renamed or removed in the domain.
+func TestHub_EveryDeclaredKindHasARoute(t *testing.T) {
+	kinds := []domain.EventKind{
+		domain.KindMessagePosted,
+		domain.KindMessageEdited,
+		domain.KindMessageDeleted,
+		domain.KindReadReceiptChanged,
+		domain.KindTypingChanged,
+		domain.KindParticipantChanged,
+		domain.KindPresenceChanged,
+		domain.KindStreamReset,
+	}
+
+	logs := captureDefaultLogger(t)
+	hub := newHub(domain.Message{ID: 1, ThreadID: 1, Seq: 1})
+	_, unsubThread := hub.Subscribe(1, 2)
+	defer unsubThread()
+	_, unsubInbox := hub.SubscribeInbox(2)
+	defer unsubInbox()
+
+	for _, k := range kinds {
+		require.True(t, k.Known(), "kind %s is not in the domain's known set", k)
+		hub.PublishEnvelope(context.Background(), domain.EventEnvelope{
+			Type: k, ThreadID: 1, UserID: 2, MessageID: 1, Seq: 1,
+		})
+	}
+	assert.NotContains(t, logs.String(), "unknown envelope type")
+}
+
 // An unknown kind (for example a future trigger value) is dropped with a log
 // line; it is not an error that stops the listener.
 func TestHub_UnknownInboundKindIsLoggedAndDropped(t *testing.T) {
