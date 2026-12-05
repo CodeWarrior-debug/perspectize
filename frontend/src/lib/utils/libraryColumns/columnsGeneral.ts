@@ -257,6 +257,9 @@ export const durationColumn: LibraryColumn = {
 		maxWidth: 140,
 		filter: 'agNumberColumnFilter',
 		filterParams: {
+			// Applied on Apply, not per keystroke: a partly typed "20:00" reads as 20 seconds and would
+			// empty the table before the ":00" arrives.
+			buttons: ['apply', 'reset'],
 			allowedCharPattern: '\\d\\:',
 			numberParser: parseDurationInput,
 			numberFormatter: (value: number | null) => (value == null ? null : formatDurationSeconds(value)),
