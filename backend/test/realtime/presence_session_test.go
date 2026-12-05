@@ -60,6 +60,20 @@ func (s *stubNotifier) withState(state domain.PresenceState) []presenceEvent {
 	return out
 }
 
+type blockingOfflineNotifier struct {
+	stubNotifier
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *blockingOfflineNotifier) PublishEphemeral(ctx context.Context, envs ...domain.EventEnvelope) error {
+	if len(envs) > 0 && envs[0].State == domain.PresenceOffline {
+		close(s.started)
+		<-s.release
+	}
+	return s.stubNotifier.PublishEphemeral(ctx, envs...)
+}
+
 // presenceStubThreadRepo returns a fixed set of thread IDs from
 // ListThreadsForUser; every other method is a no-op.
 type presenceStubThreadRepo struct{ ids []int }
@@ -189,6 +203,50 @@ func TestPresenceSession_ReconnectThenDisconnectRestartsGrace(t *testing.T) {
 		synctest.Wait()
 		assert.Equal(t, 1, notifier.count(domain.PresenceOffline), "only the most recent timer publishes OFFLINE")
 	})
+}
+
+func TestPresenceSession_ReconnectWaitsForInFlightOffline(t *testing.T) {
+	tracker := realtime.NewPresenceTracker()
+	notifier := &blockingOfflineNotifier{started: make(chan struct{}), release: make(chan struct{})}
+	repo := presenceStubThreadRepo{ids: []int{7}}
+	ctx, cancel := context.WithCancel(context.Background())
+	go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
+	assert.Eventually(t, func() bool { return tracker.RefCount(42) == 1 }, time.Second, time.Millisecond)
+	cancel()
+	select {
+	case <-notifier.started:
+	case <-time.After(time.Second):
+		t.Fatal("OFFLINE publication did not start")
+	}
+
+	connected := make(chan struct{})
+	go func() {
+		tracker.Connect(42)
+		close(connected)
+	}()
+	select {
+	case <-connected:
+		t.Error("reconnect completed while its previous OFFLINE was still being published")
+	case <-time.After(testCfg.OfflineGrace):
+	}
+	otherConnected := make(chan struct{})
+	go func() {
+		tracker.Connect(99)
+		close(otherConnected)
+	}()
+	select {
+	case <-otherConnected:
+	case <-time.After(time.Second):
+		t.Error("another user's connection was blocked")
+	}
+
+	close(notifier.release)
+	select {
+	case <-connected:
+		assert.Equal(t, 1, notifier.count(domain.PresenceOffline), "OFFLINE completes before reconnect")
+	case <-time.After(time.Second):
+		t.Error("reconnect did not complete after OFFLINE publication")
+	}
 }
 
 func TestPresenceSession_SecondConnectionKeepsUserOnline(t *testing.T) {
