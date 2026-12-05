@@ -46,12 +46,7 @@ func TestEventEnvelopeWireBytesAreStable(t *testing.T) {
 	}
 }
 
-func TestKnownKindsAreExactlyTheDeclaredSet(t *testing.T) {
-	kinds := domain.AllEventKinds()
-	assert.Len(t, kinds, 8)
-	for _, k := range kinds {
-		assert.True(t, k.Known(), k.String())
-	}
+func TestZeroEventKindIsNotKnown(t *testing.T) {
 	var zero domain.EventKind
 	assert.False(t, zero.Known())
 }

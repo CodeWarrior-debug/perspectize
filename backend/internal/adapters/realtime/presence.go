@@ -5,10 +5,6 @@ import (
 	"time"
 )
 
-// presenceTTL is how long after a user's last activity they are still
-// considered online once every live connection has gone away.
-const presenceTTL = 45 * time.Second
-
 // presenceEntry tracks one user's live connection count and the wall-clock time
 // of their most recent activity (connect, disconnect or heartbeat).
 type presenceEntry struct {
@@ -91,31 +87,4 @@ func (p *PresenceTracker) RefCount(userID int) int {
 		return e.refs
 	}
 	return 0
-}
-
-// IsOnline reports whether userID has a live connection or was active within
-// the last presenceTTL.
-func (p *PresenceTracker) IsOnline(userID int) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	e := p.entries[userID]
-	if e == nil {
-		return false
-	}
-	return e.refs > 0 || p.NowFn().Sub(e.lastSeen) <= presenceTTL
-}
-
-// Expire drops entries that have no live connections and whose last activity is
-// older than presenceTTL. Call it periodically to bound memory use.
-func (p *PresenceTracker) Expire() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	now := p.NowFn()
-	for userID, e := range p.entries {
-		if e.refs == 0 && now.Sub(e.lastSeen) > presenceTTL {
-			delete(p.entries, userID)
-		}
-	}
 }

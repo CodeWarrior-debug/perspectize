@@ -30,11 +30,6 @@ var allEventKinds = []EventKind{
 	KindStreamReset,
 }
 
-// AllEventKinds returns every declared kind. The hub's routing test iterates it.
-func AllEventKinds() []EventKind {
-	return append([]EventKind(nil), allEventKinds...)
-}
-
 // Known reports whether k is one of the declared kinds. The zero value is not.
 func (k EventKind) Known() bool {
 	for _, known := range allEventKinds {

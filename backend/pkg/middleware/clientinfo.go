@@ -47,7 +47,7 @@ type clientInfo struct {
 }
 
 // ClientInfoFrom returns the normalized client version and platform stored
-// in ctx by ClientInfo (or NewClientInfo). Both values are "unknown" when
+// in ctx by ClientInfo. Both values are "unknown" when
 // ClientInfo has not run, or when the request carried neither header.
 func ClientInfoFrom(ctx context.Context) (version, platform string) {
 	ci, ok := ctx.Value(clientInfoContextKey{}).(clientInfo)
@@ -72,7 +72,7 @@ func ClientInfoFrom(ctx context.Context) (version, platform string) {
 // go.opentelemetry.io/otel/internal/global — sdk-forward.go /
 // meter.go's delegation logic) — but deferring instrument creation to first
 // request keeps ClientInfo simple to reason about without relying on that
-// guarantee, and matches NewClientInfo's non-lazy, explicit-meter shape.
+// guarantee.
 var (
 	clientRequestsCounterOnce sync.Once
 	clientRequestsCounterVal  metric.Int64Counter
@@ -107,17 +107,6 @@ func newClientRequestsCounter(meter metric.Meter) metric.Int64Counter {
 // telemetry.Meter().
 func ClientInfo(next http.Handler) http.Handler {
 	return withClientInfo(next, globalClientRequestsCounter)
-}
-
-// NewClientInfo builds the ClientInfo middleware bound to an explicit Meter
-// rather than the global one, for tests (and any future caller) that need a
-// specific MeterProvider — e.g. one backed by an
-// go.opentelemetry.io/otel/sdk/metric ManualReader.
-func NewClientInfo(meter metric.Meter) func(http.Handler) http.Handler {
-	counter := newClientRequestsCounter(meter)
-	return func(next http.Handler) http.Handler {
-		return withClientInfo(next, func() metric.Int64Counter { return counter })
-	}
 }
 
 func withClientInfo(next http.Handler, counterFn func() metric.Int64Counter) http.Handler {
