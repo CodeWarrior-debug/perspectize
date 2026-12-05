@@ -1,8 +1,6 @@
 package domain
 
 import (
-	"fmt"
-	"strings"
 	"time"
 )
 
@@ -35,18 +33,4 @@ type DBFacts struct {
 type BibleDataVersion struct {
 	ManifestVersion int
 	LoadedAt        time.Time
-}
-
-// ComputeTag derives the deterministic, app-wide version tag from a commit's
-// committer date and SHA: v<YYYY.MM.DD>-<short7sha>, with the date taken in
-// UTC. The CI tagging workflow, this function, and the frontend's
-// lib/utils/buildTag.ts computeTag() must all produce the identical string
-// for the same commit — see testdata/version-tag-fixture.json, which is
-// shared between this package's test and the frontend's.
-func ComputeTag(committerDate time.Time, sha string) string {
-	short := strings.ToLower(sha)
-	if len(short) > 7 {
-		short = short[:7]
-	}
-	return fmt.Sprintf("v%s-%s", committerDate.UTC().Format("2006.01.02"), short)
 }

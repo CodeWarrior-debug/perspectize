@@ -23,8 +23,8 @@ func captureDefaultLogger(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// Every declared kind must have a route in the hub. A kind missing from the
-// switch falls to the default branch, which logs "unknown envelope type".
+// Every kind the domain knows has a route: a kind the hub does not route is
+// logged as unknown and its event silently never reaches a subscriber.
 func TestHub_EveryDeclaredKindHasARoute(t *testing.T) {
 	logs := captureDefaultLogger(t)
 	hub := newHub(domain.Message{ID: 1, ThreadID: 1, Seq: 1})

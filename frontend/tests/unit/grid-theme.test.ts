@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { themeBalham, themeQuartz } from '@ag-grid-community/theming';
-import {
-	LIBRARY_GRID_THEME,
-	LIBRARY_HEADER_PARAMS,
-	GRID_COLOR_PARAM_KEYS,
-	GRID_THEME_PARAMS,
-} from '#lib/utils/grid-theme.js';
+import { LIBRARY_GRID_THEME, LIBRARY_HEADER_PARAMS, GRID_THEME_PARAMS } from '#lib/utils/grid-theme.js';
+
+// Params whose value is a colour: the ones that must never be hard-coded.
+const GRID_COLOR_PARAM_KEYS = Object.keys(GRID_THEME_PARAMS).filter((k) => /Color$/.test(k));
 
 describe('GRID_THEME_PARAMS', () => {
 	it('takes every colour from a theme token so the grid follows the picker', () => {

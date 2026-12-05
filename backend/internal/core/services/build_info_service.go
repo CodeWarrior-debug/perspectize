@@ -34,7 +34,7 @@ type BuildInfoService struct {
 // when set, otherwise a short7sha fallback derived from the resolved commit,
 // otherwise "unknown". Sevalla has no committer-date variable, so unlike the
 // frontend static build — which has a local .git checkout and can derive
-// its tag with domain.ComputeTag directly — the backend can't compute the
+// its tag directly — the backend can't compute the
 // full deterministic v<date>-<sha> tag from the SHA alone; the short-SHA
 // fallback at least correlates with the tag .github/workflows/tag-main.yml
 // pushed for the same commit.

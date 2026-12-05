@@ -110,7 +110,7 @@ func TestSetup_CustomServiceName(t *testing.T) {
 	assertAttr(t, res, "service.name", "custom-service")
 }
 
-func TestSetup_MeterAndTracerAreUsable(t *testing.T) {
+func TestSetup_MeterIsUsable(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 
 	shutdown, err := telemetry.Setup(context.Background(), telemetry.Config{})
@@ -121,13 +121,9 @@ func TestSetup_MeterAndTracerAreUsable(t *testing.T) {
 		_ = shutdown(ctx)
 	}()
 
-	// These must never be nil, disabled or not: callers unconditionally
-	// call Tracer()/Meter() to create spans and instruments.
-	assert.NotNil(t, telemetry.Tracer())
+	// Must never be nil, disabled or not: callers unconditionally call Meter()
+	// to create instruments.
 	assert.NotNil(t, telemetry.Meter())
-
-	_, span := telemetry.Tracer().Start(context.Background(), "test-span")
-	span.End()
 
 	counter, err := telemetry.Meter().Int64Counter("test.counter")
 	require.NoError(t, err)

@@ -2,11 +2,9 @@
  * Derives the deterministic, app-wide version tag from a commit's committer
  * date and SHA: v<YYYY.MM.DD>-<short7sha>, with the date taken in UTC.
  *
- * The CI tagging workflow (.github/workflows/tag-main.yml), the backend's
- * domain.ComputeTag (backend/internal/core/domain/buildinfo.go), and this
- * function must all produce the identical string for the same commit —
- * proven by testdata/version-tag-fixture.json, shared between this file's
- * test and buildinfo_test.go.
+ * The CI tagging workflow (.github/workflows/tag-main.yml) and this function
+ * must produce the identical string for the same commit — pinned by
+ * testdata/version-tag-fixture.json, which this file's test reads.
  */
 export function computeTag(committerDateISO: string, sha: string): string {
 	const date = new Date(committerDateISO);

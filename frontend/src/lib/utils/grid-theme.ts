@@ -38,9 +38,6 @@ export const GRID_THEME_PARAMS = {
 	listItemHeight: 24,
 } as const;
 
-/** Params whose value is a colour — the ones that must never be hard-coded. */
-export const GRID_COLOR_PARAM_KEYS = Object.keys(GRID_THEME_PARAMS).filter((k) => /Color$/.test(k));
-
 /**
  * Quieter Activity headers: 11px labels in the muted-foreground token, which `deriveTheme` picks to
  * pass AA text contrast on `--color-muted` (the header background) in every preset. The uppercase
