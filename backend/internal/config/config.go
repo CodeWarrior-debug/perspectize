@@ -30,8 +30,9 @@ type Config struct {
 	MessageRetentionSweepMinutes int `json:"message_retention_sweep_minutes"`
 
 	// SourceDataMaxAgeDays is how old fetched source counts (YouTube views,
-	// likes, comments) may get before they are hidden and swept. Default 30.
-	// Set via SOURCE_DATA_MAX_AGE_DAYS.
+	// likes, comments) may get before they are hidden and swept. Default 28
+	// (domain.DefaultSourceDataMaxAgeDays); 1 to MaxSourceDataMaxAgeDays, anything
+	// else falls back to the default. Set via SOURCE_DATA_MAX_AGE_DAYS.
 	SourceDataMaxAgeDays int `json:"source_data_max_age_days"`
 
 	// SourceDataSweepEnabled turns on the daily sweep that clears counts older
@@ -48,6 +49,11 @@ type Config struct {
 
 // DefaultSourceDataSweepHourUTC is 3 AM US Eastern Standard Time.
 const DefaultSourceDataSweepHourUTC = 8
+
+// MaxSourceDataMaxAgeDays bounds SOURCE_DATA_MAX_AGE_DAYS (ten years). A value
+// near 200000 days overflows time.Duration to a negative window, which would
+// hide every count and fail every sweep.
+const MaxSourceDataMaxAgeDays = 3650
 
 // DefaultMessageRetentionSweepMinutes is the sweep cadence when retention is
 // enabled but MESSAGE_RETENTION_SWEEP_MINUTES is unset or invalid.
@@ -174,7 +180,7 @@ func Load(configPath string) (*Config, error) {
 
 	cfg.SourceDataMaxAgeDays = domain.DefaultSourceDataMaxAgeDays
 	if v := os.Getenv("SOURCE_DATA_MAX_AGE_DAYS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= MaxSourceDataMaxAgeDays {
 			cfg.SourceDataMaxAgeDays = n
 		}
 	}

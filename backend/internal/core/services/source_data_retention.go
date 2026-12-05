@@ -100,6 +100,15 @@ func (s *SourceDataRetention) Sweep(ctx context.Context, trigger SweepTrigger) (
 		n, err := s.purge(ctx, target, days)
 		res.RowsCleared += n
 		if err != nil {
+			if ctx.Err() != nil {
+				// A shutdown (deploy) or a dropped admin request cancelled the
+				// statement; that is not a failed sweep and must not page. The
+				// UPDATE is atomic, so nothing was half-cleared, and the stale-run
+				// alert still covers a schedule that keeps not completing.
+				slog.Warn("source data sweep interrupted",
+					"trigger", trigger, "target", target, "max_age_days", days, "error", err)
+				return res, err
+			}
 			slog.Error("source data sweep failed",
 				"trigger", trigger, "target", target, "max_age_days", days, "error", err)
 			s.record(trigger, false, res.RowsCleared)

@@ -79,6 +79,9 @@ func TestLoad_SourceDataMaxAgeDays_Boundaries(t *testing.T) {
 	}{
 		{"1", 1},
 		{"14", 14},
+		{"3650", 3650},
+		{"3651", 28},
+		{"200000", 28}, // would overflow time.Duration
 		{"0", 28},
 		{"-5", 28},
 		{"x", 28},

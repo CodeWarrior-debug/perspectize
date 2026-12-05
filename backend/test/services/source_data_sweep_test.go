@@ -103,6 +103,21 @@ func TestSweep_RecordsAFailureAndReturnsTheError(t *testing.T) {
 	assert.Equal(t, []recordedSweep{{"manual", false, 0}}, rec.got())
 }
 
+func TestSweep_AnInterruptedRunIsNotRecordedAsAFailure(t *testing.T) {
+	// A deploy (SIGTERM) or a dropped admin request cancels the context. That
+	// must not count as a failed sweep, or every deploy mid-sweep would page.
+	withMaxAgeDays(t, 28)
+	db, _ := newSweeperMockDB(t)
+	rec := &fakeRecorder{}
+	svc := services.NewSourceDataRetention(db, rec)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := svc.Sweep(ctx, services.SweepTriggerSchedule)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, rec.got(), "an interrupted sweep records neither success nor failure")
+}
+
 func TestSweep_WorksWithoutARecorder(t *testing.T) {
 	withMaxAgeDays(t, 28)
 	db, mock := newSweeperMockDB(t)

@@ -323,6 +323,12 @@ func main() {
 	// that deletes expired counts is opt-in (SOURCE_DATA_SWEEP_ENABLED=true).
 	// The admin runSourceDataSweep mutation runs the same sweep on demand.
 	domain.SetSourceDataMaxAgeDays(cfg.SourceDataMaxAgeDays)
+	if cfg.SourceDataMaxAgeDays > domain.DefaultSourceDataMaxAgeDays {
+		// An old SOURCE_DATA_MAX_AGE_DAYS=30 left in an environment overrides the
+		// default and keeps counts a day or two past the intended limit.
+		slog.Warn("SOURCE_DATA_MAX_AGE_DAYS is above the default; counts are kept longer than intended unless this is deliberate",
+			"max_age_days", cfg.SourceDataMaxAgeDays, "default_days", domain.DefaultSourceDataMaxAgeDays)
+	}
 	// A nil recorder (not a nil *SweepMetrics inside the interface) when the
 	// metrics could not be created: the sweep still runs, it is just not graphed.
 	var sweepRecorder services.SweepRecorder

@@ -45,9 +45,18 @@ func RunDaily(ctx context.Context, clock Clock, hourUTC int, fn func(context.Con
 			return
 		case <-clock.After(next.Sub(clock.Now())):
 		}
+		// select picks at random when the timer and Done are both ready.
+		if ctx.Err() != nil {
+			return
+		}
 		fn(ctx)
-		// Counting from the planned time, not from now, so a timer that fires a
-		// few microseconds early cannot schedule the same run twice.
+		// Count from the planned time, so a timer that fires a few microseconds
+		// early cannot schedule the same run twice. If the clock has jumped well
+		// past it (a suspended machine woke after days), count from now instead:
+		// one run catches up, not one per missed day.
 		after = next
+		if now := clock.Now(); now.After(after) {
+			after = now
+		}
 	}
 }

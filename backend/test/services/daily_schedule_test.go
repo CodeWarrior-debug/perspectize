@@ -137,3 +137,42 @@ func TestRunDaily_EarlyTimerCannotRunTheSameDayTwice(t *testing.T) {
 	wait := recv(t, clock.asked, "second wait")
 	assert.InDelta(t, (24*time.Hour + 100*time.Millisecond).Seconds(), wait.Seconds(), 0.001)
 }
+
+func TestRunDaily_ALongPauseCatchesUpWithOneRunNotOnePerMissedDay(t *testing.T) {
+	// The process is suspended from 07:00 on 5 Dec and wakes at 10:00 on 8 Dec,
+	// three runs late. It runs once, then waits for 9 Dec 08:00 (22h away).
+	clock := newFakeClock(utc(2026, 12, 5, 7, 0))
+	ran := make(chan struct{}, 4)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go services.RunDaily(ctx, clock, 8, func(context.Context) { ran <- struct{}{} })
+
+	assert.Equal(t, time.Hour, recv(t, clock.asked, "first wait"))
+	clock.advance(75 * time.Hour)
+	recv(t, ran, "catch-up run")
+	assert.Equal(t, 22*time.Hour, recv(t, clock.asked, "wait after the catch-up"))
+	assert.Empty(t, ran, "the missed days must not each run")
+}
+
+// readyClock's timer has always already fired, so a cancelled context and a
+// ready timer are both ready at once.
+type readyClock struct{ now time.Time }
+
+func (c readyClock) Now() time.Time { return c.now }
+func (c readyClock) After(time.Duration) <-chan time.Time {
+	ch := make(chan time.Time, 1)
+	ch <- c.now
+	return ch
+}
+
+func TestRunDaily_DoesNotRunTheJobOnceTheContextIsDone(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	calls := 0
+	// select chooses at random between the two ready cases; many rounds make a
+	// missing check fail every time.
+	for i := 0; i < 200; i++ {
+		services.RunDaily(ctx, readyClock{utc(2026, 12, 5, 7, 0)}, 8, func(context.Context) { calls++ })
+	}
+	assert.Zero(t, calls)
+}
