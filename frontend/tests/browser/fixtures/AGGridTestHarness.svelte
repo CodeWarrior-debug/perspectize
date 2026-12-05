@@ -14,6 +14,7 @@
 		formatTags,
 	} from '#lib/utils/formatting.js';
 	import { capitalizeContentType, durationComparator } from '#lib/utils/grid-config.js';
+	import { libraryItemCellRenderer } from '#lib/utils/libraryItemCellRenderer.js';
 
 	let {
 		testRowData = [],
@@ -60,6 +61,7 @@
 			flex: 2,
 			minWidth: 200,
 			filter: false,
+			cellRenderer: libraryItemCellRenderer,
 		},
 		{
 			colId: 'type',

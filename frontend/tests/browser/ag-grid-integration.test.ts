@@ -138,6 +138,42 @@ describe('AG Grid Lifecycle', () => {
 // Cell Rendering
 // ---------------------------------------------------------------------------
 describe('AG Grid Cell Rendering', () => {
+	// The live Library Item column uses libraryItemCellRenderer: the title is plain text (the
+	// cell click opens the details modal) and the thumbnail is its own click zone that opens the
+	// video in a new tab.
+	it('renders the item title and opens the video from the thumbnail', async () => {
+		render(AGGridTestHarness, { testRowData: SAMPLE_ROWS });
+		await waitForGridReady();
+
+		// Rows appear before their cell renderers draw, so poll rather than count once.
+		const titleSelector = '.ag-cell[col-id="item"] [data-testid="item-title"]';
+		await expect.poll(() => document.querySelectorAll(titleSelector).length).toBe(3);
+
+		const firstTitle = document.querySelector(titleSelector) as HTMLElement;
+		expect(firstTitle.textContent).toBe('Understanding TypeScript Generics');
+
+		const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+		try {
+			const thumb = document.querySelector('.ag-cell[col-id="item"] [data-testid="item-thumb"]') as HTMLElement;
+			thumb.click();
+			expect(openSpy).toHaveBeenCalledWith('https://www.youtube.com/watch?v=abc123', '_blank', 'noopener,noreferrer');
+		} finally {
+			openSpy.mockRestore();
+		}
+	});
+
+	it('renders YouTube thumbnails in item cells', async () => {
+		render(AGGridTestHarness, { testRowData: SAMPLE_ROWS });
+		await waitForGridReady();
+
+		// Rows appear before their cell renderers draw, so poll rather than count once.
+		const selector = '.ag-cell[col-id="item"] [data-testid="item-thumb"] img';
+		await expect.poll(() => document.querySelectorAll(selector).length).toBe(3);
+
+		const firstImg = document.querySelector(selector) as HTMLImageElement;
+		expect(firstImg.src).toContain('i.ytimg.com/vi/abc123');
+	});
+
 	it('renders type cells with YouTube SVG icon', async () => {
 		render(AGGridTestHarness, { testRowData: SAMPLE_ROWS });
 		await waitForGridReady();
