@@ -214,6 +214,19 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.Contains(t, rec.Body.String(), "failed to create user")
 	})
+
+	t.Run("an acknowledged conflict returns 200 without logging a creation", func(t *testing.T) {
+		logs := captureSlog(t)
+		repo := &stubUserRepo{
+			createFromClerkFn: func(ctx context.Context, clerkID, username, email string) (*domain.User, error) {
+				return nil, domain.ErrUsernameTaken
+			},
+		}
+
+		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, createdEventBody))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, logs.String(), "webhook: user created", "an acknowledged conflict is not a successful creation")
+	})
 }
 
 const updatedEventBody = `{
@@ -308,6 +321,7 @@ func TestWebhookHandler_UserUpdated(t *testing.T) {
 
 	t.Run("a conflict that cannot be resolved is acknowledged so Svix stops redelivering", func(t *testing.T) {
 		for _, conflict := range []error{domain.ErrUsernameTaken, domain.ErrEmailTaken} {
+			logs := captureSlog(t)
 			repo := &stubUserRepo{
 				updateByClerkIDFn: func(ctx context.Context, clerkID, username, email string) error {
 					return conflict
@@ -316,6 +330,7 @@ func TestWebhookHandler_UserUpdated(t *testing.T) {
 
 			rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
 			assert.Equal(t, http.StatusOK, rec.Code, "conflict %v", conflict)
+			assert.NotContains(t, logs.String(), "webhook: user updated", "an acknowledged conflict is not a successful update")
 		}
 	})
 

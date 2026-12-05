@@ -105,18 +105,24 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch event.Type {
 	case "user.created":
-		if _, err := h.Resolver.Provision(ctx, profile); err != nil && !acknowledgeConflict(userData.ID, "provision user", err) {
+		_, err = h.Resolver.Provision(ctx, profile)
+		if err != nil && !acknowledgeConflict(userData.ID, "provision user", err) {
 			http.Error(w, "failed to create user", http.StatusInternalServerError)
 			return
 		}
-		slog.Info("webhook: user created", "clerk_id", userData.ID, "username", profile.LocalUsername())
+		if err == nil {
+			slog.Info("webhook: user created", "clerk_id", userData.ID, "username", profile.LocalUsername())
+		}
 
 	case "user.updated":
-		if err := h.Resolver.SyncProfile(ctx, profile); err != nil && !acknowledgeConflict(userData.ID, "sync user", err) {
+		err = h.Resolver.SyncProfile(ctx, profile)
+		if err != nil && !acknowledgeConflict(userData.ID, "sync user", err) {
 			http.Error(w, "failed to update user", http.StatusInternalServerError)
 			return
 		}
-		slog.Info("webhook: user updated", "clerk_id", userData.ID)
+		if err == nil {
+			slog.Info("webhook: user updated", "clerk_id", userData.ID)
+		}
 
 	case "user.deleted":
 		err = h.UserRepo.DeactivateByClerkID(ctx, userData.ID)
