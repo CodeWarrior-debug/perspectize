@@ -55,10 +55,16 @@ Because the inbox stream is mounted in the root layout, **a signed-in, active us
 
 **Online means at least one open WebSocket on this instance.** With the inbox stream on every page, that is "signed in, with the app open and in use".
 
-- **Tracker** (`realtime/presence.go`): per-process connection counts per user. No timestamps. A user's entry is removed on their last disconnect.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:05ca29a752a83e5f94d46a0a2fa1d79d7a73e7abc1504a3efe71000990b39fcc -->
+
+- **Tracker** (`realtime/presence.go`): per-process connection counts and pending offline timers per user. The count entry is removed on the last disconnect.
 - **Session** (`realtime/presence_session.go`, `RunPresenceSession`): started by `InitFunc` for every authenticated socket, including a socket that only carries an import stream.
-  - First connection → `PRESENCE_CHANGED` / `ONLINE` to each of the user's threads.
-  - Last connection closes → after a 15 s grace (`DefaultPresenceConfig().OfflineGrace`), if the user still has no connection → `OFFLINE`. The grace absorbs reloads, reconnects and redeploys.
+  - First connection → `PRESENCE_CHANGED` / `ONLINE`. For each presence change, `publishPresence` requests at most 100 threads and sends one event per returned thread.
+  - Last connection closes → schedule `OFFLINE` after a 15 s grace (`DefaultPresenceConfig().OfflineGrace`). A reconnect cancels the pending timer; the next last disconnect starts a full grace period.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - **Heartbeat: WebSocket ping/pong** (`server/websocket_liveness.go`). The server pings every 10 s (`WebsocketPingPongInterval`). In gqlgen a pong clears the socket's read deadline, and the next ping sets it again to twice the interval. So a client that stops answering is closed 20 to 30 s after it went silent, at most three intervals after its last pong. Closing the socket ends the session as above. The `graphql-ws` client answers pings itself. This is what catches a browser that vanished without closing its socket (laptop asleep, lost network).
 - `KeepAlivePingInterval` (also 10 s, in `api.go`) is a different setting: a keep-alive message for the legacy `graphql-ws` protocol. Our client speaks `graphql-transport-ws`, so it never sees it, and it plays no part in presence.
 
@@ -77,7 +83,13 @@ Because the inbox stream is mounted in the root layout, **a signed-in, active us
 - **More than one backend instance:** connection counts are per instance, but the events reach every instance. A user with sockets on two instances who closes one is published as `OFFLINE` by that instance while still connected to the other.
 - **No initial state:** see "On screen" above ([#982](https://github.com/CodeWarrior-debug/perspectize/issues/982)).
 
-**Cost:** pings and pongs produce no logs, spans, metrics or database calls. Each online or offline change costs one thread lookup and one `pg_notify`, and logs only if the lookup fails.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6572e17fe3ab9aa990e46e79989b093a5e70ee0d14d4d64707e137f72cac8545 -->
+
+**Cost:** pings and pongs produce no logs, spans, metrics or database calls. Each online or offline change does one thread lookup, and logs only if that lookup fails. The notifier batches the per-thread `pg_notify` calls into one SQL round trip: a user in 100 threads can generate 100 `pg_notify` calls in that round trip.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Database connections
 
@@ -109,4 +121,10 @@ Not verified: whether idle connections left in the notifier and GORM pools stop 
 - Every event kind has a hub route: `backend/test/realtime/hub_routes_test.go`.
 - End to end, DB-gated: `backend/test/messaging/`. Its harness builds its own WebSocket transport, so it does not exercise the settings in `api.go`.
 
-**Seeing presence by hand** (demo stack, two personas, no Clerk): `make demo-up`, then open the seeded thread as `?demo_as=ben` first and as `?demo_as=alice` in a separate Chrome instance (`open -na "Google Chrome" --args --user-data-dir=/tmp/alice-chrome …`). Ben sees Alice's dot turn green. Freeze Alice's browser with `pkill -STOP -f "user-data-dir=/tmp/alice-chrome"` and it turns grey within about a minute; `pkill -CONT` brings it back.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:09251c29381be399f5e25a096f913851affafc64a5159db58b66c8fc6612946b -->
+
+**Seeing presence by hand** (demo stack, two personas, no Clerk): `make demo-up`, then open the seeded thread as `?demo_as=ben` first and as `?demo_as=alice` in a separate Chrome instance (`open -na "Google Chrome" --args --user-data-dir=/tmp/alice-chrome …`). Ben sees Alice's dot turn green. Freeze Alice's browser with `pkill -STOP -f "user-data-dir=/tmp/alice-chrome"` and it turns grey within about a minute; `pkill -CONT -f "user-data-dir=/tmp/alice-chrome"` brings it back.
+
+<!-- /coderabbit-ai-generated:v1 -->

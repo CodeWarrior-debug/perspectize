@@ -162,6 +162,35 @@ func TestPresenceSession_ReconnectWithinGraceSuppressesOffline(t *testing.T) {
 	})
 }
 
+func TestPresenceSession_ReconnectThenDisconnectRestartsGrace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tracker := realtime.NewPresenceTracker()
+		notifier := &stubNotifier{}
+		repo := presenceStubThreadRepo{ids: []int{7}}
+
+		startSession := func() context.CancelFunc {
+			ctx, cancel := context.WithCancel(context.Background())
+			go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
+			synctest.Wait()
+			return cancel
+		}
+		startSession()()
+		synctest.Wait()
+
+		time.Sleep(testCfg.OfflineGrace / 2)
+		startSession()()
+		synctest.Wait()
+
+		time.Sleep(testCfg.OfflineGrace - time.Millisecond)
+		synctest.Wait()
+		assert.Equal(t, 0, notifier.count(domain.PresenceOffline), "the first timer must not shorten the new grace period")
+
+		time.Sleep(2 * time.Millisecond)
+		synctest.Wait()
+		assert.Equal(t, 1, notifier.count(domain.PresenceOffline), "only the most recent timer publishes OFFLINE")
+	})
+}
+
 func TestPresenceSession_SecondConnectionKeepsUserOnline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tracker := realtime.NewPresenceTracker()
