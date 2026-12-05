@@ -288,6 +288,37 @@ func TestWebhookHandler_UserUpdated(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), "failed to update user")
 	})
 
+	t.Run("a username collision retries with the suffixed name and returns 200", func(t *testing.T) {
+		var got []string
+		repo := &stubUserRepo{
+			updateByClerkIDFn: func(ctx context.Context, clerkID, username, email string) error {
+				got = append(got, username)
+				if username == "alice2" {
+					return domain.ErrUsernameTaken
+				}
+				return nil
+			},
+		}
+
+		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		require.Len(t, got, 2)
+		assert.Equal(t, "alice2-er_abc", got[1])
+	})
+
+	t.Run("a conflict that cannot be resolved is acknowledged so Svix stops redelivering", func(t *testing.T) {
+		for _, conflict := range []error{domain.ErrUsernameTaken, domain.ErrEmailTaken} {
+			repo := &stubUserRepo{
+				updateByClerkIDFn: func(ctx context.Context, clerkID, username, email string) error {
+					return conflict
+				},
+			}
+
+			rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
+			assert.Equal(t, http.StatusOK, rec.Code, "conflict %v", conflict)
+		}
+	})
+
 	t.Run("a wrapped ErrNotFound still falls back to creating the user and returns 200", func(t *testing.T) {
 		// The dispatch must use errors.Is, not a raw
 		// == comparison, so a repository that wraps the sentinel (e.g.

@@ -223,7 +223,7 @@ func (r *GormUserRepository) UpdateByClerkID(ctx context.Context, clerkID string
 			"email":    emailPtr,
 		})
 	if result.Error != nil {
-		return result.Error
+		return userWriteError(result.Error)
 	}
 	if result.RowsAffected == 0 {
 		return domain.ErrNotFound
