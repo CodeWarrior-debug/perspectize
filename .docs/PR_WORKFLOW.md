@@ -42,6 +42,10 @@ gh api repos/CodeWarrior-debug/perspectize/pulls/123/comments
 - **Creating a PR:** push with `git push -u origin <branch>` and let the user create the PR via the GitHub UI button. Prepare the title and body as copyable text.
 - **Updating a PR:** output the updated title/body as copyable text for the user to paste.
 
+## Linking issues
+
+`Closes #n` closes the issue on merge. On a partial fix use `Refs #n`, unless every item under the issue's Expected section is covered; otherwise the issue has to be reopened by hand. Link only an issue that existed before the work started (root `CLAUDE.md`).
+
 ## Templates
 
 **Always use the repository templates** in `.github/` when creating PRs and issues.

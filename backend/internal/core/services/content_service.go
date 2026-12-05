@@ -886,10 +886,6 @@ var (
 	bookEditionLinkRe = regexp.MustCompile(`(?i)openlibrary\.org/books/(OL\d+M)(?:[/?#]|$)`)
 )
 
-// isbnRe matches a normalised ISBN-10 (9 digits + digit or X) or ISBN-13
-// (13 digits). Input is normalised by normalizeISBN first.
-var isbnRe = regexp.MustCompile(`^(?:\d{9}[0-9X]|\d{13})$`)
-
 // bookInputKind says which form of book input parseBookInput recognised.
 type bookInputKind int
 
@@ -910,7 +906,7 @@ func parseBookInput(raw string) (bookInputKind, string, error) {
 	if m := bookEditionLinkRe.FindStringSubmatch(s); m != nil {
 		return bookInputEditionID, strings.ToUpper(m[1]), nil
 	}
-	if isbn := normalizeISBN(s); isbnRe.MatchString(isbn) {
+	if isbn := normalizeISBN(s); isValidISBN(isbn) {
 		return bookInputISBN, isbn, nil
 	}
 	return 0, "", fmt.Errorf("%w: not an Open Library work or edition link, or an ISBN", domain.ErrInvalidInput)
@@ -1226,7 +1222,7 @@ func (s *ContentService) TrendingBooks(ctx context.Context, window domain.Trendi
 // preview-before-add (spec Section 5).
 func (s *ContentService) ResolveBookISBN(ctx context.Context, isbn string) (*portservices.BookSearchResult, error) {
 	raw := normalizeISBN(isbn)
-	if !isbnRe.MatchString(raw) {
+	if !isValidISBN(raw) {
 		return nil, fmt.Errorf("%w: not a valid ISBN", domain.ErrInvalidInput)
 	}
 	if s.bookISBN == nil || s.bookSearch == nil {

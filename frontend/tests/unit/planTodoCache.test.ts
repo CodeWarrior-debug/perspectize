@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { QueryClient } from '@tanstack/svelte-query';
-import { PlanTodoCache, planSortOrFilterActive } from '#lib/queries/userTodos/planTodoCache.js';
+import { PLAN_TODOS_GC_TIME_MS, PlanTodoCache, planSortOrFilterActive } from '#lib/queries/userTodos/planTodoCache.js';
 import { readPlanTodos, setPlanTodoReader } from '#lib/queries/userTodos/planTodoReader.js';
 import {
 	invalidateAllMyTodos,
@@ -43,8 +43,9 @@ function setup(maxIds?: number) {
 	const requests: number[][] = [];
 	const fetchTodos = evenRowsFetch(requests);
 	const onChanged = vi.fn();
-	const cache = new PlanTodoCache({ queryClient, viewerId: VIEWER, fetchTodos, onChanged, maxIds });
-	return { queryClient, requests, fetchTodos, onChanged, cache };
+	const onError = vi.fn();
+	const cache = new PlanTodoCache({ queryClient, viewerId: VIEWER, fetchTodos, onChanged, onError, maxIds });
+	return { queryClient, requests, fetchTodos, onChanged, onError, cache };
 }
 
 /** Lets queued microtasks, the cache's notify scheduler and resolved fetches run. */
@@ -112,6 +113,27 @@ describe('PlanTodoCache fill', () => {
 		expect([...onChanged.mock.calls[0][0]].sort((a: number, b: number) => a - b)).toEqual([2, 4, 5]);
 	});
 
+	it('keeps displayed data past cache GC and releases rows that leave the Library', async () => {
+		vi.useFakeTimers();
+		const { queryClient, cache } = setup();
+		try {
+			cache.setDisplayedRows([2, 4]);
+			await vi.advanceTimersByTimeAsync(0);
+			cache.setDisplayedRows([2]);
+			await vi.advanceTimersByTimeAsync(PLAN_TODOS_GC_TIME_MS);
+			expect(cache.read(2)).toEqual([todo(2)]);
+			expect(cache.read(4)).toBeUndefined();
+
+			cache.dispose();
+			await vi.advanceTimersByTimeAsync(PLAN_TODOS_GC_TIME_MS);
+			expect(cache.read(2)).toBeUndefined();
+		} finally {
+			cache.dispose();
+			queryClient.clear();
+			vi.useRealTimers();
+		}
+	});
+
 	it('fills nothing after dispose', async () => {
 		const { requests, cache } = setup();
 		cache.dispose();
@@ -170,13 +192,57 @@ describe('PlanTodoCache mutations', () => {
 		expect(calls).toBe(1);
 
 		// A second change while the first fetch is in flight: TanStack dedupes this invalidation, so only
-		// the row's change counter records it.
+		// the mutation notification queues the row again.
 		await invalidateMyTodosForContents(queryClient, [2]);
 		resolveFirst(new Map([[2, [todo(2, 'stale')]]]));
 		await settle();
 
 		expect(calls).toBe(2);
 		expect(cache.read(2)?.[0]?.action.label).toBe('fresh');
+	});
+
+	it('rejects a pre-rename response even when the row did not have a cache entry', async () => {
+		const { queryClient, fetchTodos, cache, onChanged } = setup();
+		let resolveFirst!: (value: Map<number, ListPlanTodo[]>) => void;
+		fetchTodos.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					resolveFirst = resolve;
+				}),
+		);
+		cache.setDisplayedRows([2]);
+		await settle();
+		expect(queryClient.getQueryState(entry(2))).toBeUndefined();
+
+		await invalidateAllMyTodos(queryClient);
+		await settle();
+		expect(fetchTodos).toHaveBeenCalledTimes(1);
+
+		resolveFirst(new Map([[2, [todo(2, 'stale')]]]));
+		await settle();
+		expect(fetchTodos).toHaveBeenCalledTimes(2);
+		expect(cache.read(2)).toEqual([todo(2)]);
+		expect(onChanged).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps the last data after a failed refresh and retries only on the next mutation', async () => {
+		const { queryClient, fetchTodos, cache, onError } = setup();
+		const error = new Error('offline');
+		queryClient.setQueryData(entry(2), [todo(2, 'old')]);
+		cache.setDisplayedRows([2]);
+		fetchTodos.mockRejectedValueOnce(error);
+
+		await invalidateMyTodosForContents(queryClient, [2]);
+		await settle();
+		expect(fetchTodos).toHaveBeenCalledTimes(1);
+		expect(onError).toHaveBeenCalledExactlyOnceWith(error);
+		expect(cache.read(2)).toEqual([todo(2, 'old')]);
+		expect(queryClient.getQueryState(entry(2))?.isInvalidated).toBe(true);
+
+		await invalidateMyTodosForContents(queryClient, [2]);
+		await settle();
+		expect(fetchTodos).toHaveBeenCalledTimes(2);
+		expect(cache.read(2)).toEqual([todo(2)]);
 	});
 
 	it('invalidateAllMyTodos refreshes every loaded plan entry and no other key', async () => {

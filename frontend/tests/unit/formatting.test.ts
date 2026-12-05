@@ -877,8 +877,9 @@ describe('categoryCellRenderer', () => {
 		const span = result.querySelector('span');
 		expect(span).toBeTruthy();
 		expect(span?.textContent).toBe('+');
-		// JSDOM normalizes hex colors to rgb() format
-		expect(span?.style.color).toBe('rgb(163, 163, 163)');
+		// The '+' follows the theme's muted text token, not a fixed grey.
+		expect(span?.style.cssText).toContain('var(--color-muted-foreground)');
+		expect(span?.style.cssText).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i);
 	});
 
 	it('sets no native title (the hover popover is the only tooltip)', () => {

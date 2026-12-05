@@ -69,25 +69,28 @@ export function planEntryContentId(queryKey: readonly unknown[], viewerId?: numb
 	return typeof contentId === 'number' ? contentId : null;
 }
 
-/*
- * A change counter per row, kept per QueryClient. TanStack emits no event for an invalidation of a query
- * that is already invalidated, so a fetch that is in flight cannot see a second change through the cache;
- * the counter lets it notice, and planTodoCache re-fetches that row.
- */
-const generations = new WeakMap<QueryClient, Map<number, number>>();
+// Listen to mutations directly: TanStack emits no invalidation event for an absent
+// entry or one that is already invalidated after an earlier refresh failed.
+type PlanInvalidationListener = (contentIds: ReadonlySet<number> | null) => void;
+const invalidations = new WeakMap<QueryClient, Set<PlanInvalidationListener>>();
 
-/** The change counter of a row. It only ever grows, so a fetch can compare it before and after. */
-export function planGenerationOf(queryClient: QueryClient, contentId: number): number {
-	return generations.get(queryClient)?.get(contentId) ?? 0;
+export function subscribeToPlanInvalidations(queryClient: QueryClient, listener: PlanInvalidationListener): () => void {
+	const listeners = invalidations.get(queryClient) ?? new Set<PlanInvalidationListener>();
+	invalidations.set(queryClient, listeners);
+	listeners.add(listener);
+	return () => listeners.delete(listener);
 }
 
-function bumpGenerations(queryClient: QueryClient, contentIds: readonly number[]): void {
-	let counts = generations.get(queryClient);
-	if (!counts) {
-		counts = new Map();
-		generations.set(queryClient, counts);
-	}
-	for (const id of contentIds) counts.set(id, (counts.get(id) ?? 0) + 1);
+function invalidatePlanEntries(queryClient: QueryClient, contentIds: ReadonlySet<number> | null): Promise<void> {
+	const result = queryClient.invalidateQueries({
+		predicate: (query) => {
+			const id = planEntryContentId(query.queryKey);
+			return id !== null && (contentIds === null || contentIds.has(id));
+		},
+		refetchType: 'none',
+	});
+	for (const listener of invalidations.get(queryClient) ?? []) listener(contentIds);
+	return result;
 }
 
 /**
@@ -96,31 +99,12 @@ function bumpGenerations(queryClient: QueryClient, contentIds: readonly number[]
  * 'none'` keeps the invalidation from refetching by itself, since the cache owns the refetch.
  */
 export function invalidateMyTodosForContents(queryClient: QueryClient, contentIds: readonly number[]): Promise<void> {
-	const ids = [...new Set(contentIds)];
-	if (ids.length === 0) return Promise.resolve();
-	bumpGenerations(queryClient, ids);
-	const wanted = new Set(ids);
-	return queryClient.invalidateQueries({
-		predicate: (query) => {
-			const id = planEntryContentId(query.queryKey);
-			return id !== null && wanted.has(id);
-		},
-		refetchType: 'none',
-	});
+	return contentIds.length === 0 ? Promise.resolve() : invalidatePlanEntries(queryClient, new Set(contentIds));
 }
 
-/** Marks every loaded plan entry stale: for changes that alter many rows at once (a list rename or delete). */
+/** Marks all plan rows stale: for changes that alter many rows at once (a list rename or delete). */
 export function invalidateAllMyTodos(queryClient: QueryClient): Promise<void> {
-	const loaded = queryClient
-		.getQueryCache()
-		.findAll({ predicate: (query) => planEntryContentId(query.queryKey) !== null })
-		.map((query) => planEntryContentId(query.queryKey))
-		.filter((id): id is number => id !== null);
-	bumpGenerations(queryClient, loaded);
-	return queryClient.invalidateQueries({
-		predicate: (query) => planEntryContentId(query.queryKey) !== null,
-		refetchType: 'none',
-	});
+	return invalidatePlanEntries(queryClient, null);
 }
 
 /** The content ids of todos that sit on a content row. A free-text todo (no content) has none. */

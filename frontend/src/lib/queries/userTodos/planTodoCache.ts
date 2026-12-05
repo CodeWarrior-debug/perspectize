@@ -5,17 +5,17 @@
  * - Fill: `ensure(ids)` requests only ids with no entry or an invalidated one. Requests made in the same
  *   tick are coalesced into one flush, and a flush splits into chunks of MY_TODOS_BY_CONTENT_MAX_IDS.
  * - Write: results land with setQueryData inside notifyManager.batch, so one batch notifies once.
- * - Observe: ONE queryCache subscription. A success write reports its rows to `onChanged` (one call per
- *   batch); an invalidation queues a refetch for that row only.
+ * - Observe: a success write reports its rows to `onChanged` (one call per batch). Displayed entries
+ *   stay observed, and mutations queue a fresh fill for affected rows.
  * - Race: a result is written only if its row was not invalidated while it was in flight.
  */
-import { notifyManager, type QueryCacheNotifyEvent, type QueryClient } from '@tanstack/svelte-query';
+import { notifyManager, QueryObserver, type QueryCacheNotifyEvent, type QueryClient } from '@tanstack/svelte-query';
 import { queryKeys } from '../keys';
 import { PLAN_COLUMN_IDS } from '#lib/utils/libraryColumns/columnsPlan.js';
 import {
 	MY_TODOS_BY_CONTENT_MAX_IDS,
 	planEntryContentId,
-	planGenerationOf,
+	subscribeToPlanInvalidations,
 	type ListPlanTodo,
 } from './myTodosByContent';
 
@@ -55,6 +55,8 @@ export interface PlanTodoCacheOptions {
 export class PlanTodoCache {
 	readonly #options: PlanTodoCacheOptions;
 	readonly #maxIds: number;
+	#displayed = new Set<number>();
+	readonly #rowObservers = new Map<number, () => void>();
 	readonly #pending = new Set<number>();
 	readonly #inFlight = new Set<number>();
 	readonly #changed = new Set<number>();
@@ -62,6 +64,7 @@ export class PlanTodoCache {
 	#changeScheduled = false;
 	#disposed = false;
 	readonly #unsubscribe: () => void;
+	readonly #unsubscribeInvalidations: () => void;
 
 	constructor(options: PlanTodoCacheOptions) {
 		this.#options = options;
@@ -71,11 +74,26 @@ export class PlanTodoCache {
 			gcTime: PLAN_TODOS_GC_TIME_MS,
 		});
 		this.#unsubscribe = options.queryClient.getQueryCache().subscribe((event) => this.#onCacheEvent(event));
+		this.#unsubscribeInvalidations = subscribeToPlanInvalidations(options.queryClient, (ids) => this.#invalidate(ids));
 	}
 
 	/** The cached todos of a row, or undefined when the row has not been filled. */
 	read(contentId: number): ListPlanTodo[] | undefined {
 		return this.#options.queryClient.getQueryData<ListPlanTodo[]>(this.#key(contentId));
+	}
+
+	/** Tracks the current Library rows so eviction and mutations can refill them. */
+	setDisplayedRows(contentIds: readonly number[]): void {
+		this.#displayed = new Set(contentIds);
+		for (const [id, unsubscribe] of this.#rowObservers) {
+			if (this.#displayed.has(id)) continue;
+			unsubscribe();
+			this.#rowObservers.delete(id);
+		}
+		for (const id of this.#displayed) {
+			if (this.read(id) !== undefined) this.#observeRow(id);
+		}
+		this.ensure(contentIds);
 	}
 
 	/** Requests the rows that have no fresh entry. Cached rows are not requested again. */
@@ -95,6 +113,10 @@ export class PlanTodoCache {
 	dispose(): void {
 		this.#disposed = true;
 		this.#unsubscribe();
+		this.#unsubscribeInvalidations();
+		this.#displayed.clear();
+		for (const unsubscribe of this.#rowObservers.values()) unsubscribe();
+		this.#rowObservers.clear();
 		this.#pending.clear();
 		this.#changed.clear();
 	}
@@ -104,20 +126,46 @@ export class PlanTodoCache {
 	}
 
 	#onCacheEvent(event: QueryCacheNotifyEvent): void {
-		if (event.type !== 'updated' || this.#disposed) return;
+		if (this.#disposed) return;
 		const contentId = planEntryContentId(event.query.queryKey, this.#options.viewerId);
 		if (contentId === null) return;
-		if (event.action.type === 'success') {
+		if (event.type === 'updated' && event.action.type === 'success') {
+			if (this.#displayed.has(contentId)) this.#observeRow(contentId);
 			this.#changed.add(contentId);
 			this.#scheduleChanged();
-		} else if (event.action.type === 'invalidate') {
-			this.#pending.add(contentId);
-			this.#scheduleFill();
+		} else if (event.type === 'removed') {
+			this.#rowObservers.get(contentId)?.();
+			this.#rowObservers.delete(contentId);
 		}
 	}
 
-	#genOf(contentId: number): number {
-		return planGenerationOf(this.#options.queryClient, contentId);
+	#observeRow(contentId: number): void {
+		if (this.#rowObservers.has(contentId)) return;
+		// The batch loader owns requests; the observer only keeps the entry alive.
+		const observer = new QueryObserver(this.#options.queryClient, { queryKey: this.#key(contentId), enabled: false });
+		this.#rowObservers.set(
+			contentId,
+			observer.subscribe(() => {}),
+		);
+	}
+
+	#invalidate(contentIds: ReadonlySet<number> | null): void {
+		const { queryClient, viewerId } = this.#options;
+		if (contentIds) {
+			for (const id of contentIds) {
+				if (this.#displayed.has(id) || this.#inFlight.has(id) || queryClient.getQueryState(this.#key(id))) {
+					this.#pending.add(id);
+				}
+			}
+		} else {
+			for (const id of this.#displayed) this.#pending.add(id);
+			for (const id of this.#inFlight) this.#pending.add(id);
+			for (const query of queryClient.getQueryCache().findAll({ queryKey: queryKeys.myTodosByContent.all() })) {
+				const id = planEntryContentId(query.queryKey, viewerId);
+				if (id !== null) this.#pending.add(id);
+			}
+		}
+		if (this.#pending.size > 0) this.#scheduleFill();
 	}
 
 	#scheduleFill(): void {
@@ -131,33 +179,31 @@ export class PlanTodoCache {
 
 	#flush(): void {
 		if (this.#disposed || this.#pending.size === 0) return;
-		const ids = [...this.#pending];
-		this.#pending.clear();
+		const ids = [...this.#pending].filter((id) => !this.#inFlight.has(id));
+		for (const id of ids) this.#pending.delete(id);
 		for (let i = 0; i < ids.length; i += this.#maxIds) {
 			void this.#fetchChunk(ids.slice(i, i + this.#maxIds));
 		}
 	}
 
 	async #fetchChunk(chunk: number[]): Promise<void> {
-		const started = new Map(chunk.map((id) => [id, this.#genOf(id)]));
 		for (const id of chunk) this.#inFlight.add(id);
 		try {
 			const byId = await this.#options.fetchTodos(chunk);
 			if (this.#disposed) return;
-			const fresh = chunk.filter((id) => this.#genOf(id) === started.get(id));
+			// Mutations queue rows even while they are in flight. Never write the superseded result.
+			const fresh = chunk.filter((id) => !this.#pending.has(id));
 			notifyManager.batch(() => {
 				for (const id of fresh) {
 					this.#options.queryClient.setQueryData(this.#key(id), byId.get(id) ?? []);
 				}
 			});
-			// A row changed while its request was in flight: this answer is stale, so fetch it again.
-			const superseded = chunk.filter((id) => !fresh.includes(id));
-			for (const id of superseded) this.#pending.add(id);
-			if (superseded.length > 0) this.#scheduleFill();
 		} catch (error) {
 			this.#options.onError?.(error);
 		} finally {
 			for (const id of chunk) this.#inFlight.delete(id);
+			// Only newer work can trigger another fill here; a failed request never queues itself.
+			if (chunk.some((id) => this.#pending.has(id))) this.#scheduleFill();
 		}
 	}
 

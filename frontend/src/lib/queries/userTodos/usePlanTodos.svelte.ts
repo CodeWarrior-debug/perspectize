@@ -41,7 +41,7 @@ export function usePlanTodos(source: () => PlanTodosSource) {
 	const me = useMe();
 	let cache = $state.raw<PlanTodoCache | null>(null);
 
-	// One cache per signed-in viewer. Its single subscription is torn down with the viewer or the page.
+	// One cache per signed-in viewer. Its subscriptions are torn down with the viewer or the page.
 	$effect(() => {
 		const viewer = me.me;
 		if (!viewer) return;
@@ -66,8 +66,7 @@ export function usePlanTodos(source: () => PlanTodosSource) {
 	$effect(() => {
 		const current = cache;
 		const { rows, shown } = source();
-		if (!current || !shown) return;
-		current.ensure(rows.map((row) => Number(row.id)));
+		current?.setDisplayedRows(shown ? rows.map((row) => Number(row.id)) : []);
 	});
 
 	function refreshRows(ids: number[]): void {

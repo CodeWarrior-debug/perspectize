@@ -96,6 +96,7 @@ type ComplexityRoot struct {
 		AddedByUserID           func(childComplexity int) int
 		AverageRating           func(childComplexity int) int
 		Book                    func(childComplexity int) int
+		ChannelID               func(childComplexity int) int
 		ChannelTitle            func(childComplexity int) int
 		CommentCount            func(childComplexity int) int
 		ContentType             func(childComplexity int) int
@@ -1031,6 +1032,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Content.Book(childComplexity), true
+	case "Content.channelId":
+		if e.ComplexityRoot.Content.ChannelID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Content.ChannelID(childComplexity), true
 	case "Content.channelTitle":
 		if e.ComplexityRoot.Content.ChannelTitle == nil {
 			break
@@ -4228,6 +4235,8 @@ type Content {
   likeCount: Int
   commentCount: Int
   channelTitle: String
+  "YouTube channel ID of the video's channel; null for non-YouTube content and for rows stored before it was recorded (until refreshed)."
+  channelId: String
   publishedAt: String
   tags: [String!]
   description: String
@@ -5054,7 +5063,9 @@ type Mutation {
   # Admin only: stage a file of candidates as an approved import with one READY
   # source. The whole file is checked first; one bad row refuses it, naming the row.
   stageImportFromFile(input: StageImportFromFileInput!): ImportJob! @auth
-  # Admin only. Sets labels on staged rows and on the pages imported from them.
+  # Admin only. Sets labels on staged rows and on every webpage whose URL is one
+  # of those rows' URLs, however it was added. Refused for a closed import, and
+  # when rows with one URL ask for different labels.
   setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult! @auth
   # Queues the picked rows and imports them in the background as the caller.
   importItems(input: ImportItemsInput!): ImportItemsResult! @auth
@@ -5579,6 +5590,8 @@ func (ec *executionContext) childFields_Content(ctx context.Context, field graph
 		return ec.fieldContext_Content_commentCount(ctx, field)
 	case "channelTitle":
 		return ec.fieldContext_Content_channelTitle(ctx, field)
+	case "channelId":
+		return ec.fieldContext_Content_channelId(ctx, field)
 	case "publishedAt":
 		return ec.fieldContext_Content_publishedAt(ctx, field)
 	case "tags":
@@ -9119,6 +9132,29 @@ func (ec *executionContext) _Content_channelTitle(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_Content_channelTitle(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Content", field, false, false, "String")
+}
+
+func (ec *executionContext) _Content_channelId(ctx context.Context, field graphql.CollectedField, obj *model.Content) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Content_channelId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ChannelID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Content_channelId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Content", field, false, false, "String")
 }
 
@@ -25355,6 +25391,11 @@ func (ec *executionContext) _Content(ctx context.Context, sel ast.SelectionSet, 
 			}
 		case "channelTitle":
 			out.Values[i] = ec._Content_channelTitle(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "channelId":
+			out.Values[i] = ec._Content_channelId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

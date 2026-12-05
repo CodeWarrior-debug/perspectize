@@ -400,6 +400,14 @@ For a quick "what am I actually running" check without touching the UI:
 
 ## Troubleshooting
 
+### zsh Shell Traps
+
+The default shell is zsh. These fail quietly or confusingly:
+
+- An unquoted glob that matches nothing aborts the command with `no matches found` and prints nothing (`grep -r --include=*.md ...`). Quote it: `--include='*.md'`.
+- Quote any `gh api` path containing `?`: `gh api "repos/<owner>/<repo>/contents/x?ref=<branch>"`.
+- An unquoted `$VAR` is not word-split, so `vitest run $FILES` passes one argument and runs 0 tests. Use `${=FILES}`.
+
 ### Database Connection Issues
 
 ```bash
