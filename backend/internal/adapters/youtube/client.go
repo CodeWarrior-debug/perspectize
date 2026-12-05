@@ -45,6 +45,7 @@ type YouTubeAPIItem struct {
 	Snippet struct {
 		Title        string   `json:"title"`
 		Description  string   `json:"description"`
+		ChannelID    string   `json:"channelId"`
 		ChannelTitle string   `json:"channelTitle"`
 		PublishedAt  string   `json:"publishedAt"`
 		Tags         []string `json:"tags"`

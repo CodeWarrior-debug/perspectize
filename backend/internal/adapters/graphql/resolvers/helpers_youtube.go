@@ -16,6 +16,7 @@ func applyYouTubeFields(m *model.Content, c *domain.Content) {
 	var resp struct {
 		Items []struct {
 			Snippet struct {
+				ChannelID    string   `json:"channelId"`
 				ChannelTitle string   `json:"channelTitle"`
 				PublishedAt  string   `json:"publishedAt"`
 				Tags         []string `json:"tags"`
@@ -36,6 +37,10 @@ func applyYouTubeFields(m *model.Content, c *domain.Content) {
 		// Extract snippet fields
 		if item.Snippet.ChannelTitle != "" {
 			m.ChannelTitle = &item.Snippet.ChannelTitle
+		}
+		// Only YouTube rows expose a channel ID; a response without one leaves it nil.
+		if c.ContentType == domain.ContentTypeYouTubeVideo && item.Snippet.ChannelID != "" {
+			m.ChannelID = &item.Snippet.ChannelID
 		}
 		if item.Snippet.PublishedAt != "" {
 			m.PublishedAt = &item.Snippet.PublishedAt
