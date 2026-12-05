@@ -155,12 +155,15 @@ groups:
         title: No successful source data sweep in 26 hours
         condition: C
         data:
-          # A: seconds since the latest successful sweep. The 3d range keeps the
-          # last value across backend restarts and deploys (the gauge itself only
-          # reports once the new process has seen a success). The outer max()
-          # collapses the per-version series: without it, a deploy leaves the old
-          # version's series ageing and the rule would fire even though the new
-          # version's sweeps succeed.
+          # A: seconds since the latest successful sweep. The gauge only reports
+          # once the running process has seen a success, so the range must reach
+          # back past the 30-day limit: with a shorter one (3d), a schedule that
+          # stopped would fire at 26h, then silently resolve when the last
+          # success left the window, with counts still being kept. 35d keeps it
+          # firing until a sweep succeeds. The outer max() collapses the
+          # per-version series: without it, a deploy leaves the old version's
+          # series ageing and the rule would fire even though the new version's
+          # sweeps succeed.
           - refId: A
             relativeTimeRange:
               from: 600
@@ -170,7 +173,7 @@ groups:
               refId: A
               editorMode: code
               expr: >-
-                time() - max(max_over_time(source_data_sweep_last_success_seconds{job="perspectize-backend"}[3d]))
+                time() - max(max_over_time(source_data_sweep_last_success_seconds{job="perspectize-backend"}[35d]))
               instant: true
               range: false
               intervalMs: 60000

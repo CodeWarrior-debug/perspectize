@@ -44,4 +44,5 @@ Counts are shown for at least four full weeks and hidden the moment 28 full days
 - Import staging facts (`ImportJob` facts) also hold counts: add a second `SourceDataTarget` value.
 - Sorting or filtering by views/likes still sees the stored value until the sweep runs; after it, cleared rows sort as null.
 - The first sweep clears every row with no stamp older than the window (all existing rows); that is the policy-safe intent and is why the schedule is opt-in. Run `runSourceDataSweep` once by hand first. That first manual run also arms the "no sweep in 26 hours" alert.
-- A sweep missed because the backend was restarting at the scheduled minute is not retried. The next day's run covers it, and the alert covers a second miss.
+- A sweep missed because the backend was restarting at the scheduled minute is not retried. The stale-run alert fires about two hours later, and the next day's run or a manual run clears it.
+- The sweep's SQL casts the stored fetch stamp to a timestamp, so one malformed stamp would make every sweep fail (loudly, through the failure alert) until it is fixed. Only the app writes that key, in RFC 3339. The Go read path would fall back to `created_at` instead.

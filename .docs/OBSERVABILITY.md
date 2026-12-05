@@ -211,7 +211,7 @@ in winter, 4 AM in summer) and is **off until `SOURCE_DATA_SWEEP_ENABLED=true`**
 | Variable | Default | Meaning |
 |---|---|---|
 | `SOURCE_DATA_MAX_AGE_DAYS` | `28` | Full days counts are kept. Read path, sweep and the "expired" flag all use it. |
-| `SOURCE_DATA_SWEEP_ENABLED` | `false` | `true` runs the daily sweep. Anything else leaves it off; startup logs which. |
+| `SOURCE_DATA_SWEEP_ENABLED` | `false` | `true` (or `1`) runs the daily sweep. Anything else, including a typo, leaves it off; startup logs which. |
 | `SOURCE_DATA_SWEEP_HOUR_UTC` | `8` | UTC hour of the run. Change it twice a year if you want 3 AM through daylight saving. |
 
 Env changes on Sevalla apply at the next deploy.
@@ -247,8 +247,17 @@ new rule that omits `notification_settings.receiver` notifies nobody.
 | No successful source data sweep in 26 hours (`perspectize-source-data-sweep-stale`) | the latest success (scheduled or manual) is over 26h old | Run the sweep by hand now, then find why it did not run: Sevalla runtime logs for "source data sweep", and that `SOURCE_DATA_SWEEP_ENABLED` is `true`. |
 
 Counts are deleted 28 to 29 days after fetch, so the 26-hour alert leaves about a day before any
-count could be 30 days old. If the backend restarts at 08:00 UTC the run is skipped, not retried:
-tomorrow's run covers it, and the alert covers a second miss.
+count could be 30 days old. If the backend restarts at 08:00 UTC the run is skipped, not retried.
+That is a miss like any other: the stale-run alert fires at about 10:00 UTC and clears once a sweep
+succeeds, either tomorrow's or one you run by hand. The rule looks back 35 days, so a schedule that
+has stopped for good keeps alerting instead of resolving after three days. A sweep cut off by a
+deploy or a dropped admin request is logged as "interrupted" and counts as neither a success nor a
+failure.
+
+The rules match `job="perspectize-backend"` only. The stack has one backend today. If a second
+environment ever exports here, add a matcher for its environment label, or its successful sweeps
+would hide a stale production one. If `SOURCE_DATA_MAX_AGE_DAYS` is set to more than 28 the backend
+logs a warning at startup (an old `30` left in an environment overrides the default).
 
 **Importing the rules into Grafana Cloud** (after the first deploy that exports the metrics): in
 Explore, confirm `source_data_sweep_runs_total` and `source_data_sweep_last_success_seconds` exist
