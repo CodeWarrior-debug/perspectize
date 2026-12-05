@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import { graphqlRequestAnonymous } from '#lib/queries/client.js';
-import { LIST_CONTENT, type ContentResponse } from './index';
+import type { ContentResponse } from './index';
 import { LIBRARY_LIST_STALE_TIME_MS, type libraryListRequest } from './libraryList';
 
 type LibraryListRequest = ReturnType<typeof libraryListRequest>;
@@ -9,9 +9,13 @@ type LibraryListRequest = ReturnType<typeof libraryListRequest>;
  * Start the Activity list at route load, before Clerk is ready, under the SAME key ContentLibrary
  * reads, so the table mounts onto cached data.
  *
- * Anonymous on purpose: LIST_CONTENT's result depends on the viewer only through
- * filter.minPerspectiveCount (ComparePicker sets it; the URL never does). Without it the signed-out
- * and signed-in lists are identical. A request that carries that filter is skipped.
+ * The caller builds the request from the same saved column layout the page reads (savedLayoutFor),
+ * so the prefetch selects the same field set and fills the same key.
+ *
+ * Anonymous on purpose: the list's result depends on the viewer only through
+ * filter.minPerspectiveCount (ComparePicker sets it; the URL never does) and through a field set
+ * that holds a viewer-scoped fragment (none of the Library's columns does today). Without either,
+ * the signed-out and signed-in lists are identical. A request with either is skipped.
  *
  * Never rejects. prefetchQuery stores a failure as an error state with no data, so a later
  * ContentLibrary mount refetches it (see tests). Only a mount that joins the prefetch while it is
@@ -21,12 +25,13 @@ export function prefetchLibraryList(client: QueryClient, request: LibraryListReq
 	if (isViewerScoped(request)) return Promise.resolve();
 	return client.prefetchQuery({
 		queryKey: request.queryKey,
-		queryFn: () => graphqlRequestAnonymous<ContentResponse>(LIST_CONTENT, request.variables),
+		queryFn: () => graphqlRequestAnonymous<ContentResponse>(request.query, request.variables),
 		staleTime: LIBRARY_LIST_STALE_TIME_MS,
 	});
 }
 
 /** True when the request's result depends on who is asking (so an anonymous prefetch would be wrong). */
 export function isViewerScoped(request: LibraryListRequest): boolean {
+	if (request.viewerScoped) return true;
 	return request.variables.filter !== undefined && 'minPerspectiveCount' in request.variables.filter;
 }

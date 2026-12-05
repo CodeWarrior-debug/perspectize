@@ -19,6 +19,8 @@ export const queryKeys = {
 			after?: string | null;
 			filter?: Record<string, unknown>;
 			mode?: string;
+			/** The list query's field set (BuiltTableQuery.fieldSetKey). Never sent as a variable. */
+			fields: string;
 		}) => [...queryKeys.content.lists(), filters] as const,
 		details: () => [...queryKeys.content.all(), 'detail'] as const,
 		detail: (id: string) => [...queryKeys.content.details(), id] as const,

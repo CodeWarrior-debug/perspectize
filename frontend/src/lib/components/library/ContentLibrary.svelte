@@ -301,8 +301,8 @@
 		),
 	);
 
-	// The content list for the current URL params: rows, counts, and the cursor stack for "All" mode.
-	const list = useLibraryList(() => view.params);
+	// prettier-ignore
+	const list = useLibraryList(() => view.params, () => layoutVersion); // rows, counts, the "All" cursor stack
 	const rowData = $derived(list.rows);
 	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
 	// A deep-linked item (`?open=<id>`, e.g. from a "Go to" toast or a verse jump) is

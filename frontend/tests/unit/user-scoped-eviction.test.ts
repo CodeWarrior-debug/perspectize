@@ -137,7 +137,7 @@ describe('evictAllExceptViewerIndependentQueries on a real QueryClient', () => {
 			...SAMPLES.filter(([p]) => SCOPE[p] !== 'shared').map(([, k]) => k),
 			queryKeys.me.current('clerk_user_a'),
 			queryKeys.perspectives.listByUser(7),
-			queryKeys.content.list({ sortBy: 'UPDATED_AT', first: 50 }),
+			queryKeys.content.list({ fields: '', sortBy: 'UPDATED_AT', first: 50 }),
 			queryKeys.content.lists(),
 			queryKeys.content.row('1'),
 			queryKeys.content.banner('1'),

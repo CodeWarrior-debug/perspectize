@@ -19,6 +19,7 @@ describe('queryKeys factory', () => {
 
 		it('list() with filters returns key with filters object', () => {
 			const result = queryKeys.content.list({
+				fields: '',
 				sortBy: 'UPDATED_AT',
 				sortOrder: 'DESC',
 				search: 'test',
@@ -36,14 +37,15 @@ describe('queryKeys factory', () => {
 					search: 'test',
 					first: 10,
 					after: null,
+					fields: '',
 				},
 			]);
 		});
 
 		it('list() with partial filters includes only provided filters', () => {
-			const result = queryKeys.content.list({ sortBy: 'UPDATED_AT' });
+			const result = queryKeys.content.list({ fields: '', sortBy: 'UPDATED_AT' });
 
-			expect(result).toEqual(['app', 'content', 'list', { sortBy: 'UPDATED_AT' }]);
+			expect(result).toEqual(['app', 'content', 'list', { fields: '', sortBy: 'UPDATED_AT' }]);
 		});
 
 		it('details() returns detail prefix', () => {
@@ -90,7 +92,7 @@ describe('queryKeys factory', () => {
 			const listsPrefix = queryKeys.content.lists();
 
 			// Verify that specific list queries start with lists()
-			const specificList = queryKeys.content.list({ sortBy: 'UPDATED_AT' });
+			const specificList = queryKeys.content.list({ fields: '', sortBy: 'UPDATED_AT' });
 			expect(specificList.slice(0, listsPrefix.length)).toEqual(listsPrefix);
 		});
 

@@ -10,6 +10,7 @@ import { buildTableQuery, type ColumnFragment, type TableQueryShape } from '#lib
 import type { ContentItem } from '#lib/queries/content/index.js';
 import { LIBRARY_COLUMNS, libraryFragmentsByName, type LibraryColumn } from '#lib/utils/libraryColumns/index.js';
 import { LIBRARY_BASE } from '#lib/utils/libraryColumns/base.js';
+import { LIBRARY_LIST_SHAPE } from '#lib/queries/content/libraryListQuery.js';
 import { itemColumn, perspectizeColumn } from '#lib/utils/libraryColumns/columnsGeneral.js';
 import { resolveSpec, type CellCtx } from '#lib/utils/tooltipSpec.js';
 import { schemaTypeFieldNames, validateAgainstSchema } from '../../helpers/schemaValidation';
@@ -56,19 +57,9 @@ const TODAY_ROW_FIELDS: readonly string[] = [
  */
 const UNIVERSE: ReadonlySet<string> = new Set(schemaTypeFieldNames('Content').filter((f) => f !== 'response'));
 
-// The Library list's variables and root call, verbatim, so every variable is used (NoUnusedVariables).
-const TEST_SHAPE_PARTS = {
-	variableDefs:
-		'($first: Int, $after: String, $sortBy: ContentSortBy = UPDATED_AT, $sortOrder: SortOrder = DESC, $sorts: [ContentSortInput!], $filter: ContentFilter, $includeTotalCount: Boolean = true)',
-	rootCall:
-		'content(first: $first, after: $after, sortBy: $sortBy, sortOrder: $sortOrder, sorts: $sorts, filter: $filter, includeTotalCount: $includeTotalCount)',
-	pageSelection: 'pageInfo { hasNextPage hasPreviousPage startCursor endCursor } totalCount',
-	base: LIBRARY_BASE,
-};
-
-/** A query of the base plus the given fragments. The memo is module-global, so each call names its own operation. */
+/** The Library list query of the base plus the given fragments. The memo is module-global, so each call names its own operation. */
 function testQuery(operationName: string, fragments: readonly ColumnFragment[]): string {
-	const shape: TableQueryShape = { operationName, ...TEST_SHAPE_PARTS };
+	const shape: TableQueryShape = { ...LIBRARY_LIST_SHAPE, operationName };
 	return buildTableQuery(shape, fragments).query;
 }
 

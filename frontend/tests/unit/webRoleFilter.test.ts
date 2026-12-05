@@ -95,13 +95,15 @@ describe('f.webrole URL param', () => {
 
 describe('Roles filter cache key', () => {
 	it('changes the Activity list key when the roles filter changes, and not otherwise', () => {
-		const base = libraryListRequest(parseGridParams(new URLSearchParams('mode=all&f.type=web_page')), null);
+		const base = libraryListRequest(parseGridParams(new URLSearchParams('mode=all&f.type=web_page')), null, null);
 		const blog = libraryListRequest(
 			parseGridParams(new URLSearchParams('mode=all&f.type=web_page&f.webrole=blog_post')),
+			null,
 			null,
 		);
 		const session = libraryListRequest(
 			parseGridParams(new URLSearchParams('mode=all&f.type=web_page&f.webrole=session_transcript')),
+			null,
 			null,
 		);
 		expect(blog.queryKey).not.toEqual(base.queryKey);

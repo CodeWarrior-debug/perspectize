@@ -1,12 +1,15 @@
 /**
- * The Activity list request: the one place that decides the TanStack key and the
- * LIST_CONTENT variables for a URL state. ContentLibrary and the route prefetch
- * (routes/content-library/+page.ts and routes/+page.ts) both call this, so the key and the request cannot drift apart.
+ * The Activity list request: the one place that decides the TanStack key, the query text and the
+ * variables for a URL state and column layout. ContentLibrary and the route prefetch
+ * (routes/content-library/+page.ts and routes/+page.ts) both call this, so the key and the request
+ * cannot drift apart.
  *
  * Pure: no runes, no network, no Clerk, so it can run at route load.
  */
 import { queryKeys } from '#lib/queries/keys.js';
+import type { ColumnLayout } from '#lib/utils/columnLayouts.js';
 import { sortsToGraphQL, urlParamsToGraphQLFilter, type GridParams } from '#lib/utils/gridUrlState.js';
+import { libraryListQuery } from './libraryListQuery';
 
 /** Rows fetched on first load in Loaded mode. 50 rather than 100 halves the payload. */
 export const LOADED_MODE_FIRST = 50;
@@ -30,8 +33,12 @@ export function cursorsAfterPage(
 	return [...cursors, pageInfo.endCursor];
 }
 
-/** Builds the Activity list key and request for `params` at cursor `after` (null = first page). */
-export function libraryListRequest(params: GridParams, after: string | null) {
+/**
+ * Builds the Activity list key and request for `params` at cursor `after` (null = first page).
+ * `layout` is the view's saved column layout (savedLayoutFor), or null for its default columns;
+ * the query selects those columns' fields, and the key carries the field set as `fields`.
+ */
+export function libraryListRequest(params: GridParams, after: string | null, layout: ColumnLayout | null) {
 	const isAll = params.mode === 'all';
 	const graphqlSorts = sortsToGraphQL(params.sorts);
 	const sortBy = isAll ? (graphqlSorts?.[0]?.field ?? 'UPDATED_AT') : 'UPDATED_AT';
@@ -42,6 +49,7 @@ export function libraryListRequest(params: GridParams, after: string | null) {
 	// client-side.
 	const { type = '', user = '' } = params.filters;
 	const filter = urlParamsToGraphQLFilter(isAll ? params.filters : { type, user }, params.q, params.qFields);
+	const { query, fieldSetKey, fields, viewerScoped } = libraryListQuery(params, layout);
 
 	return {
 		queryKey: queryKeys.content.list({
@@ -54,6 +62,7 @@ export function libraryListRequest(params: GridParams, after: string | null) {
 			after,
 			filter: filter as Record<string, unknown> | undefined,
 			mode: params.mode,
+			fields: fieldSetKey,
 		}),
 		variables: {
 			first: isAll ? params.pageSize : LOADED_MODE_FIRST,
@@ -64,5 +73,9 @@ export function libraryListRequest(params: GridParams, after: string | null) {
 			filter,
 			includeTotalCount: true,
 		},
+		query,
+		fieldSetKey,
+		fields,
+		viewerScoped,
 	};
 }
