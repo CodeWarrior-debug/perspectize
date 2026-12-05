@@ -72,34 +72,20 @@ func (p *PresenceTracker) Connect(userID int) (firstConnection bool) {
 	return p.refs[userID] == 1
 }
 
-// Disconnect records that one live connection for userID has closed. It
-// returns true when the user has no live connections left; the user's entry is
-// then dropped, so the map holds only online users.
-func (p *PresenceTracker) Disconnect(userID int) (lastConnection bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	return p.disconnectLocked(userID)
-}
-
-func (p *PresenceTracker) disconnectLocked(userID int) bool {
-	if p.refs[userID] > 1 {
-		p.refs[userID]--
-		return false
-	}
-	delete(p.refs, userID)
-	return true
-}
-
-// disconnectAfterGrace registers the timer under the same lock as the last
-// disconnect, so a reconnect cannot miss it.
+// disconnectAfterGrace records that one live connection for userID has closed.
+// When it was the last, the user's count entry is dropped, so refs holds only
+// online users, and offline runs after grace unless the user reconnects first.
+// The timer is registered under the same lock as the last disconnect, so a
+// reconnect cannot miss it.
 func (p *PresenceTracker) disconnectAfterGrace(userID int, grace time.Duration, offline func(context.Context)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if !p.disconnectLocked(userID) {
+	if p.refs[userID] > 1 {
+		p.refs[userID]--
 		return
 	}
+	delete(p.refs, userID)
 	pending := &pendingOffline{}
 	pending.timer = time.AfterFunc(grace, func() {
 		// Serialize the final check and publication with Connect. Cancellation
@@ -116,12 +102,4 @@ func (p *PresenceTracker) disconnectAfterGrace(userID int, grace time.Duration, 
 		offline(context.Background())
 	})
 	p.pending[userID] = pending
-}
-
-// RefCount reports the number of live connections currently held for userID
-// (0 if unknown).
-func (p *PresenceTracker) RefCount(userID int) int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.refs[userID]
 }

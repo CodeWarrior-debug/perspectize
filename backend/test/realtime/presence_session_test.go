@@ -112,21 +112,6 @@ var testCfg = realtime.PresenceConfig{
 	OfflineGrace: 40 * time.Millisecond,
 }
 
-func TestPresenceTracker_RefCount(t *testing.T) {
-	tr := realtime.NewPresenceTracker()
-
-	assert.Equal(t, 0, tr.RefCount(99), "unknown user has zero refs")
-
-	tr.Connect(99)
-	assert.Equal(t, 1, tr.RefCount(99))
-	tr.Connect(99)
-	assert.Equal(t, 2, tr.RefCount(99))
-	tr.Disconnect(99)
-	assert.Equal(t, 1, tr.RefCount(99))
-	tr.Disconnect(99)
-	assert.Equal(t, 0, tr.RefCount(99), "all connections closed")
-}
-
 func TestPresenceSession_OnlineThenOfflineAfterGrace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tracker := realtime.NewPresenceTracker()
@@ -168,7 +153,7 @@ func TestPresenceSession_ReconnectWithinGraceSuppressesOffline(t *testing.T) {
 
 		cancel()
 		time.Sleep(15 * time.Millisecond)
-		// A second connection arrives inside the grace window: RefCount back to 1.
+		// A second connection arrives inside the grace window.
 		tracker.Connect(42)
 		time.Sleep(120 * time.Millisecond)
 
@@ -211,7 +196,9 @@ func TestPresenceSession_ReconnectWaitsForInFlightOffline(t *testing.T) {
 	repo := presenceStubThreadRepo{ids: []int{7}}
 	ctx, cancel := context.WithCancel(context.Background())
 	go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
-	assert.Eventually(t, func() bool { return tracker.RefCount(42) == 1 }, time.Second, time.Millisecond)
+	// ONLINE is published after Connect returns, so seeing it means the
+	// session holds its connection.
+	assert.Eventually(t, func() bool { return notifier.count(domain.PresenceOnline) == 1 }, time.Second, time.Millisecond)
 	cancel()
 	select {
 	case <-notifier.started:
@@ -276,7 +263,7 @@ func TestPresenceSession_SecondConnectionKeepsUserOnline(t *testing.T) {
 	})
 }
 
-func TestPresenceSession_HeartbeatKeepsLastSeenFresh(t *testing.T) {
+func TestPresenceSession_NoOfflineWhileConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tracker := realtime.NewPresenceTracker()
 		notifier := &stubNotifier{}
@@ -286,7 +273,7 @@ func TestPresenceSession_HeartbeatKeepsLastSeenFresh(t *testing.T) {
 		defer cancel()
 		go realtime.RunPresenceSession(ctx, tracker, notifier, repo, 42, testCfg)
 
-		// ~4 heartbeat intervals while the session is still open.
+		// Longer than the grace window, with the session still open.
 		time.Sleep(45 * time.Millisecond)
 		assert.Equal(t, 0, notifier.count(domain.PresenceOffline), "no spurious OFFLINE while the session is alive")
 		assert.Equal(t, 1, notifier.count(domain.PresenceOnline))
