@@ -130,6 +130,9 @@ export function useAddContent(options: AddContentOptions = {}) {
 		return manualType ? `Type: ${name}` : `Detected: ${name}`;
 	});
 
+	// Text is entered but no type claims it: a playlist, a bare video ID or free text.
+	const unrecognizedInput = $derived(input.trim() !== '' && !effectiveType);
+
 	const isSubmitDisabled = $derived.by(() => {
 		if (effectiveType === 'YOUTUBE_VIDEO' || effectiveType === 'MOVIE' || effectiveType === 'BOOK')
 			return !input.trim();
@@ -284,6 +287,9 @@ export function useAddContent(options: AddContentOptions = {}) {
 		},
 		get isSubmitDisabled() {
 			return isSubmitDisabled;
+		},
+		get unrecognizedInput() {
+			return unrecognizedInput;
 		},
 		get submitLabel() {
 			return webPageAlreadySaved ? 'Already saved' : 'Add';
