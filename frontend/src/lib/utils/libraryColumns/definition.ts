@@ -90,7 +90,4 @@ export interface LibraryColumn {
 	headerComponent?: 'perspective';
 }
 
-/** Every view a column can belong to, in the order the defaults are listed. */
-export const LIBRARY_VIEWS: readonly ColumnView[] = ['general', 'movie', 'book', 'webpage', 'claim'];
-
 export type { ColumnView, ResponsiveTier };

@@ -183,10 +183,6 @@ export interface UserTodosResponse {
 	};
 }
 
-export interface UserTodoByIDResponse {
-	userTodoByID: UserTodoItem | null;
-}
-
 export interface UserTodoListsResponse {
 	userTodoLists: UserTodoListItem[];
 }
@@ -201,10 +197,6 @@ export interface CreateUserTodoResponse {
 
 export interface UpdateUserTodoResponse {
 	updateUserTodo: UserTodoItem;
-}
-
-export interface DeleteUserTodoResponse {
-	deleteUserTodo: boolean;
 }
 
 export interface CreateTodoActionResponse {
@@ -340,15 +332,6 @@ export const USER_TODOS = gql`
 	}
 `;
 
-export const USER_TODO_BY_ID = gql`
-	${USER_TODO_FIELDS}
-	query UserTodoByID($id: ID!) {
-		userTodoByID(id: $id) {
-			...UserTodoFields
-		}
-	}
-`;
-
 export const USER_TODO_LISTS = gql`
 	${USER_TODO_LIST_FIELDS}
 	query UserTodoLists($userId: IntID!) {
@@ -386,12 +369,6 @@ export const UPDATE_USER_TODO = gql`
 		updateUserTodo(input: $input) {
 			...UserTodoFields
 		}
-	}
-`;
-
-export const DELETE_USER_TODO = gql`
-	mutation DeleteUserTodo($id: ID!) {
-		deleteUserTodo(id: $id)
 	}
 `;
 

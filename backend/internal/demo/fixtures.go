@@ -58,16 +58,6 @@ var Personas = []Persona{
 		Blurb: "Brand-new account — empty library, onboarding coach active", FreshOnboarding: true},
 }
 
-// PersonaByKey returns the persona with key, if any.
-func PersonaByKey(key string) (Persona, bool) {
-	for _, p := range Personas {
-		if p.Key == key {
-			return p, true
-		}
-	}
-	return Persona{}, false
-}
-
 // Video is canned YouTube metadata served by the fixture client and seeded as
 // content. Titles/stats are illustrative, not live.
 type Video struct {

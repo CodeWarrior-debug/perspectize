@@ -21,7 +21,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.30.0"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/pkg/buildinfo"
 )
@@ -47,7 +46,7 @@ type Config struct {
 }
 
 // state guards the package-level fields mutated by Setup, so repeated calls
-// (as in tests using t.Setenv) are safe and Enabled/Resource always reflect
+// (as in tests using t.Setenv) are safe and Enabled always reflects
 // the most recent call.
 var (
 	mu              sync.Mutex
@@ -198,22 +197,8 @@ func Enabled() bool {
 	return enabled
 }
 
-// Resource returns the resource built by the most recent Setup call, or nil
-// when telemetry is disabled.
-func Resource() *resource.Resource {
-	mu.Lock()
-	defer mu.Unlock()
-	return currentResource
-}
-
 // Meter returns this module's Meter, bound to whatever MeterProvider is
 // currently registered globally (a no-op provider until Setup enables one).
 func Meter() metric.Meter {
 	return otel.GetMeterProvider().Meter(instrumentationName)
-}
-
-// Tracer returns this module's Tracer, bound to whatever TracerProvider is
-// currently registered globally (a no-op provider until Setup enables one).
-func Tracer() trace.Tracer {
-	return otel.GetTracerProvider().Tracer(instrumentationName)
 }

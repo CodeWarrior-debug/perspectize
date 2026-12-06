@@ -18,12 +18,6 @@ describe('userSelection store', () => {
 		const store = await import('#lib/stores/userSelection.svelte.js');
 		expect(typeof store.clearUserSelection).toBe('function');
 	});
-
-	it('exports getSelectedUserId function', async () => {
-		const store = await import('#lib/stores/userSelection.svelte.js');
-		expect(typeof store.getSelectedUserId).toBe('function');
-	});
-
 	it('exports setSelectedUserId function', async () => {
 		const store = await import('#lib/stores/userSelection.svelte.js');
 		expect(typeof store.setSelectedUserId).toBe('function');
@@ -52,21 +46,21 @@ describe('userSelection store', () => {
 		expect(store.selectedUserId.value).toBeNull();
 	});
 
-	it('getSelectedUserId returns the current value', async () => {
+	it('selectedUserId.value returns the current value', async () => {
 		window.localStorage.setItem('perspectize:selectedUserId', '99');
 		const store = await import('#lib/stores/userSelection.svelte.js');
-		expect(store.getSelectedUserId()).toBe(99);
+		expect(store.selectedUserId.value).toBe(99);
 	});
 
-	it('getSelectedUserId returns null when no value set', async () => {
+	it('selectedUserId.value returns null when no value set', async () => {
 		const store = await import('#lib/stores/userSelection.svelte.js');
-		expect(store.getSelectedUserId()).toBeNull();
+		expect(store.selectedUserId.value).toBeNull();
 	});
 
 	it('setSelectedUserId updates the value and syncs to local storage', async () => {
 		const store = await import('#lib/stores/userSelection.svelte.js');
 		store.setSelectedUserId(123);
-		expect(store.getSelectedUserId()).toBe(123);
+		expect(store.selectedUserId.value).toBe(123);
 		expect(window.localStorage.getItem('perspectize:selectedUserId')).toBe('123');
 	});
 
@@ -74,7 +68,7 @@ describe('userSelection store', () => {
 		window.localStorage.setItem('perspectize:selectedUserId', '42');
 		const store = await import('#lib/stores/userSelection.svelte.js');
 		store.setSelectedUserId(null);
-		expect(store.getSelectedUserId()).toBeNull();
+		expect(store.selectedUserId.value).toBeNull();
 		expect(window.localStorage.getItem('perspectize:selectedUserId')).toBeNull();
 	});
 
@@ -97,16 +91,16 @@ describe('userSelection store', () => {
 	it('clearUserSelection sets value to null and clears local storage', async () => {
 		window.localStorage.setItem('perspectize:selectedUserId', '42');
 		const store = await import('#lib/stores/userSelection.svelte.js');
-		expect(store.getSelectedUserId()).toBe(42);
+		expect(store.selectedUserId.value).toBe(42);
 		store.clearUserSelection();
-		expect(store.getSelectedUserId()).toBeNull();
+		expect(store.selectedUserId.value).toBeNull();
 		expect(window.localStorage.getItem('perspectize:selectedUserId')).toBeNull();
 	});
 
 	it('clearUserSelection works when no value was set', async () => {
 		const store = await import('#lib/stores/userSelection.svelte.js');
 		store.clearUserSelection();
-		expect(store.getSelectedUserId()).toBeNull();
+		expect(store.selectedUserId.value).toBeNull();
 		expect(window.localStorage.getItem('perspectize:selectedUserId')).toBeNull();
 	});
 });

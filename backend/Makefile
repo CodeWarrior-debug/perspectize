@@ -108,7 +108,7 @@ test-coverage:
 #  - these tests are skipped because they read files outside backend/ (repo-root data/bible,
 #    shared frontend fixtures) that the copy doesn't have. Left in, they fail on EVERY mutant and
 #    Gremlins reports a bogus 100% kill rate. `make mutate-preflight` catches any new offender.
-MUTATE_SKIP = ^(TestManifestMatchesReleaseFilesWhenPresent|TestParseBSB_RealFile_SequentialAndMatchesVerseTotal|TestBibleBooksJSON_Has66Books|TestSeederEmbeddedBooksJSON_MatchesRepoRoot|TestFrontendBooksJSON_MatchesRepoRoot|TestBibleVerseOrdinal_RealBooks|TestBibleVerseOrdinal_RoundTripsForAllRealVerses|TestComputeTag_MatchesSharedFixture)$$
+MUTATE_SKIP = ^(TestManifestMatchesReleaseFilesWhenPresent|TestParseBSB_RealFile_SequentialAndMatchesVerseTotal|TestBibleBooksJSON_Has66Books|TestSeederEmbeddedBooksJSON_MatchesRepoRoot|TestFrontendBooksJSON_MatchesRepoRoot|TestBibleVerseOrdinal_RealBooks|TestBibleVerseOrdinal_RoundTripsForAllRealVerses)$$
 MUTATE_GOFLAGS = -count=1 -skip=$(MUTATE_SKIP)
 MUTATE_BASE ?= origin/main
 GREMLINS_ARGS ?=

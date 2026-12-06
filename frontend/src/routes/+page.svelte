@@ -6,14 +6,21 @@
 
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { LIBRARY_PATH } from '#lib/utils/contentLinks.js';
 
 	// The root layout renders this page only for signed-in visitors (guests see GuestLanding at `/`),
 	// so this sends just them on to the Library. Query and hash carry over, so old Activity links
 	// such as `/?open=<id>` or a filtered `/?f.type=movie` still land on the same view.
-	onMount(() => {
-		void goto(`${LIBRARY_PATH}${page.url.search}${page.url.hash}`, { replace: true });
-	});
+	const toLibrary = () => void goto(`${LIBRARY_PATH}${page.url.search}${page.url.hash}`, { replace: true });
+
+	// onMount covers the first visit: the layout mounts this page behind the Clerk gate, after the
+	// first navigation has finished, so afterNavigate gets no call on mount.
+	onMount(toLibrary);
+
+	// afterNavigate covers a later navigation that lands on `/` while this page stays mounted. Right
+	// after a modal sign-in, Clerk navigates to its afterSignIn URL (`/`), which cancels the forward
+	// onMount started; without this the page stays blank.
+	afterNavigate(toLibrary);
 </script>

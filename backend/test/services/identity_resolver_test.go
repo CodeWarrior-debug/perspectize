@@ -243,6 +243,22 @@ func TestResolve_UsernameCollisionRetriesWithSuffix(t *testing.T) {
 	assert.Equal(t, 2, users.creates)
 }
 
+func TestProvision_ClerkIDsWithSameTailGetDistinctRetryNames(t *testing.T) {
+	ctx := context.Background()
+	first := domain.ClerkProfile{ClerkID: "user_first_abcdef"}
+	second := domain.ClerkProfile{ClerkID: "user_second_abcdef"}
+	require.Equal(t, first.LocalUsername(), second.LocalUsername())
+	users := newIdentityUsers(&domain.User{ID: 1, Username: first.LocalUsername(), Active: true})
+	resolver := newResolver(users, newDirectory())
+
+	firstUser, err := resolver.Provision(ctx, first)
+	require.NoError(t, err)
+	secondUser, err := resolver.Provision(ctx, second)
+	require.NoError(t, err)
+	assert.NotEqual(t, firstUser.Username, secondUser.Username)
+	assert.Equal(t, 4, users.creates, "each user should need just one username retry")
+}
+
 func TestResolve_UsernameAndEmailTakenEndsInError(t *testing.T) {
 	users := newIdentityUsers(
 		&domain.User{ID: 2, ClerkUserID: "user_other", Username: "alice", Email: "other@example.com", Active: true},

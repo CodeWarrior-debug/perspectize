@@ -16,7 +16,7 @@
 // Unlike the frontend static build or the .github/workflows/tag-main.yml CI
 // workflow, the backend has no local .git checkout at runtime and Sevalla
 // does not inject a committer-date variable — so it cannot compute
-// internal/core/domain.ComputeTag's full v<YYYY.MM.DD>-<short7sha> tag on
+// the full v<YYYY.MM.DD>-<short7sha> tag on
 // its own. BUILD_TAG lets a deploy pipeline supply that exact tag
 // explicitly; absent that, the short-SHA fallback at least correlates with
 // the full tag tag-main.yml pushed for the same commit, since both embed
@@ -43,7 +43,7 @@ var Version = ""
 var Commit = ""
 
 // shortSHALen is the number of characters kept from a commit SHA when
-// deriving a fallback version, matching domain.ComputeTag's short7sha.
+// deriving a fallback version, matching the short SHA in the full tag.
 const shortSHALen = 7
 
 // Info returns the resolved version and commit, applying the fallback chain
@@ -86,8 +86,7 @@ func resolveCommit() string {
 }
 
 // shortSHA lowercases sha and truncates it to shortSHALen characters,
-// leaving shorter values unchanged, matching domain.ComputeTag's handling
-// of the SHA portion of its tag.
+// leaving shorter values unchanged, matching the SHA portion of the full tag.
 func shortSHA(sha string) string {
 	s := strings.ToLower(sha)
 	if len(s) > shortSHALen {
