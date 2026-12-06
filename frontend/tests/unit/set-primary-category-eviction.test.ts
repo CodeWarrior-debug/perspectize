@@ -43,24 +43,24 @@ describe('useSetPrimaryCategory onSuccess', () => {
 		useSetPrimaryCategory();
 	});
 
-	it('merges the new category into the cached details row and leaves other rows alone', () => {
+	it('merges the new category into the cached details row and leaves other rows alone', async () => {
 		const row = queryKeys.content.row('1');
 		const other = queryKeys.content.row('2');
 		const cached = { id: '1', name: 'Video', description: 'kept', primaryCategory: null };
 		seed(client, row, { contentByID: cached });
 		seed(client, other, { contentByID: { id: '2', primaryCategory: null } });
 
-		captured.onSuccess({ setPrimaryCategory: { id: '1', name: 'Video', primaryCategory: politics } });
+		await captured.onSuccess({ setPrimaryCategory: { id: '1', name: 'Video', primaryCategory: politics } });
 
 		expect(client.getQueryData(row)).toEqual({ contentByID: { ...cached, primaryCategory: politics } });
 		expect(client.getQueryData(other)).toEqual({ contentByID: { id: '2', primaryCategory: null } });
 	});
 
-	it('still invalidates the library lists', () => {
+	it('still invalidates the library lists', async () => {
 		const list = queryKeys.content.list({ first: 50, fields: '' });
 		seed(client, list, { content: { items: [], totalCount: 0 } });
 
-		captured.onSuccess({ setPrimaryCategory: { id: '1', name: 'Video', primaryCategory: politics } });
+		await captured.onSuccess({ setPrimaryCategory: { id: '1', name: 'Video', primaryCategory: politics } });
 
 		expect(invalidationOutcome(client, [list]).invalidated).toEqual([list]);
 	});

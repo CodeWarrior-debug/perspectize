@@ -242,7 +242,7 @@ describe('eviction: useUpdateSourceData.onSuccess merges the refreshed row, mark
 
 		const { useUpdateSourceData } = await import('#lib/queries/content/useUpdateSourceData.js');
 		useUpdateSourceData();
-		capturedDeleteOptions.onSuccess({
+		await capturedDeleteOptions.onSuccess({
 			updateContentSourceData: {
 				id: '603',
 				name: 'The Matrix',

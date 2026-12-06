@@ -122,17 +122,17 @@ describe('PlanTable', () => {
 			expect(hiddenCall[0]).toContain('comments');
 		});
 
-		it('clears an active client sort when Comments is hidden', async () => {
+		it.each(['comments', 'startDate', 'endDate'])('clears an active client sort when %s is hidden', async (colId) => {
 			const { rerender } = renderTable();
-			const api = fakeApi({ getColumnState: () => [{ colId: 'comments', sort: 'asc' }] });
+			const api = fakeApi({ getColumnState: () => [{ colId, sort: 'asc' }, { colId: 'dueDate', sort: 'desc' }] });
 			gridOption('onGridReady')({ api });
 			await tick();
 			await vi.advanceTimersByTimeAsync(50);
 			expect(api.applyColumnState).not.toHaveBeenCalled();
 
-			await rerender({ chosen: planChosenColIds({ comments: false }) });
+			await rerender({ chosen: planChosenColIds({ [colId]: false, dueDate: false }) });
 			await vi.advanceTimersByTimeAsync(50);
-			expect(api.applyColumnState).toHaveBeenCalledExactlyOnceWith({ state: [{ colId: 'comments', sort: null }] });
+			expect(api.applyColumnState).toHaveBeenCalledExactlyOnceWith({ state: [{ colId, sort: null }] });
 		});
 
 		it('re-applies when the chosen columns change, without a remount', async () => {

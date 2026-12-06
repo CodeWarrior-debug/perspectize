@@ -31,6 +31,14 @@ export function resetDraft(d: ChooserDraft, defaults: Record<string, boolean>): 
 	return { ...d, layout: { ...defaults }, reset: true };
 }
 
+/** Saved layouts inherit defaults for missing keys, unlike chart flags. */
+export function sameSavedLayout(a: Record<string, boolean> | null, b: Record<string, boolean> | null): boolean {
+	if (a === b) return true;
+	if (a === null || b === null) return false;
+	const keys = Object.keys(a);
+	return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
+
 /** Same on/off for every key of either map (a missing key reads as off). */
 export function sameFlags(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
 	const keys = new Set([...Object.keys(a), ...Object.keys(b)]);

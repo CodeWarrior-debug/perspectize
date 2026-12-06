@@ -89,6 +89,16 @@ describe('createLibraryColumnChooser', () => {
 		expect(chooser.customLayout).toBe(true);
 	});
 
+	it('persists a false override for an inherited default', () => {
+		saveLayout('general', { description: false });
+		const { chooser } = makeChooser();
+		const { committed } = chooser.dialogProps;
+		const inherited = Object.keys(committed).find((id) => committed[id] && id !== 'description')!;
+		chooser.commit({ layout: { [inherited]: false }, charts: {} });
+		expect(loadLayout('general')?.[inherited]).toBe(false);
+		expect(chooser.dialogProps.committed[inherited]).toBe(false);
+	});
+
 	it('a chart-only change does not materialize defaults into the saved layout', () => {
 		saveLayout('general', { views: false });
 		const { chooser, setFlags } = makeChooser();

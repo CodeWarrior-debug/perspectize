@@ -72,6 +72,15 @@ describe('createPlanColumnChooser', () => {
 		expect(createPlanColumnChooser().chosen).toContain('comments');
 	});
 
+	it('persists a false override for a column inherited from defaults', () => {
+		savePlanLayout({ priority: false });
+		const chooser = createPlanColumnChooser();
+		expect(chooser.chosen).toContain('comments');
+		chooser.commit({ layout: { comments: false }, charts: {} });
+		expect(chooser.chosen).not.toContain('comments');
+		expect(loadPlanLayout()).toEqual({ priority: false, comments: false });
+	});
+
 	it('a commit matching what is stored saves nothing and does not bump layoutVersion', () => {
 		savePlanLayout({ ...defaultPlanLayout(), comments: false });
 		const chooser = createPlanColumnChooser();

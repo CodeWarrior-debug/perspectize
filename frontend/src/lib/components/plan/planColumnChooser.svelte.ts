@@ -1,4 +1,4 @@
-import { sameFlags, type ChooserCommit } from '#lib/utils/columnChooserDraft.js';
+import { sameSavedLayout, type ChooserCommit } from '#lib/utils/columnChooserDraft.js';
 import type { ColumnLayout } from '#lib/utils/columnLayouts.js';
 import { PLAN_COLUMNS, planChosenColIds, type PlanColId } from '#lib/utils/plan-grid-config.js';
 import { clearPlanLayout, defaultPlanLayout, loadPlanLayout, savePlanLayout } from '#lib/utils/planColumnLayouts.js';
@@ -33,8 +33,7 @@ export function createPlanColumnChooser() {
 		const saved = layout;
 		// Keep saved entries the chooser did not offer.
 		const next = c.layout ? { ...(saved ?? {}), ...c.layout } : null;
-		const same = next === null ? saved === null : saved !== null && sameFlags(next, saved);
-		if (same) return;
+		if (sameSavedLayout(next, saved)) return;
 		layout = next;
 		if (next) savePlanLayout(next);
 		else clearPlanLayout();

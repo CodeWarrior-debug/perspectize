@@ -1,7 +1,7 @@
 import type { GridApi } from '@ag-grid-community/core';
 import { toast } from 'svelte-sonner';
 import type { ContentItem } from '#lib/queries/content/index.js';
-import { sameFlags, type ChooserCommit } from '#lib/utils/columnChooserDraft.js';
+import { sameFlags, sameSavedLayout, type ChooserCommit } from '#lib/utils/columnChooserDraft.js';
 import { loadChartFlags } from '#lib/utils/columnChartSettings.js';
 import { COLUMN_VIEW_LABEL, clearLayout, loadLayout, saveLayout, type ColumnLayout } from '#lib/utils/columnLayouts.js';
 import type { ColumnView } from '#lib/utils/grid-config.js';
@@ -66,7 +66,7 @@ export function createLibraryColumnChooser(deps: {
 		const saved = loadLayout(view);
 		// Keep saved entries the chooser did not offer (e.g. Internal columns for a non-admin).
 		const next = c.layout === undefined ? saved : c.layout === null ? null : { ...(saved ?? {}), ...c.layout };
-		const layoutSame = next === null ? saved === null : saved !== null && sameFlags(next, saved);
+		const layoutSame = sameSavedLayout(next, saved);
 		const chartsSame = sameFlags(c.charts, loadChartFlags());
 		if (layoutSame && chartsSame) return;
 		if (!layoutSame) {
