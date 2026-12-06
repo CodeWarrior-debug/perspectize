@@ -2,6 +2,7 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/shadcn/index.js';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
+	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import LazyLoadError from '#lib/components/LazyLoadError.svelte';
 	import ColumnPickerDialog from '#lib/components/ColumnPickerDialog.svelte';
 	import { createPlanColumnChooser } from '#lib/components/plan/planColumnChooser.svelte.js';
@@ -146,6 +147,13 @@
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<h1 class="text-2xl font-semibold tracking-tight">Plan</h1>
 		<div class="flex items-center gap-2">
+			<!-- The previous page stands in while a new sort or column set fetches (a new column reads "—" until then). -->
+			{#if todosQuery.isPlaceholderData}
+				<span role="status" class="text-muted-foreground flex items-center gap-1.5 text-sm">
+					<LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
+					Updating…
+				</span>
+			{/if}
 			{#if !card.current}
 				<Button type="button" variant="outline" onclick={() => (chooser.open = true)}>
 					<SlidersHorizontalIcon class="size-4" />

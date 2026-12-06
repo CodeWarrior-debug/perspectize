@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
 	editId: null as null | (() => string | null),
 	prefetchTodo: vi.fn(),
 	updateTodo: vi.fn(),
+	/** Holds 'on' while the todo list shows the previous page as a new key (sort, columns) fetches. */
+	todosPlaceholder: new Set<string>(),
 }));
 
 vi.mock('ag-grid-svelte5', () => ({
@@ -50,6 +52,9 @@ vi.mock('#lib/queries/userTodos/useUserTodos.js', () => ({
 			data: { userTodos: { items: [], pageInfo: { hasNextPage: false }, totalCount: 0 } },
 			isPending: false,
 			isError: false,
+			get isPlaceholderData() {
+				return mocks.todosPlaceholder.has('on');
+			},
 		};
 	}),
 }));
@@ -198,6 +203,7 @@ beforeEach(() => {
 	mocks.fullTodos = new SvelteMap();
 	mocks.failingTodos = new SvelteSet();
 	mocks.fetchingTodos = new SvelteSet();
+	mocks.todosPlaceholder = new SvelteSet();
 	localStorage.clear();
 	vi.mocked(toast.error).mockClear();
 	mocks.editId = null;
@@ -215,6 +221,21 @@ function currentArgs(): UserTodosArgs {
 function choose(value: string) {
 	fireEvent.change(screen.getByLabelText('Show'), { target: { value } });
 }
+
+describe('PlanBoard: a loading cue while the list shows the previous page', () => {
+	it('shows no cue on fresh data', () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('shows the cue while the previous page stands in (a column added, a new sort), and hides it when the data arrives', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		mocks.todosPlaceholder.add('on');
+		expect(await screen.findByRole('status')).toHaveTextContent(/updating/i);
+		mocks.todosPlaceholder.delete('on');
+		await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+	});
+});
 
 describe('PlanBoard: the Unlisted and single-list views are filtered by the server', () => {
 	beforeEach(() => {
