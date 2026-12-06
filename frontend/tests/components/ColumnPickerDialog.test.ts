@@ -112,6 +112,27 @@ describe('ColumnPickerDialog', () => {
 			expect(onCommit).toHaveBeenCalledWith(expected);
 		});
 
+		it('reopened while still mounted, starts a fresh draft from the new committed layout and commits again on close', async () => {
+			const { onCommit, rerender } = renderDialog();
+			await fireEvent.click(box('Views'));
+			await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+			await dialogGone();
+			expect(onCommit).toHaveBeenCalledOnce();
+
+			const next = { tags: false, views: true, likes: false };
+			await rerender({ open: false });
+			await rerender({ open: true, committed: next });
+			expect(box('Tags').checked).toBe(false);
+			expect(box('Views').checked).toBe(true);
+			expect(box('Likes').checked).toBe(false);
+
+			await fireEvent.click(box('Likes'));
+			await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+			await dialogGone();
+			expect(onCommit).toHaveBeenCalledTimes(2);
+			expect(onCommit).toHaveBeenLastCalledWith({ layout: { ...next, likes: true }, charts: {} });
+		});
+
 		it('closing with no change commits nothing', async () => {
 			const { onCommit } = renderDialog();
 			await fireEvent.click(box('Views'));
