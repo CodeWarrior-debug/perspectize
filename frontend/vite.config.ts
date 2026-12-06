@@ -91,9 +91,10 @@ export default defineConfig({
 		// so a long-lived tab learns about a new deploy (flips `updated.current`); `name`
 		// ties version.json to this build's commit, for the zzzv console hotkey.
 		sveltekit({
+			// Overridable so scripts/check-rum-pair.mjs can build twice into scratch directories.
 			adapter: adapter({
-				pages: 'build',
-				assets: 'build',
+				pages: process.env.FRONTEND_BUILD_DIR ?? 'build',
+				assets: process.env.FRONTEND_BUILD_DIR ?? 'build',
 				fallback: 'index.html',
 				strict: false,
 			}),
