@@ -112,14 +112,11 @@ export function createColumnCharts({
 	grid,
 	view,
 	container,
-	onFlagChange,
 }: {
 	grid: GridHandle<ContentItem>;
 	view: () => { mode: DataMode; cardMode: boolean; typeFilter: string | undefined; layoutVersion: number };
 	/** The element wrapping the grid; chart buttons are found and clicked inside it. */
 	container: () => HTMLElement | null;
-	/** Called after a chart switch changes in the picker, so the layout version moves on. */
-	onFlagChange: () => void;
 }) {
 	let target = $state<ChartTarget | null>(null);
 	let rowsTick = $state(0); // bumps when the grid's rows change (filter, sort, new data)
@@ -229,9 +226,9 @@ export function createColumnCharts({
 		get pickerFlags() {
 			return pickerFlags;
 		},
-		setFlag(colId: string, on: boolean) {
-			setChartFlag(colId, on);
-			onFlagChange();
+		/** Stores the chart switches a closing chooser commits; the caller then bumps the layout version. */
+		setFlags(flags: Record<string, boolean>) {
+			for (const [colId, on] of Object.entries(flags)) setChartFlag(colId, on);
 		},
 	};
 }

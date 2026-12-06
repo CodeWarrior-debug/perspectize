@@ -33,7 +33,7 @@ UI), not a silent, separately-drifting list — see `.docs/UI_THOROUGHNESS_CHECK
 | `frontend/src/lib/utils/grid-config.ts` | `COLUMNS`/`ColumnMeta` — the single source of truth. `DATA_COLUMNS`/`INTERNAL_COLUMNS` (column picker), `SORTABLE_COLUMNS`/`SORT_VALUE_GETTERS` (sort picker + client-side sort), `COL_TO_SORT`/`SORT_TO_COL` (server sort), `COL_TO_FILTER_KEY`/`COLUMN_LABELS` (URL filter keys + filter-chip labels), `compareContentBySorts`/`filterContentRows` — all derived from `COLUMNS` |
 | `frontend/src/lib/utils/gridUrlState.ts` | Re-exports `COL_TO_SORT`/`SORT_TO_COL`/`COL_TO_FILTER_KEY` from `grid-config.ts`; owns `urlParamsToGraphQLFilter` and URL (de)serialization |
 | `frontend/src/lib/components/FilterChips.svelte` | Imports `COLUMN_LABELS` from `grid-config.ts` for filter-chip text |
-| `frontend/src/lib/components/ColumnPickerDialog.svelte` | Renders `DATA_COLUMNS`/`INTERNAL_COLUMNS` |
+| `frontend/src/lib/components/library/libraryColumnChooser.svelte.ts` | Passes `DATA_COLUMNS`/`INTERNAL_COLUMNS` to the generic `ColumnPickerDialog.svelte` |
 | `frontend/src/lib/components/SortPickerDialog.svelte` | Renders `SORTABLE_COLUMNS` |
 | `frontend/src/lib/components/library/LibraryCardList.svelte` | Mobile card view — has its own, much smaller field list |
 | `frontend/src/lib/components/ContentDetailsModal.svelte` | Details modal — also has its own field list |

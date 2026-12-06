@@ -3,7 +3,6 @@
 	import LazyLoadError from '#lib/components/LazyLoadError.svelte';
 	import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model';
 	import type {
-		GridApi,
 		GridOptions,
 		SortChangedEvent,
 		FilterChangedEvent,
@@ -18,7 +17,7 @@
 	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
 	import { urlParamsToFilter, type SortSpec } from '#lib/utils/gridUrlState.js';
 	import { contentRowId, moviePeople, PERSON_ID_ATTR } from '#lib/utils/formatting.js';
-	import { CLIENT_ONLY_SORT_COLS, sortableColumnsFor, togglableColIds } from '#lib/utils/libraryColumns/index.js';
+	import { CLIENT_ONLY_SORT_COLS, sortableColumnsFor } from '#lib/utils/libraryColumns/index.js';
 	import { compareContentBySorts, filterContentRows } from '#lib/utils/libraryColumns/clientRows.js';
 	import {
 		itemColumnHeader,
@@ -40,16 +39,8 @@
 	import { isExportDisabled } from '#lib/utils/exportGrid.js';
 	import ColumnChartPopover from '#lib/components/charts/ColumnChartPopover.svelte';
 	import { itemNounFor } from '#lib/utils/chartReadout';
-	import {
-		COLUMN_VIEW_LABEL,
-		clearLayout,
-		defaultLayout,
-		loadLayout,
-		planColumnSwitch,
-		saveLayout,
-		type ColumnLayout,
-	} from '#lib/utils/columnLayouts.js';
-	import { toast } from 'svelte-sonner';
+	import { defaultLayout, loadLayout, planColumnSwitch } from '#lib/utils/columnLayouts.js';
+	import { applyLayout, createLibraryColumnChooser } from '#lib/components/library/libraryColumnChooser.svelte.js';
 	import SortPickerDialog from '#lib/components/SortPickerDialog.svelte';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
@@ -162,78 +153,6 @@
 	// Signed-in user — drives the admin-only "Internal" group in the column picker.
 	const meCtx = useMe();
 
-	// Column picker. Each column view (Movie, or the general set; see columnLayouts.ts)
-	// keeps its own saved setup in localStorage once the user changes a column, and the
-	// visibility $effect below applies it instead of that view's responsive defaults.
-	// `layoutVersion` bumps after every save/clear so that effect and the picker re-read.
-	let columnPickerOpen = $state(false);
-	let layoutVersion = $state(0);
-	const customLayout = $derived.by(() => {
-		void layoutVersion;
-		return loadLayout(columnView) !== null;
-	});
-
-	function currentVisibility(): Record<string, boolean> {
-		const out: Record<string, boolean> = {};
-		if (!gridApi) return out;
-		const allowed = new Set(togglableColIds(meCtx.isAdmin));
-		for (const colState of gridApi.getColumnState()) {
-			if (colState.colId && allowed.has(colState.colId)) out[colState.colId] = !colState.hide;
-		}
-		return out;
-	}
-
-	function handleColumnToggle(colId: string, next: boolean) {
-		if (!gridApi || !gridReady) return;
-		const base = loadLayout(columnView) ?? currentVisibility();
-		saveLayout(columnView, { ...base, [colId]: next });
-		gridApi.setColumnsVisible([colId], next);
-		layoutVersion++;
-	}
-
-	function handleColumnsReset() {
-		clearLayout(columnView);
-		layoutVersion++;
-	}
-
-	function applyLayout(api: GridApi, layout: ColumnLayout) {
-		const entries = Object.entries(layout);
-		api.setColumnsVisible(
-			entries.filter(([, v]) => v).map(([c]) => c),
-			true,
-		);
-		api.setColumnsVisible(
-			entries.filter(([, v]) => !v).map(([c]) => c),
-			false,
-		);
-	}
-
-	/** After a switch of column view: offer the previous columns back, or the picker. */
-	function showColumnSwitchToast(view: ColumnView, previous: ColumnLayout) {
-		toast.warning(`Showing ${COLUMN_VIEW_LABEL[view]}`, {
-			id: 'column-view-switch',
-			action: {
-				label: 'Revert',
-				onClick: () => {
-					saveLayout(view, previous);
-					layoutVersion++;
-				},
-			},
-			cancel: {
-				label: 'Choose columns',
-				onClick: () => (columnPickerOpen = true),
-			},
-		});
-	}
-
-	// Checkbox state for the dialog — recomputed when it opens and after every
-	// toggle so the checkboxes track the live grid.
-	const pickerVisibility = $derived.by(() => {
-		void columnPickerOpen;
-		void layoutVersion;
-		return columnPickerOpen ? currentVisibility() : {};
-	});
-
 	// ---------------------------------------------------------------------------
 	// URL-derived state
 	// ---------------------------------------------------------------------------
@@ -257,6 +176,14 @@
 	const filters = $derived(view.filters);
 	/** Which saved/default column set applies (columnLayouts.ts): Movie, or the general set. */
 	const columnView = $derived(columnViewFor(filters.type));
+	// The column chooser (libraryColumnChooser.svelte.ts): a commit on close saves the layout and bumps layoutVersion.
+	const chooser = createLibraryColumnChooser({
+		grid,
+		view: () => columnView,
+		defaults: () => defaultLayout(responsiveTier, columnView, soloTypeFilter(filters.type)),
+		isAdmin: () => meCtx.isAdmin,
+		charts: () => charts,
+	});
 	const personFilter = $derived(view.personFilter);
 
 	/** Filter to movies crediting this person (clicking a name in the Cast cell). */
@@ -301,8 +228,11 @@
 		),
 	);
 
-	// prettier-ignore
-	const list = useLibraryList(() => view.params, () => layoutVersion); // rows, counts, the "All" cursor stack
+	// rows, counts, the "All" cursor stack
+	const list = useLibraryList(
+		() => view.params,
+		() => chooser.layoutVersion,
+	);
 	const rowData = $derived(list.rows);
 	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
 	// A deep-linked item (`?open=<id>`, e.g. from a "Go to" toast or a verse jump) is
@@ -380,9 +310,8 @@
 	// Column charts (numeric columns in the Movie view, "Loaded" mode, desktop grid).
 	const charts = createColumnCharts({
 		grid,
-		view: () => ({ mode, cardMode, typeFilter: filters.type, layoutVersion }),
+		view: () => ({ mode, cardMode, typeFilter: filters.type, layoutVersion: chooser.layoutVersion }),
 		container: () => gridContainer,
-		onFlagChange: () => layoutVersion++,
 	});
 
 	const columnDefs = buildLibraryColumnDefs({
@@ -589,7 +518,7 @@
 	// md (640-899): Perspectize, Item, Type, Category, Channel, Duration, Date
 	// lg (900+):    Perspectize, Item, Type, Category, Channel, Duration, Date, Views, Likes, Tags
 	// With the type filter exactly MOVIE, BOOK or CLAIM, that view's set applies instead (defaultColumnVisibility).
-	// A view with a saved setup (column picker) shows that instead of its defaults, which
+	// A view with a saved setup (column chooser) shows it over its defaults, which
 	// also re-applies it after a grid remount (cardMode toggle, error recovery).
 	// Switching view (e.g. to exactly MOVIE) shows a toast offering the previous columns back.
 	let lastColumnView: ColumnView | null = null; // plain, not $state: written by the effect it guards
@@ -599,7 +528,7 @@
 			lastColumnView = null;
 			return;
 		}
-		void layoutVersion;
+		void chooser.layoutVersion;
 		// Read synchronously, before the rAF, so this effect re-runs when they change.
 		const tier = responsiveTier;
 		const view = columnView;
@@ -608,7 +537,7 @@
 		const solo = soloTypeFilter(filters.type);
 		const prevView = lastColumnView;
 		lastColumnView = view;
-		const current = prevView !== null && prevView !== view ? currentVisibility() : {};
+		const current = prevView !== null && prevView !== view ? chooser.currentVisibility() : {};
 		const plan = planColumnSwitch({
 			prevView,
 			view,
@@ -619,7 +548,7 @@
 		// Not cancelled on re-run: a superseded run's toast offer must still show.
 		grid.afterFrame((api) => {
 			applyLayout(api, plan.apply);
-			if (plan.toast) showColumnSwitchToast(view, current);
+			if (plan.toast) chooser.showSwitchToast(view, current);
 		});
 	});
 
@@ -666,7 +595,7 @@
 		<ColumnRelevanceCallout
 			disabled={!gridReady}
 			onPickType={() => gridApi?.showColumnFilter('type')}
-			onChooseColumns={() => (columnPickerOpen = true)}
+			onChooseColumns={() => (chooser.open = true)}
 		/>
 	{/if}
 
@@ -738,7 +667,7 @@
 				<button
 					type="button"
 					aria-label="Choose columns"
-					onclick={() => (columnPickerOpen = true)}
+					onclick={() => (chooser.open = true)}
 					disabled={!gridReady}
 					class="inline-flex items-center gap-1.5 px-2 py-1 text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
 				>
@@ -854,21 +783,10 @@
 	<AddToPlanDialog content={planContent} userId={currentUserId} onClose={() => (planContent = null)} />
 {/if}
 
-<!-- Column picker — session-only show/hide, admin-gated internal columns.
-     Mounted only while open (matches PerspectivePopover) so bits-ui's body
-     scroll-lock never lingers. -->
-{#if columnPickerOpen}
-	<ColumnPickerDialog
-		bind:open={columnPickerOpen}
-		isAdmin={meCtx.isAdmin}
-		visibility={pickerVisibility}
-		{customLayout}
-		onToggle={handleColumnToggle}
-		onReset={handleColumnsReset}
-		chartColumns={charts.pickerColumns}
-		chartFlags={charts.pickerFlags}
-		onChartChange={charts.setFlag}
-	/>
+<!-- Column chooser: ticks are a draft, committed on close. Mounted only while open (matches
+     PerspectivePopover) so bits-ui's body scroll-lock never lingers. -->
+{#if chooser.open}
+	<ColumnPickerDialog bind:open={chooser.open} {...chooser.dialogProps} />
 {/if}
 
 <!-- Column chart popover — anchored to the clicked header cell -->
