@@ -40,8 +40,15 @@ export function usePrefetchContentDetails(): (contentId: string) => void {
  * prefetched details modal shows the edit. Fields the mutation doesn't return stay as cached; a
  * row that was never fetched is not created.
  */
-export function mergeIntoContentRow(queryClient: QueryClient, updated: Partial<ContentItem> & { id: string }): void {
-	queryClient.setQueryData<ContentDetailsResponse>(queryKeys.content.row(updated.id), (old) =>
+export async function mergeIntoContentRow(queryClient: QueryClient, updated: Partial<ContentItem> & { id: string }) {
+	const queryKey = queryKeys.content.row(updated.id);
+	const filters = { queryKey, exact: true };
+	const fetchStatus = queryClient.getQueryState(queryKey)?.fetchStatus;
+	const wasReading = fetchStatus !== undefined && fetchStatus !== 'idle';
+	await queryClient.cancelQueries(filters);
+	const merged = queryClient.setQueryData<ContentDetailsResponse>(queryKey, (old) =>
 		old?.contentByID ? { ...old, contentByID: { ...old.contentByID, ...updated } } : old,
 	);
+	// Restart a canceled first read; a partial mutation response cannot fill the detail cache.
+	if (!merged?.contentByID && wasReading) await queryClient.invalidateQueries(filters);
 }

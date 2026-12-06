@@ -52,18 +52,19 @@ describe('planColumnLayouts storage', () => {
 	});
 
 	it('blocked storage loads null, and save and clear do not throw', () => {
-		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+		const getItem = vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
 			throw new Error('denied');
 		});
-		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+		const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
 			throw new Error('denied');
 		});
-		vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+		const removeItem = vi.spyOn(localStorage, 'removeItem').mockImplementation(() => {
 			throw new Error('denied');
 		});
 		expect(loadPlanLayout()).toBeNull();
 		expect(() => savePlanLayout({ priority: true })).not.toThrow();
 		expect(() => clearPlanLayout()).not.toThrow();
+		for (const spy of [getItem, setItem, removeItem]) expect(spy).toHaveBeenCalledOnce();
 	});
 
 	it('defaultPlanLayout turns every offered column on and names no pinned one', () => {

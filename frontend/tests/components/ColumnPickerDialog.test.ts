@@ -133,6 +133,15 @@ describe('ColumnPickerDialog', () => {
 			expect(onCommit).toHaveBeenLastCalledWith({ layout: { ...next, likes: true }, charts: {} });
 		});
 
+		it('does not commit an untouched draft after the responsive layout changes', async () => {
+			const { onCommit, rerender } = renderDialog();
+			await rerender({ committed: DEFAULTS, defaults: DEFAULTS });
+			expect(box('Tags').checked).toBe(true);
+			await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+			await dialogGone();
+			expect(onCommit).not.toHaveBeenCalled();
+		});
+
 		it('closing with no change commits nothing', async () => {
 			const { onCommit } = renderDialog();
 			await fireEvent.click(box('Views'));
@@ -217,7 +226,7 @@ describe('ColumnPickerDialog', () => {
 			expect(screen.queryAllByRole('switch')).toHaveLength(0);
 		});
 
-		it('is a draft: flips on screen, commits nothing until close, then commits with the layout', async () => {
+		it('is a draft: flips on screen and commits the chart flags only on close', async () => {
 			const { onCommit } = renderDialog({
 				customLayout: true,
 				chartColumns: ['views', 'likes'],
@@ -231,7 +240,6 @@ describe('ColumnPickerDialog', () => {
 			await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 			await dialogGone();
 			expect(onCommit).toHaveBeenCalledExactlyOnceWith({
-				layout: COMMITTED,
 				charts: { views: false, likes: true },
 			});
 		});

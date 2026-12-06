@@ -65,12 +65,12 @@ describe('column chooser draft', () => {
 
 	it('a chart-only change commits the committed layout and the new charts', () => {
 		const d = toggleChart(startDraft(committed, charts), 'views', true);
-		expect(commitFrom(d, committed, charts, true)).toEqual({ layout: committed, charts: { views: true } });
+		expect(commitFrom(d, committed, charts, true)).toEqual({ charts: { views: true } });
 	});
 
 	it('a chart-only change on a view with no saved layout keeps it unsaved', () => {
 		const d = toggleChart(startDraft(committed, charts), 'views', true);
-		expect(commitFrom(d, committed, charts, false)).toEqual({ layout: null, charts: { views: true } });
+		expect(commitFrom(d, committed, charts, false)).toEqual({ charts: { views: true } });
 	});
 
 	it('a chart flag switched on then off again is no change', () => {

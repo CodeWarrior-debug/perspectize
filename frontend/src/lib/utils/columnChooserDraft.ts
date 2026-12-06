@@ -11,8 +11,8 @@ export interface ChooserDraft {
 	reset: boolean;
 }
 
-/** What closing the chooser applies. `layout: null` clears the saved layout (back to the view's defaults). */
-export type ChooserCommit = { layout: Record<string, boolean> | null; charts: Record<string, boolean> };
+/** What closing the chooser applies. `layout: null` clears the saved layout; an omitted layout leaves it unchanged. */
+export type ChooserCommit = { layout?: Record<string, boolean> | null; charts: Record<string, boolean> };
 
 export function startDraft(committed: Record<string, boolean>, charts: Record<string, boolean>): ChooserDraft {
 	return { layout: { ...committed }, charts: { ...charts }, reset: false };
@@ -40,8 +40,7 @@ export function sameFlags(a: Record<string, boolean>, b: Record<string, boolean>
 
 /**
  * The commit for a closing chooser, or null when nothing changed. A Reset on a view with a saved
- * layout clears it; a chart-only change keeps the layout as it is (the committed one when the view
- * has a saved layout, still none when it has not).
+ * layout clears it; a chart-only change leaves the layout untouched.
  */
 export function commitFrom(
 	d: ChooserDraft,
@@ -54,5 +53,5 @@ export function commitFrom(
 	const layoutChanged = !d.reset && !sameFlags(d.layout, committed);
 	if (layoutChanged) return { layout: { ...d.layout }, charts: { ...d.charts } };
 	if (!chartsChanged) return null;
-	return { layout: hadSaved ? { ...committed } : null, charts: { ...d.charts } };
+	return { charts: { ...d.charts } };
 }

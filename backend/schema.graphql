@@ -30,6 +30,20 @@ type User {
   updatedAt: String!
 }
 
+# Kinds of stored source-API data a purge can clear.
+enum SourceDataTarget {
+  # View, like and comment counts stored for YouTube videos.
+  YOUTUBE_STATISTICS
+}
+
+# What one run of the source-data sweep did.
+type SourceDataSweepResult {
+  # Rows that lost their stored counts in this run.
+  rowsCleared: Int!
+  # The retention window, in days, the run applied.
+  maxAgeDays: Int!
+}
+
 # Perspective enums
 enum Privacy {
   PUBLIC
@@ -225,6 +239,8 @@ type Content {
   tags: [String!]
   description: String
   response: JSON
+  "True when this row's source numbers (views, likes, comments) are past the retention window or were cleared. They read as null, never 0; refreshing the source data brings them back."
+  sourceDataExpired: Boolean!
   "Movie-specific metadata (the shaped TMDB payload); null for other content types."
   movie: JSON
   "Book-specific metadata (the shaped Open Library payload); null for other content types."
@@ -961,6 +977,13 @@ type Mutation {
   createContent(input: CreateContentInput!): CreateContentResult! @auth
   createContentFromYouTube(input: CreateContentFromYouTubeInput!): CreateContentResult! @auth @deprecated(reason: "Use createContent")
   updateContentSourceData(contentId: IntID!): Content! @auth
+  # Admin only. Deletes stored source counts of the given kind that were fetched
+  # more than olderThanDays days ago (at least 1), keeping the rows themselves.
+  # Returns how many rows were cleared. The scheduled sweep runs the same code.
+  purgeSourceData(target: SourceDataTarget!, olderThanDays: Int!): Int! @auth
+  # Admin only. Runs exactly the sweep the daily schedule runs, now, at the
+  # configured retention window (no arguments). Safe to repeat.
+  runSourceDataSweep: SourceDataSweepResult! @auth
 
   # Movie mutations
   # Returns the row without saying whether it already existed.

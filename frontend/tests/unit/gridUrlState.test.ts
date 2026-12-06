@@ -8,7 +8,7 @@ import {
 	urlParamsToGraphQLFilter,
 	GRID_DEFAULTS,
 } from '#lib/utils/gridUrlState.js';
-import { COL_TO_SORT, SORT_TO_COL } from '#lib/utils/libraryColumns/index.js';
+import { COL_TO_SORT } from '#lib/utils/libraryColumns/index.js';
 
 // ---------------------------------------------------------------------------
 // parseGridParams
@@ -625,10 +625,10 @@ describe('urlParamsToGraphQLFilter', () => {
 });
 
 // ---------------------------------------------------------------------------
-// COL_TO_SORT / SORT_TO_COL
+// COL_TO_SORT
 // ---------------------------------------------------------------------------
 
-describe('COL_TO_SORT / SORT_TO_COL', () => {
+describe('COL_TO_SORT', () => {
 	it('COL_TO_SORT has entries for all expected columns', () => {
 		expect(COL_TO_SORT.item).toBe('NAME');
 		expect(COL_TO_SORT.duration).toBe('LENGTH');
@@ -640,33 +640,8 @@ describe('COL_TO_SORT / SORT_TO_COL', () => {
 		expect(COL_TO_SORT.createdAt).toBe('CREATED_AT');
 		expect(COL_TO_SORT.updatedAt).toBe('UPDATED_AT');
 	});
-
-	it('SORT_TO_COL has entries for all sort values', () => {
-		expect(SORT_TO_COL.NAME).toBe('item');
-		expect(SORT_TO_COL.LENGTH).toBe('duration');
-		expect(SORT_TO_COL.VIEW_COUNT).toBe('views');
-		expect(SORT_TO_COL.LIKE_COUNT).toBe('likes');
-		expect(SORT_TO_COL.PUBLISHED_AT).toBe('publishDate');
-		expect(SORT_TO_COL.CHANNEL_TITLE).toBe('channel');
-		expect(SORT_TO_COL.ADDED_BY).toBe('user');
-		expect(SORT_TO_COL.CREATED_AT).toBe('createdAt');
-		expect(SORT_TO_COL.UPDATED_AT).toBe('updatedAt');
-	});
-
-	it('round-trips all sortable columns (col → sort → col)', () => {
-		// All SORT_TO_COL values should appear as keys in COL_TO_SORT
-		const sortableColIds = Object.values(SORT_TO_COL);
-		for (const colId of sortableColIds) {
-			const sortBy = COL_TO_SORT[colId];
-			expect(sortBy).toBeDefined();
-			// Going back from sortBy to colId should give the same colId
-			expect(SORT_TO_COL[sortBy]).toBe(colId);
-		}
-	});
-
 	it('has item in COL_TO_SORT mapping to NAME', () => {
 		expect(COL_TO_SORT['item']).toBe('NAME');
-		expect(SORT_TO_COL['NAME']).toBe('item');
 	});
 });
 

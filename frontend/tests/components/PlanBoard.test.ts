@@ -4,13 +4,14 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 import PlanBoard from '#lib/components/plan/PlanBoard.svelte';
 import { preloadLazy } from '../helpers/warmUp';
+import type { ColumnLayout } from '#lib/utils/columnLayouts.js';
 import type { UserTodoItem, UserTodoListItem, UserTodosArgs } from '#lib/queries/userTodos/index.js';
 
 const mocks = vi.hoisted(() => ({
 	/** The args getter PlanBoard handed to useUserTodos; re-read after each selection. */
 	todosArgs: null as null | (() => UserTodosArgs),
-	/** The layoutVersion getter PlanBoard handed to useUserTodos. */
-	layoutVersion: null as null | (() => number),
+	/** The committed layout getter PlanBoard handed to useUserTodos. */
+	layout: null as null | (() => ColumnLayout | null),
 	/** The props PlanTable handed to the grid (its callbacks are driven by the tests). */
 	gridProps: null as null | { gridOptions: Record<string, (...a: unknown[]) => void> },
 	/** The content id PlanBoard asked useContentDetails for. */
@@ -45,9 +46,9 @@ vi.mock('svelte-sonner', () => ({
 }));
 
 vi.mock('#lib/queries/userTodos/useUserTodos.js', () => ({
-	useUserTodos: vi.fn((args: () => UserTodosArgs, layoutVersion: () => number) => {
+	useUserTodos: vi.fn((args: () => UserTodosArgs, layout: () => ColumnLayout | null) => {
 		mocks.todosArgs = args;
-		mocks.layoutVersion = layoutVersion;
+		mocks.layout = layout;
 		return {
 			data: { userTodos: { items: [], pageInfo: { hasNextPage: false }, totalCount: 0 } },
 			isPending: false,
@@ -110,7 +111,7 @@ vi.mock('#lib/queries/userTodos/useUserTodo.js', () => ({
 			get data() {
 				const current = id();
 				const todo = current === null ? undefined : mocks.fullTodos.get(current);
-				return todo ? { userTodoByID: todo } : undefined;
+				return todo === undefined ? undefined : { userTodoByID: todo };
 			},
 			get isPending() {
 				const current = id();
@@ -120,7 +121,15 @@ vi.mock('#lib/queries/userTodos/useUserTodo.js', () => ({
 				const current = id();
 				return current !== null && mocks.failingTodos.has(current);
 			},
-			get isFetching() {
+			get fetchStatus() {
+				const current = id();
+				return current !== null && mocks.fetchingTodos.has(current) ? 'fetching' : 'idle';
+			},
+			get isSuccess() {
+				const current = id();
+				return current !== null && mocks.fullTodos.has(current) && !mocks.failingTodos.has(current);
+			},
+			get isStale() {
 				const current = id();
 				return current !== null && mocks.fetchingTodos.has(current);
 			},
@@ -447,6 +456,31 @@ describe('PlanBoard: Edit Todo opens from the full todo, not the list row', () =
 		expect(await screen.findByRole('heading', { name: 'Edit Todo' })).toBeInTheDocument();
 	});
 
+	it('a successful read of a missing todo reports the load failure', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		clickCell('status', slimRow(), null);
+		mocks.fullTodos.set(FULL.id, null);
+		await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't load this item. Try again."));
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(mocks.editId?.()).toBeNull();
+	});
+
+	it('waits for fresh details before mounting, then keeps form edits during refetches', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		mocks.fetchingTodos.add(FULL.id);
+		clickCell('status', slimRow(), { ...FULL, priority: 1 });
+		await waitFor(() => expect(mocks.editId?.()).toBe(FULL.id));
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+		mocks.fullTodos.set(FULL.id, FULL);
+		mocks.fetchingTodos.delete(FULL.id);
+		const heading = await screen.findByRole('heading', { name: 'Edit Todo' });
+		await fireEvent.change(document.querySelector('#todo-status')!, { target: { value: 'IN_PROGRESS' } });
+		mocks.fetchingTodos.add(FULL.id);
+		await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit Todo' })).toBe(heading));
+		expect(document.querySelector('#todo-status')).toHaveValue('IN_PROGRESS');
+	});
+
 	it('a failed fetch says so, opens nothing, and a second click on the same row retries', async () => {
 		render(PlanBoard, { props: { userId: USER_ID } });
 		mocks.failingTodos.add(FULL.id);
@@ -544,19 +578,19 @@ describe('PlanBoard: the Columns chooser', () => {
 		expect(screen.queryByLabelText('Item')).toBeNull();
 	});
 
-	it('closing with a change saves the layout and bumps the list query once', async () => {
+	it('closing with a change updates the layout read by the list query', async () => {
 		render(PlanBoard, { props: { userId: USER_ID } });
-		expect(mocks.layoutVersion?.()).toBe(0);
+		expect(mocks.layout?.()).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
 		await fireEvent.click(await screen.findByLabelText('Comments'));
-		expect(mocks.layoutVersion?.()).toBe(0);
+		expect(mocks.layout?.()).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
 		await waitFor(() => expect(screen.queryByRole('heading', { name: 'Columns' })).toBeNull());
 		expect(JSON.parse(localStorage.getItem('perspectize:planColumns:v1') ?? 'null')).toMatchObject({
 			comments: false,
 		});
-		expect(mocks.layoutVersion?.()).toBe(1);
+		expect(mocks.layout?.()).toMatchObject({ comments: false });
 	});
 
 	it('is not offered in the card list (below 860px); the tests above find it with the grid', () => {
@@ -584,6 +618,6 @@ describe('PlanBoard: the Columns chooser', () => {
 
 		await waitFor(() => expect(screen.queryByRole('heading', { name: 'Columns' })).toBeNull());
 		expect(localStorage.getItem('perspectize:planColumns:v1')).toBeNull();
-		expect(mocks.layoutVersion?.()).toBe(0);
+		expect(mocks.layout?.()).toBeNull();
 	});
 });

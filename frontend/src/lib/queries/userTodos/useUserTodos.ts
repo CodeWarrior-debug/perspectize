@@ -4,7 +4,7 @@ import { largerCachedEntry, type BuiltTableQuery } from '../fieldSelection/index
 import { USER_TODO_STALE_TIME_MS, type UserTodosArgs, type UserTodosResponse } from './index';
 import { planListQuery } from './planListQuery';
 import { queryKeys } from '../keys';
-import { loadPlanLayout } from '#lib/utils/planColumnLayouts.js';
+import type { ColumnLayout } from '#lib/utils/columnLayouts.js';
 
 /**
  * The query options for one page of todos with the field set `built` (planListQuery). The queryKey
@@ -37,20 +37,18 @@ export function sortOnlyPlaceholder(variables: UserTodosArgs) {
 }
 
 /**
- * One page of the caller's visible todos, selecting the fields of the saved Plan column layout (or
- * every column). `layoutVersion` must change whenever that layout is saved or cleared, so the list
- * re-reads it.
+ * One page of the caller's visible todos, selecting the fields of the committed Plan column layout
+ * (or every column if there is no custom layout).
  *
  * A key with no data yet starts from a cached entry of the same list with a larger field set, when
  * there is one (columns removed): its rows already carry every field this query selects, so no
  * fetch runs until that data goes stale.
  */
-export function useUserTodos(args: () => UserTodosArgs, layoutVersion: () => number) {
+export function useUserTodos(args: () => UserTodosArgs, layout: () => ColumnLayout | null) {
 	const client = useQueryClient();
 	return createQuery(() => {
-		layoutVersion();
 		const variables = args();
-		const options = userTodosOptions(variables, planListQuery(loadPlanLayout()));
+		const options = userTodosOptions(variables, planListQuery(layout()));
 		return {
 			...options,
 			initialData: () => largerCachedEntry<UserTodosResponse>(client, options.queryKey)?.data,

@@ -47,8 +47,7 @@
 			sortOrder: selection.kind === 'list' ? 'ASC' : (userSort?.sortOrder ?? 'DESC'),
 			filter: filterForSelection(userId, selection),
 		}),
-		// Bumps when the chooser saves or clears the layout, so the field set follows it.
-		() => chooser.layoutVersion,
+		() => chooser.layout,
 	);
 
 	const listsQuery = useUserTodoLists(() => userId);
@@ -73,7 +72,7 @@
 	// built from the row would save the fields it lacks (comments, dates) as null. Fetched only
 	// while the dialog is open; a row hover usually has it cached already.
 	const editQuery = useUserTodo(() => (dialogOpen ? editId : null));
-	const editTodo = $derived(editId === null ? null : (editQuery.data?.userTodoByID ?? null));
+	let editTodo = $state<UserTodoItem | null>(null);
 	const rowHover = createRowHoverPrefetch(usePrefetchUserTodo());
 
 	// A failed fetch would leave the dialog "open" with nothing shown, so a click on the same row
@@ -81,7 +80,13 @@
 	// of a todo already in the form (editTodo set) leaves the form alone.
 	$effect(() => {
 		if (!dialogOpen || editId === null || editTodo !== null) return;
-		if (!editQuery.isError || editQuery.isFetching) return;
+		if (editQuery.fetchStatus !== 'idle') return;
+		const detail = editQuery.data?.userTodoByID;
+		if (editQuery.isSuccess && !editQuery.isStale && detail?.id === editId) {
+			editTodo = detail;
+			return;
+		}
+		if (!editQuery.isError && !(editQuery.isSuccess && detail === null)) return;
 		toast.error("Couldn't load this item. Try again.");
 		dialogOpen = false;
 		editId = null;
@@ -93,12 +98,14 @@
 	}
 
 	function openCreate() {
+		editTodo = null;
 		editId = null;
 		dialogFocusField = null;
 		dialogOpen = true;
 	}
 
 	function openEdit(todo: UserTodoItem, field: TodoFocusField | null = null) {
+		editTodo = null;
 		editId = todo.id;
 		dialogFocusField = field;
 		dialogOpen = true;

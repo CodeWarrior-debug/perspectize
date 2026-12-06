@@ -29,6 +29,7 @@ vi.mock('#lib/queries/client.js', () => ({ graphqlRequest: (...args: unknown[]) 
 
 import {
 	contentDetailsOptions,
+	mergeIntoContentRow,
 	useContentDetails,
 	usePrefetchContentDetails,
 } from '#lib/queries/content/useContentDetails.js';
@@ -145,4 +146,19 @@ describe('usePrefetchContentDetails', () => {
 		(await mountConsumers(client, { ...captured, queryFn: captured.queryFn }, 1))();
 		expect(request).toHaveBeenCalledTimes(1);
 	});
+});
+
+it('an older detail response cannot overwrite the content mutation fields', async () => {
+	const key = queryKeys.content.row('7');
+	const full = { id: '7', name: 'Title', description: 'Full description' };
+	client.setQueryData(key, { contentByID: full });
+	let resolve!: (data: unknown) => void;
+	const read = client.fetchQuery({
+		queryKey: key,
+		queryFn: () => new Promise((r) => (resolve = r)),
+	}).catch(() => undefined);
+	await mergeIntoContentRow(client, { id: '7', name: 'Refreshed title' });
+	resolve({ contentByID: full });
+	await read;
+	expect(client.getQueryData(key)).toEqual({ contentByID: { ...full, name: 'Refreshed title' } });
 });

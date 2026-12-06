@@ -31,14 +31,13 @@ vi.mock('#lib/components/onboarding/OnboardingCoach.svelte', async () => ({
 }));
 
 import OnboardingShell from '#lib/components/onboarding/OnboardingShell.svelte';
-import { resetQuietGraduateAttempt, setCoachForceOpen } from '#lib/onboarding/coachGate.svelte.js';
+import { setCoachForceOpen } from '#lib/onboarding/coachGate.svelte.js';
 import { CURRENT_INTRO_VERSION } from '#lib/onboarding/config.js';
 
 describe('OnboardingShell', () => {
 	beforeEach(() => {
 		Object.assign(state, { owned: 0, perspectives: 0, version: 0 });
 		markSeen.mockReset();
-		resetQuietGraduateAttempt();
 		setCoachForceOpen(false);
 	});
 

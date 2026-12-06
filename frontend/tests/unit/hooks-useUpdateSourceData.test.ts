@@ -23,6 +23,8 @@ vi.mock('@tanstack/svelte-query', () => ({
 		invalidateQueries: mockInvalidateQueries,
 		setQueriesData: mockSetQueriesData,
 		setQueryData: vi.fn(),
+		getQueryState: vi.fn(),
+		cancelQueries: vi.fn(),
 	})),
 }));
 
@@ -64,7 +66,7 @@ describe('useUpdateSourceData hook', () => {
 	});
 
 	describe('onSuccess cache update callback', () => {
-		it('patches only the matching item in cached list data, keeping fields the mutation does not select', () => {
+		it('patches only the matching item in cached list data, keeping fields the mutation does not select', async () => {
 			const updated = { id: '1', name: 'Refreshed Title' };
 			mockSetQueriesData.mockImplementation((_filter: any, updater: Function) => {
 				const oldData = {
@@ -81,28 +83,28 @@ describe('useUpdateSourceData hook', () => {
 				expect(result.content.items[1]).toEqual({ id: '2', name: 'Untouched' });
 			});
 
-			capturedMutationOptions.onSuccess({ updateContentSourceData: updated });
+			await capturedMutationOptions.onSuccess({ updateContentSourceData: updated });
 			expect(mockSetQueriesData).toHaveBeenCalled();
 			expect(mockInvalidateQueries).toHaveBeenCalled();
 		});
 
-		it('returns undefined when cache has no existing data', () => {
+		it('returns undefined when cache has no existing data', async () => {
 			mockSetQueriesData.mockImplementation((_filter: any, updater: Function) => {
 				const result = updater(undefined);
 				expect(result).toBeUndefined();
 			});
 
-			capturedMutationOptions.onSuccess({ updateContentSourceData: { id: '1', name: 'Video' } });
+			await capturedMutationOptions.onSuccess({ updateContentSourceData: { id: '1', name: 'Video' } });
 		});
 
-		it('shows a success toast with the video name', () => {
+		it('shows a success toast with the video name', async () => {
 			mockSetQueriesData.mockImplementation(() => {});
-			capturedMutationOptions.onSuccess({ updateContentSourceData: { id: '1', name: 'Refreshed Title' } });
+			await capturedMutationOptions.onSuccess({ updateContentSourceData: { id: '1', name: 'Refreshed Title' } });
 			expect(mockToastSuccess).toHaveBeenCalledWith('Updated: Refreshed Title');
 		});
 
-		it('does nothing when the response has no updated item', () => {
-			capturedMutationOptions.onSuccess({ updateContentSourceData: null });
+		it('does nothing when the response has no updated item', async () => {
+			await capturedMutationOptions.onSuccess({ updateContentSourceData: null });
 			expect(mockSetQueriesData).not.toHaveBeenCalled();
 			expect(mockToastSuccess).not.toHaveBeenCalled();
 		});

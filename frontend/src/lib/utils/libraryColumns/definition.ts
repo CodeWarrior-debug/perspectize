@@ -96,7 +96,4 @@ export interface LibraryColumn {
 	data?: ColumnFragment;
 }
 
-/** Every view a column can belong to, in the order the defaults are listed. */
-export const LIBRARY_VIEWS: readonly ColumnView[] = ['general', 'movie', 'book', 'webpage', 'claim'];
-
 export type { ColumnView, ResponsiveTier };

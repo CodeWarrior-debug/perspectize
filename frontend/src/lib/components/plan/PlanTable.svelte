@@ -123,6 +123,9 @@
 		if (!grid.ready) return;
 		// A frame later: column APIs throw when called straight from grid ready (see gridHandle).
 		return grid.afterFrame((api) => {
+			if (!shown.has('comments') && api.getColumnState().some((col) => col.colId === 'comments' && col.sort)) {
+				api.applyColumnState({ state: [{ colId: 'comments', sort: null }] });
+			}
 			api.setColumnsVisible(
 				PLAN_COL_IDS.filter((id) => shown.has(id)),
 				true,

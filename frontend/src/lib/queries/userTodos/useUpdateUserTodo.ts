@@ -17,10 +17,12 @@ export function useUpdateUserTodo() {
 			const data = await graphqlRequest<UpdateUserTodoResponse>(UPDATE_USER_TODO, { input });
 			return data.updateUserTodo;
 		},
-		onSuccess: (todo) => {
+		onSuccess: async (todo) => {
+			const detailKey = queryKeys.userTodos.detail(todo.id);
+			await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
 			// The result is the full todo, so it is this todo's detail as is: reopening the edit
 			// dialog reads it with no request.
-			queryClient.setQueryData<UserTodoByIDResponse>(queryKeys.userTodos.detail(todo.id), { userTodoByID: todo });
+			queryClient.setQueryData<UserTodoByIDResponse>(detailKey, { userTodoByID: todo });
 			// A list row holds only its columns' fields: the result is spread over it, never put in
 			// its place, so the row keeps every field it had.
 			queryClient.setQueriesData<UserTodosResponse>({ queryKey: queryKeys.userTodos.lists() }, (old) =>

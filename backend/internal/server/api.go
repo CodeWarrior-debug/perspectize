@@ -45,6 +45,8 @@ type Deps struct {
 	MessagingService   portservices.MessagingService
 	// ImportService is optional; nil leaves the import queries reporting "not configured".
 	ImportService portservices.ImportService
+	// SourceData is optional; nil leaves purgeSourceData reporting "not configured".
+	SourceData portservices.SourceDataPurger
 
 	Identity   portservices.IdentityResolver
 	ThreadRepo repositories.MessageThreadRepository
@@ -69,6 +71,7 @@ func NewGraphQLServer(d Deps) *handler.Server {
 		d.UserTodoService, d.MessagingService, d.Hub,
 	)
 	resolver.ImportService = d.ImportService
+	resolver.SourceData = d.SourceData
 	directiveRoot := directives.NewDirectiveRoot(d.ContentService, d.PerspectiveService)
 	gqlConfig := generated.Config{
 		Resolvers: resolver,
@@ -82,8 +85,10 @@ func NewGraphQLServer(d Deps) *handler.Server {
 	// WebSocket transport for GraphQL subscriptions. InitFunc authenticates the
 	// connection from the graphql-ws connection_init payload, then starts a
 	// presence session that marks the user ONLINE for the life of the socket
-	// and OFFLINE a grace period after the last one closes.
-	srv.AddTransport(transport.Websocket{
+	// and OFFLINE a grace period after the last one closes. WithLiveness closes
+	// a socket whose client stops answering pings, so a vanished browser ends
+	// its session too.
+	srv.AddTransport(WithLiveness(transport.Websocket{
 		// gqlgen v0.17.95's default WebsocketImplementation (coder/websocket)
 		// rejects cross-origin upgrades unless told otherwise. Reuse the
 		// configured CORS allowlist instead of same-origin-only.
@@ -116,7 +121,7 @@ func NewGraphQLServer(d Deps) *handler.Server {
 			go realtime.RunPresenceSession(ctx, d.Presence, d.Hub, d.ThreadRepo, authUser.ID, realtime.DefaultPresenceConfig())
 			return auth.WithAuthenticatedUser(ctx, authUser), &initPayload, nil
 		},
-	})
+	}, WebsocketPingPongInterval))
 	srv.AddTransport(transport.GET{})
 	srv.AddTransport(transport.POST{})
 	srv.AddTransport(transport.MultipartForm{})

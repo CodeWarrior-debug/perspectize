@@ -339,43 +339,6 @@ export function extractVideoIdFromUrl(url: string | null): string | null {
 }
 
 /**
- * AG Grid cell renderer for item column with thumbnail and clickable title.
- */
-export function itemCellRenderer(params: { data?: { name: string; url: string | null } }): HTMLElement | string {
-	if (!params.data) return '';
-
-	const container = document.createElement('div');
-	container.className = 'flex items-center gap-2';
-
-	// Thumbnail
-	const videoId = extractVideoIdFromUrl(params.data.url);
-	if (videoId) {
-		const img = document.createElement('img');
-		img.src = `https://i.ytimg.com/vi/${videoId}/default.jpg`;
-		img.alt = '';
-		img.className = 'w-10 h-8 object-cover rounded thumbnail-mobile-hide';
-		container.appendChild(img);
-	}
-
-	// Title link
-	if (params.data.url) {
-		const a = document.createElement('a');
-		a.href = params.data.url;
-		a.target = '_blank';
-		a.rel = 'noopener noreferrer';
-		a.className = 'text-primary hover:underline';
-		a.textContent = params.data.name;
-		container.appendChild(a);
-	} else {
-		const span = document.createElement('span');
-		span.textContent = params.data.name;
-		container.appendChild(span);
-	}
-
-	return container;
-}
-
-/**
  * AG Grid cell renderer for the Type column: the type's glyph, labelled for screen readers. Glyph and
  * label come from the content-type registry; a type with no descriptor gets the neutral glyph.
  */
@@ -545,24 +508,4 @@ export function categoryCellRenderer(params: {
 	}
 
 	return container;
-}
-
-/**
- * AG Grid cell renderer for content name column.
- * Returns an anchor if URL exists, otherwise a span.
- */
-export function nameCellRenderer(params: { data?: { name: string; url: string | null } }): HTMLElement | string {
-	if (!params.data) return '';
-	if (params.data.url) {
-		const a = document.createElement('a');
-		a.href = params.data.url;
-		a.target = '_blank';
-		a.rel = 'noopener noreferrer';
-		a.className = 'text-primary hover:underline';
-		a.textContent = params.data.name;
-		return a;
-	}
-	const span = document.createElement('span');
-	span.textContent = params.data.name;
-	return span;
 }

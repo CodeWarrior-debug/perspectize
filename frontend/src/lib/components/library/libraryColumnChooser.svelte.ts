@@ -65,14 +65,16 @@ export function createLibraryColumnChooser(deps: {
 		const view = deps.view();
 		const saved = loadLayout(view);
 		// Keep saved entries the chooser did not offer (e.g. Internal columns for a non-admin).
-		const next = c.layout ? { ...(saved ?? {}), ...c.layout } : null;
+		const next = c.layout === undefined ? saved : c.layout === null ? null : { ...(saved ?? {}), ...c.layout };
 		const layoutSame = next === null ? saved === null : saved !== null && sameFlags(next, saved);
 		const chartsSame = sameFlags(c.charts, loadChartFlags());
 		if (layoutSame && chartsSame) return;
-		if (next) saveLayout(view, next);
-		else clearLayout(view);
-		const api = deps.grid.live();
-		if (api) applyLayout(api, shownLayout());
+		if (!layoutSame) {
+			if (next) saveLayout(view, next);
+			else clearLayout(view);
+			const api = deps.grid.live();
+			if (api) applyLayout(api, shownLayout());
+		}
 		if (!chartsSame) deps.charts().setFlags(c.charts);
 		layoutVersion++;
 	}

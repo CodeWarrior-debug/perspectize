@@ -180,7 +180,7 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 		assert.Equal(t, "alice@example.com", gotEmail)
 	})
 
-	t.Run("derives the username from the email prefix when Clerk sends none", func(t *testing.T) {
+	t.Run("gives a neutral username, never the email prefix, when Clerk sends none", func(t *testing.T) {
 		body := `{
 			"type": "user.created",
 			"data": {
@@ -200,7 +200,7 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, body))
 		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, "bob", gotUsername)
+		assert.Equal(t, "user-er_abc", gotUsername)
 	})
 
 	t.Run("repository failure yields 500", func(t *testing.T) {
@@ -316,7 +316,7 @@ func TestWebhookHandler_UserUpdated(t *testing.T) {
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
 		assert.Equal(t, http.StatusOK, rec.Code)
 		require.Len(t, got, 2)
-		assert.Equal(t, "alice2-er_abc", got[1])
+		assert.Equal(t, "alice2-9cfc09aa76ff", got[1])
 	})
 
 	t.Run("a conflict that cannot be resolved is acknowledged so Svix stops redelivering", func(t *testing.T) {

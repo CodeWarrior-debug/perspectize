@@ -48,6 +48,7 @@ const CDP_URL = process.env.CDP_URL || 'http://127.0.0.1:9222';
 const COLUMN_KEYS = ['perspectize:activityColumns:v1', 'perspectize:planColumns:v1'];
 const MEASURED_OPS = new Set(['ListContent', 'UserTodos']);
 const ROW_SELECTOR = '.ag-row, [data-testid="activity-card-list"] > div, [data-testid="plan-card-list"] li';
+const DESKTOP = { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false };
 const PHONE = { width: 375, height: 812, deviceScaleFactor: 3, mobile: true };
 // `op` is the table's GraphQL operation. A run where no response for it finished fails, so a
 // renamed or unnamed operation can't show up as `bytes: 0` (a false 100% saving).
@@ -60,6 +61,7 @@ const VIEWS = [
 	{ view: 'plan-phone', path: '/plan', op: 'UserTodos', phone: true },
 ];
 const DEBUG = process.env.MEASURE_DEBUG === '1';
+const COMMAND_TIMEOUT_MS = 45000;
 const FIRST_ROWS_TIMEOUT_MS = 30000;
 const QUIET_MS = 1500;
 // The backend rate-limits per IP (RATE_LIMIT_PER_MIN, default 100 a minute, sliding window), and
@@ -93,10 +95,21 @@ function connect(wsUrl) {
 		let nextId = 1;
 		const pending = new Map();
 		const listeners = new Set();
+		let socketFailure;
+		function failSocket(message) {
+			socketFailure = Object.assign(new Error(message), { fatal: true });
+			reject(socketFailure);
+			for (const [id, { rej, timer }] of pending) {
+				clearTimeout(timer);
+				pending.delete(id);
+				rej(socketFailure);
+			}
+		}
 		ws.onmessage = (ev) => {
 			const msg = JSON.parse(ev.data);
 			if (msg.id && pending.has(msg.id)) {
-				const { res, rej } = pending.get(msg.id);
+				const { res, rej, timer } = pending.get(msg.id);
+				clearTimeout(timer);
 				pending.delete(msg.id);
 				if (msg.error) rej(new Error(`${msg.error.message}`));
 				else res(msg.result);
@@ -104,13 +117,27 @@ function connect(wsUrl) {
 				for (const fn of listeners) fn(msg.method, msg.params);
 			}
 		};
-		ws.onerror = () => reject(new Error(`cannot open CDP socket ${wsUrl}`));
+		ws.onerror = () => failSocket(`CDP socket error: ${wsUrl}`);
+		ws.onclose = () => failSocket(`CDP socket closed: ${wsUrl}`);
 		ws.onopen = () =>
 			resolve({
 				send(method, params = {}) {
+					if (socketFailure) return Promise.reject(socketFailure);
 					const id = nextId++;
-					ws.send(JSON.stringify({ id, method, params }));
-					return new Promise((res, rej) => pending.set(id, { res, rej }));
+					return new Promise((res, rej) => {
+						const timer = setTimeout(() => {
+							pending.delete(id);
+							rej(Object.assign(new Error(`CDP command timed out: ${method}`), { fatal: true }));
+						}, COMMAND_TIMEOUT_MS);
+						pending.set(id, { res, rej, timer });
+						try {
+							ws.send(JSON.stringify({ id, method, params }));
+						} catch (error) {
+							clearTimeout(timer);
+							pending.delete(id);
+							rej(error);
+						}
+					});
 				},
 				on(fn) {
 					listeners.add(fn);
@@ -273,29 +300,25 @@ if (require.main !== module) {
 		);
 
 		for (const v of views) {
-			if (v.phone) await cdp.send('Emulation.setDeviceMetricsOverride', PHONE);
+			await cdp.send('Emulation.setDeviceMetricsOverride', v.phone ? PHONE : DESKTOP);
 			const runs = [];
-			try {
-				for (let i = 0; i < args.runs; i++) {
-					let run;
-					for (let attempt = 1; !run; attempt++) {
-						await sleep(RUN_GAP_MS);
-						try {
-							run = await measureOnce(cdp, `${args.base}${v.path}`, v.op);
-						} catch (e) {
-							if (e.fatal) throw e;
-							// A rate-limited run, or a page that showed its load error (seen when
-							// UserTodos got a 429), is redone after a pause; repeated failure is real.
-							if (attempt >= MAX_ATTEMPTS) throw e;
-							console.error(`${v.view} run ${i + 1} attempt ${attempt} discarded, retrying after ${RETRY_PAUSE_MS / 1000}s: ${e.message}`);
-							await sleep(RETRY_PAUSE_MS);
-						}
+			for (let i = 0; i < args.runs; i++) {
+				let run;
+				for (let attempt = 1; !run; attempt++) {
+					await sleep(RUN_GAP_MS);
+					try {
+						run = await measureOnce(cdp, `${args.base}${v.path}`, v.op);
+					} catch (e) {
+						if (e.fatal) throw e;
+						// A rate-limited run, or a page that showed its load error (seen when
+						// UserTodos got a 429), is redone after a pause; repeated failure is real.
+						if (attempt >= MAX_ATTEMPTS) throw e;
+						console.error(`${v.view} run ${i + 1} attempt ${attempt} discarded, retrying after ${RETRY_PAUSE_MS / 1000}s: ${e.message}`);
+						await sleep(RETRY_PAUSE_MS);
 					}
-					runs.push(run);
-					console.error(`${v.view} run ${i + 1}: ${JSON.stringify(run)}`);
 				}
-			} finally {
-				if (v.phone) await cdp.send('Emulation.clearDeviceMetricsOverride');
+				runs.push(run);
+				console.error(`${v.view} run ${i + 1}: ${JSON.stringify(run)}`);
 			}
 			results.push({
 				view: v.view,

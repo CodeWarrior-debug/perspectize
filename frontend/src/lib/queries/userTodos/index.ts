@@ -203,10 +203,6 @@ export interface UpdateUserTodoResponse {
 	updateUserTodo: UserTodoItem;
 }
 
-export interface DeleteUserTodoResponse {
-	deleteUserTodo: boolean;
-}
-
 export interface CreateTodoActionResponse {
 	createTodoAction: TodoActionItem;
 }
@@ -390,12 +386,6 @@ export const UPDATE_USER_TODO = gql`
 		updateUserTodo(input: $input) {
 			...UserTodoFields
 		}
-	}
-`;
-
-export const DELETE_USER_TODO = gql`
-	mutation DeleteUserTodo($id: ID!) {
-		deleteUserTodo(id: $id)
 	}
 `;
 

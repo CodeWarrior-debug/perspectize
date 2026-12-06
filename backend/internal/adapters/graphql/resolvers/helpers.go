@@ -1032,14 +1032,6 @@ func isoTimePtr(t *time.Time) *string {
 	return &s
 }
 
-func int64ToFloatPtr(n *int64) *float64 {
-	if n == nil {
-		return nil
-	}
-	f := float64(*n)
-	return &f
-}
-
 // importJobRefToModel is the short form of an import, as Content.importedFrom shows it.
 func importJobRefToModel(j *domain.ImportJob) *model.ImportJobRef {
 	return &model.ImportJobRef{ID: strconv.Itoa(j.ID), Name: j.Name}

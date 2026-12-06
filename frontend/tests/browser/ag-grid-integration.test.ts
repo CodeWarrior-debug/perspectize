@@ -12,8 +12,8 @@
  * Run: pnpm run test:browser
  */
 import { render } from 'vitest-browser-svelte';
-import { describe, it, expect, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { describe, it, expect, onTestFinished, vi } from 'vitest';
+import { commands, page } from 'vitest/browser';
 import type { GridApi } from '@ag-grid-community/core';
 
 import AGGridTestHarness from './fixtures/AGGridTestHarness.svelte';
@@ -138,27 +138,42 @@ describe('AG Grid Lifecycle', () => {
 // Cell Rendering
 // ---------------------------------------------------------------------------
 describe('AG Grid Cell Rendering', () => {
-	it('renders item cells with clickable links', async () => {
-		render(AGGridTestHarness, { testRowData: SAMPLE_ROWS });
-		await waitForGridReady();
-
-		const links = document.querySelectorAll('.ag-cell[col-id="item"] a');
-		expect(links.length).toBe(3);
-
-		const firstLink = links[0] as HTMLAnchorElement;
-		expect(firstLink.href).toContain('youtube.com/watch');
-		expect(firstLink.target).toBe('_blank');
-		expect(firstLink.rel).toContain('noopener');
-		expect(firstLink.textContent).toBe('Understanding TypeScript Generics');
-	});
-
-	it('renders YouTube thumbnails in item cells', async () => {
+	// The live Library Item column uses libraryItemCellRenderer: the title is plain text (the
+	// cell click opens the details modal) and the thumbnail is its own click zone that opens the
+	// video in a new tab.
+	it('renders the item title and opens the video from the thumbnail', async () => {
 		render(AGGridTestHarness, { testRowData: SAMPLE_ROWS });
 		await waitForGridReady();
 
 		// Rows appear before their cell renderers draw, so poll rather than count once.
-		const selector = '.ag-cell[col-id="item"] img';
+		const titleSelector = '.ag-cell[col-id="item"] [data-testid="item-title"]';
+		await expect.poll(() => document.querySelectorAll(titleSelector).length).toBe(3);
+
+		const firstTitle = document.querySelector(titleSelector) as HTMLElement;
+		expect(firstTitle.textContent).toBe('Understanding TypeScript Generics');
+
+		const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+		try {
+			const thumb = document.querySelector('.ag-cell[col-id="item"] [data-testid="item-thumb"]') as HTMLElement;
+			thumb.click();
+			expect(openSpy).toHaveBeenCalledWith('https://www.youtube.com/watch?v=abc123', '_blank', 'noopener,noreferrer');
+		} finally {
+			openSpy.mockRestore();
+		}
+	});
+
+	it('renders YouTube thumbnails in item cells', async () => {
+		// The live renderer removes broken images; serve a local response for each thumbnail.
+		await commands.stubYouTubeThumbnails(true);
+		onTestFinished(() => commands.stubYouTubeThumbnails(false));
+
+		render(AGGridTestHarness, { testRowData: SAMPLE_ROWS });
+		await waitForGridReady();
+
+		// Rows appear before their cell renderers draw, so poll rather than count once.
+		const selector = '.ag-cell[col-id="item"] [data-testid="item-thumb"] img';
 		await expect.poll(() => document.querySelectorAll(selector).length).toBe(3);
+		await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>(selector), (img) => img.decode()));
 
 		const firstImg = document.querySelector(selector) as HTMLImageElement;
 		expect(firstImg.src).toContain('i.ytimg.com/vi/abc123');

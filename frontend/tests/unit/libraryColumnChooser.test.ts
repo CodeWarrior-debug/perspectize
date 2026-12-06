@@ -89,6 +89,16 @@ describe('createLibraryColumnChooser', () => {
 		expect(chooser.customLayout).toBe(true);
 	});
 
+	it('a chart-only change does not materialize defaults into the saved layout', () => {
+		saveLayout('general', { views: false });
+		const { chooser, setFlags } = makeChooser();
+		const { committed, chartFlags, customLayout } = chooser.dialogProps;
+		const draft = { ...startDraft(committed, chartFlags), charts: { views: true } };
+		chooser.commit(commitFrom(draft, committed, chartFlags, customLayout)!);
+		expect(setFlags).toHaveBeenCalledExactlyOnceWith({ views: true });
+		expect(loadLayout('general')).toEqual({ views: false });
+	});
+
 	it('a commit with layout null clears the saved layout', () => {
 		saveLayout('general', { views: false });
 		const { chooser } = makeChooser();

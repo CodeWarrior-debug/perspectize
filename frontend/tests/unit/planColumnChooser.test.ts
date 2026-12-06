@@ -13,12 +13,13 @@ import { commitFrom, startDraft } from '#lib/utils/columnChooserDraft.js';
 const offered = PLAN_COLUMNS.filter((c) => c.picker === 'data').map((c) => c.colId);
 
 beforeEach(() => localStorage.clear());
+afterEach(() => vi.restoreAllMocks());
 
 describe('createPlanColumnChooser', () => {
 	it('dialogProps is computed once per layout change, not on every read', () => {
 		const chooser = createPlanColumnChooser();
 		const first = chooser.dialogProps;
-		const getItem = vi.spyOn(Storage.prototype, 'getItem');
+		const getItem = vi.spyOn(localStorage, 'getItem');
 		try {
 			expect(chooser.dialogProps).toBe(first);
 			expect(getItem).not.toHaveBeenCalled();
@@ -57,6 +58,18 @@ describe('createPlanColumnChooser', () => {
 		expect(chooser.customLayout).toBe(true);
 		expect(chooser.chosen).not.toContain('comments');
 		expect(chooser.chosen).toEqual(planChosenColIds(loadPlanLayout()));
+	});
+
+	it('keeps the committed layout for the query and grid when storage denies writes', () => {
+		const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+			throw new Error('denied');
+		});
+		const chooser = createPlanColumnChooser();
+		chooser.commit({ layout: { comments: false }, charts: {} });
+		expect(setItem).toHaveBeenCalledOnce();
+		expect(chooser.layout).toEqual({ comments: false });
+		expect(chooser.chosen).not.toContain('comments');
+		expect(createPlanColumnChooser().chosen).toContain('comments');
 	});
 
 	it('a commit matching what is stored saves nothing and does not bump layoutVersion', () => {

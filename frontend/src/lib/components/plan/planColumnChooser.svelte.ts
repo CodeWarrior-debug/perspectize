@@ -8,47 +8,40 @@ const OFFERED = PLAN_COLUMNS.filter((c) => c.picker === 'data');
 
 /**
  * The Plan's column chooser. One saved layout for the Plan (planColumnLayouts.ts). The chooser edits
- * a draft while open; closing commits it here: save (or clear) the layout and bump `layoutVersion`
- * once, which the todo list query (its field set) and `chosen` (the grid's visibility) re-read. A
- * commit that matches what is stored changes nothing, so it never refetches.
+ * a draft while open. Closing commits a layout for the query and grid to use immediately, then
+ * saves it for the next visit when storage is available. An unchanged layout never refetches.
  *
  * Call during component init.
  */
 export function createPlanColumnChooser() {
 	let open = $state(false);
 	let layoutVersion = $state(0);
+	let layout = $state.raw(loadPlanLayout());
 
-	const customLayout = $derived.by(() => {
-		void layoutVersion;
-		return loadPlanLayout() !== null;
-	});
+	const customLayout = $derived(layout !== null);
 
-	const chosen = $derived.by((): readonly PlanColId[] => {
-		void layoutVersion;
-		return planChosenColIds(loadPlanLayout());
-	});
+	const chosen: readonly PlanColId[] = $derived(planChosenColIds(layout));
 
 	/** The offered columns as the table has them: the saved layout over the defaults. */
 	function shownLayout(): ColumnLayout {
-		const shown = { ...defaultPlanLayout(), ...(loadPlanLayout() ?? {}) };
+		const shown = { ...defaultPlanLayout(), ...(layout ?? {}) };
 		return Object.fromEntries(OFFERED.map((c) => [c.colId, shown[c.colId] ?? true]));
 	}
 
 	function commit(c: ChooserCommit) {
-		const saved = loadPlanLayout();
+		if (c.layout === undefined) return;
+		const saved = layout;
 		// Keep saved entries the chooser did not offer.
 		const next = c.layout ? { ...(saved ?? {}), ...c.layout } : null;
 		const same = next === null ? saved === null : saved !== null && sameFlags(next, saved);
 		if (same) return;
+		layout = next;
 		if (next) savePlanLayout(next);
 		else clearPlanLayout();
 		layoutVersion++;
 	}
 
-	// Recomputed when a commit bumps layoutVersion, not on every read: the stored layout is read from
-	// localStorage here.
 	const dialogProps = $derived.by(() => {
-		void layoutVersion;
 		return {
 			groups: [{ legend: 'Columns', columns: OFFERED }],
 			committed: shownLayout(),
@@ -65,7 +58,10 @@ export function createPlanColumnChooser() {
 		set open(next: boolean) {
 			open = next;
 		},
-		/** Bumps after every committed change; the todo list re-reads the layout on it. */
+		get layout() {
+			return layout;
+		},
+		/** Bumps after every committed change. */
 		get layoutVersion() {
 			return layoutVersion;
 		},

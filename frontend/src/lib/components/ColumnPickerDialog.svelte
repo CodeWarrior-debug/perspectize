@@ -55,7 +55,9 @@
 	}: Props = $props();
 
 	// Ticks and chart switches change only this draft; closing commits it.
-	let draft = $state(untrack(() => startDraft(committed, chartFlags)));
+	let baseline = untrack(() => startDraft(committed, chartFlags));
+	let draft = $state(baseline);
+	let hadSaved = untrack(() => customLayout);
 	// True once this open spell has been committed (or the chooser starts closed).
 	let finished = untrack(() => !open);
 	// True once Reset is pressed in this open spell. A tick afterwards still saves nothing until the
@@ -67,7 +69,11 @@
 		if (!open || !finished) return;
 		finished = false;
 		resetPressed = false;
-		draft = untrack(() => startDraft(committed, chartFlags));
+		untrack(() => {
+			baseline = startDraft(committed, chartFlags);
+			hadSaved = customLayout;
+			draft = baseline;
+		});
 	});
 
 	/** Every way of closing ends here, once: close, then commit the draft if it changed anything. */
@@ -75,7 +81,7 @@
 		if (finished) return;
 		finished = true;
 		open = false;
-		const commit = commitFrom(draft, committed, chartFlags, customLayout);
+		const commit = commitFrom(draft, baseline.layout, baseline.charts, hadSaved);
 		if (commit) onCommit(commit);
 	}
 

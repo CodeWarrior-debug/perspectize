@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 // EventKind names one thread event on the pg_notify wire. It is a struct rather
 // than a string so that an unknown kind cannot be written as a literal: the
 // only kinds that exist are the package-level values below. The JSON form is
@@ -30,10 +32,10 @@ var allEventKinds = []EventKind{
 	KindStreamReset,
 }
 
-// AllEventKinds returns every declared kind. The hub's routing test iterates it.
-func AllEventKinds() []EventKind {
-	return append([]EventKind(nil), allEventKinds...)
-}
+// AllEventKinds returns a copy of the known event kinds. Only tests call it: the
+// hub route test sends every kind through the hub, so a kind declared here
+// without a route fails it.
+func AllEventKinds() []EventKind { return slices.Clone(allEventKinds) }
 
 // Known reports whether k is one of the declared kinds. The zero value is not.
 func (k EventKind) Known() bool {

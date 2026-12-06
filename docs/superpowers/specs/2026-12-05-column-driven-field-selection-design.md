@@ -180,17 +180,25 @@ The list rows no longer hold every field. Each place that reused a list row as i
 
 The PR records before and after figures from a local run, signed in as the agent test user:
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:73694c34d210a54be12e8478f772efb4a8bb87890d58eb1ca4393ecc334f3abd -->
+
 | View | Response bytes (before → after) | Time to first rows, median (before → after) | Requests on load (before → after) |
 | --- | --- | --- | --- |
-| Library, YouTube, default columns | 107,336 → 43,954 (−59%) | 421 → 438 ms (+4%); first 5-run pass 467 ms | 3 → 3 |
+| Library, YouTube, default columns | 107,336 → 43,954 (−59%) | 421 → 467 ms (+10.9%; fail) | 3 → 3 |
 | Library, Book, default columns | 18,539 → 17,619 (−5%) | 427 → 449 ms (+5%) | 3 → 3 |
 | Library, no filter, default columns | 107,336 → 43,954 (−59%) | 430 → 441 ms (+3%) | 3 → 3 |
-| Plan, default columns | 2,114 → 1,866 (−12%) | 564 → 591 ms (+5%); first 5-run pass 729 ms | 6 → 6 |
-| Library, YouTube, phone width (card list) | 107,336 → 43,954 (−59%) | 404 → 436 ms (+8%) | 3 → 3 |
-| Plan, phone width | 2,114 → 1,866 (−12%) | 551 → 567 ms (+3%) | 6 → 6 |
+| Plan, default columns | 2,114 → 1,866 (−12%) | 564 → 729 ms (+29.3%; fail) | 6 → 6 |
+| Library, YouTube, phone width (card list) | 107,336 → 43,954 (−59%); card-only bytes and difference pending | 404 → 436 ms (+8%) | 3 → 3 |
+| Plan, phone width | 2,114 → 1,866 (−12%); card-only bytes and difference pending | 551 → 567 ms (+3%) | 6 → 6 |
 | Library, add one column (chooser commit) | 0 requests before (all fields already loaded) | not timed; cells fill on the one request | 0 → 1 |
 
-Recorded 2026-12-05, verification slot 1, agent test user. Before: `origin/main` (see the plan's baseline doc). After: five runs per view; the two views over the limit on that pass (Library YouTube 467 ms, Plan 729 ms) were re-measured with nine runs, and the nine-run medians are shown. Plan's baseline runs alone ranged 525–666 ms. The YouTube and no-filter rows have the same bytes because the URL type filter reaches the first request inconsistently (a separate, older issue).
+Recorded 2026-12-05, verification slot 1, agent test user. Before: `origin/main` (see the plan's baseline doc). After: five runs per view. Library YouTube and Plan exceeded the 10% limit. Exploratory nine-run medians were 438 ms and 591 ms, respectively; they do not replace the five-run acceptance results. The timing gate remains failed pending owner review. Plan's baseline runs alone ranged 525–666 ms. The YouTube and no-filter rows have the same bytes because the URL type filter reaches the first request inconsistently (a separate, older issue).
+
+The phone measurements above use the full field set selected by the default layouts. The card-only comparison requires a separate run with fields used only by the grid excluded; the full payload cannot establish that byte difference.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Expected: load bytes fall sharply in every view; adding a column costs one request where it cost none before, and that's the accepted trade.
 

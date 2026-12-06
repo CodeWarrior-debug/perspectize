@@ -9,7 +9,7 @@ import (
 )
 
 func TestFixtureClient(t *testing.T) {
-	c := NewFixtureClient()
+	c := FixtureClient{}
 
 	meta, err := c.GetMovie(context.Background(), 12345)
 	require.NoError(t, err)
@@ -23,7 +23,7 @@ func TestFixtureClient(t *testing.T) {
 }
 
 func TestFixtureClient_SearchMovies(t *testing.T) {
-	page, err := NewFixtureClient().SearchMovies(context.Background(), "anything at all", 1)
+	page, err := FixtureClient{}.SearchMovies(context.Background(), "anything at all", 1)
 	require.NoError(t, err)
 	assert.Equal(t, 1, page.TotalPages)
 	assert.Equal(t, 1, page.TotalResults)

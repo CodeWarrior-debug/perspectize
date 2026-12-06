@@ -15,7 +15,7 @@ export function useUpdateSourceData() {
 				contentId: Number(contentId),
 			});
 		},
-		onSuccess: (data: UpdateContentSourceDataResponse) => {
+		onSuccess: async (data: UpdateContentSourceDataResponse) => {
 			const updated = data?.updateContentSourceData;
 			if (!updated) return;
 
@@ -40,7 +40,7 @@ export function useUpdateSourceData() {
 			);
 
 			// The details modal reads the full row; its cooldown runs from the row's updatedAt.
-			mergeIntoContentRow(queryClient, updated);
+			await mergeIntoContentRow(queryClient, updated);
 
 			// Mark stale for eventual consistency
 			queryClient.invalidateQueries({

@@ -35,6 +35,7 @@ function setViewport(width: number) {
 function fakeApi(overrides: Record<string, unknown> = {}) {
 	return {
 		setColumnsVisible: vi.fn(),
+		getColumnState: vi.fn(() => []),
 		applyColumnState: vi.fn(),
 		isDestroyed: vi.fn(() => false),
 		...overrides,
@@ -119,6 +120,19 @@ describe('PlanTable', () => {
 			expect(shownCall[0]).toEqual(expect.arrayContaining(['action', 'content', 'priority']));
 			expect(hiddenCall[1]).toBe(false);
 			expect(hiddenCall[0]).toContain('comments');
+		});
+
+		it('clears an active client sort when Comments is hidden', async () => {
+			const { rerender } = renderTable();
+			const api = fakeApi({ getColumnState: () => [{ colId: 'comments', sort: 'asc' }] });
+			gridOption('onGridReady')({ api });
+			await tick();
+			await vi.advanceTimersByTimeAsync(50);
+			expect(api.applyColumnState).not.toHaveBeenCalled();
+
+			await rerender({ chosen: planChosenColIds({ comments: false }) });
+			await vi.advanceTimersByTimeAsync(50);
+			expect(api.applyColumnState).toHaveBeenCalledExactlyOnceWith({ state: [{ colId: 'comments', sort: null }] });
 		});
 
 		it('re-applies when the chosen columns change, without a remount', async () => {

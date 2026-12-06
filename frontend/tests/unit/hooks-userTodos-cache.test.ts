@@ -18,7 +18,7 @@ import {
 } from '#lib/queries/userTodos/index.js';
 import { useUserTodos } from '#lib/queries/userTodos/useUserTodos.js';
 import { planListQuery } from '#lib/queries/userTodos/planListQuery.js';
-import { savePlanLayout } from '#lib/utils/planColumnLayouts.js';
+import { loadPlanLayout, savePlanLayout } from '#lib/utils/planColumnLayouts.js';
 import { PLAN_COLUMNS } from '#lib/utils/plan-grid-config.js';
 import { useFetchUserTodos } from '#lib/queries/userTodos/useFetchUserTodos.js';
 import { useUserTodoLists } from '#lib/queries/userTodos/useUserTodoLists.js';
@@ -27,7 +27,6 @@ import { useCreateUserTodo } from '#lib/queries/userTodos/useCreateUserTodo.js';
 import { useUpdateUserTodo } from '#lib/queries/userTodos/useUpdateUserTodo.js';
 import { usePrefetchUserTodo, userTodoOptions, useUserTodo } from '#lib/queries/userTodos/useUserTodo.js';
 import { createRowHoverPrefetch } from '#lib/utils/rowHoverPrefetch.js';
-import { useDeleteUserTodo } from '#lib/queries/userTodos/useDeleteUserTodo.js';
 import { useCreateTodoAction } from '#lib/queries/userTodos/useCreateTodoAction.js';
 import { useReorderUserTodoList } from '#lib/queries/userTodos/useReorderUserTodoList.js';
 import { useCreateUserTodoList } from '#lib/queries/userTodos/useCreateUserTodoList.js';
@@ -60,7 +59,7 @@ interface HookOptions {
 
 interface HookMutation {
 	mutationFn: (input: any) => Promise<any>;
-	onSuccess: (data: any, variables: any) => void;
+	onSuccess: (data: any, variables: any) => void | Promise<void>;
 }
 
 const asOptions = (hook: unknown) => hook as HookOptions;
@@ -117,7 +116,7 @@ describe('query hooks: de-duplication, freshness and staleTime', () => {
 		const opts = asOptions(
 			useUserTodos(
 				() => PAGE,
-				() => 0,
+				() => null,
 			),
 		);
 		await mountConsumers(client, opts, 3);
@@ -128,7 +127,7 @@ describe('query hooks: de-duplication, freshness and staleTime', () => {
 		const opts = asOptions(
 			useUserTodos(
 				() => PAGE,
-				() => 0,
+				() => null,
 			),
 		);
 		(await mountConsumers(client, opts, 1))();
@@ -141,7 +140,7 @@ describe('query hooks: de-duplication, freshness and staleTime', () => {
 			asOptions(
 				useUserTodos(
 					() => PAGE,
-					() => 0,
+					() => null,
 				),
 			).staleTime,
 		).toBe(USER_TODO_STALE_TIME_MS);
@@ -182,13 +181,13 @@ describe('query key hygiene: every variable useUserTodos sends changes the key',
 		const a = asOptions(
 			useUserTodos(
 				() => ({ ...base }),
-				() => 0,
+				() => null,
 			),
 		).queryKey;
 		const b = asOptions(
 			useUserTodos(
 				() => ({ ...base }),
-				() => 0,
+				() => null,
 			),
 		).queryKey;
 		expect(hashKey(a)).toBe(hashKey(b));
@@ -212,13 +211,13 @@ describe('query key hygiene: every variable useUserTodos sends changes the key',
 		const changed = asOptions(
 			useUserTodos(
 				() => ({ ...base, ...change }),
-				() => 0,
+				() => null,
 			),
 		).queryKey;
 		const original = asOptions(
 			useUserTodos(
 				() => ({ ...base }),
-				() => 0,
+				() => null,
 			),
 		).queryKey;
 		expect(hashKey(changed)).not.toBe(hashKey(original));
@@ -228,7 +227,7 @@ describe('query key hygiene: every variable useUserTodos sends changes the key',
 		const opts = asOptions(
 			useUserTodos(
 				() => ({ ...base, filter: { listId: 3 } }),
-				() => 0,
+				() => null,
 			),
 		);
 		await opts.queryFn();
@@ -243,7 +242,7 @@ describe('query key hygiene: every variable useUserTodos sends changes the key',
 		const opts = asOptions(
 			useUserTodos(
 				() => unlisted,
-				() => 0,
+				() => null,
 			),
 		);
 		await opts.queryFn();
@@ -319,7 +318,7 @@ describe('useUserTodos: the list is built from the chosen columns', () => {
 		const opts = asOptions(
 			useUserTodos(
 				() => ARGS,
-				() => 0,
+				() => null,
 			),
 		);
 		const built = planListQuery(null);
@@ -334,7 +333,7 @@ describe('useUserTodos: the list is built from the chosen columns', () => {
 		const key = asOptions(
 			useUserTodos(
 				() => ARGS,
-				() => 0,
+				() => null,
 			),
 		).queryKey.at(-1) as { fields: string };
 		expect(key.fields.split(',')).toEqual([
@@ -352,7 +351,7 @@ describe('useUserTodos: the list is built from the chosen columns', () => {
 		const opts = asOptions(
 			useUserTodos(
 				() => ARGS,
-				() => 1,
+				loadPlanLayout,
 			),
 		);
 		expect(opts.queryKey.at(-1)).toEqual({ ...ARGS, fields: 'PlanCol_priority' });
@@ -371,7 +370,7 @@ describe('useUserTodos: the list is built from the chosen columns', () => {
 		const opts = asOptions(
 			useUserTodos(
 				() => ARGS,
-				() => 1,
+				loadPlanLayout,
 			),
 		);
 		const stop = await mountConsumers(client, opts, 1);
@@ -390,7 +389,7 @@ describe('useUserTodos: the list is built from the chosen columns', () => {
 			asOptions(
 				useUserTodos(
 					() => ARGS,
-					() => 0,
+					() => null,
 				),
 			),
 			1,
@@ -414,7 +413,7 @@ describe('useUserTodos: the list is built from the chosen columns', () => {
 			asOptions(
 				useUserTodos(
 					() => ARGS,
-					() => 1,
+					loadPlanLayout,
 				),
 			),
 			1,
@@ -454,35 +453,13 @@ describe('eviction: each mutation evicts exactly the keys it changes', () => {
 
 		const input = { id: 9, status: 'DONE' };
 		const data = await m.mutationFn(input);
-		m.onSuccess(data, input);
+		await m.onSuccess(data, input);
 
 		const outcome = invalidationOutcome(client, [DETAIL_9, LIST_A, LIST_B, ...unrelated]);
 		expect(outcome.invalidated).toEqual([LIST_A, LIST_B]);
 		expect(outcome.untouched).toEqual([DETAIL_9, ...unrelated]);
 		expect(client.getQueryData(DETAIL_9)).toEqual({ userTodoByID: todo });
 	});
-
-	it('useDeleteUserTodo: removes the deleted todo detail and invalidates the lists', async () => {
-		graphqlRequest.mockResolvedValueOnce({ deleteUserTodo: true });
-		const m = asMutation(useDeleteUserTodo());
-		const unrelated = [DETAIL_8, ACTIONS, OWNER_LISTS, CONTENT_DETAIL];
-		seedAll([DETAIL_9, LIST_A, LIST_B, ...unrelated]);
-
-		const id = await m.mutationFn('9');
-		m.onSuccess(id, '9');
-
-		expect(client.getQueryState(DETAIL_9)).toBeUndefined();
-		const outcome = invalidationOutcome(client, [LIST_A, LIST_B, ...unrelated]);
-		expect(outcome.invalidated).toEqual([LIST_A, LIST_B]);
-		expect(outcome.untouched).toEqual(unrelated);
-	});
-
-	it('useDeleteUserTodo: a server answer of false is an error, not a silent success', async () => {
-		graphqlRequest.mockResolvedValueOnce({ deleteUserTodo: false });
-		const m = asMutation(useDeleteUserTodo());
-		await expect(m.mutationFn('9')).rejects.toThrow('Delete was not confirmed');
-	});
-
 	it('useCreateTodoAction: invalidates the action picker only', async () => {
 		graphqlRequest.mockResolvedValueOnce({ createTodoAction: { id: '20', key: 'mentor', label: 'Mentor' } });
 		const m = asMutation(useCreateTodoAction());
@@ -626,6 +603,20 @@ describe('useUserTodo: the edit dialog reads the full todo', () => {
 		stop();
 	});
 
+	it('an older detail response cannot replace the todo returned by an update', async () => {
+		let resolve!: (data: unknown) => void;
+		const olderRead = client.fetchQuery({
+			queryKey: DETAIL_9,
+			queryFn: () => new Promise((r) => (resolve = r)),
+		}).catch(() => undefined);
+		const saved = { ...FULL, comments: '<p>Saved</p>' };
+		const mutation = asMutation(useUpdateUserTodo());
+		await mutation.onSuccess(saved, { id: 9 });
+		resolve({ userTodoByID: FULL });
+		await olderRead;
+		expect(client.getQueryData(DETAIL_9)).toEqual({ userTodoByID: saved });
+	});
+
 	it('after an update on a smaller field set, the list row keeps its fields and gets the new values; reopening costs 0 calls', async () => {
 		const listKey = queryKeys.userTodos.list({ ...PAGE, fields: 'PlanCol_priority' });
 		const listRow = { id: '9', priority: 3, status: 'NOT_STARTED', percentComplete: 0 };
@@ -636,7 +627,7 @@ describe('useUserTodo: the edit dialog reads the full todo', () => {
 
 		const m = asMutation(useUpdateUserTodo());
 		const input = { id: 9, status: 'DONE', percentComplete: 100 };
-		m.onSuccess(await m.mutationFn(input), input);
+		await m.onSuccess(await m.mutationFn(input), input);
 
 		const items = (client.getQueryData(listKey) as { userTodos: { items: Record<string, unknown>[] } }).userTodos.items;
 		expect(items[0]).toEqual({ ...listRow, ...saved });
