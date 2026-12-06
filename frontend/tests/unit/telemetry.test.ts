@@ -238,6 +238,55 @@ describe('scrubUrl', () => {
 		const { scrubUrl } = await loadTelemetry();
 		expect(scrubUrl('https://app.example/mygraphql?op=ListContent')).toBe('https://app.example/mygraphql');
 	});
+
+	// The privacy boundary: only a valid op name on the endpoint survives, and nothing else is copied.
+	it.each([
+		[
+			'a percent-encoded value that decodes to a non-name',
+			'https://api.perspectize.com/graphql?op=Foo%26x%3D1',
+			undefined,
+			'https://api.perspectize.com/graphql',
+		],
+		[
+			'a duplicate op where the first value is a valid name: only that name',
+			'https://api.perspectize.com/graphql?op=ListContent&op=Other',
+			undefined,
+			'https://api.perspectize.com/graphql?op=ListContent',
+		],
+		[
+			'a duplicate op where the first value is invalid: no tag at all',
+			'https://api.perspectize.com/graphql?op=a-b&op=ListContent',
+			undefined,
+			'https://api.perspectize.com/graphql',
+		],
+		[
+			'a hash before the query: the query is inside the fragment',
+			'https://api.perspectize.com/graphql#x?op=ListContent',
+			undefined,
+			'https://api.perspectize.com/graphql',
+		],
+		[
+			'a fragment after a valid tag on an absolute URL: tag kept, fragment dropped',
+			'https://api.perspectize.com/graphql?op=ListContent#frag',
+			undefined,
+			'https://api.perspectize.com/graphql?op=ListContent',
+		],
+		[
+			'an explicit endpoint that matches: tag kept',
+			'https://other.example/gql?op=ListContent&token=x',
+			'https://other.example/gql',
+			'https://other.example/gql?op=ListContent',
+		],
+		[
+			'an explicit endpoint the URL does not match: tag stripped',
+			'https://api.perspectize.com/graphql?op=ListContent',
+			'https://other.example/gql',
+			'https://api.perspectize.com/graphql',
+		],
+	])('%s', async (_name, input, endpoint, expected) => {
+		const { scrubUrl } = await loadTelemetry();
+		expect(scrubUrl(input, endpoint)).toBe(expected);
+	});
 });
 
 describe('scrubItem keeps the operation tag', () => {
@@ -326,7 +375,7 @@ describe('pushMeasurement', () => {
 		expect(faroPushMeasurement).toHaveBeenCalledTimes(1);
 		expect(faroPushMeasurement).toHaveBeenCalledWith(
 			{ type: MEASUREMENT.type, values: MEASUREMENT.values },
-			{ context: CONTEXT },
+			{ context: CONTEXT, skipDedupe: true },
 		);
 	});
 

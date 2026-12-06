@@ -163,7 +163,9 @@ export async function pushMeasurement(
 		await initTelemetry();
 		if (!faroReady) return;
 		const { faro } = await import('@grafana/faro-web-sdk');
-		faro.api.pushMeasurement({ type, values }, { context });
+		// Faro drops a measurement identical to the previous one. Coarse timers can make two fast loads
+		// equal, so every measurement is sent with skipDedupe and each load reaches the collector.
+		faro.api.pushMeasurement({ type, values }, { context, skipDedupe: true });
 	} catch {
 		// Telemetry is best-effort: the error has no caller to act on it.
 	}
