@@ -2,11 +2,16 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const initializeFaro = vi.fn();
 const getWebInstrumentations = vi.fn((_opts?: unknown) => [{ name: 'web-instr' }]);
+const faroPushMeasurement = vi.fn();
 const TracingInstrumentation = vi.fn(function (this: { options: unknown }, options: unknown) {
 	this.options = options;
 });
 
-vi.mock('@grafana/faro-web-sdk', () => ({ initializeFaro, getWebInstrumentations }));
+vi.mock('@grafana/faro-web-sdk', () => ({
+	initializeFaro,
+	getWebInstrumentations,
+	faro: { api: { pushMeasurement: faroPushMeasurement } },
+}));
 vi.mock('@grafana/faro-web-tracing', () => ({ TracingInstrumentation }));
 
 const FARO_URL = 'https://faro-collector-prod-us-east-0.grafana.net/collect/abc123';
@@ -295,5 +300,53 @@ describe('scrubItem keeps the operation tag', () => {
 		};
 		const attr = out.payload.resourceSpans[0].scopeSpans[0].spans[0].attributes[0];
 		expect(attr.value.stringValue).toBe('https://api.perspectize.com/graphql?op=ListContent');
+	});
+});
+
+describe('pushMeasurement', () => {
+	const MEASUREMENT = { type: 'library_list_timing', values: { rows: 25, total_ms: 190 } };
+	const CONTEXT = { source: 'prefetch', cache: 'miss', view: 'cards' };
+
+	beforeEach(() => {
+		faroPushMeasurement.mockReset();
+	});
+
+	it('resolves and sends nothing when Faro is not configured', async () => {
+		vi.stubEnv('VITE_FARO_URL', '');
+		const { pushMeasurement } = await loadTelemetry();
+		await expect(pushMeasurement(MEASUREMENT.type, MEASUREMENT.values, CONTEXT)).resolves.toBeUndefined();
+		expect(initializeFaro).not.toHaveBeenCalled();
+		expect(faroPushMeasurement).not.toHaveBeenCalled();
+	});
+
+	it('pushes the measurement with its context once Faro is initialised', async () => {
+		vi.stubEnv('VITE_FARO_URL', FARO_URL);
+		const { pushMeasurement } = await loadTelemetry();
+		await pushMeasurement(MEASUREMENT.type, MEASUREMENT.values, CONTEXT);
+		expect(faroPushMeasurement).toHaveBeenCalledTimes(1);
+		expect(faroPushMeasurement).toHaveBeenCalledWith(
+			{ type: MEASUREMENT.type, values: MEASUREMENT.values },
+			{ context: CONTEXT },
+		);
+	});
+
+	it('resolves when the Faro push throws', async () => {
+		vi.stubEnv('VITE_FARO_URL', FARO_URL);
+		faroPushMeasurement.mockImplementation(() => {
+			throw new Error('push failed');
+		});
+		const { pushMeasurement } = await loadTelemetry();
+		await expect(pushMeasurement(MEASUREMENT.type, MEASUREMENT.values, CONTEXT)).resolves.toBeUndefined();
+	});
+
+	it('sends nothing when Faro initialisation throws', async () => {
+		vi.stubEnv('VITE_FARO_URL', FARO_URL);
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		initializeFaro.mockImplementation(() => {
+			throw new Error('init failed');
+		});
+		const { pushMeasurement } = await loadTelemetry();
+		await expect(pushMeasurement(MEASUREMENT.type, MEASUREMENT.values, CONTEXT)).resolves.toBeUndefined();
+		expect(faroPushMeasurement).not.toHaveBeenCalled();
 	});
 });

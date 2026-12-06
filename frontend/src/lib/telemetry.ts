@@ -11,6 +11,8 @@ import { OPERATION_NAME_PATTERN, OPERATION_PARAM } from '#lib/queries/operationT
  */
 
 let initPromise: Promise<void> | undefined;
+/** True only once `initializeFaro` has returned, so a push never reaches an uninitialised SDK. */
+let faroReady = false;
 
 /** The path of an endpoint URL, e.g. `/graphql`. */
 function endpointPath(endpoint: string): string | undefined {
@@ -132,6 +134,7 @@ async function doInit(url: string): Promise<void> {
 				session: { attributes: { platform: clientPlatform(), git_sha: GIT_SHA } },
 			},
 		});
+		faroReady = true;
 	} catch (err) {
 		console.warn('[telemetry] Faro init failed; continuing without telemetry', err);
 	}
@@ -145,4 +148,23 @@ export function initTelemetry(): Promise<void> {
 	const url = (import.meta.env.VITE_FARO_URL ?? '').trim();
 	initPromise = url ? doInit(url) : Promise.resolve();
 	return initPromise;
+}
+
+/**
+ * Send one custom measurement to Faro. Nothing is loaded or sent unless Faro initialised. Never
+ * rejects: a failed push must not break the page that reports it.
+ */
+export async function pushMeasurement(
+	type: string,
+	values: Record<string, number>,
+	context: Record<string, string>,
+): Promise<void> {
+	try {
+		await initTelemetry();
+		if (!faroReady) return;
+		const { faro } = await import('@grafana/faro-web-sdk');
+		faro.api.pushMeasurement({ type, values }, { context });
+	} catch {
+		// Telemetry is best-effort: the error has no caller to act on it.
+	}
 }
