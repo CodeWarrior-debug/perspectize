@@ -193,3 +193,107 @@ describe('initTelemetry', () => {
 		expect(warn).toHaveBeenCalled();
 	});
 });
+
+describe('scrubUrl', () => {
+	it('keeps only the op tag on a GraphQL endpoint URL', async () => {
+		const { scrubUrl } = await loadTelemetry();
+		expect(scrubUrl('https://api.perspectize.com/graphql?op=ListContent&token=x')).toBe(
+			'https://api.perspectize.com/graphql?op=ListContent',
+		);
+	});
+
+	it('strips a GraphQL endpoint URL with no op tag', async () => {
+		const { scrubUrl } = await loadTelemetry();
+		expect(scrubUrl('https://api.perspectize.com/graphql?x=1')).toBe('https://api.perspectize.com/graphql');
+	});
+
+	it('strips an op value that does not match the operation name pattern', async () => {
+		const { scrubUrl } = await loadTelemetry();
+		expect(scrubUrl('https://api.perspectize.com/graphql?op=a-b')).toBe('https://api.perspectize.com/graphql');
+	});
+
+	it('strips the op tag from a page URL that is not the GraphQL endpoint', async () => {
+		const { scrubUrl } = await loadTelemetry();
+		expect(scrubUrl('https://app.example/page?op=ListContent')).toBe('https://app.example/page');
+	});
+
+	it('keeps the op tag on a relative OTLP http.target and drops the hash', async () => {
+		const { scrubUrl } = await loadTelemetry();
+		expect(scrubUrl('/graphql?op=ListContent#frag')).toBe('/graphql?op=ListContent');
+	});
+
+	it('uses the real GraphQL endpoint path when no endpoint is passed', async () => {
+		const { scrubUrl } = await loadTelemetry();
+		expect(scrubUrl('https://api.perspectize.com/graphql?op=ListContent')).toBe(
+			'https://api.perspectize.com/graphql?op=ListContent',
+		);
+	});
+
+	it('does not keep the tag when the path only shares a suffix with the endpoint', async () => {
+		const { scrubUrl } = await loadTelemetry();
+		expect(scrubUrl('https://app.example/mygraphql?op=ListContent')).toBe('https://app.example/mygraphql');
+	});
+});
+
+describe('scrubItem keeps the operation tag', () => {
+	it('keeps the tag on a faro.performance.resource name', async () => {
+		vi.stubEnv('VITE_FARO_URL', FARO_URL);
+		const { initTelemetry } = await loadTelemetry();
+		await initTelemetry();
+		const { beforeSend } = faroConfig();
+		const out = beforeSend({
+			type: 'faro.performance.resource',
+			payload: { name: 'https://api.perspectize.com/graphql?op=ListContent' },
+			meta: {},
+		}) as { payload: { name: string } };
+		expect(out.payload.name).toBe('https://api.perspectize.com/graphql?op=ListContent');
+	});
+
+	it('strips the query from meta.page.url even when it carries an op param', async () => {
+		vi.stubEnv('VITE_FARO_URL', FARO_URL);
+		const { initTelemetry } = await loadTelemetry();
+		await initTelemetry();
+		const { beforeSend } = faroConfig();
+		const out = beforeSend({
+			type: 'measurement',
+			payload: {},
+			meta: { page: { url: 'https://perspectize.com/library?op=ListContent' } },
+		}) as { meta: { page: { url: string } } };
+		expect(out.meta.page.url).toBe('https://perspectize.com/library');
+	});
+
+	it('keeps the tag on an OTLP http.url attribute', async () => {
+		vi.stubEnv('VITE_FARO_URL', FARO_URL);
+		const { initTelemetry } = await loadTelemetry();
+		await initTelemetry();
+		const { beforeSend } = faroConfig();
+		const out = beforeSend({
+			type: 'trace',
+			payload: {
+				resourceSpans: [
+					{
+						scopeSpans: [
+							{
+								spans: [
+									{
+										attributes: [
+											{
+												key: 'http.url',
+												value: { stringValue: 'https://api.perspectize.com/graphql?op=ListContent&x=1' },
+											},
+										],
+									},
+								],
+							},
+						],
+					},
+				],
+			},
+			meta: {},
+		}) as {
+			payload: { resourceSpans: { scopeSpans: { spans: { attributes: { value: { stringValue: string } }[] }[] }[] }[] };
+		};
+		const attr = out.payload.resourceSpans[0].scopeSpans[0].spans[0].attributes[0];
+		expect(attr.value.stringValue).toBe('https://api.perspectize.com/graphql?op=ListContent');
+	});
+});

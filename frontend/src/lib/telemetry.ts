@@ -1,5 +1,6 @@
 import { APP_VERSION, GIT_SHA, clientPlatform } from '#lib/buildInfo.js';
 import { GRAPHQL_ENDPOINT } from '#lib/queries/client.js';
+import { OPERATION_NAME_PATTERN, OPERATION_PARAM } from '#lib/queries/operationTag.js';
 
 /**
  * Grafana Faro RUM: uncaught errors, web vitals (CLS/INP/LCP/FCP/TTFB), and fetch/XHR
@@ -11,9 +12,32 @@ import { GRAPHQL_ENDPOINT } from '#lib/queries/client.js';
 
 let initPromise: Promise<void> | undefined;
 
-/** Strip the query string and hash so share tokens / search terms never leave the browser. */
-export function stripQuery(url: string): string {
-	return url.split(/[?#]/, 1)[0];
+/** The path of an endpoint URL, e.g. `/graphql`. */
+function endpointPath(endpoint: string): string | undefined {
+	try {
+		return new URL(endpoint, 'http://localhost').pathname;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Scrub one URL so share tokens and search terms never leave the browser. The query and hash are
+ * dropped, except that a request to the GraphQL endpoint keeps `?op=<OperationName>`: that tag is
+ * the only way to tell the requests apart in telemetry, and it carries no user data.
+ */
+export function scrubUrl(url: string, endpoint: string = GRAPHQL_ENDPOINT): string {
+	const cut = url.search(/[?#]/);
+	if (cut === -1) return url;
+	const bare = url.slice(0, cut);
+	if (url[cut] !== '?') return bare;
+	const query = url.slice(cut + 1).split('#', 1)[0];
+	const op = new URLSearchParams(query).get(OPERATION_PARAM);
+	if (op === null || !OPERATION_NAME_PATTERN.test(op)) return bare;
+	const path = bare.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '');
+	const endpointSuffix = endpointPath(endpoint);
+	if (endpointSuffix === undefined || !path.endsWith(endpointSuffix)) return bare;
+	return `${bare}?${OPERATION_PARAM}=${op}`;
 }
 
 function escapeRegExp(s: string): string {
@@ -52,7 +76,7 @@ function scrubUrls(node: unknown, depth = 0): void {
 		for (let i = 0; i < node.length; i++) {
 			const v = node[i];
 			if (typeof v === 'string') {
-				if (ABSOLUTE_URL.test(v)) node[i] = stripQuery(v);
+				if (ABSOLUTE_URL.test(v)) node[i] = scrubUrl(v);
 			} else {
 				scrubUrls(v, depth + 1);
 			}
@@ -63,11 +87,11 @@ function scrubUrls(node: unknown, depth = 0): void {
 	// OTLP attribute pair: { key: 'http.target', value: { stringValue: '/graphql?x=1' } }
 	if (typeof obj.key === 'string' && (URL_KEY.test(obj.key) || obj.key === 'http.target')) {
 		const value = obj.value as { stringValue?: unknown } | undefined;
-		if (value && typeof value.stringValue === 'string') value.stringValue = stripQuery(value.stringValue);
+		if (value && typeof value.stringValue === 'string') value.stringValue = scrubUrl(value.stringValue);
 	}
 	for (const [k, v] of Object.entries(obj)) {
 		if (typeof v === 'string') {
-			if (URL_KEY.test(k) || ABSOLUTE_URL.test(v)) obj[k] = stripQuery(v);
+			if (URL_KEY.test(k) || ABSOLUTE_URL.test(v)) obj[k] = scrubUrl(v);
 		} else {
 			scrubUrls(v, depth + 1);
 		}
