@@ -1,7 +1,7 @@
-import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+import { createQuery, useQueryClient, type QueryClient } from '@tanstack/svelte-query';
 import { browser } from '$app/env';
 import { graphqlRequest } from '../client';
-import { GET_CONTENT_DETAILS, type ContentDetailsResponse } from './index';
+import { GET_CONTENT_DETAILS, type ContentDetailsResponse, type ContentItem } from './index';
 import { queryKeys } from '../keys';
 
 /** Key, request and freshness of one full content row; shared by the query and the hover prefetch. */
@@ -33,4 +33,15 @@ export function useContentDetails(contentId: () => string | null, enabled: () =>
 export function usePrefetchContentDetails(): (contentId: string) => void {
 	const queryClient = useQueryClient();
 	return (contentId) => void queryClient.prefetchQuery(contentDetailsOptions(contentId));
+}
+
+/**
+ * Merges a mutation's updated fields into the cached full row of that content, so an open or
+ * prefetched details modal shows the edit. Fields the mutation doesn't return stay as cached; a
+ * row that was never fetched is not created.
+ */
+export function mergeIntoContentRow(queryClient: QueryClient, updated: Partial<ContentItem> & { id: string }): void {
+	queryClient.setQueryData<ContentDetailsResponse>(queryKeys.content.row(updated.id), (old) =>
+		old?.contentByID ? { ...old, contentByID: { ...old.contentByID, ...updated } } : old,
+	);
 }

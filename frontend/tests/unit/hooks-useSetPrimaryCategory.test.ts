@@ -21,6 +21,7 @@ vi.mock('@tanstack/svelte-query', () => ({
 	}),
 	useQueryClient: vi.fn(() => ({
 		invalidateQueries: mockInvalidateQueries,
+		setQueryData: vi.fn(),
 	})),
 }));
 

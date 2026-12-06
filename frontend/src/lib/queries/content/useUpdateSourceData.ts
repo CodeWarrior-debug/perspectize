@@ -4,6 +4,7 @@ import { graphqlRequest } from '../client';
 import { UPDATE_CONTENT_SOURCE_DATA, type UpdateContentSourceDataResponse, type ContentResponse } from './index';
 import { queryKeys } from '../keys';
 import { isLibraryListKey } from './contentCreatedEviction';
+import { mergeIntoContentRow } from './useContentDetails';
 
 export function useUpdateSourceData() {
 	const queryClient = useQueryClient();
@@ -37,6 +38,9 @@ export function useUpdateSourceData() {
 					};
 				},
 			);
+
+			// The details modal reads the full row; its cooldown runs from the row's updatedAt.
+			mergeIntoContentRow(queryClient, updated);
 
 			// Mark stale for eventual consistency
 			queryClient.invalidateQueries({

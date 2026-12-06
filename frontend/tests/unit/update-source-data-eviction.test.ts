@@ -95,4 +95,23 @@ describe('useUpdateSourceData onSuccess cache eviction', () => {
 		expect(client.getQueryData(detail)).toEqual({ id: '1' });
 		expect(invalidationOutcome(client, [detail]).untouched).toEqual([detail]);
 	});
+
+	it('merges into the cached details row, so an open modal shows the new counts and updatedAt', () => {
+		const row = queryKeys.content.row('1');
+		const otherRowKey = queryKeys.content.row('2');
+		const cachedRow = { id: '1', name: 'Old title', viewCount: 5, updatedAt: '2026-01-01T12:00:00Z', response: 'kept' };
+		seed(client, row, { contentByID: cachedRow });
+		seed(client, otherRowKey, { contentByID: { id: '2', name: 'Other' } });
+		const update = { id: '1', name: 'Refreshed title', viewCount: 9, updatedAt: '2026-12-05T12:00:00Z' };
+
+		captured.onSuccess({ updateContentSourceData: update });
+
+		expect(client.getQueryData(row)).toEqual({ contentByID: { ...cachedRow, ...update } });
+		expect(client.getQueryData(otherRowKey)).toEqual({ contentByID: { id: '2', name: 'Other' } });
+	});
+
+	it('does not create a details row that was never fetched', () => {
+		captured.onSuccess({ updateContentSourceData: refreshed });
+		expect(client.getQueryData(queryKeys.content.row('1'))).toBeUndefined();
+	});
 });
