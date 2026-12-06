@@ -61,7 +61,7 @@ c.AssertExactly(t, 1)              // ONE query, not 50
 **The fragment-per-column contract:**
 
 - The **base** holds what every row needs whatever columns are on screen: the pinned columns, the row chrome and the mobile card list. Card fields sit in the base because card mode switches at a width breakpoint, and a resize must never fetch. Library: `LIBRARY_BASE` (`lib/utils/libraryColumns/base.ts`); Plan: `PLAN_BASE` (`lib/queries/userTodos/planListQuery.ts`).
-- Every other field a column reads is in **that column's own `data` fragment**, made with `columnFragment(source)`: one fragment, top-level fields only, no spreads (`LibraryColumn.data`; Plan: `PlanColumnMeta.data`, fragments in `lib/utils/planColumnFragments.ts`). A column that reads only base fields declares no `data`.
+- Every other field a column reads is in **that column's own `data` fragment**, made with `columnFragment(source)`: one fragment whose top level selects fields only (no spreads or inline fragments; nested selections are fine) (`LibraryColumn.data`; Plan: `PlanColumnMeta.data`, fragments in `lib/utils/planColumnFragments.ts`). A column that reads only base fields declares no `data`.
 - A fragment that selects a field resolved per viewer is declared `columnFragment(source, { viewerScoped: true })`. The Library route prefetch runs anonymously, so it skips a field set holding a viewer-scoped fragment.
 - The field set comes from the saved column layout (or the view's default columns at the widest tier), plus every sorted and URL-filtered column, since "Loaded" mode sorts and filters those client-side. Admin status is ignored, so the prefetch and the page compute the same set.
 

@@ -1775,7 +1775,7 @@ const APP_GRAPHQL_FIELDS = {
     audience: { youtube: ['viewCount'], movie: ['movie'] },
     approval: { movie: ['movie'], book: ['book'] },
     identifier: { movie: ['movie'], bible: ['verseStartID', 'verseEndID'] },
-    tags: { youtube: ['tags'] },
+    tags: { youtube: ['tags'], movie: ['tags', 'movie'], book: ['tags', 'book'] },
     description: { youtube: ['description'], movie: ['movie'] },
     createdAt: { '*': ['createdAt'] },
     updatedAt: { '*': ['updatedAt'] },

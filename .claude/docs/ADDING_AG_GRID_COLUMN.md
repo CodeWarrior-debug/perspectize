@@ -15,17 +15,18 @@ the single source of truth**: one `LibraryColumn` entry per column (in the
 `columns*.ts` files beside it) holds its grid `ColDef`, and the column
 picker, sort picker, server/client sort maps, URL filter keys and
 filter-chip labels are all *derived* from it, not five separately
-hand-maintained lists. Where a section below names `grid-config.ts`'s
-`COLUMNS` / `ColumnMeta`, read it as `LIBRARY_COLUMNS` / `LibraryColumn`.
+hand-maintained lists. Forgetting a step below means the derived export is
+simply missing that colId (still visible immediately in the picker/sort-picker
+UI), not a silent, separately-drifting list — see `.docs/UI_THOROUGHNESS_CHECKLIST.md`
+§3.1 for why a single source replaced the multi-registry design. Where a
+section below names `grid-config.ts`'s `COLUMNS` / `ColumnMeta`, read it as
+`LIBRARY_COLUMNS` / `LibraryColumn`.
 
 **Each column declares the GraphQL fields it reads** beyond `LIBRARY_BASE`
 as its `data` fragment (`columnFragment`); the list query is built from the
 fragments of the columns in use, so a column with an undeclared field gets
 no data. The coverage proxy in `frontend/tests/unit/fieldSelection/` fails
-until it is declared. See [QUERY_BUDGET.md → Field selection](../../.docs/QUERY_BUDGET.md#field-selection). Forgetting a step below now means the derived export is simply
-missing that colId (still visible immediately in the picker/sort-picker
-UI), not a silent, separately-drifting list — see `.docs/UI_THOROUGHNESS_CHECKLIST.md`
-§3.1 for why this replaced the older multi-registry design.
+until it is declared. See [QUERY_BUDGET.md → Field selection](../../.docs/QUERY_BUDGET.md#field-selection).
 
 **Never derive a column from YouTube API data** (views, likes, comments and the like): no computed column, sort, filter or tooltip. YouTube's API policy forbids it. Showing a returned value as it is, or formatting it (duration, date), is fine.
 
