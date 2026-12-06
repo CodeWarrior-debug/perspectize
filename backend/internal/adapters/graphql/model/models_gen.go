@@ -671,6 +671,11 @@ type SetPrimaryCategoryInput struct {
 	EntityType  *string `json:"entityType,omitempty"`
 }
 
+type SourceDataSweepResult struct {
+	RowsCleared int `json:"rowsCleared"`
+	MaxAgeDays  int `json:"maxAgeDays"`
+}
+
 type StageImportFromFileInput struct {
 	Name        string                  `json:"name"`
 	SourceTitle *string                 `json:"sourceTitle,omitempty"`

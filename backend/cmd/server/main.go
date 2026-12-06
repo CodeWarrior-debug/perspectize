@@ -265,16 +265,35 @@ func main() {
 			"interval_minutes", cfg.MessageRetentionSweepMinutes)
 	}
 
-	// Source-data retention: the window applies to every read; the scheduled
-	// sweep that deletes expired counts is opt-in (SOURCE_DATA_SWEEP_HOURS > 0).
-	domain.SetSourceDataMaxAgeDays(cfg.SourceDataMaxAgeDays) // 0 (unset) keeps the domain default
-	sourceDataMaxAgeDays := int(domain.SourceDataMaxAge() / (24 * time.Hour))
-	sourceDataRetention := services.NewSourceDataRetention(postgres.NewGormSourceDataRepository(db))
-	if cfg.SourceDataSweepHours > 0 {
-		go sourceDataRetention.Run(listenerCtx, sourceDataMaxAgeDays,
-			time.Duration(cfg.SourceDataSweepHours)*time.Hour)
+	// Source-data retention: the window applies to every read; the daily sweep
+	// that deletes expired counts is opt-in (SOURCE_DATA_SWEEP_ENABLED=true).
+	// The admin runSourceDataSweep mutation runs the same sweep on demand.
+	domain.SetSourceDataMaxAgeDays(cfg.SourceDataMaxAgeDays)
+	if cfg.SourceDataMaxAgeDays > domain.DefaultSourceDataMaxAgeDays {
+		// An old SOURCE_DATA_MAX_AGE_DAYS=30 left in an environment overrides the
+		// default and keeps counts a day or two past the intended limit.
+		slog.Warn("SOURCE_DATA_MAX_AGE_DAYS is above the default; counts are kept longer than intended unless this is deliberate",
+			"max_age_days", cfg.SourceDataMaxAgeDays, "default_days", domain.DefaultSourceDataMaxAgeDays)
+	}
+	// A nil recorder (not a nil *SweepMetrics inside the interface) when the
+	// metrics could not be created: the sweep still runs, it is just not graphed.
+	var sweepRecorder services.SweepRecorder
+	if sm, err := telemetry.NewSweepMetrics(telemetry.Meter(),
+		string(services.SweepTriggerSchedule), string(services.SweepTriggerManual)); err != nil {
+		slog.Warn("source data sweep metrics not registered", "error", err)
+	} else {
+		sweepRecorder = sm
+	}
+	sourceDataRetention := services.NewSourceDataRetention(postgres.NewGormSourceDataRepository(db), sweepRecorder)
+	if cfg.SourceDataSweepEnabled {
+		go sourceDataRetention.RunSchedule(listenerCtx, wallClock{}, cfg.SourceDataSweepHourUTC)
 		slog.Info("source data sweep enabled",
-			"max_age_days", sourceDataMaxAgeDays, "interval_hours", cfg.SourceDataSweepHours)
+			"max_age_days", domain.SourceDataMaxAgeDays(),
+			"daily_at_hour_utc", cfg.SourceDataSweepHourUTC,
+			"next_run", services.NextDailyRun(time.Now(), cfg.SourceDataSweepHourUTC).Format(time.RFC3339))
+	} else {
+		slog.Info("source data sweep disabled; set SOURCE_DATA_SWEEP_ENABLED=true to run it daily",
+			"max_age_days", domain.SourceDataMaxAgeDays())
 	}
 
 	// Identity resolution: the one place a verified Clerk identity becomes a
