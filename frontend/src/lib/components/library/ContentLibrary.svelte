@@ -13,6 +13,7 @@
 	import { goto } from '$app/navigation';
 	import type { ContentItem } from '#lib/queries/content/index.js';
 	import { useContentDetails, usePrefetchContentDetails } from '#lib/queries/content/useContentDetails.js';
+	import { detailsSource } from '#lib/queries/content/detailsSource.js';
 	import { createRowHoverPrefetch } from '#lib/utils/rowHoverPrefetch.js';
 	import { OPEN_CONTENT_PARAM } from '#lib/utils/contentLinks.js';
 	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
@@ -236,10 +237,9 @@
 	);
 	const rowData = $derived(list.rows);
 	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
-	// A list row holds only its columns' fields, so the modal always fetches the full row and shows
-	// the list row until it arrives. A deep link (`?open=<id>`) may name a row not in the list at all.
+	// A list row holds only its columns' fields: the modal fetches the full row and merges it over the list row (a deep link `?open=<id>` may have none).
 	const detailsFallbackQuery = useContentDetails(() => detailsModalContentId);
-	const detailsModalContent = $derived(detailsFallbackQuery.data?.contentByID ?? detailsModalRow ?? null);
+	const detailsModalContent = $derived(detailsSource(detailsFallbackQuery.data?.contentByID, detailsModalRow));
 	const rowPrefetch = createRowHoverPrefetch(usePrefetchContentDetails());
 
 	// Consume `?open=<id>`: open that item's details, then strip the param (replaceState)

@@ -30,6 +30,7 @@ export const GET_CONTENT_DETAILS = gql`
 			movie
 			customFields
 			book
+			webPage
 			parentContentID
 			parentContent {
 				id
