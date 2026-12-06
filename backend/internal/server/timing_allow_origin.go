@@ -16,10 +16,11 @@ import (
 // text before and after it.
 //
 // A matching request is answered with its own Origin (or "*" when the
-// allowlist is the bare wildcard). Any other request gets no header, but when
-// the allowlist is not the bare wildcard the response still varies by Origin,
-// so Vary: Origin is added on it too. Vary is added with Add so the Vary
-// header that CORS sets survives.
+// allowlist is the bare wildcard). Any other request gets no header. Every
+// response that passes through depends on the request's Origin, so a cache
+// must key on it: Vary: Origin is added to every response unless a Vary
+// value already names Origin (CORS adds it in the real chain). Vary is added
+// with Add so the Vary header that CORS sets survives.
 func TimingAllowOrigin(origins []string) func(http.Handler) http.Handler {
 	allowed := newTimingOrigins(origins)
 	return func(next http.Handler) http.Handler {
@@ -32,13 +33,25 @@ func TimingAllowOrigin(origins []string) func(http.Handler) http.Handler {
 				} else {
 					h.Set("Timing-Allow-Origin", origin)
 				}
-				h.Add("Vary", "Origin")
-			} else if !allowed.all {
+			}
+			if !varyNamesOrigin(h) {
 				h.Add("Vary", "Origin")
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// varyNamesOrigin reports whether any Vary header value already lists Origin.
+func varyNamesOrigin(h http.Header) bool {
+	for _, v := range h.Values("Vary") {
+		for _, field := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(field), "Origin") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // timingWildcard is an allowlist entry split at its single "*".

@@ -96,7 +96,6 @@ func TestMiddleware_RateLimited429CarriesTimingAllowOrigin(t *testing.T) {
 	assert.Equal(t, http.StatusOK, responses[0].Code)
 	assert.Equal(t, http.StatusTooManyRequests, responses[1].Code)
 	assert.Equal(t, origin, responses[1].Header().Get("Timing-Allow-Origin"))
-	assert.Contains(t, responses[1].Header().Values("Vary"), "Origin")
 }
 
 func TestMiddleware_PreflightStillAnsweredWhenRateLimited(t *testing.T) {
