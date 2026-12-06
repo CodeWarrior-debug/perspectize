@@ -7,7 +7,7 @@ import {
 	tagUrl,
 	taggedFetch,
 } from '#lib/queries/operationTag.js';
-import { graphqlRequestAnonymous } from '#lib/queries/client.js';
+import { GRAPHQL_ENDPOINT, graphqlRequestAnonymous } from '#lib/queries/client.js';
 
 vi.mock('#lib/auth/index.js', () => ({
 	DEMO_MODE: false,
@@ -121,6 +121,6 @@ describe('GraphQL client', () => {
 
 		await graphqlRequestAnonymous(document);
 
-		expect(stub).toHaveBeenCalledWith(expect.stringMatching(/\/graphql\?op=ListContent$/), expect.anything());
+		expect(stub).toHaveBeenCalledWith(`${GRAPHQL_ENDPOINT}?op=ListContent`, expect.anything());
 	});
 });
