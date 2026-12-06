@@ -9,7 +9,8 @@
  *    'scoped' and 'container' factories are not.
  * 3. Eviction removes content rows, lists, aggregates and unknown keys, and leaves the allowlist.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { QueryClient, QueryObserver } from '@tanstack/svelte-query';
 import { queryKeys } from '#lib/queries/keys.js';
 import { evictAllExceptViewerIndependentQueries, isViewerIndependentKey } from '#lib/queries/account/index.js';
 import { makeClient, seed } from '../helpers/queryBudget';
@@ -178,5 +179,74 @@ describe('evictAllExceptViewerIndependentQueries on a real QueryClient', () => {
 		const client = makeClient();
 		expect(() => evictAllExceptViewerIndependentQueries(client)).not.toThrow();
 		expect(client.getQueryCache().getAll()).toEqual([]);
+	});
+});
+
+/**
+ * A component mounted when the account changes (the signed-in tree right after an in-page sign-in,
+ * or every component during an in-place switch) holds an observer on its entry. Removing that entry
+ * strands the observer on a dead query that never receives data again.
+ */
+describe('evictAllExceptViewerIndependentQueries with mounted observers', () => {
+	const key = queryKeys.messaging.threads.list();
+
+	/** Subscribes an observer and records every data value it ever reports. */
+	function watch(client: QueryClient, queryFn: () => Promise<unknown>, enabled = true) {
+		const observer = new QueryObserver(client, { queryKey: key, queryFn, enabled });
+		const seen: unknown[] = [];
+		const unsubscribe = observer.subscribe((result) => seen.push(result.data));
+		return { observer, seen, unsubscribe };
+	}
+
+	it('keeps an observed entry bound to its observer, wipes it and refetches it for the new account', async () => {
+		const client = makeClient();
+		let account = 'a';
+		const { observer, unsubscribe } = watch(client, async () => ({ account }));
+		await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual({ account: 'a' }));
+
+		account = 'b';
+		evictAllExceptViewerIndependentQueries(client);
+
+		expect(client.getQueryData(key)).toBeUndefined();
+		expect(observer.getCurrentQuery()).toBe(client.getQueryCache().find({ queryKey: key }));
+		await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual({ account: 'b' }));
+		unsubscribe();
+	});
+
+	it("never shows the previous account's response that was still in flight", async () => {
+		const client = makeClient();
+		let resolveOld: (value: unknown) => void = () => {};
+		const queryFn = vi
+			.fn<() => Promise<unknown>>()
+			.mockImplementationOnce(() => new Promise((resolve) => (resolveOld = resolve)))
+			.mockImplementation(async () => ({ account: 'b' }));
+		const { observer, seen, unsubscribe } = watch(client, queryFn);
+		await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+
+		evictAllExceptViewerIndependentQueries(client);
+		resolveOld({ account: 'a' });
+
+		await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual({ account: 'b' }));
+		expect(seen).not.toContainEqual({ account: 'a' });
+		unsubscribe();
+	});
+
+	it('drops an in-flight response from the previous account on an observed but disabled entry', async () => {
+		const client = makeClient();
+		let resolveOld: (value: unknown) => void = () => {};
+		const oldFetch = client
+			.getQueryCache()
+			.build(client, { queryKey: key, queryFn: () => new Promise((resolve) => (resolveOld = resolve)) })
+			.fetch();
+		oldFetch.catch(() => {}); // the eviction cancels it
+		const { seen, unsubscribe } = watch(client, async () => ({ account: 'b' }), false);
+
+		evictAllExceptViewerIndependentQueries(client);
+		resolveOld({ account: 'a' });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(client.getQueryData(key)).toBeUndefined();
+		expect(seen).not.toContainEqual({ account: 'a' });
+		unsubscribe();
 	});
 });
