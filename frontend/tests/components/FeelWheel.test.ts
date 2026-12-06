@@ -9,8 +9,9 @@ describe('FeelWheel intensity', () => {
 		await fireEvent.click(wheelButton);
 
 		const input = screen.getByLabelText('Intensity rating') as HTMLInputElement;
-		expect(input.value).toBe('5.000');
-		expect(input.style.color).toContain('color-mix');
+		expect(input.value).toBe('');
+		expect(input.placeholder).toBe('—');
+		expect(input.style.color).toContain('--color-muted-foreground');
 
 		await fireEvent.mouseDown(screen.getByLabelText('Increase Intensity'));
 		await fireEvent.mouseUp(screen.getByLabelText('Increase Intensity'));
