@@ -152,6 +152,7 @@ func Middleware(d Deps) []func(http.Handler) http.Handler {
 		middleware.RealIP,
 		perfmw.ClientInfo,                        // tags every request (even unauthenticated/rate-limited) with client.version/platform
 		cors.Handler(CORSOptions(d.CORSOrigins)), // C-05: CORS restricted to config origins; before the limiter so 429s carry CORS headers
+		TimingAllowOrigin(d.CORSOrigins),         // same origins as CORS; before the limiter so a 429 is still readable by the page
 		apimw.GlobalRateLimit(d.RateLimitPerMin), // H-11: rate limiting before auth
 		apimw.SecureHeaders(),                    // M-14: security headers (HSTS, X-Content-Type-Options, X-Frame-Options)
 		apimw.ContentTypeValidation,              // M-15: CSRF protection via Content-Type
