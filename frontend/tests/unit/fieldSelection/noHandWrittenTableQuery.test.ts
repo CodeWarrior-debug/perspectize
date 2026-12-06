@@ -28,8 +28,8 @@ const ALLOWED_OPERATIONS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The Plan table query is still hand-written until the Plan list is built from its columns (the
- * plan's Task 8). Task 8 deletes this entry and turns the `query UserTodos` check on.
+ * The Plan table query is still hand-written until the Plan list is built from its columns. That
+ * change deletes this entry and turns the `query UserTodos` check on.
  */
 const PENDING_TABLE_OPERATIONS: readonly string[] = ['UserTodos'];
 
@@ -69,8 +69,10 @@ function contentListDocuments(): ContentListDocument[] {
 	const found: ContentListDocument[] = [];
 	for (const { path, text } of SOURCE_FILES) {
 		const constants = templateConstants(text);
+		// Any mention of the field name: the root-field check below decides, so a read with no
+		// arguments (`content { items { id } }`) is caught too.
 		for (const match of text.matchAll(/gql`([^`]*)`/g)) {
-			if (!/\b(content|userTodos)\s*\(/.test(match[1])) continue;
+			if (!/\b(content|userTodos)\b/.test(match[1])) continue;
 			const document = resolveInterpolations(match[1], constants, path);
 			const operations = parse(document).definitions.filter(
 				(d): d is OperationDefinitionNode => d.kind === Kind.OPERATION_DEFINITION,
@@ -99,7 +101,7 @@ describe('no hand-written table query', () => {
 		expect(offenders).toEqual([]);
 	});
 
-	it.todo('no source writes `query UserTodos` (enabled by Task 8, when Plan builds it from its columns)');
+	it.todo('no source writes `query UserTodos` (on once the Plan list is built from its columns)');
 
 	it('every content / userTodos document has an allowlisted operation name', () => {
 		const unlisted = CHECKED.filter((d) => !(d.operationName in ALLOWED_OPERATIONS)).map(
