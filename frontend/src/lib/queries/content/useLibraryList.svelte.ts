@@ -1,10 +1,4 @@
-import {
-	createQuery,
-	keepPreviousData,
-	useQueryClient,
-	type QueryClient,
-	type QueryFunctionContext,
-} from '@tanstack/svelte-query';
+import { createQuery, keepPreviousData, useQueryClient, type QueryClient } from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
 import { graphqlRequest } from '../client';
 import { largerCachedEntry, listArgumentsHash } from '../fieldSelection/index.js';
@@ -14,7 +8,7 @@ import { LIBRARY_LIST_STALE_TIME_MS, cursorsAfterPage, libraryListRequest } from
 import { savedLayoutFor } from './libraryListQuery';
 import type { GridParams } from '#lib/utils/gridUrlState.js';
 import { createRowOrderMemory } from '#lib/utils/rowOrder.js';
-import { listKey, timeListRequest } from '#lib/rum/libraryListTiming.js';
+import { listFetchJoinable, listKey, timeListRequest } from '#lib/rum/libraryListTiming.js';
 
 type LibraryListRequest = ReturnType<typeof libraryListRequest>;
 
@@ -29,10 +23,10 @@ type LibraryListRequest = ReturnType<typeof libraryListRequest>;
 export function libraryListQueryOptions(request: LibraryListRequest, client: QueryClient) {
 	return {
 		queryKey: request.queryKey,
-		queryFn: (context: QueryFunctionContext) => {
+		queryFn: () => {
 			const run = () => graphqlRequest<ContentResponse>(request.query, request.variables);
 			return __RUM_TIMING_LIBRARY_LIST__
-				? timeListRequest(listKey(request.queryKey), 'component', run, context.signal)
+				? timeListRequest(listKey(request.queryKey), 'component', run, listFetchJoinable(client, request.queryKey))
 				: run();
 		},
 		initialData: () => largerCachedEntry<ContentResponse>(client, request.queryKey)?.data,

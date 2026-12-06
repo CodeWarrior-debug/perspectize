@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/svelte-query';
 import { GRAPHQL_ENDPOINT } from '#lib/queries/client.js';
 import { tagUrl } from '#lib/queries/operationTag.js';
 import { pushMeasurement } from '#lib/telemetry.js';
@@ -60,21 +61,40 @@ export function noteLibraryMounted(): void {
 }
 
 /**
+ * Whether the list fetch now running for `queryKey` in `client` is still one a new load can join.
+ * Compared by identity (the fetch and its query), so a canceled or replaced query reads as gone
+ * even while its transport has yet to settle. It never reads the query function's signal: that
+ * would make TanStack cancel the fetch, and drop its response, when the last observer leaves, and
+ * timing a request must not change what a flag-off build does with it.
+ */
+export function listFetchJoinable(client: QueryClient, queryKey: readonly unknown[]): () => boolean {
+	const cache = client.getQueryCache();
+	const query = cache.find({ queryKey, exact: true });
+	const execution = query?.promise;
+	return () =>
+		query !== undefined &&
+		execution !== undefined &&
+		query.promise === execution &&
+		query.state.fetchStatus !== 'idle' &&
+		cache.get(query.queryHash) === query;
+}
+
+/**
  * Time one list request for `key`. Only the first successful request per key is recorded: a
  * refetch can be adopted by a new load while pending, and a concurrent duplicate runs untracked.
  * A failed request is not recorded, so a later success for the same key becomes the record.
- * Before any `beginLibraryLoad` the request runs untracked.
+ * Before any `beginLibraryLoad` the request runs untracked. `isJoinable` says whether the fetch is
+ * still one a later load can join; a request that is no longer joinable is neither adopted nor
+ * recorded.
  */
 export async function timeListRequest<T>(
 	key: string,
 	source: Source,
 	run: () => Promise<T>,
-	lifetime?: AbortSignal | (() => boolean),
+	isJoinable?: () => boolean,
 ): Promise<T> {
 	const current = load;
-	const signal = typeof lifetime === 'function' ? undefined : lifetime;
-	const isJoinable = typeof lifetime === 'function' ? lifetime : undefined;
-	if (!current || signal?.aborted || isJoinable?.() === false) return run();
+	if (!current || isJoinable?.() === false) return run();
 	const pending = pendingRequests.get(key);
 	if (pending) {
 		if (pending.isJoinable?.() !== false) return run();
@@ -87,24 +107,17 @@ export async function timeListRequest<T>(
 	const clearRecord = () => {
 		if (load?.requests.get(key) === record) load.requests.delete(key);
 	};
-	const onAbort = () => {
-		clearPending();
-		clearRecord();
-	};
 	pendingRequests.set(key, record);
 	if (!current.requests.has(key)) current.requests.set(key, record);
-	// A canceled query is no longer joinable, even if the transport has yet to settle.
-	signal?.addEventListener('abort', onAbort, { once: true });
 	try {
 		const result = await run();
-		if (!signal?.aborted && isJoinable?.() !== false) record.end = performance.now();
+		if (isJoinable?.() !== false) record.end = performance.now();
 		else clearRecord();
 		return result;
 	} catch (err) {
 		clearRecord();
 		throw err;
 	} finally {
-		signal?.removeEventListener('abort', onAbort);
 		clearPending();
 		delete record.isJoinable;
 	}

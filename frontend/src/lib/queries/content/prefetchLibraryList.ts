@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import { graphqlRequestAnonymous } from '#lib/queries/client.js';
-import { listKey, timeListRequest } from '#lib/rum/libraryListTiming.js';
+import { listFetchJoinable, listKey, timeListRequest } from '#lib/rum/libraryListTiming.js';
 import type { ContentResponse } from './index';
 import { LIBRARY_LIST_STALE_TIME_MS, type libraryListRequest } from './libraryList';
 
@@ -29,22 +29,7 @@ export function prefetchLibraryList(client: QueryClient, request: LibraryListReq
 		queryFn: () => {
 			const run = () => graphqlRequestAnonymous<ContentResponse>(request.query, request.variables);
 			if (!__RUM_TIMING_LIBRARY_LIST__) return run();
-			// Reading the query function's signal would cancel the prefetch when its last observer
-			// leaves. Track whether this fetch is still joinable without changing that behavior.
-			const cache = client.getQueryCache();
-			const query = cache.find({ queryKey: request.queryKey, exact: true });
-			const execution = query?.promise;
-			return timeListRequest(
-				listKey(request.queryKey),
-				'prefetch',
-				run,
-				() =>
-					query !== undefined &&
-					execution !== undefined &&
-					query.promise === execution &&
-					query.state.fetchStatus !== 'idle' &&
-					cache.get(query.queryHash) === query,
-			);
+			return timeListRequest(listKey(request.queryKey), 'prefetch', run, listFetchJoinable(client, request.queryKey));
 		},
 		staleTime: LIBRARY_LIST_STALE_TIME_MS,
 	});

@@ -412,6 +412,23 @@ describe('timing wiring, flag on', () => {
 		);
 	});
 
+	it('keeps a timed component fetch running and fills the cache after the last observer leaves', async () => {
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const req = request('mode=all');
+		const pending = Promise.withResolvers<ContentResponse>();
+		requestMock.mockReturnValueOnce(pending.promise);
+
+		timing.beginLibraryLoad(performance.now());
+		const unsubscribe = new QueryObserver(client, consumerOptions(req)).subscribe(() => {});
+		await vi.waitFor(() => expect(requestMock).toHaveBeenCalledTimes(1));
+		unsubscribe(); // the Library unmounts while the request is in flight
+		pending.resolve(response);
+
+		// Timing the request must not change what a flag-off build does with its response.
+		await vi.waitFor(() => expect(client.getQueryData(req.queryKey)).toEqual(response));
+		expect(requestMock).toHaveBeenCalledTimes(1);
+	});
+
 	it('adopts the replacement query even when a canceled prefetch settles late', async () => {
 		const timing = await import('#lib/rum/libraryListTiming.js');
 		const req = request('mode=all');
