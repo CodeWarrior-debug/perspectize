@@ -24,6 +24,7 @@ interface RequestRecord {
 	source: Source;
 	start: number;
 	end?: number;
+	isJoinable?: () => boolean;
 }
 
 interface LoadRecord {
@@ -44,7 +45,12 @@ export function listKey(queryKey: readonly unknown[]): string {
 
 /** Start a fresh measurement, adopting any requests the new load can still join. */
 export function beginLibraryLoad(startedAt: number): void {
-	load = { startedAt, reported: false, requests: new Map(pendingRequests) };
+	const requests = new Map<string, RequestRecord>();
+	for (const [key, record] of pendingRequests) {
+		if (record.isJoinable?.() === false) pendingRequests.delete(key);
+		else requests.set(key, record);
+	}
+	load = { startedAt, reported: false, requests };
 }
 
 /** Note when the Library component exists. The first call in a load wins. */
@@ -63,11 +69,18 @@ export async function timeListRequest<T>(
 	key: string,
 	source: Source,
 	run: () => Promise<T>,
-	signal?: AbortSignal,
+	lifetime?: AbortSignal | (() => boolean),
 ): Promise<T> {
 	const current = load;
-	if (!current || signal?.aborted || pendingRequests.has(key)) return run();
-	const record: RequestRecord = { source, start: performance.now() };
+	const signal = typeof lifetime === 'function' ? undefined : lifetime;
+	const isJoinable = typeof lifetime === 'function' ? lifetime : undefined;
+	if (!current || signal?.aborted || isJoinable?.() === false) return run();
+	const pending = pendingRequests.get(key);
+	if (pending) {
+		if (pending.isJoinable?.() !== false) return run();
+		if (current.requests.get(key) === pending) current.requests.delete(key);
+	}
+	const record: RequestRecord = { source, start: performance.now(), isJoinable };
 	const clearPending = () => {
 		if (pendingRequests.get(key) === record) pendingRequests.delete(key);
 	};
@@ -84,7 +97,8 @@ export async function timeListRequest<T>(
 	signal?.addEventListener('abort', onAbort, { once: true });
 	try {
 		const result = await run();
-		if (!signal?.aborted) record.end = performance.now();
+		if (!signal?.aborted && isJoinable?.() !== false) record.end = performance.now();
+		else clearRecord();
 		return result;
 	} catch (err) {
 		clearRecord();
@@ -92,6 +106,7 @@ export async function timeListRequest<T>(
 	} finally {
 		signal?.removeEventListener('abort', onAbort);
 		clearPending();
+		delete record.isJoinable;
 	}
 }
 

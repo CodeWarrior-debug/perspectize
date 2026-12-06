@@ -26,11 +26,25 @@ export function prefetchLibraryList(client: QueryClient, request: LibraryListReq
 	if (isViewerScoped(request)) return Promise.resolve();
 	return client.prefetchQuery({
 		queryKey: request.queryKey,
-		queryFn: (context) => {
+		queryFn: () => {
 			const run = () => graphqlRequestAnonymous<ContentResponse>(request.query, request.variables);
-			return __RUM_TIMING_LIBRARY_LIST__
-				? timeListRequest(listKey(request.queryKey), 'prefetch', run, context.signal)
-				: run();
+			if (!__RUM_TIMING_LIBRARY_LIST__) return run();
+			// Reading the query function's signal would cancel the prefetch when its last observer
+			// leaves. Track whether this fetch is still joinable without changing that behavior.
+			const cache = client.getQueryCache();
+			const query = cache.find({ queryKey: request.queryKey, exact: true });
+			const execution = query?.promise;
+			return timeListRequest(
+				listKey(request.queryKey),
+				'prefetch',
+				run,
+				() =>
+					query !== undefined &&
+					execution !== undefined &&
+					query.promise === execution &&
+					query.state.fetchStatus !== 'idle' &&
+					cache.get(query.queryHash) === query,
+			);
 		},
 		staleTime: LIBRARY_LIST_STALE_TIME_MS,
 	});

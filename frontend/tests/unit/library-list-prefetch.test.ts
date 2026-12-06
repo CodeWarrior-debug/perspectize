@@ -382,9 +382,34 @@ describe('timing wiring, flag on', () => {
 			listKey(req.queryKey),
 			'prefetch',
 			expect.any(Function),
-			expect.any(AbortSignal),
+			expect.any(Function),
 		);
 		expect(requestMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps a timed prefetch joinable and fills the cache after the last observer leaves', async () => {
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const req = request('mode=all');
+		const pending = Promise.withResolvers<ContentResponse>();
+		requestMock.mockReturnValueOnce(pending.promise);
+		vi.mocked(pushMeasurement).mockClear();
+
+		timing.beginLibraryLoad(performance.now());
+		const prefetch = prefetchLibraryList(client, req);
+		const unsubscribe = new QueryObserver(client, consumerOptions(req)).subscribe(() => {});
+		unsubscribe();
+
+		timing.beginLibraryLoad(performance.now());
+		pending.resolve(response);
+		await prefetch;
+		expect(client.getQueryData(req.queryKey)).toEqual(response);
+		expect(requestMock).toHaveBeenCalledTimes(1);
+		timing.reportLibraryDrawn({ key: listKey(req.queryKey), view: 'grid', rows: 1 });
+		expect(pushMeasurement).toHaveBeenCalledExactlyOnceWith(
+			'library_list_timing',
+			expect.objectContaining({ request_ms: expect.any(Number) }),
+			{ source: 'prefetch', cache: 'miss', view: 'grid' },
+		);
 	});
 
 	it('adopts the replacement query even when a canceled prefetch settles late', async () => {
