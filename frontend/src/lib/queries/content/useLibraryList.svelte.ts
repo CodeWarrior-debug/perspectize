@@ -8,6 +8,7 @@ import { LIBRARY_LIST_STALE_TIME_MS, cursorsAfterPage, libraryListRequest } from
 import { savedLayoutFor } from './libraryListQuery';
 import type { GridParams } from '#lib/utils/gridUrlState.js';
 import { createRowOrderMemory } from '#lib/utils/rowOrder.js';
+import { listFetchJoinable, listKey, timeListRequest } from '#lib/rum/libraryListTiming.js';
 
 type LibraryListRequest = ReturnType<typeof libraryListRequest>;
 
@@ -22,7 +23,12 @@ type LibraryListRequest = ReturnType<typeof libraryListRequest>;
 export function libraryListQueryOptions(request: LibraryListRequest, client: QueryClient) {
 	return {
 		queryKey: request.queryKey,
-		queryFn: () => graphqlRequest<ContentResponse>(request.query, request.variables),
+		queryFn: () => {
+			const run = () => graphqlRequest<ContentResponse>(request.query, request.variables);
+			return __RUM_TIMING_LIBRARY_LIST__
+				? timeListRequest(listKey(request.queryKey), 'component', run, listFetchJoinable(client, request.queryKey))
+				: run();
+		},
 		initialData: () => largerCachedEntry<ContentResponse>(client, request.queryKey)?.data,
 		initialDataUpdatedAt: () => largerCachedEntry<ContentResponse>(client, request.queryKey)?.updatedAt,
 		placeholderData: keepPreviousData,
@@ -105,6 +111,10 @@ export function useLibraryList(params: () => GridParams, layoutVersion: () => nu
 		},
 		get isError() {
 			return query.isError;
+		},
+		/** The string key of this list's query, for the timing report (matches the prefetch's key). */
+		get timingKey() {
+			return __RUM_TIMING_LIBRARY_LIST__ ? listKey(request.queryKey) : '';
 		},
 		refetch() {
 			return query.refetch();

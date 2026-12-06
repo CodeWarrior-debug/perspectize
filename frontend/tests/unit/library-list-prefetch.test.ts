@@ -6,7 +6,7 @@
  * in-flight prefetch, skipping viewer-scoped requests, no Authorization header, recovery after a
  * failed prefetch, and the route load's demo/SSR skips.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { hashKey, QueryObserver, type QueryClient } from '@tanstack/svelte-query';
 import { libraryListRequest, type ContentFilterInput } from '#lib/queries/content/index.js';
 import { prefetchLibraryList, isViewerScoped } from '#lib/queries/content/prefetchLibraryList.js';
@@ -18,6 +18,20 @@ import { parseGridParams } from '#lib/utils/gridUrlState.js';
 import { savedLayoutFor } from '#lib/queries/content/libraryListQuery.js';
 import { COLUMN_LAYOUTS_KEY } from '#lib/utils/columnLayouts.js';
 import { makeClient, mountConsumers } from '../helpers/queryBudget';
+import { listKey, timeListRequest } from '#lib/rum/libraryListTiming.js';
+import { pushMeasurement } from '#lib/telemetry.js';
+
+vi.mock('#lib/telemetry.js', () => ({ pushMeasurement: vi.fn() }));
+
+// Spies over the real recorder: the flagged paths are asserted on, and the real code still runs.
+vi.mock('#lib/rum/libraryListTiming.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/rum/libraryListTiming.js')>();
+	return {
+		...actual,
+		beginLibraryLoad: vi.fn(actual.beginLibraryLoad),
+		timeListRequest: vi.fn(actual.timeListRequest),
+	};
+});
 
 const env = vi.hoisted(() => ({ demo: false, browser: true }));
 const requestMock = vi.hoisted(() => vi.fn());
@@ -221,5 +235,253 @@ describe.each([
 		const { load } = await importRoute();
 		load({ url: new URL('http://localhost/') } as never);
 		expect(requestMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('timing wiring, flag off (the default build)', () => {
+	it('the prefetch calls the request directly and never touches the recorder', async () => {
+		const req = request('');
+		await prefetchLibraryList(client, req);
+		expect(requestMock).toHaveBeenCalledTimes(1);
+		expect(timeListRequest).not.toHaveBeenCalled();
+	});
+
+	it('the route load begins no timing record', async () => {
+		const { load } = await import('../../src/routes/content-library/+page');
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		load({ url: new URL('http://localhost/?mode=all') } as never);
+		expect(timing.beginLibraryLoad).not.toHaveBeenCalled();
+	});
+});
+
+// Reset the route-level state and the begin spy through the same module instance the routes use.
+const resetRouteState = async () => {
+	const state = await import('#lib/rum/libraryListLoadState.js');
+	const timing = await import('#lib/rum/libraryListTiming.js');
+	state.setLibraryListMounted(false);
+	state.takeLibraryLoadCarry();
+	state.takeLandingBegan();
+	vi.mocked(timing.beginLibraryLoad).mockClear();
+};
+
+describe('timing wiring, flag on', () => {
+	beforeEach(async () => {
+		vi.stubGlobal('__RUM_TIMING_LIBRARY_LIST__', true);
+		vi.mocked(timeListRequest).mockClear();
+		await resetRouteState();
+	});
+	afterEach(async () => {
+		vi.unstubAllGlobals();
+		await resetRouteState();
+	});
+
+	it('the landing hop carries its record: the Library load after it begins nothing', async () => {
+		const landing = await import('../../src/routes/+page');
+		const library = await import('../../src/routes/content-library/+page');
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+		const begin = vi.mocked(timing.beginLibraryLoad);
+
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
+		expect(begin).toHaveBeenCalledTimes(1); // the landing page's record
+		if (state.takeLandingBegan()) state.carryLibraryLoadToLibrary(); // the landing page's hop, as in +page.svelte
+		library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
+		expect(begin).toHaveBeenCalledTimes(1); // the Library continues that record
+	});
+
+	it('the header logo path (Library, then /, then Library) begins a record on the Library load', async () => {
+		const landing = await import('../../src/routes/+page');
+		const library = await import('../../src/routes/content-library/+page');
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+		const begin = vi.mocked(timing.beginLibraryLoad);
+
+		state.setLibraryListMounted(true); // the user is on the Library
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never); // the logo links to /, which skips its begin
+		if (state.takeLandingBegan()) state.carryLibraryLoadToLibrary(); // the landing page's hop: no record began, so no carry
+		state.setLibraryListMounted(false); // the Library unmounts when / renders
+		begin.mockClear();
+		library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
+		expect(begin).toHaveBeenCalledTimes(1); // the Library's load starts a record, so the logo path still reports
+	});
+
+	it('a Library load with no carry still begins a record', async () => {
+		const library = await import('../../src/routes/content-library/+page');
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
+		expect(timing.beginLibraryLoad).toHaveBeenCalledTimes(1);
+	});
+
+	it('the carry is consumed once: the next Library visit begins its own record', async () => {
+		const landing = await import('../../src/routes/+page');
+		const library = await import('../../src/routes/content-library/+page');
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+		const begin = vi.mocked(timing.beginLibraryLoad);
+		const visit = () => library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
+
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
+		if (state.takeLandingBegan()) state.carryLibraryLoadToLibrary();
+		visit(); // consumes the carry
+		expect(begin).toHaveBeenCalledTimes(1);
+		visit(); // no carry left
+		expect(begin).toHaveBeenCalledTimes(2);
+	});
+
+	it('a stale carry from an interrupted hop does not suppress the next landing record', async () => {
+		const landing = await import('../../src/routes/+page');
+		const library = await import('../../src/routes/content-library/+page');
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+		const begin = vi.mocked(timing.beginLibraryLoad);
+
+		state.carryLibraryLoadToLibrary(); // a hop that never reached the Library
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
+		expect(begin).toHaveBeenCalledTimes(1);
+		library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
+		expect(begin).toHaveBeenCalledTimes(2); // the stale carry was cleared, so this is a fresh record
+	});
+
+	it('the landing load sets the began flag only when it begins a record', async () => {
+		const landing = await import('../../src/routes/+page');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
+		expect(state.takeLandingBegan()).toBe(true);
+
+		state.setLibraryListMounted(true); // the list is mounted, so this load skips its begin
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
+		expect(state.takeLandingBegan()).toBe(false);
+	});
+
+	it('a landing load that skips its begin clears a stale began flag', async () => {
+		const landing = await import('../../src/routes/+page');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+
+		state.setLandingBegan(true); // left by an earlier landing that never hopped
+		state.setLibraryListMounted(true);
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
+		expect(state.takeLandingBegan()).toBe(false);
+	});
+
+	it('the in-page rerun guard still holds: no begin while the list is mounted', async () => {
+		const library = await import('../../src/routes/content-library/+page');
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+		const begin = vi.mocked(timing.beginLibraryLoad);
+
+		state.setLibraryListMounted(true);
+		library.load({ url: new URL('http://localhost/content-library?mode=all&page=2') } as never);
+		expect(begin).not.toHaveBeenCalled();
+	});
+
+	it('the prefetch times its request as source prefetch under the list key', async () => {
+		const req = request('mode=all');
+		await prefetchLibraryList(client, req);
+		expect(timeListRequest).toHaveBeenCalledWith(
+			listKey(req.queryKey),
+			'prefetch',
+			expect.any(Function),
+			expect.any(Function),
+		);
+		expect(requestMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps a timed prefetch joinable and fills the cache after the last observer leaves', async () => {
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const req = request('mode=all');
+		const pending = Promise.withResolvers<ContentResponse>();
+		requestMock.mockReturnValueOnce(pending.promise);
+		vi.mocked(pushMeasurement).mockClear();
+
+		timing.beginLibraryLoad(performance.now());
+		const prefetch = prefetchLibraryList(client, req);
+		const unsubscribe = new QueryObserver(client, consumerOptions(req)).subscribe(() => {});
+		unsubscribe();
+
+		timing.beginLibraryLoad(performance.now());
+		pending.resolve(response);
+		await prefetch;
+		expect(client.getQueryData(req.queryKey)).toEqual(response);
+		expect(requestMock).toHaveBeenCalledTimes(1);
+		timing.reportLibraryDrawn({ key: listKey(req.queryKey), view: 'grid', rows: 1 });
+		expect(pushMeasurement).toHaveBeenCalledExactlyOnceWith(
+			'library_list_timing',
+			expect.objectContaining({ request_ms: expect.any(Number) }),
+			{ source: 'prefetch', cache: 'miss', view: 'grid' },
+		);
+	});
+
+	it('keeps a timed component fetch running and fills the cache after the last observer leaves', async () => {
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const req = request('mode=all');
+		const pending = Promise.withResolvers<ContentResponse>();
+		requestMock.mockReturnValueOnce(pending.promise);
+
+		timing.beginLibraryLoad(performance.now());
+		const unsubscribe = new QueryObserver(client, consumerOptions(req)).subscribe(() => {});
+		await vi.waitFor(() => expect(requestMock).toHaveBeenCalledTimes(1));
+		unsubscribe(); // the Library unmounts while the request is in flight
+		pending.resolve(response);
+
+		// Timing the request must not change what a flag-off build does with its response.
+		await vi.waitFor(() => expect(client.getQueryData(req.queryKey)).toEqual(response));
+		expect(requestMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('adopts the replacement query even when a canceled prefetch settles late', async () => {
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const req = request('mode=all');
+		const key = listKey(req.queryKey);
+		const canceled = Promise.withResolvers<ContentResponse>();
+		const replacement = Promise.withResolvers<ContentResponse>();
+		requestMock.mockReturnValueOnce(canceled.promise).mockReturnValueOnce(replacement.promise);
+		vi.mocked(pushMeasurement).mockClear();
+
+		timing.beginLibraryLoad(performance.now());
+		const prefetch = prefetchLibraryList(client, req);
+		const canceledExecution = vi.mocked(timeListRequest).mock.results[0].value;
+		await client.cancelQueries({ queryKey: req.queryKey, exact: true });
+		await prefetch;
+
+		timing.beginLibraryLoad(performance.now());
+		const fetching = client.fetchQuery(consumerOptions(req));
+		await vi.waitFor(() => expect(requestMock).toHaveBeenCalledTimes(2));
+		canceled.resolve(response);
+		await canceledExecution;
+
+		timing.beginLibraryLoad(performance.now());
+		replacement.resolve(response);
+		await fetching;
+		timing.reportLibraryDrawn({ key, view: 'grid', rows: 1 });
+		expect(pushMeasurement).toHaveBeenCalledExactlyOnceWith(
+			'library_list_timing',
+			expect.objectContaining({ request_ms: expect.any(Number) }),
+			{ source: 'component', cache: 'miss', view: 'grid' },
+		);
+	});
+
+	it.each([
+		['routes/content-library/+page.ts', () => import('../../src/routes/content-library/+page')],
+		['routes/+page.ts', () => import('../../src/routes/+page')],
+	])('%s begins one record per page load, not per URL change while the list is mounted', async (_name, importRoute) => {
+		const { load } = await importRoute();
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const mounted = await import('#lib/rum/libraryListLoadState.js');
+		const begin = vi.mocked(timing.beginLibraryLoad);
+		const run = (qs: string) => load({ url: new URL(`http://localhost/?${qs}`) } as never);
+
+		run('mode=loaded');
+		expect(begin).toHaveBeenCalledTimes(1);
+
+		mounted.setLibraryListMounted(true); // the list mounts after the first load
+		run('mode=all&page=2');
+		// A filter, sort or page change reruns the load while the list is mounted.
+		run('mode=all&sort=views.desc');
+		expect(begin).toHaveBeenCalledTimes(1);
+
+		mounted.setLibraryListMounted(false); // the list unmounts; the next visit is a new page load
+		run('mode=loaded');
+		expect(begin).toHaveBeenCalledTimes(2);
 	});
 });

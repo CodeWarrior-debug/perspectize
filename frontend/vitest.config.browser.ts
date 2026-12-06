@@ -51,6 +51,9 @@ export default defineConfig({
 	// escapes tests/browser/ and lands flat in SCREENSHOT_DIR.
 	define: {
 		__SV_SCREENSHOT_DIR__: JSON.stringify(SCREENSHOT_DIR),
+		// This config does not merge vite.config.ts, so the RUM switch is defined here too.
+		// Off: browser tests do not record the Library list timing.
+		__RUM_TIMING_LIBRARY_LIST__: 'false',
 		// Demo mode bypasses Clerk, so components that use the auth facade
 		// (AuthShow, useAuthState) can be mounted without a ClerkProvider.
 	},

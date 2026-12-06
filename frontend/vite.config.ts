@@ -9,6 +9,7 @@ import { faroSourcemapConfig } from './scripts/faro-sourcemaps.ts';
 import { computeTag } from './src/lib/utils/buildTag.ts';
 import { clerkPreloadValues, clerkPublishableKey } from './src/lib/utils/clerkScript.ts';
 import { graphqlPreconnectOrigin } from './src/lib/utils/graphqlOrigin.ts';
+import { parseRumTimings } from './src/lib/utils/rumTimings.ts';
 
 // app.html preloads clerk-js via %sveltekit.env.PUBLIC_CLERK_*% placeholders, which read
 // the public env at build time. Derive them here from the build env (process.env wins over
@@ -69,11 +70,15 @@ function resolveGitBuildInfo() {
 }
 
 const buildInfo = { ...resolveGitBuildInfo(), buildTime: new Date().toISOString() };
+// Build-time RUM switches (VITE_RUM_TIMINGS). Read from the same build env as the Clerk values above.
+const rumTimings = parseRumTimings(clerkBuildEnv);
 
 export default defineConfig({
-	// The vitest 'unit' project below `extends` this file, so it inherits these too.
+	// The vitest 'unit' project below `extends` this file, so it inherits these too, except
+	// __RUM_TIMING_LIBRARY_LIST__, which the unit project pins to 'false' itself.
 	define: {
 		__BUILD_INFO__: JSON.stringify(buildInfo),
+		__RUM_TIMING_LIBRARY_LIST__: JSON.stringify(rumTimings.libraryList),
 		// Only when a key resolved, so a plain VITE_ key or an unset one behaves as Vite does by default.
 		...(clerkKey ? { 'import.meta.env.VITE_CLERK_PUBLISHABLE_KEY': JSON.stringify(clerkKey) } : {}),
 	},
@@ -86,9 +91,10 @@ export default defineConfig({
 		// so a long-lived tab learns about a new deploy (flips `updated.current`); `name`
 		// ties version.json to this build's commit, for the zzzv console hotkey.
 		sveltekit({
+			// Overridable so scripts/check-rum-pair.mjs can build twice into scratch directories.
 			adapter: adapter({
-				pages: 'build',
-				assets: 'build',
+				pages: process.env.FRONTEND_BUILD_DIR || 'build',
+				assets: process.env.FRONTEND_BUILD_DIR || 'build',
 				fallback: 'index.html',
 				strict: false,
 			}),
@@ -188,6 +194,11 @@ export default defineConfig({
 		projects: [
 			{
 				extends: './vite.config.ts',
+				// Pinned off: `extends` would otherwise pick up the developer's shell and .env values,
+				// which makes unit tests depend on the machine. Build-time wiring is not tested here.
+				define: {
+					__RUM_TIMING_LIBRARY_LIST__: 'false',
+				},
 				test: {
 					name: 'unit',
 					include: ['tests/**/*.{test,spec}.{js,ts}'],
