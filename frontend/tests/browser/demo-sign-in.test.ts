@@ -99,4 +99,19 @@ describe('demo-mode sign-in', () => {
 		await expect.element(page.getByRole('button', { name: 'Open messages' })).toBeVisible();
 		await expect.element(page.getByTestId('fab-unread')).not.toBeInTheDocument();
 	});
+
+	// Signing out is an account change too. The eviction refetches queries that are still observed,
+	// so the signed-in tree's queries must not refetch without a token on the way out.
+	it('sends no signed-in request after signing out', async () => {
+		render(DemoSignedInHarness);
+		await expect.element(page.getByRole('button', { name: 'Open messages' })).toBeVisible();
+		await expect.poll(() => operations.includes('ListMessageThreads'), { timeout: 5000 }).toBe(true);
+		const before = requests.length;
+
+		demoSession.signOut();
+
+		await expect.element(page.getByRole('button', { name: 'Open messages' })).not.toBeInTheDocument();
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		expect(requests.slice(before)).toEqual([]);
+	});
 });
