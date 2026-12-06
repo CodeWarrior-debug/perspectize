@@ -299,7 +299,7 @@ describe('timing wiring, flag on', () => {
 		state.setLibraryListMounted(false); // the Library unmounts when / renders
 		begin.mockClear();
 		library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
-		expect(begin).toHaveBeenCalledTimes(1); // the Library's load starts the record the logo path used to lose
+		expect(begin).toHaveBeenCalledTimes(1); // the Library's load starts a record, so the logo path still reports
 	});
 
 	it('a Library load with no carry still begins a record', async () => {

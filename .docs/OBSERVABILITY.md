@@ -328,9 +328,9 @@ for every user, in every build. Before the tag, one cached preflight for `/graph
 every operation. Raising the API's CORS `MaxAge` would cut that cost (Chrome caps it at 7200
 seconds); that is the owner's call and is not part of this change.
 
-The API's `Timing-Allow-Origin` header lets the browser report response sizes for those requests. Until the API sends it, the
-sizes are withheld, so they read as 0 in Faro's resource events. The timing event omits a
-size it does not have rather than sending 0.
+The API's `Timing-Allow-Origin` header lets the browser report response sizes for those
+requests. Until the API sends it, the sizes are withheld, so they read as 0 in Faro's resource
+events. The timing event omits a size it does not have rather than sending 0.
 
 **Reading the event:**
 
