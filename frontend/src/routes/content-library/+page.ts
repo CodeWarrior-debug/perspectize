@@ -20,6 +20,7 @@ import { isLibraryListMounted, takeLibraryLoadCarry } from '#lib/rum/libraryList
 export const load: PageLoad = ({ url }) => {
 	// A load that continues the landing page's record (carried over its hop) begins nothing, and
 	// consumes the carry so the next visit starts its own record.
+	// A fresh record can still join a pending prefetch from the landing page.
 	if (__RUM_TIMING_LIBRARY_LIST__ && !isLibraryListMounted() && !takeLibraryLoadCarry()) {
 		beginLibraryLoad(performance.now());
 	}

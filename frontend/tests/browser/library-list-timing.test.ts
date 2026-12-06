@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page as browserPage } from 'vitest/browser';
 
 import ContentLibraryTimingHarness from './fixtures/ContentLibraryTimingHarness.svelte';
+import LibraryDrawnReportHarness from './fixtures/LibraryDrawnReportHarness.svelte';
 import { page as routerPage } from '$app/state';
 import { pushMeasurement } from '#lib/telemetry.js';
 import { queryClient } from '#lib/queries/client.js';
@@ -137,6 +138,16 @@ describe('Library list timing (flag on)', () => {
 		expect(type).toBe('library_list_timing');
 		expect(context).toEqual({ source: 'component', cache: 'miss', view: 'grid' });
 		expect(values.rows).toBe(ITEMS.length);
+	});
+
+	it('waits for the current grid query even after placeholder rows render', async () => {
+		const { rerender } = await render(LibraryDrawnReportHarness, { loading: true, rows: 1 });
+		await rerender({ loading: true, rows: 2 });
+		expect(sent()).toHaveLength(0);
+
+		await rerender({ loading: false, rows: 3 });
+		await expect.poll(() => sent().length).toBe(1);
+		expect(sent()[0][1].rows).toBe(3);
 	});
 
 	it('(c) switching between card and grid view sends nothing more', async () => {

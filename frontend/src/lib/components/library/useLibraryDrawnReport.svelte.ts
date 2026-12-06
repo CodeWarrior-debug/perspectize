@@ -15,7 +15,7 @@ interface LibraryDrawnReportOptions {
  *
  * Cards: once the list is not loading and has rows, the report waits one animation frame so the
  * cards are in the DOM. Grid: AG Grid's first data render sets `gridFired`, and the report goes
- * out when rows are present (rows can arrive after the grid's first render).
+ * out when the current query's rows are ready.
  *
  * `reportLibraryDrawn` dedupes, so a re-run of either effect after the report sends nothing.
  */
@@ -42,9 +42,10 @@ export function createLibraryDrawnReport(opts: LibraryDrawnReportOptions): { onF
 	$effect(() => {
 		const fired = gridFired;
 		const cards = opts.cardMode();
+		const loading = opts.loading();
 		const rows = opts.rows();
 		const key = opts.key();
-		if (!fired || cards || rows <= 0) return;
+		if (!fired || cards || loading || rows <= 0) return;
 		reportLibraryDrawn({ key, view: 'grid', rows });
 	});
 

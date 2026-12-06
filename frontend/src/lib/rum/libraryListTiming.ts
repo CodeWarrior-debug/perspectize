@@ -35,15 +35,16 @@ interface LoadRecord {
 }
 
 let load: LoadRecord | undefined;
+const pendingRequests = new Map<string, RequestRecord>();
 
 /** The string form of a query key, so the same key used by the prefetch and the list hook match. */
 export function listKey(queryKey: readonly unknown[]): string {
 	return JSON.stringify(queryKey);
 }
 
-/** Start a new load. Replaces the previous record, so the next report is a fresh measurement. */
+/** Start a fresh measurement, adopting any requests the new load can still join. */
 export function beginLibraryLoad(startedAt: number): void {
-	load = { startedAt, reported: false, requests: new Map() };
+	load = { startedAt, reported: false, requests: new Map(pendingRequests) };
 }
 
 /** Note when the Library component exists. The first call in a load wins. */
@@ -54,24 +55,26 @@ export function noteLibraryMounted(): void {
 
 /**
  * Time one list request for `key`. Only the first successful request per key is recorded: a
- * refetch or a concurrent duplicate runs untracked. A failed request is not recorded, so a later
- * success for the same key becomes the record. Before any `beginLibraryLoad` the request runs
- * untracked.
+ * refetch can be adopted by a new load while pending, and a concurrent duplicate runs untracked.
+ * A failed request is not recorded, so a later success for the same key becomes the record.
+ * Before any `beginLibraryLoad` the request runs untracked.
  */
 export async function timeListRequest<T>(key: string, source: Source, run: () => Promise<T>): Promise<T> {
 	const current = load;
-	if (!current || current.requests.has(key)) return run();
-	current.requests.set(key, { source, start: performance.now() });
-	let result: T;
+	if (!current || pendingRequests.has(key)) return run();
+	const record: RequestRecord = { source, start: performance.now() };
+	pendingRequests.set(key, record);
+	if (!current.requests.has(key)) current.requests.set(key, record);
 	try {
-		result = await run();
+		const result = await run();
+		record.end = performance.now();
+		return result;
 	} catch (err) {
-		current.requests.delete(key);
+		if (load?.requests.get(key) === record) load.requests.delete(key);
 		throw err;
+	} finally {
+		pendingRequests.delete(key);
 	}
-	const record = current.requests.get(key);
-	if (record) record.end = performance.now();
-	return result;
 }
 
 /** Response sizes from the list's resource entries, for the cache miss this load used. */
@@ -81,23 +84,24 @@ interface TransferSizes {
 }
 
 /**
- * Sizes from the latest list resource entry that started at or after the request. A size of 0
+ * Sizes from a single list resource entry within the recorded request window. A size of 0
  * means the browser withheld it, so it is left out rather than reported as zero.
  */
-function listTransferSizes(requestStart: number): TransferSizes {
+function listTransferSizes(requestStart: number, requestEnd: number): TransferSizes {
 	if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') return {};
 	// graphql-request sends the URL after new URL(), so compare against that normal form, which also
 	// matches a relative endpoint once resolved against the page.
 	const name = new URL(tagUrl(GRAPHQL_ENDPOINT, LIBRARY_LIST_OPERATION), location.href).href;
-	let latest: PerformanceResourceTiming | undefined;
+	let match: PerformanceResourceTiming | undefined;
 	for (const entry of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
-		if (entry.name !== name || entry.startTime < requestStart) continue;
-		if (latest === undefined || entry.startTime >= latest.startTime) latest = entry;
+		if (entry.name !== name || entry.startTime < requestStart || entry.responseEnd > requestEnd) continue;
+		if (match) return {};
+		match = entry;
 	}
-	if (!latest) return {};
+	if (!match) return {};
 	return {
-		encodedBytes: latest.encodedBodySize > 0 ? latest.encodedBodySize : undefined,
-		decodedBytes: latest.decodedBodySize > 0 ? latest.decodedBodySize : undefined,
+		encodedBytes: match.encodedBodySize > 0 ? match.encodedBodySize : undefined,
+		decodedBytes: match.decodedBodySize > 0 ? match.decodedBodySize : undefined,
 	};
 }
 
@@ -181,7 +185,7 @@ export function reportLibraryDrawn(args: { key: string; view: View; rows: number
 			view: args.view,
 			rows: args.rows,
 			request,
-			sizes: request ? listTransferSizes(request.start) : undefined,
+			sizes: request ? listTransferSizes(request.start, request.end) : undefined,
 		});
 		void Promise.resolve(pushMeasurement(LIBRARY_LIST_MEASUREMENT, values, context)).catch(() => {});
 	} catch {

@@ -50,8 +50,8 @@ function controlledRequest(key: string, source: 'prefetch' | 'component') {
 	};
 }
 
-function resourceEntry(startTime: number, encodedBodySize: number, decodedBodySize: number) {
-	return { name: LIST_URL, startTime, encodedBodySize, decodedBodySize } as PerformanceResourceTiming;
+function resourceEntry(startTime: number, encodedBodySize: number, decodedBodySize: number, responseEnd = 100) {
+	return { name: LIST_URL, startTime, responseEnd, encodedBodySize, decodedBodySize } as PerformanceResourceTiming;
 }
 
 function setResourceEntries(entries: PerformanceResourceTiming[]) {
@@ -198,6 +198,51 @@ describe('timeListRequest', () => {
 		expect(values.request_ms).toBe(100);
 	});
 
+	it('starts a fresh report with a pending prefetch even when the previous load already reported', async () => {
+		beginLibraryLoad(0);
+		now = 10;
+		await listRequest(KEY, 'component', 20);
+		reportLibraryDrawn({ key: KEY, view: 'grid', rows: 1 });
+		vi.mocked(pushMeasurement).mockClear();
+
+		now = 30;
+		const pending = controlledRequest(KEY, 'prefetch');
+		beginLibraryLoad(40);
+		now = 50;
+		noteLibraryMounted();
+		await pending.finish(60);
+		now = 70;
+		reportLibraryDrawn({ key: KEY, view: 'grid', rows: 3 });
+		expect(sent()).toEqual({
+			context: { source: 'prefetch', cache: 'miss', view: 'grid' },
+			values: { request_ms: 30, render_ms: 10, total_ms: 30, rows: 3 },
+		});
+
+		vi.mocked(pushMeasurement).mockClear();
+		beginLibraryLoad(80);
+		now = 90;
+		reportLibraryDrawn({ key: KEY, view: 'grid', rows: 3 });
+		expect(sent().context.cache).toBe('hit');
+	});
+
+	it('clears a failed prefetch adopted by a new load so its retry can be timed', async () => {
+		beginLibraryLoad(0);
+		let reject!: (reason: Error) => void;
+		const pending = new Promise<string>((_resolve, fail) => {
+			reject = fail;
+		});
+		const run = timeListRequest(KEY, 'prefetch', () => pending);
+		beginLibraryLoad(10);
+		reject(new Error('network down'));
+		await expect(run).rejects.toThrow('network down');
+
+		now = 20;
+		await listRequest(KEY, 'component', 40);
+		reportLibraryDrawn({ key: KEY, view: 'grid', rows: 1 });
+		expect(sent().context).toEqual({ source: 'component', cache: 'miss', view: 'grid' });
+		expect(sent().values.request_ms).toBe(20);
+	});
+
 	it('rethrows a failed run without recording it, and records a later success', async () => {
 		beginLibraryLoad(0);
 		now = 10;
@@ -269,17 +314,19 @@ describe('reportLibraryDrawn: sizes', () => {
 		expect(sent().values).toEqual({ request_ms: 100, total_ms: 190, rows: 25 });
 	});
 
-	it('uses the latest matching entry that started at or after the request, ignoring older and other URLs', async () => {
+	it('uses the sole matching entry within the recorded request window', async () => {
 		beginLibraryLoad(0);
 		now = 10;
 		await listRequest(KEY, 'prefetch', 110);
 		setResourceEntries([
 			resourceEntry(5, 1, 1), // started before the request: ignored
-			resourceEntry(12, 500, 900),
-			resourceEntry(20, 43000, 106000), // latest
+			resourceEntry(12, 43000, 106000),
+			resourceEntry(55, 8, 9, 120), // finished after the window
+			resourceEntry(130, 5, 6, 155), // started after the window
 			{
 				name: 'http://other.example/x',
 				startTime: 30,
+				responseEnd: 90,
 				encodedBodySize: 7,
 				decodedBodySize: 7,
 			} as PerformanceResourceTiming,
@@ -289,6 +336,16 @@ describe('reportLibraryDrawn: sizes', () => {
 		const { values } = sent();
 		expect(values.encoded_bytes).toBe(43000);
 		expect(values.decoded_bytes).toBe(106000);
+	});
+
+	it('omits sizes when multiple matching requests finished in the recorded window', async () => {
+		beginLibraryLoad(0);
+		now = 10;
+		await listRequest(KEY, 'prefetch', 110);
+		setResourceEntries([resourceEntry(12, 43000, 106000), resourceEntry(20, 500, 900)]);
+		now = 190;
+		reportLibraryDrawn({ key: KEY, view: 'grid', rows: 25 });
+		expect(sent().values).toEqual({ request_ms: 100, total_ms: 190, rows: 25 });
 	});
 
 	it('does not look up sizes on a cache hit', () => {
@@ -378,6 +435,7 @@ describe('reportLibraryDrawn: size lookup with an endpoint that normalises', () 
 			{
 				name: 'https://api.perspectize.test/graphql?op=ListContent',
 				startTime: 10,
+				responseEnd: 100,
 				encodedBodySize: 43000,
 				decodedBodySize: 106000,
 			} as PerformanceResourceTiming,

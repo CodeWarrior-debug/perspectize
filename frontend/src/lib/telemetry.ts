@@ -102,6 +102,9 @@ function scrubUrls(node: unknown, depth = 0): void {
 
 /** Faro `beforeSend` hook: scrub URLs in both the payload and the meta (page.url). */
 export function scrubItem<T>(item: T): T {
+	// Page URLs carry user input; even an endpoint-shaped page URL is not a request tag.
+	const page = (item as { meta?: { page?: { url?: unknown } } } | null)?.meta?.page;
+	if (typeof page?.url === 'string') page.url = page.url.split(/[?#]/, 1)[0];
 	scrubUrls(item);
 	return item;
 }

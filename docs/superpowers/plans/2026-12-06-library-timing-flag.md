@@ -141,7 +141,7 @@ Inputs and conditions the spec implies but no happy path exercises, most likely 
   - `noteLibraryMounted(): void`
   - `reportLibraryDrawn(args: { key: string; view: 'cards' | 'grid'; rows: number }): void` (no-op after the first report of a load; builds and sends the event)
   - `buildLibraryListEvent(...)`: the pure builder behind the report, exported for its test and used by `reportLibraryDrawn`.
-  - Size lookup: the latest `resource` performance entry named `tagUrl(GRAPHQL_ENDPOINT, 'ListContent')` that started at or after the request start; `encoded_bytes` / `decoded_bytes` only when the entry's `encodedBodySize` / `decodedBodySize` is greater than 0.
+  - Size lookup: the single `resource` performance entry named `tagUrl(GRAPHQL_ENDPOINT, 'ListContent')` with both its start and response end inside the recorded request window. Omit sizes when there is no unique match; `encoded_bytes` / `decoded_bytes` only when the entry's `encodedBodySize` / `decodedBodySize` is greater than 0.
 
 - [ ] **Step 1: Write the failing tests** (fake `performance.now` and a stubbed `pushMeasurement` via `vi.mock('#lib/telemetry.js')`):
   - Miss from the prefetch: begin at 0, request 10→110, mounted at 150, drawn at 190 gives `request_ms 100`, `render_ms 40` (from the later of request end and mount, here 150), `total_ms 190`, `rows`, context `source: 'prefetch'`, `cache: 'miss'`, `view: 'cards'`.

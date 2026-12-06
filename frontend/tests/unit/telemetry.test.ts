@@ -303,7 +303,7 @@ describe('scrubItem keeps the operation tag', () => {
 		expect(out.payload.name).toBe('https://api.perspectize.com/graphql?op=ListContent');
 	});
 
-	it('strips the query from meta.page.url even when it carries an op param', async () => {
+	it.each(['/library', '/proxy/graphql'])('strips the query and hash from the page URL %s', async (path) => {
 		vi.stubEnv('VITE_FARO_URL', FARO_URL);
 		const { initTelemetry } = await loadTelemetry();
 		await initTelemetry();
@@ -311,9 +311,9 @@ describe('scrubItem keeps the operation tag', () => {
 		const out = beforeSend({
 			type: 'measurement',
 			payload: {},
-			meta: { page: { url: 'https://perspectize.com/library?op=ListContent' } },
+			meta: { page: { url: `https://perspectize.com${path}?op=ListContent#fragment` } },
 		}) as { meta: { page: { url: string } } };
-		expect(out.meta.page.url).toBe('https://perspectize.com/library');
+		expect(out.meta.page.url).toBe(`https://perspectize.com${path}`);
 	});
 
 	it('keeps the tag on an OTLP http.url attribute', async () => {
