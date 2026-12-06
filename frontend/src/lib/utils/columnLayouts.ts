@@ -91,6 +91,10 @@ export function defaultLayout(tier: ResponsiveTier, view: ColumnView, soloType: 
  * What to apply when the visibility effect runs, and whether to show the
  * "Showing … columns" toast: only on a change of view (never on first load,
  * a resize or a grid remount) that actually changes a column.
+ *
+ * A saved layout is applied over the view's defaults: a column it has no entry
+ * for (one added after it was saved) follows the view's default, as the list's
+ * field set assumes (libraryChosenColIds).
  */
 export function planColumnSwitch(args: {
 	prevView: ColumnView | null;
@@ -99,7 +103,7 @@ export function planColumnSwitch(args: {
 	saved: ColumnLayout | null;
 	defaults: ColumnLayout;
 }): { apply: ColumnLayout; toast: boolean } {
-	const apply = args.saved ?? args.defaults;
+	const apply = args.saved ? { ...args.defaults, ...args.saved } : args.defaults;
 	const switching = args.prevView !== null && args.prevView !== args.view;
 	const changes = Object.entries(apply).some(([colId, visible]) => (args.current[colId] ?? false) !== visible);
 	return { apply, toast: switching && changes };
