@@ -28,14 +28,18 @@
 	let userSort = $state<{ sortBy: UserTodoSortBy; sortOrder: 'ASC' | 'DESC' } | null>(null);
 	const listMode = $derived(selection.kind === 'list');
 
-	const todosQuery = useUserTodos(() => ({
-		first: PAGE_SIZE,
-		includeTotalCount: true,
-		// One list is ordered by position (the order drag-reorder writes); otherwise the header sort.
-		sortBy: selection.kind === 'list' ? 'LIST_POSITION' : (userSort?.sortBy ?? 'CREATED_AT'),
-		sortOrder: selection.kind === 'list' ? 'ASC' : (userSort?.sortOrder ?? 'DESC'),
-		filter: filterForSelection(userId, selection),
-	}));
+	const todosQuery = useUserTodos(
+		() => ({
+			first: PAGE_SIZE,
+			includeTotalCount: true,
+			// One list is ordered by position (the order drag-reorder writes); otherwise the header sort.
+			sortBy: selection.kind === 'list' ? 'LIST_POSITION' : (userSort?.sortBy ?? 'CREATED_AT'),
+			sortOrder: selection.kind === 'list' ? 'ASC' : (userSort?.sortOrder ?? 'DESC'),
+			filter: filterForSelection(userId, selection),
+		}),
+		// The saved column layout never changes while the board is mounted (no chooser yet).
+		() => 0,
+	);
 
 	const listsQuery = useUserTodoLists(() => userId);
 	const lists = $derived(listsQuery.data?.userTodoLists ?? []);

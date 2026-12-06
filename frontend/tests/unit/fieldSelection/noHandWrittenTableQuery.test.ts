@@ -25,13 +25,8 @@ const ALLOWED_OPERATIONS: Readonly<Record<string, string>> = {
 	DiscoverLibrary: 'Discover cards: URL → library row for the "In Library" state.',
 	OwnedContentIds: 'Onboarding: how many rows the viewer added.',
 	OnboardingCoachContent: "Onboarding coach: the viewer's recent rows for the perspective step.",
+	UserTodosLookup: 'Perspective save: the full todos for one content, to offer marking them done.',
 };
-
-/**
- * The Plan table query is still hand-written until the Plan list is built from its columns. That
- * change deletes this entry and turns the `query UserTodos` check on.
- */
-const PENDING_TABLE_OPERATIONS: readonly string[] = ['UserTodos'];
 
 const ROOT_FIELDS = new Set(['content', 'userTodos']);
 
@@ -88,8 +83,7 @@ function contentListDocuments(): ContentListDocument[] {
 	return found;
 }
 
-const DOCUMENTS = contentListDocuments();
-const CHECKED = DOCUMENTS.filter((d) => !PENDING_TABLE_OPERATIONS.includes(d.operationName));
+const CHECKED = contentListDocuments();
 
 describe('no hand-written table query', () => {
 	it('finds the content-list documents it checks (the scan works)', () => {
@@ -101,7 +95,10 @@ describe('no hand-written table query', () => {
 		expect(offenders).toEqual([]);
 	});
 
-	it.todo('no source writes `query UserTodos` (on once the Plan list is built from its columns)');
+	it('no source writes `query UserTodos` (Plan builds it from its columns)', () => {
+		const offenders = SOURCE_FILES.filter(({ text }) => /\bquery\s+UserTodos\b/.test(text)).map((f) => f.path);
+		expect(offenders).toEqual([]);
+	});
 
 	it('every content / userTodos document has an allowlisted operation name', () => {
 		const unlisted = CHECKED.filter((d) => !(d.operationName in ALLOWED_OPERATIONS)).map(

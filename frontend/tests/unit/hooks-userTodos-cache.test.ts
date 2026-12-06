@@ -17,6 +17,9 @@ import {
 	type UserTodosArgs,
 } from '#lib/queries/userTodos/index.js';
 import { useUserTodos } from '#lib/queries/userTodos/useUserTodos.js';
+import { planListQuery } from '#lib/queries/userTodos/planListQuery.js';
+import { savePlanLayout } from '#lib/utils/planColumnLayouts.js';
+import { PLAN_COLUMNS } from '#lib/utils/plan-grid-config.js';
 import { useFetchUserTodos } from '#lib/queries/userTodos/useFetchUserTodos.js';
 import { useUserTodoLists } from '#lib/queries/userTodos/useUserTodoLists.js';
 import { useTodoActions } from '#lib/queries/userTodos/useTodoActions.js';
@@ -64,8 +67,9 @@ const asMutation = (hook: unknown) => hook as HookMutation;
 const PAGE: UserTodosArgs = { first: 10, sortBy: 'CREATED_AT', sortOrder: 'DESC' };
 
 // Shared keys used across the eviction tests.
-const LIST_A = queryKeys.userTodos.list({ first: 10 });
-const LIST_B = queryKeys.userTodos.list({ first: 10, filter: { listId: 3 }, sortBy: 'LIST_POSITION' });
+const LIST_A = queryKeys.userTodos.list({ first: 10, fields: '' });
+const LIST_B = queryKeys.userTodos.list({ first: 10, filter: { listId: 3 }, sortBy: 'LIST_POSITION', fields: '' });
+const LOOKUP_A = queryKeys.userTodos.lookup({ first: 50, filter: { userId: 42, contentId: 3 } });
 const ACTIONS = queryKeys.userTodos.actions();
 const OWNER_LISTS = queryKeys.userTodos.todoLists(42);
 const OTHER_OWNER_LISTS = queryKeys.userTodos.todoLists(7);
@@ -77,14 +81,26 @@ const CONTENT_DETAIL = queryKeys.content.detail('3');
 const PERSPECTIVES_BY_USER = queryKeys.perspectives.listByUser(42);
 
 beforeEach(() => {
+	localStorage.clear();
 	client = makeClient();
 	graphqlRequest.mockReset();
 	graphqlRequest.mockResolvedValue({});
 });
 
 describe('queryKeys.userTodos', () => {
-	it('list(filters) is the lists prefix plus the exact variables', () => {
-		expect(queryKeys.userTodos.list({ first: 10 })).toEqual(['app', 'userTodos', 'list', { first: 10 }]);
+	it('list(filters) is the lists prefix plus the exact variables and the field set', () => {
+		expect(queryKeys.userTodos.list({ first: 10, fields: '' })).toEqual([
+			'app',
+			'userTodos',
+			'list',
+			{ first: 10, fields: '' },
+		]);
+	});
+
+	it('lookup(args) sits under lists(), so a list invalidation evicts it too', () => {
+		const key = queryKeys.userTodos.lookup({ first: 50 });
+		expect(key.slice(0, queryKeys.userTodos.lists().length)).toEqual([...queryKeys.userTodos.lists()]);
+		expect(key).toEqual(['app', 'userTodos', 'list', 'lookup', { first: 50 }]);
 	});
 
 	it('todoLists(userId) sits under todoListsAll() and never under lists()', () => {
@@ -96,20 +112,37 @@ describe('queryKeys.userTodos', () => {
 
 describe('query hooks: de-duplication, freshness and staleTime', () => {
 	it('useUserTodos: three consumers of one page cost one network call', async () => {
-		const opts = asOptions(useUserTodos(() => PAGE));
+		const opts = asOptions(
+			useUserTodos(
+				() => PAGE,
+				() => 0,
+			),
+		);
 		await mountConsumers(client, opts, 3);
 		expect(graphqlRequest).toHaveBeenCalledTimes(1);
 	});
 
 	it('useUserTodos: a remount inside staleTime costs no call', async () => {
-		const opts = asOptions(useUserTodos(() => PAGE));
+		const opts = asOptions(
+			useUserTodos(
+				() => PAGE,
+				() => 0,
+			),
+		);
 		(await mountConsumers(client, opts, 1))();
 		(await mountConsumers(client, opts, 1))();
 		expect(graphqlRequest).toHaveBeenCalledTimes(1);
 	});
 
 	it('useUserTodos: uses the 2-minute user-todo staleTime', () => {
-		expect(asOptions(useUserTodos(() => PAGE)).staleTime).toBe(USER_TODO_STALE_TIME_MS);
+		expect(
+			asOptions(
+				useUserTodos(
+					() => PAGE,
+					() => 0,
+				),
+			).staleTime,
+		).toBe(USER_TODO_STALE_TIME_MS);
 		expect(USER_TODO_STALE_TIME_MS).toBe(120_000);
 	});
 
@@ -144,8 +177,18 @@ describe('query key hygiene: every variable useUserTodos sends changes the key',
 	const base: UserTodosArgs = { first: 10, sortBy: 'CREATED_AT', sortOrder: 'DESC', includeTotalCount: false };
 
 	it('the key hash is stable for equal variables', () => {
-		const a = asOptions(useUserTodos(() => ({ ...base }))).queryKey;
-		const b = asOptions(useUserTodos(() => ({ ...base }))).queryKey;
+		const a = asOptions(
+			useUserTodos(
+				() => ({ ...base }),
+				() => 0,
+			),
+		).queryKey;
+		const b = asOptions(
+			useUserTodos(
+				() => ({ ...base }),
+				() => 0,
+			),
+		).queryKey;
 		expect(hashKey(a)).toBe(hashKey(b));
 	});
 
@@ -164,24 +207,46 @@ describe('query key hygiene: every variable useUserTodos sends changes the key',
 		['filter.status', { filter: { status: ['DONE' as const] } }],
 		['filter.actionId', { filter: { actionId: 2 } }],
 	])('changing %s changes the key', (_name, change) => {
-		const changed = asOptions(useUserTodos(() => ({ ...base, ...change }))).queryKey;
-		const original = asOptions(useUserTodos(() => ({ ...base }))).queryKey;
+		const changed = asOptions(
+			useUserTodos(
+				() => ({ ...base, ...change }),
+				() => 0,
+			),
+		).queryKey;
+		const original = asOptions(
+			useUserTodos(
+				() => ({ ...base }),
+				() => 0,
+			),
+		).queryKey;
 		expect(hashKey(changed)).not.toBe(hashKey(original));
 	});
 
 	it('the key carries the same variables the queryFn sends', async () => {
-		const opts = asOptions(useUserTodos(() => ({ ...base, filter: { listId: 3 } })));
+		const opts = asOptions(
+			useUserTodos(
+				() => ({ ...base, filter: { listId: 3 } }),
+				() => 0,
+			),
+		);
 		await opts.queryFn();
 		expect(graphqlRequest.mock.calls[0][1]).toEqual({ ...base, filter: { listId: 3 } });
-		expect(opts.queryKey).toEqual(queryKeys.userTodos.list({ ...base, filter: { listId: 3 } }));
+		expect(opts.queryKey).toEqual(
+			queryKeys.userTodos.list({ ...base, filter: { listId: 3 }, fields: planListQuery(null).fieldSetKey }),
+		);
 	});
 
 	it('the Unlisted view sends unlisted to the server and keys on it', async () => {
 		const unlisted = { ...base, filter: { userId: 42, unlisted: true } };
-		const opts = asOptions(useUserTodos(() => unlisted));
+		const opts = asOptions(
+			useUserTodos(
+				() => unlisted,
+				() => 0,
+			),
+		);
 		await opts.queryFn();
 		expect(graphqlRequest.mock.calls[0][1]).toEqual(unlisted);
-		expect(opts.queryKey).toEqual(queryKeys.userTodos.list(unlisted));
+		expect(opts.queryKey).toEqual(queryKeys.userTodos.list({ ...unlisted, fields: planListQuery(null).fieldSetKey }));
 	});
 
 	it('useUserTodoLists: each owner gets its own entry', () => {
@@ -191,7 +256,7 @@ describe('query key hygiene: every variable useUserTodos sends changes the key',
 	});
 });
 
-describe('useFetchUserTodos: on-demand lookup shares the useUserTodos entry', () => {
+describe('useFetchUserTodos: the perspective-save lookup has its own query and key', () => {
 	const LOOKUP: UserTodosArgs = {
 		first: 50,
 		filter: { userId: 42, contentId: 3, status: ['NOT_STARTED', 'IN_PROGRESS'] },
@@ -206,13 +271,154 @@ describe('useFetchUserTodos: on-demand lookup shares the useUserTodos entry', ()
 		expect(graphqlRequest.mock.calls[0][1]).toEqual(LOOKUP);
 	});
 
-	it('fills the same cache entry that useUserTodos reads for those variables', async () => {
+	it('sends the UserTodosLookup query with the full todo shape, whatever the Plan columns', async () => {
+		savePlanLayout(Object.fromEntries(PLAN_COLUMNS.map((c) => [c.colId, false])));
+		graphqlRequest.mockResolvedValue({ userTodos: { items: [], pageInfo: {}, totalCount: null } });
+		await useFetchUserTodos()(LOOKUP);
+		const query = graphqlRequest.mock.calls[0][0] as string;
+		expect(query).toMatch(/query UserTodosLookup\b/);
+		expect(query).toContain('...UserTodoFields');
+		for (const field of ['comments', 'priority', 'dueDate', 'privacy', 'createdAt', 'updatedAt']) {
+			expect(query, field).toMatch(new RegExp(`\\b${field}\\b`));
+		}
+	});
+
+	it('fills userTodos.lookup(args), not a Plan list entry', async () => {
 		const items = [{ id: '9' }] as unknown as UserTodoItem[];
 		graphqlRequest.mockResolvedValue({ userTodos: { items, pageInfo: {}, totalCount: null } });
 		await useFetchUserTodos()(LOOKUP);
-		expect(client.getQueryData(queryKeys.userTodos.list(LOOKUP))).toEqual({
+		expect(client.getQueryData(queryKeys.userTodos.lookup(LOOKUP))).toEqual({
 			userTodos: { items, pageInfo: {}, totalCount: null },
 		});
+		expect(client.getQueryCache().findAll({ queryKey: queryKeys.userTodos.lists() })).toHaveLength(1);
+	});
+
+	it('invalidating userTodos.lists() evicts the lookup', async () => {
+		graphqlRequest.mockResolvedValue({ userTodos: { items: [], pageInfo: {}, totalCount: null } });
+		await useFetchUserTodos()(LOOKUP);
+		await client.invalidateQueries({ queryKey: queryKeys.userTodos.lists() });
+		expect(client.getQueryState(queryKeys.userTodos.lookup(LOOKUP))?.isInvalidated).toBe(true);
+	});
+});
+
+describe('useUserTodos: the list is built from the chosen columns', () => {
+	const ARGS: UserTodosArgs = { first: 100, sortBy: 'CREATED_AT', sortOrder: 'DESC', filter: { userId: 42 } };
+	const offeredOff = () =>
+		Object.fromEntries(PLAN_COLUMNS.filter((c) => c.picker === 'data').map((c) => [c.colId, false]));
+	const response = (id: string) => ({
+		userTodos: {
+			items: [{ id }],
+			pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null },
+			totalCount: 1,
+		},
+	});
+
+	it('the key holds fields; the variables sent do not', async () => {
+		const opts = asOptions(
+			useUserTodos(
+				() => ARGS,
+				() => 0,
+			),
+		);
+		const built = planListQuery(null);
+		expect(opts.queryKey.at(-1)).toEqual({ ...ARGS, fields: built.fieldSetKey });
+		await opts.queryFn();
+		expect(graphqlRequest.mock.calls[0][0]).toBe(built.query);
+		expect(graphqlRequest.mock.calls[0][1]).toEqual(ARGS);
+		expect(graphqlRequest.mock.calls[0][1]).not.toHaveProperty('fields');
+	});
+
+	it('with no saved layout, selects every column fragment', () => {
+		const key = asOptions(
+			useUserTodos(
+				() => ARGS,
+				() => 0,
+			),
+		).queryKey.at(-1) as { fields: string };
+		expect(key.fields.split(',')).toEqual([
+			'PlanCol_comments',
+			'PlanCol_dueDate',
+			'PlanCol_endDate',
+			'PlanCol_priority',
+			'PlanCol_privacy',
+			'PlanCol_startDate',
+		]);
+	});
+
+	it('reads the saved layout: hidden columns leave the key and the query', async () => {
+		savePlanLayout({ ...offeredOff(), priority: true });
+		const opts = asOptions(
+			useUserTodos(
+				() => ARGS,
+				() => 1,
+			),
+		);
+		expect(opts.queryKey.at(-1)).toEqual({ ...ARGS, fields: 'PlanCol_priority' });
+		await opts.queryFn();
+		const query = graphqlRequest.mock.calls[0][0] as string;
+		expect(query).toMatch(/^query UserTodos\(/);
+		expect(query).toContain('PlanCol_priority');
+		expect(query).not.toContain('PlanCol_comments');
+	});
+
+	it('a smaller field set reuses the cached larger entry: no fetch, same rows', async () => {
+		const larger = queryKeys.userTodos.list({ ...ARGS, fields: planListQuery(null).fieldSetKey });
+		client.setQueryData(larger, response('big'));
+		savePlanLayout({ ...offeredOff(), priority: true });
+
+		const opts = asOptions(
+			useUserTodos(
+				() => ARGS,
+				() => 1,
+			),
+		);
+		const stop = await mountConsumers(client, opts, 1);
+		expect(graphqlRequest).not.toHaveBeenCalled();
+		expect(client.getQueryData(opts.queryKey)).toEqual(response('big'));
+		stop();
+	});
+
+	it('a larger field set does not reuse a smaller entry: one fetch', async () => {
+		const smaller = queryKeys.userTodos.list({ ...ARGS, fields: 'PlanCol_priority' });
+		client.setQueryData(smaller, response('small'));
+		graphqlRequest.mockResolvedValue(response('fetched'));
+
+		const stop = await mountConsumers(
+			client,
+			asOptions(
+				useUserTodos(
+					() => ARGS,
+					() => 0,
+				),
+			),
+			1,
+		);
+		expect(graphqlRequest).toHaveBeenCalledTimes(1);
+		stop();
+	});
+
+	it('does not reuse a larger entry of another filter', async () => {
+		const otherFilter = queryKeys.userTodos.list({
+			...ARGS,
+			filter: { userId: 42, listId: 3 },
+			fields: planListQuery(null).fieldSetKey,
+		});
+		client.setQueryData(otherFilter, response('other'));
+		savePlanLayout({ ...offeredOff(), priority: true });
+		graphqlRequest.mockResolvedValue(response('fetched'));
+
+		const stop = await mountConsumers(
+			client,
+			asOptions(
+				useUserTodos(
+					() => ARGS,
+					() => 1,
+				),
+			),
+			1,
+		);
+		expect(graphqlRequest).toHaveBeenCalledTimes(1);
+		stop();
 	});
 });
 
@@ -226,14 +432,14 @@ describe('eviction: each mutation evicts exactly the keys it changes', () => {
 		graphqlRequest.mockResolvedValueOnce({ createUserTodo: todo });
 		const m = asMutation(useCreateUserTodo());
 		const unrelated = [ACTIONS, OWNER_LISTS, DETAIL_8, CONTENT_DETAIL, PERSPECTIVES_BY_USER];
-		seedAll([LIST_A, LIST_B, ...unrelated]);
+		seedAll([LIST_A, LIST_B, LOOKUP_A, ...unrelated]);
 
 		const data = await m.mutationFn({ actionId: 2, listId: 3 });
 		m.onSuccess(data, { actionId: 2, listId: 3 });
 
 		expect(data).toEqual(todo);
-		const outcome = invalidationOutcome(client, [LIST_A, LIST_B, ...unrelated]);
-		expect(outcome.invalidated).toEqual([LIST_A, LIST_B]);
+		const outcome = invalidationOutcome(client, [LIST_A, LIST_B, LOOKUP_A, ...unrelated]);
+		expect(outcome.invalidated).toEqual([LIST_A, LIST_B, LOOKUP_A]);
 		expect(outcome.untouched).toEqual(unrelated);
 	});
 

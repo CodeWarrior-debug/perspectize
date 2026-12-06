@@ -121,12 +121,20 @@ export const queryKeys = {
 	},
 
 	// User todos ("Plan"). `list(filters)` takes the exact variables useUserTodos
-	// sends, so every variable changes the key. `todoLists(userId)` is one
-	// owner's todo lists; `todoListsAll()` is the prefix over every owner.
+	// sends plus the list's field set, so every variable and column set changes the
+	// key. `lookup(args)` is the perspective-save lookup (full todo shape); it sits
+	// under `lists()` so every list invalidation evicts it too. `todoLists(userId)`
+	// is one owner's todo lists; `todoListsAll()` is the prefix over every owner.
 	userTodos: {
 		all: () => [...queryKeys.all, 'userTodos'] as const,
 		lists: () => [...queryKeys.userTodos.all(), 'list'] as const,
-		list: (filters: UserTodosArgs) => [...queryKeys.userTodos.lists(), filters] as const,
+		list: (
+			filters: UserTodosArgs & {
+				/** The list query's field set (BuiltTableQuery.fieldSetKey). Never sent as a variable. */
+				fields: string;
+			},
+		) => [...queryKeys.userTodos.lists(), filters] as const,
+		lookup: (args: UserTodosArgs) => [...queryKeys.userTodos.lists(), 'lookup', args] as const,
 		details: () => [...queryKeys.userTodos.all(), 'detail'] as const,
 		detail: (id: string) => [...queryKeys.userTodos.details(), id] as const,
 		actions: () => [...queryKeys.userTodos.all(), 'actions'] as const,
