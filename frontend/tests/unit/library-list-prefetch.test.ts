@@ -6,7 +6,7 @@
  * in-flight prefetch, skipping viewer-scoped requests, no Authorization header, recovery after a
  * failed prefetch, and the route load's demo/SSR skips.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { hashKey, QueryObserver, type QueryClient } from '@tanstack/svelte-query';
 import { libraryListRequest, type ContentFilterInput } from '#lib/queries/content/index.js';
 import { prefetchLibraryList, isViewerScoped } from '#lib/queries/content/prefetchLibraryList.js';
@@ -18,6 +18,18 @@ import { parseGridParams } from '#lib/utils/gridUrlState.js';
 import { savedLayoutFor } from '#lib/queries/content/libraryListQuery.js';
 import { COLUMN_LAYOUTS_KEY } from '#lib/utils/columnLayouts.js';
 import { makeClient, mountConsumers } from '../helpers/queryBudget';
+import { listKey, timeListRequest } from '#lib/rum/libraryListTiming.js';
+import { setLibraryListMounted } from '#lib/rum/libraryListMounted.js';
+
+// Spies over the real recorder: the flagged paths are asserted on, and the real code still runs.
+vi.mock('#lib/rum/libraryListTiming.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/rum/libraryListTiming.js')>();
+	return {
+		...actual,
+		beginLibraryLoad: vi.fn(actual.beginLibraryLoad),
+		timeListRequest: vi.fn(actual.timeListRequest),
+	};
+});
 
 const env = vi.hoisted(() => ({ demo: false, browser: true }));
 const requestMock = vi.hoisted(() => vi.fn());
@@ -221,5 +233,64 @@ describe.each([
 		const { load } = await importRoute();
 		load({ url: new URL('http://localhost/') } as never);
 		expect(requestMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('timing wiring, flag off (the default build)', () => {
+	it('the prefetch calls the request directly and never touches the recorder', async () => {
+		const req = request('');
+		await prefetchLibraryList(client, req);
+		expect(requestMock).toHaveBeenCalledTimes(1);
+		expect(timeListRequest).not.toHaveBeenCalled();
+	});
+
+	it('the route load begins no timing record', async () => {
+		const { load } = await import('../../src/routes/content-library/+page');
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		load({ url: new URL('http://localhost/?mode=all') } as never);
+		expect(timing.beginLibraryLoad).not.toHaveBeenCalled();
+	});
+});
+
+describe('timing wiring, flag on', () => {
+	beforeEach(() => {
+		vi.stubGlobal('__RUM_TIMING_LIBRARY_LIST__', true);
+		vi.mocked(timeListRequest).mockClear();
+		setLibraryListMounted(false);
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		setLibraryListMounted(false);
+	});
+
+	it('the prefetch times its request as source prefetch under the list key', async () => {
+		const req = request('mode=all');
+		await prefetchLibraryList(client, req);
+		expect(timeListRequest).toHaveBeenCalledWith(listKey(req.queryKey), 'prefetch', expect.any(Function));
+		expect(requestMock).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		['routes/content-library/+page.ts', () => import('../../src/routes/content-library/+page')],
+		['routes/+page.ts', () => import('../../src/routes/+page')],
+	])('%s begins one record per page load, not per URL change while the list is mounted', async (_name, importRoute) => {
+		const { load } = await importRoute();
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const mounted = await import('#lib/rum/libraryListMounted.js');
+		const begin = vi.mocked(timing.beginLibraryLoad);
+		const run = (qs: string) => load({ url: new URL(`http://localhost/?${qs}`) } as never);
+
+		run('mode=loaded');
+		expect(begin).toHaveBeenCalledTimes(1);
+
+		mounted.setLibraryListMounted(true); // the list mounts after the first load
+		run('mode=all&page=2');
+		// A filter, sort or page change reruns the load while the list is mounted.
+		run('mode=all&sort=views.desc');
+		expect(begin).toHaveBeenCalledTimes(1);
+
+		mounted.setLibraryListMounted(false); // the list unmounts; the next visit is a new page load
+		run('mode=loaded');
+		expect(begin).toHaveBeenCalledTimes(2);
 	});
 });
