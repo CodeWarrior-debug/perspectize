@@ -1,4 +1,4 @@
-import type { QueryClient, QueryKey } from '@tanstack/svelte-query';
+import type { Query, QueryClient, QueryKey } from '@tanstack/svelte-query';
 import { queryKeys } from '../keys';
 
 /**
@@ -31,10 +31,21 @@ export function isViewerIndependentKey(key: QueryKey): boolean {
 }
 
 /**
- * Removes every cached query except the allowlisted viewer-independent ones. Runs when the
+ * Wipes every cached query except the allowlisted viewer-independent ones. Runs when the
  * signed-in account changes (sign-out, sign-in, switch), so nothing viewer-dependent, including
- * the Library list and content rows, survives an account change; they refetch on next use.
+ * the Library list and content rows, survives an account change.
+ *
+ * An entry that a mounted component still observes stays in the cache, reset to empty, and
+ * refetches at once if its observer is enabled. Removing it instead would leave the observer on a
+ * dead entry that never receives data again: right after an in-page sign-in, the newly mounted
+ * signed-in tree has already started its queries, and its `me` observer would wait forever.
+ * Entries nothing observes are removed and refetch on next use.
  */
 export function evictAllExceptViewerIndependentQueries(client: QueryClient): void {
-	client.removeQueries({ predicate: (query) => !isViewerIndependentKey(query.queryKey) });
+	const viewerDependent = (query: Query) => !isViewerIndependentKey(query.queryKey);
+	// Cancel first: a reset does not stop a request already sent with the previous account's
+	// token, whose response would otherwise land in the emptied entry.
+	void client.cancelQueries({ predicate: viewerDependent });
+	client.removeQueries({ predicate: (query) => viewerDependent(query) && query.getObserversCount() === 0 });
+	void client.resetQueries({ predicate: viewerDependent });
 }
