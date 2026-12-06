@@ -58,11 +58,15 @@
 	let draft = $state(untrack(() => startDraft(committed, chartFlags)));
 	// True once this open spell has been committed (or the chooser starts closed).
 	let finished = untrack(() => !open);
+	// True once Reset is pressed in this open spell. A tick afterwards still saves nothing until the
+	// panel closes, so the saved-layout hint stays off until the chooser opens again.
+	let resetPressed = $state(false);
 
 	// Opened again while mounted: start a fresh draft from what the table shows now.
 	$effect.pre(() => {
 		if (!open || !finished) return;
 		finished = false;
+		resetPressed = false;
 		draft = untrack(() => startDraft(committed, chartFlags));
 	});
 
@@ -75,7 +79,7 @@
 		if (commit) onCommit(commit);
 	}
 
-	const showsSaved = $derived(customLayout && !draft.reset);
+	const showsSaved = $derived(customLayout && !resetPressed);
 </script>
 
 {#snippet columnRow(col: ChooserColumn)}
@@ -140,7 +144,15 @@
 				{/if}
 			</p>
 			{#if showsSaved}
-				<Button type="button" variant="outline" size="sm" onclick={() => (draft = resetDraft(draft, defaults))}>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					onclick={() => {
+						draft = resetDraft(draft, defaults);
+						resetPressed = true;
+					}}
+				>
 					Reset to default columns
 				</Button>
 			{/if}

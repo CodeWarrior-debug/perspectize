@@ -2,7 +2,7 @@
  * The Plan's column chooser state: what the dialog is seeded with, and what a commit saves, so the
  * todo list's field set (planChosenColIds) and the grid's visibility follow.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/svelte';
 import ColumnPickerDialog from '#lib/components/ColumnPickerDialog.svelte';
 import { createPlanColumnChooser } from '#lib/components/plan/planColumnChooser.svelte.js';
@@ -15,6 +15,21 @@ const offered = PLAN_COLUMNS.filter((c) => c.picker === 'data').map((c) => c.col
 beforeEach(() => localStorage.clear());
 
 describe('createPlanColumnChooser', () => {
+	it('dialogProps is computed once per layout change, not on every read', () => {
+		const chooser = createPlanColumnChooser();
+		const first = chooser.dialogProps;
+		const getItem = vi.spyOn(Storage.prototype, 'getItem');
+		try {
+			expect(chooser.dialogProps).toBe(first);
+			expect(getItem).not.toHaveBeenCalled();
+		} finally {
+			getItem.mockRestore();
+		}
+		chooser.commit({ layout: { ...first.committed, comments: false }, charts: {} });
+		expect(chooser.dialogProps).not.toBe(first);
+		expect(chooser.dialogProps.committed.comments).toBe(false);
+	});
+
 	it('seeds the dialog with every offered column on and no saved layout', () => {
 		const chooser = createPlanColumnChooser();
 		const { committed, defaults, customLayout, groups } = chooser.dialogProps;

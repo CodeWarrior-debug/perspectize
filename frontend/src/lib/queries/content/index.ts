@@ -310,6 +310,7 @@ export const CREATE_CONTENT_FROM_YOUTUBE = gql`
 				viewCount
 				likeCount
 				channelTitle
+				channelId
 				webPage
 				primaryCategory {
 					id

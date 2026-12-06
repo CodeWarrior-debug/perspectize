@@ -40,7 +40,7 @@ function fragmentNames(queryKey: QueryKey): string[] {
 }
 
 /** The fields a library list selects: the base, then each fragment its key's `fields` names. */
-export function listFieldsForKey(queryKey: QueryKey): readonly string[] {
+function listFieldsForKey(queryKey: QueryKey): readonly string[] {
 	const fragments = libraryFragmentsByName();
 	const named = fragmentNames(queryKey).flatMap((name) => fragments.get(name)?.fields ?? []);
 	return [...new Set([...LIBRARY_BASE.fields, ...named])];

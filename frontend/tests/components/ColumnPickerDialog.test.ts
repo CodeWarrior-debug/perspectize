@@ -173,6 +173,35 @@ describe('ColumnPickerDialog', () => {
 			await dialogGone();
 			expect(onCommit).toHaveBeenCalledExactlyOnceWith({ layout: null, charts: {} });
 		});
+
+		it('a tick after Reset keeps the default hint: nothing is saved until the panel closes', async () => {
+			const { onCommit } = renderDialog({ customLayout: true });
+			await fireEvent.click(screen.getByRole('button', { name: /reset to default columns/i }));
+			await fireEvent.click(box('Tags'));
+			expect(screen.getByTestId('layout-hint').textContent?.trim()).toBe(
+				'Showing the default columns for this view. Changes apply when you close this panel.',
+			);
+			expect(screen.queryByRole('button', { name: /reset to default columns/i })).toBeNull();
+			await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+			await dialogGone();
+			// The defaults plus the tick are saved as a custom layout.
+			expect(onCommit).toHaveBeenCalledExactlyOnceWith({ layout: { ...DEFAULTS, tags: true }, charts: {} });
+		});
+
+		it('reopened after a Reset, a custom view says the setup is saved again', async () => {
+			const { rerender } = renderDialog({ customLayout: true });
+			await fireEvent.click(screen.getByRole('button', { name: /reset to default columns/i }));
+			await fireEvent.click(box('Tags'));
+			await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+			await dialogGone();
+
+			await rerender({ open: false });
+			await rerender({ open: true, committed: { ...DEFAULTS, tags: true }, customLayout: true });
+			expect(screen.getByTestId('layout-hint').textContent?.trim()).toBe(
+				'Your custom columns for this view are saved.',
+			);
+			expect(screen.getByRole('button', { name: /reset to default columns/i })).toBeTruthy();
+		});
 	});
 
 	describe('chart switch', () => {

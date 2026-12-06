@@ -14,8 +14,9 @@ import { useAddBook } from '#lib/queries/content/useAddBook.js';
 import { useAddMovie } from '#lib/queries/content/useAddMovie.js';
 import { useAddPassage } from '#lib/queries/content/useAddPassage.js';
 import { useCreateWebPage } from '#lib/queries/content/useCreateWebPage.js';
-import { isLibraryListKey, listFieldsForKey } from '#lib/queries/content/contentCreatedEviction.js';
-import { CREATE_CONTENT_FROM_YOUTUBE } from '#lib/queries/content/index.js';
+import { evictAfterContentCreated, isLibraryListKey } from '#lib/queries/content/contentCreatedEviction.js';
+import { CREATE_CONTENT_FROM_YOUTUBE, libraryListRequest } from '#lib/queries/content/index.js';
+import { parseGridParams } from '#lib/utils/gridUrlState.js';
 import { LIBRARY_BASE } from '#lib/utils/libraryColumns/base.js';
 import { Kind, parse, type FieldNode, type OperationDefinitionNode } from 'graphql';
 import { countingFetch, makeClient, seed, invalidationOutcome } from '../helpers/queryBudget';
@@ -67,6 +68,7 @@ const newRow = {
 	viewCount: 10,
 	likeCount: 2,
 	channelTitle: 'A channel',
+	channelId: 'UC1',
 	webPage: null,
 	primaryCategory: null,
 	publishedAt: '2026-01-01T12:00:00Z',
@@ -123,13 +125,41 @@ describe('content-created eviction', () => {
 	});
 
 	describe('list field sets', () => {
-		it('a list key names the base plus its fragments; no fields entry means the base only', () => {
-			expect(listFieldsForKey(libraryList)).toEqual(LIBRARY_BASE.fields);
-			const withTags = queryKeys.content.list({ first: 50, fields: 'LibCol_channel,LibCol_tags' });
-			expect(listFieldsForKey(withTags)).toEqual([...LIBRARY_BASE.fields, 'channelId', 'tags']);
+		const withTags = queryKeys.content.list({ first: 50, fields: 'LibCol_channel,LibCol_tags' });
+		const baseOnlyRow = () => Object.fromEntries(LIBRARY_BASE.fields.map((f) => [f, newRow[f]])) as any;
+
+		it('a list key with no fields entry selects the base only: a base-only row goes in', () => {
+			seed(client, withTags, { content: { items: [existingRow], totalCount: 1, pageInfo: {} } });
+			evictAfterContentCreated(client, baseOnlyRow());
+
+			expect(libraryItems()).toEqual([baseOnlyRow(), existingRow]);
+			// The fragments' fields (channelId, tags) are missing, so that list refetches instead.
+			expect((client.getQueryData(withTags) as any).content.items).toEqual([existingRow]);
+			expect(invalidationOutcome(client, [withTags]).invalidated).toEqual([withTags]);
 		});
 
-		it('the video mutation selects every base field, so a new video can go into a base-only list', () => {
+		it("a list key's fragments add their fields: a row with them goes in", () => {
+			seed(client, withTags, { content: { items: [existingRow], totalCount: 1, pageInfo: {} } });
+			const row = { ...baseOnlyRow(), channelId: 'UC1', tags: [] };
+			evictAfterContentCreated(client, row);
+
+			expect((client.getQueryData(withTags) as any).content.items).toEqual([row, existingRow]);
+		});
+
+		it('a new video goes into the default general view (no saved layout), prepended', () => {
+			const defaultView = libraryListRequest(parseGridParams(new URLSearchParams('')), null, null).queryKey;
+			seed(client, defaultView, { content: { items: [existingRow], totalCount: 1, pageInfo: {} } });
+
+			runOnSuccess((o) => useAddVideo(o), {
+				createContentFromYouTube: { content: newRow, alreadyExisted: false },
+			});
+
+			expect((client.getQueryData(defaultView) as any).content.items).toEqual([newRow, existingRow]);
+			expect((client.getQueryData(defaultView) as any).content.totalCount).toBe(2);
+		});
+
+		/** The Content fields CREATE_CONTENT_FROM_YOUTUBE selects on the new row. */
+		function videoMutationFields(): Set<string> {
 			const op = parse(CREATE_CONTENT_FROM_YOUTUBE).definitions.find(
 				(d): d is OperationDefinitionNode => d.kind === Kind.OPERATION_DEFINITION,
 			)!;
@@ -137,17 +167,25 @@ describe('content-created eviction', () => {
 			const content = root.selectionSet!.selections.find(
 				(s): s is FieldNode => s.kind === Kind.FIELD && s.name.value === 'content',
 			)!;
-			const selected = new Set(
-				content.selectionSet!.selections.flatMap((s) => (s.kind === Kind.FIELD ? [s.name.value] : [])),
-			);
+			return new Set(content.selectionSet!.selections.flatMap((s) => (s.kind === Kind.FIELD ? [s.name.value] : [])));
+		}
+
+		it('the video mutation selects every base field, so a new video can go into a base-only list', () => {
+			const selected = videoMutationFields();
 			expect(LIBRARY_BASE.fields.filter((f) => !selected.has(f))).toEqual([]);
+		});
+
+		it('the video mutation selects every field of the default general view, so a new video goes into it', () => {
+			const selected = videoMutationFields();
+			const { fields } = libraryListRequest(parseGridParams(new URLSearchParams('')), null, null);
+			expect(fields.filter((f) => !selected.has(f))).toEqual([]);
 		});
 
 		it('prepends to a list whose fields the new row has, and refetches one needing a field it lacks', () => {
 			const covered = queryKeys.content.list({ first: 50, fields: 'LibCol_tags' });
-			const needsChannelId = queryKeys.content.list({ first: 50, fields: 'LibCol_channel' });
+			const needsCustomFields = queryKeys.content.list({ first: 50, fields: 'LibCol_effectiveDate' });
 			seed(client, covered, { content: { items: [existingRow], totalCount: 1, pageInfo: {} } });
-			seed(client, needsChannelId, { content: { items: [existingRow], totalCount: 1, pageInfo: {} } });
+			seed(client, needsCustomFields, { content: { items: [existingRow], totalCount: 1, pageInfo: {} } });
 
 			runOnSuccess((o) => useAddVideo(o), {
 				createContentFromYouTube: { content: newRow, alreadyExisted: false },
@@ -155,25 +193,25 @@ describe('content-created eviction', () => {
 
 			expect((client.getQueryData(covered) as any).content.items).toEqual([newRow, existingRow]);
 			// No partial row: the list keeps what it had and is marked stale.
-			expect((client.getQueryData(needsChannelId) as any).content.items).toEqual([existingRow]);
-			expect((client.getQueryData(needsChannelId) as any).content.totalCount).toBe(1);
-			expect(invalidationOutcome(client, [covered, needsChannelId, detail])).toEqual({
-				invalidated: [covered, needsChannelId],
+			expect((client.getQueryData(needsCustomFields) as any).content.items).toEqual([existingRow]);
+			expect((client.getQueryData(needsCustomFields) as any).content.totalCount).toBe(1);
+			expect(invalidationOutcome(client, [covered, needsCustomFields, detail])).toEqual({
+				invalidated: [covered, needsCustomFields],
 				untouched: [detail],
 			});
 		});
 
 		it('an on-screen list that cannot take the row refetches; one that took it does not', async () => {
 			const covered = queryKeys.content.list({ first: 50, fields: 'LibCol_tags' });
-			const needsChannelId = queryKeys.content.list({ first: 50, fields: 'LibCol_channel' });
+			const needsCustomFields = queryKeys.content.list({ first: 50, fields: 'LibCol_effectiveDate' });
 			const page = { content: { items: [existingRow], totalCount: 1, pageInfo: {} } };
 			seed(client, covered, page);
-			seed(client, needsChannelId, page);
+			seed(client, needsCustomFields, page);
 			const coveredFetch = countingFetch(page);
 			const needsFetch = countingFetch(page);
 			const stops = [
 				new QueryObserver(client, { queryKey: covered, queryFn: coveredFetch, staleTime: 60_000 }).subscribe(() => {}),
-				new QueryObserver(client, { queryKey: needsChannelId, queryFn: needsFetch, staleTime: 60_000 }).subscribe(
+				new QueryObserver(client, { queryKey: needsCustomFields, queryFn: needsFetch, staleTime: 60_000 }).subscribe(
 					() => {},
 				),
 			];

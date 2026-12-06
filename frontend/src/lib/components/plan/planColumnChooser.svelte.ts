@@ -45,6 +45,19 @@ export function createPlanColumnChooser() {
 		layoutVersion++;
 	}
 
+	// Recomputed when a commit bumps layoutVersion, not on every read: the stored layout is read from
+	// localStorage here.
+	const dialogProps = $derived.by(() => {
+		void layoutVersion;
+		return {
+			groups: [{ legend: 'Columns', columns: OFFERED }],
+			committed: shownLayout(),
+			defaults: defaultPlanLayout(),
+			customLayout,
+			onCommit: commit,
+		};
+	});
+
 	return {
 		get open() {
 			return open;
@@ -65,13 +78,7 @@ export function createPlanColumnChooser() {
 		},
 		/** Props for ColumnPickerDialog (all but `open`). Plan has no chart columns. */
 		get dialogProps() {
-			return {
-				groups: [{ legend: 'Columns', columns: OFFERED }],
-				committed: shownLayout(),
-				defaults: defaultPlanLayout(),
-				customLayout,
-				onCommit: commit,
-			};
+			return dialogProps;
 		},
 		commit,
 	};

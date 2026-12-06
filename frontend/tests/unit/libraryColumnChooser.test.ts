@@ -48,6 +48,17 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('createLibraryColumnChooser', () => {
+	it('dialogProps is computed once per layout change, not on every read', () => {
+		const { chooser } = makeChooser();
+		const first = chooser.dialogProps;
+		const getItem = vi.spyOn(Storage.prototype, 'getItem');
+		expect(chooser.dialogProps).toBe(first);
+		expect(getItem).not.toHaveBeenCalled();
+		chooser.commit({ layout: { ...first.committed, views: false }, charts: {} });
+		expect(chooser.dialogProps).not.toBe(first);
+		expect(chooser.dialogProps.committed.views).toBe(false);
+	});
+
 	it('seeds the dialog with the saved layout over the view defaults, offering only togglable columns', () => {
 		saveLayout('general', { views: false });
 		const { chooser } = makeChooser();

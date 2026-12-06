@@ -77,6 +77,26 @@ export function createLibraryColumnChooser(deps: {
 		layoutVersion++;
 	}
 
+	// Recomputed when a commit bumps layoutVersion or a getter it reads changes (view, tier, admin,
+	// charts), not on every read: the stored layout is read from localStorage here.
+	const dialogProps = $derived.by(() => {
+		void layoutVersion;
+		const allowed = togglableColIds(deps.isAdmin());
+		const charts = deps.charts();
+		return {
+			groups: [
+				{ legend: 'Columns', columns: DATA_COLUMNS },
+				...(deps.isAdmin() ? [{ legend: 'Internal', columns: INTERNAL_COLUMNS }] : []),
+			],
+			committed: pick(shownLayout(), allowed),
+			defaults: pick(deps.defaults(), allowed),
+			customLayout,
+			chartColumns: charts.pickerColumns,
+			chartFlags: charts.pickerFlags,
+			onCommit: commit,
+		};
+	});
+
 	return {
 		get open() {
 			return open;
@@ -91,22 +111,9 @@ export function createLibraryColumnChooser(deps: {
 		get customLayout() {
 			return customLayout;
 		},
-		/** Props for ColumnPickerDialog (all but `open`). Read while the chooser opens. */
+		/** Props for ColumnPickerDialog (all but `open`). */
 		get dialogProps() {
-			const allowed = togglableColIds(deps.isAdmin());
-			const charts = deps.charts();
-			return {
-				groups: [
-					{ legend: 'Columns', columns: DATA_COLUMNS },
-					...(deps.isAdmin() ? [{ legend: 'Internal', columns: INTERNAL_COLUMNS }] : []),
-				],
-				committed: pick(shownLayout(), allowed),
-				defaults: pick(deps.defaults(), allowed),
-				customLayout,
-				chartColumns: charts.pickerColumns,
-				chartFlags: charts.pickerFlags,
-				onCommit: commit,
-			};
+			return dialogProps;
 		},
 		commit,
 		/** colId -> visible as the live grid has it, for the togglable columns; `{}` with no grid. */
