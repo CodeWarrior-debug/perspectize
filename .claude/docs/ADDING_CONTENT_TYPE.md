@@ -48,6 +48,7 @@ The Movie type (PR #565) shipped without column filters even though the designer
 | Surface | Questions to answer (answer, or n/a because …) | Test that pins it |
 |---|---|---|
 | **Grid columns** ✱ | Per-type header label in the single-type view (e.g. "Item" becomes "Film")? Does it fit the 1212px min-width budget? Do unknown/null values sort last in both directions? Do long values truncate with a tooltip? | `grid-config` / `formatting` unit tests; ContentLibrary component test for the header swap |
+| **Column fields** | Which GraphQL fields on `Content` does each column read? Is each a base field (`LIBRARY_BASE`) or in the column's own `data` fragment? Is any of them viewer-scoped (`columnFragment(src, { viewerScoped: true })`, which skips the anonymous route prefetch)? | `tests/unit/fieldSelection/` coverage proxy (`libraryFragments.test.ts`) |
 | **Sort** ✱ | Server sort key, or client-only (then disable it in All Items mode)? Are computed sort keys scanned so cursor pagination encodes the real value, not the zero value (C-02: page 2 repeated page 1)? | Resolver/repo test paging across 2+ pages in both directions; query-count test |
 | **Filters** ✱ | Per filterable column: filter kind (text / number / date / set), `ContentFilter` field(s), identical results in Loaded (client) and All Items (server) modes, URL key, chip label, index needed? Derived columns with no backend field: say "no filter" — do not ship a Loaded-only filter. | Repo condition test, resolver mapping test, `filterContentRows` parity test, `gridUrlState` round-trip, FilterChips label test |
 | **Data modes** ✱ | In Loaded mode (100-row cap) does the Type filter reach the server, and does the footer total reflect it? | Component/unit test on the Loaded-mode request filter and footer total |
@@ -314,10 +315,10 @@ contentService := services.NewContentService(contentRepo, youtubeClient, article
 
 ### Step H: Frontend — Types & Queries
 
-In `frontend/src/lib/queries/content.ts`:
+In `frontend/src/lib/queries/content/index.ts`:
 1. Add any new fields to `ContentItem` interface
 2. Add new mutation query (e.g., `CREATE_CONTENT_FROM_ARTICLE`)
-3. Add new fields to `LIST_CONTENT` selection set if applicable
+3. Select each new field where a column reads it: in that column's `data` fragment (`columnFragment`, in `frontend/src/lib/utils/libraryColumns/`), or in `LIBRARY_BASE` only if the pinned columns or the mobile card list read it. Never hand-write a `ListContent` query; see [QUERY_BUDGET.md → Field selection](../../.docs/QUERY_BUDGET.md#field-selection).
 
 ### Step I: Frontend — URL Validation
 
@@ -406,7 +407,7 @@ If the type introduces new columns, see [ADDING_AG_GRID_COLUMN.md](./ADDING_AG_G
   - Verify it's a mutation operation
   - Verify input type structure
   - Verify returned fields
-- If new fields added to `LIST_CONTENT`, update the field presence tests
+- If a new column or field was added to the Library list, the coverage proxy in `frontend/tests/unit/fieldSelection/libraryFragments.test.ts` must pass (update its `TODAY_ROW_FIELDS` snapshot)
 - If new types exported, verify they're exported
 
 **New test file** (e.g., `frontend/tests/unit/{type}.test.ts`):

@@ -1,6 +1,6 @@
 # Column-driven field selection for customizable tables
 
-**Status:** design, awaiting owner approval
+**Status:** approved; implemented by plan 2026-12-05-column-driven-field-selection
 **Date:** 2026-12-05
 **Scope:** frontend (SvelteKit). No backend or schema change expected.
 

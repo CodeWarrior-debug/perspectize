@@ -10,12 +10,19 @@ The [UI thoroughness checklist](../../.docs/UI_THOROUGHNESS_CHECKLIST.md) has
 the general version of this list, covering every surface a column can touch,
 not just the grid; this file is the grid-specific how-to.
 
-**`grid-config.ts`'s `COLUMNS` array is the single source of truth** for
-everything below except the AG Grid `ColDef` itself (sizing, renderers,
-filter UI type, tooltips) — the column picker, sort picker, server/client
-sort maps, URL filter keys, and filter-chip labels are all *derived* from
-one `ColumnMeta` entry per column, not five separately hand-maintained
-lists. Forgetting a step below now means the derived export is simply
+**`LIBRARY_COLUMNS` (`frontend/src/lib/utils/libraryColumns/index.ts`) is
+the single source of truth**: one `LibraryColumn` entry per column (in the
+`columns*.ts` files beside it) holds its grid `ColDef`, and the column
+picker, sort picker, server/client sort maps, URL filter keys and
+filter-chip labels are all *derived* from it, not five separately
+hand-maintained lists. Where a section below names `grid-config.ts`'s
+`COLUMNS` / `ColumnMeta`, read it as `LIBRARY_COLUMNS` / `LibraryColumn`.
+
+**Each column declares the GraphQL fields it reads** beyond `LIBRARY_BASE`
+as its `data` fragment (`columnFragment`); the list query is built from the
+fragments of the columns in use, so a column with an undeclared field gets
+no data. The coverage proxy in `frontend/tests/unit/fieldSelection/` fails
+until it is declared. See [QUERY_BUDGET.md → Field selection](../../.docs/QUERY_BUDGET.md#field-selection). Forgetting a step below now means the derived export is simply
 missing that colId (still visible immediately in the picker/sort-picker
 UI), not a silent, separately-drifting list — see `.docs/UI_THOROUGHNESS_CHECKLIST.md`
 §3.1 for why this replaced the older multi-registry design.
@@ -53,10 +60,9 @@ This is the most important decision — it determines whether the work is fronte
 
 ```
 Is the field already in the ContentItem TypeScript interface?
-├── YES → Is it already in the LIST_CONTENT GraphQL query
-│         (frontend/src/lib/queries/content/index.ts)?
-│   ├── YES → FRONTEND-ONLY (skip to Decision 2)
-│   └── NO → Add field to LIST_CONTENT's selection set, then FRONTEND-ONLY
+├── YES → Is it in LIBRARY_BASE (libraryColumns/base.ts)?
+│   ├── YES → FRONTEND-ONLY, no `data` fragment (skip to Decision 2)
+│   └── NO → Declare it in the column's `data` fragment, then FRONTEND-ONLY
 │
 └── NO → Where does the data live?
     │
@@ -74,7 +80,7 @@ Is the field already in the ContentItem TypeScript interface?
     │   4. Add field to GraphQL resolver if not auto-resolved
     │   5. Run make graphql-gen
     │   6. Add field to ContentItem TS interface
-    │   7. Add field to LIST_CONTENT query
+    │   7. Declare the field in the column's `data` fragment
     │
     ├── NEEDS a new database column (data not in JSONB, not computable)
     │   → BACKEND: FULL STACK (migration required)
@@ -86,7 +92,7 @@ Is the field already in the ContentItem TypeScript interface?
     │   5. Add field to Content type in schema.graphql
     │   6. Run make graphql-gen
     │   7. Add field to ContentItem TS interface
-    │   8. Add field to LIST_CONTENT query
+    │   8. Declare the field in the column's `data` fragment
     │
     └── NOT SURE where the data is
         → Check: backend/migrations/000001_create_content.up.sql for DB columns
@@ -364,6 +370,7 @@ the backend rows):
   - [ ] `sortable: true` + `sortValue`, if sortable (sort picker + client-side sort)
   - [ ] `serverSort`, if sortable server-side (`gridUrlState.ts`'s `COL_TO_SORT`/`SORT_TO_COL`)
   - [ ] `filterKey` (+ `filterRange` if a number/date range), if filterable — feeds the URL `f.*` param and `urlParamsToGraphQLFilter`
+- [ ] `data: columnFragment('fragment LibCol_<colId> on Content { … }')` for every field the column reads beyond `LIBRARY_BASE` (`{ viewerScoped: true }` if a field resolves per viewer); `tests/unit/fieldSelection/libraryFragments.test.ts` passes
 - [ ] Search scope (`SearchScopeKey`, `SCOPE_TO_GQL_FIELD`, `SCOPE_LABELS`), if searchable
 - [ ] `LibraryCardList.svelte` and `ContentDetailsModal.svelte`, if the column should also appear on mobile cards / the details modal — both have their own, separate field lists, not derived from `COLUMNS`
 - [ ] `cellRenderer` with no `valueGetter`/`field`: add its text to `exportCellText` and `RENDERED_TEXT_COLIDS` in `exportTable.ts` (`export-text-parity.test.ts` fails otherwise)
