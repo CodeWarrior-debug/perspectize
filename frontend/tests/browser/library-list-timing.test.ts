@@ -81,12 +81,17 @@ const thumbs = () =>
 	document.querySelectorAll('[data-testid="activity-card-list"] [data-testid^="card-thumb-"]').length;
 const gridCells = () => document.querySelectorAll('.ag-center-cols-container .ag-cell').length;
 const sent = () => vi.mocked(pushMeasurement).mock.calls;
+const domAtSend: { thumbs: number; cells: number }[] = [];
 
 beforeEach(() => {
 	localStorage.clear();
 	queryClient.clear();
 	vi.mocked(pushMeasurement).mockReset();
-	vi.mocked(pushMeasurement).mockResolvedValue(undefined);
+	domAtSend.length = 0;
+	vi.mocked(pushMeasurement).mockImplementation(async () => {
+		// What is on the page at the moment the report is sent.
+		domAtSend.push({ thumbs: thumbs(), cells: gridCells() });
+	});
 	stubGraphql();
 	vi.stubGlobal('__RUM_TIMING_LIBRARY_LIST__', true);
 	setUrl(new URL(LIST_PATH));
@@ -103,13 +108,15 @@ afterEach(async () => {
 });
 
 describe('Library list timing (flag on)', () => {
-	it('(a) card view: one measurement once the cards are in the page', async () => {
+	it('(a) card view: one measurement, sent while the cards are in the page', async () => {
 		await browserPage.viewport(600, 800);
 		render(ContentLibraryTimingHarness);
 
 		await expect.poll(thumbs).toBe(ITEMS.length);
 		await expect.poll(() => sent().length).toBe(1);
 
+		// Checked first: the report must have gone out once every card was in the page.
+		expect(domAtSend[0].thumbs).toBe(ITEMS.length);
 		const [type, values, context] = sent()[0];
 		expect(type).toBe('library_list_timing');
 		expect(context).toEqual({ source: 'component', cache: 'miss', view: 'cards' });
@@ -117,13 +124,15 @@ describe('Library list timing (flag on)', () => {
 		expect(values.total_ms).toBeGreaterThanOrEqual(0);
 	});
 
-	it('(b) grid view: one measurement after the first data render, not before', async () => {
+	it('(b) grid view: one measurement, sent while the grid cells are in the page', async () => {
 		await browserPage.viewport(1280, 800);
 		render(ContentLibraryTimingHarness);
 
 		await expect.poll(gridCells).toBeGreaterThan(0);
 		await expect.poll(() => sent().length).toBe(1);
 
+		// Checked first: grid cells (not just rows) were in the page when the report went out.
+		expect(domAtSend[0].cells).toBeGreaterThan(0);
 		const [type, values, context] = sent()[0];
 		expect(type).toBe('library_list_timing');
 		expect(context).toEqual({ source: 'component', cache: 'miss', view: 'grid' });
