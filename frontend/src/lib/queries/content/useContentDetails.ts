@@ -1,20 +1,36 @@
-import { createQuery } from '@tanstack/svelte-query';
+import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 import { browser } from '$app/env';
 import { graphqlRequest } from '../client';
 import { GET_CONTENT_DETAILS, type ContentDetailsResponse } from './index';
 import { queryKeys } from '../keys';
 
+/** Key, request and freshness of one full content row; shared by the query and the hover prefetch. */
+export function contentDetailsOptions(contentId: string) {
+	return {
+		queryKey: queryKeys.content.row(contentId),
+		queryFn: () => graphqlRequest<ContentDetailsResponse>(GET_CONTENT_DETAILS, { id: contentId }),
+		staleTime: 60 * 1000,
+	};
+}
+
 /**
- * One content row (every field a Library list row can select) for a details modal opened on an item
- * that isn't in a loaded content page: an Activity deep link (`?open=<id>`) or a
- * Plan todo's "View content". `enabled` lets a caller skip the fetch when it
- * already has the row.
+ * One full content row (every field any Library column can select). A Library list row holds only
+ * the fields its columns select, so the details modal fetches this whenever it opens; it is also
+ * the row for an item that isn't in a loaded list (an Activity deep link `?open=<id>`, a Plan
+ * todo's "View content"). `enabled` lets a caller skip the fetch.
  */
 export function useContentDetails(contentId: () => string | null, enabled: () => boolean = () => true) {
 	return createQuery(() => ({
-		queryKey: queryKeys.content.row(contentId() ?? ''),
-		queryFn: () => graphqlRequest<ContentDetailsResponse>(GET_CONTENT_DETAILS, { id: contentId() }),
+		...contentDetailsOptions(contentId() ?? ''),
 		enabled: browser && contentId() !== null && enabled(),
-		staleTime: 60 * 1000,
 	}));
+}
+
+/**
+ * Starts fetching a content row ahead of its details modal (row hover). Inside the row's
+ * staleTime a repeat prefetch makes no request, and the modal then reads the cached row.
+ */
+export function usePrefetchContentDetails(): (contentId: string) => void {
+	const queryClient = useQueryClient();
+	return (contentId) => void queryClient.prefetchQuery(contentDetailsOptions(contentId));
 }

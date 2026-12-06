@@ -284,14 +284,23 @@ export const GET_CONTENT_AGGREGATES = gql`
 	}
 `;
 
+// The new row goes straight into cached Library lists, so it selects every Library base field
+// (LIBRARY_BASE; a test keeps the two in step) plus the video's own fields. A list selecting more
+// than the row has refetches instead.
 export const CREATE_CONTENT_FROM_YOUTUBE = gql`
 	mutation CreateContentFromYouTube($input: CreateContentFromYouTubeInput!) {
 		createContentFromYouTube(input: $input) {
 			content {
 				id
 				name
+				addedByUserID
 				url
 				contentType
+				displayTitle
+				verseStartID
+				verseEndID
+				movie
+				book
 				length
 				lengthUnits
 				lengthDisplay {
@@ -301,9 +310,7 @@ export const CREATE_CONTENT_FROM_YOUTUBE = gql`
 				viewCount
 				likeCount
 				channelTitle
-				publishedAt
-				tags
-				description
+				webPage
 				primaryCategory {
 					id
 					wikidataQid
@@ -312,6 +319,9 @@ export const CREATE_CONTENT_FROM_YOUTUBE = gql`
 					entityType
 					wikipediaUrl
 				}
+				publishedAt
+				tags
+				description
 				createdAt
 				updatedAt
 			}

@@ -12,7 +12,8 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import type { ContentItem } from '#lib/queries/content/index.js';
-	import { useContentDetails } from '#lib/queries/content/useContentDetails.js';
+	import { useContentDetails, usePrefetchContentDetails } from '#lib/queries/content/useContentDetails.js';
+	import { createRowHoverPrefetch } from '#lib/utils/rowHoverPrefetch.js';
 	import { OPEN_CONTENT_PARAM } from '#lib/utils/contentLinks.js';
 	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
 	import { urlParamsToFilter, type SortSpec } from '#lib/utils/gridUrlState.js';
@@ -235,13 +236,11 @@
 	);
 	const rowData = $derived(list.rows);
 	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
-	// A deep-linked item (`?open=<id>`, e.g. from a "Go to" toast or a verse jump) is
-	// often not on the loaded page — fetch just that row so the modal can still open.
-	const detailsFallbackQuery = useContentDetails(
-		() => detailsModalContentId,
-		() => detailsModalRow === null && !list.isPending,
-	);
-	const detailsModalContent = $derived(detailsModalRow ?? detailsFallbackQuery.data?.contentByID ?? null);
+	// A list row holds only its columns' fields, so the modal always fetches the full row and shows
+	// the list row until it arrives. A deep link (`?open=<id>`) may name a row not in the list at all.
+	const detailsFallbackQuery = useContentDetails(() => detailsModalContentId);
+	const detailsModalContent = $derived(detailsFallbackQuery.data?.contentByID ?? detailsModalRow ?? null);
+	const rowPrefetch = createRowHoverPrefetch(usePrefetchContentDetails());
 
 	// Consume `?open=<id>`: open that item's details, then strip the param (replaceState)
 	// so a refresh or later grid URL update doesn't reopen it.
@@ -365,8 +364,14 @@
 		domLayout: 'normal',
 		suppressCellFocus: true,
 		context: { perspectivesByContentId: new Map(), onOpenDetails: handleOpenDetails },
-		onCellMouseOver: handleCellMouseOver,
-		onCellMouseOut: () => hover.leave(),
+		onCellMouseOver: (e: CellMouseOverEvent<ContentItem>) => {
+			if (e.data) rowPrefetch.over(String(e.data.id));
+			handleCellMouseOver(e);
+		},
+		onCellMouseOut: () => {
+			rowPrefetch.out();
+			hover.leave();
+		},
 		onBodyScroll: () => hover.close(),
 		onCellClicked: (event: CellClickedEvent<ContentItem>) => {
 			if (!event.data) return;
@@ -631,6 +636,7 @@
 				rowData={view.cardRows(rowData)}
 				{perspectiveContentIds}
 				onOpenDetails={handleOpenDetails}
+				onRowHover={rowPrefetch}
 				onAddPerspective={handleAddPerspectiveFromCard}
 				onAddToPlan={currentUserId !== null ? handleAddToPlanFromCard : undefined}
 			/>

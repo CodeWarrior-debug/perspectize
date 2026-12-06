@@ -7,15 +7,18 @@
  * Each test reads the cache back, so an eviction that matches no entry fails.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { QueryClient } from '@tanstack/svelte-query';
+import { QueryObserver, type QueryClient } from '@tanstack/svelte-query';
 import { queryKeys } from '#lib/queries/keys.js';
 import { useAddVideo } from '#lib/queries/content/useAddVideo.js';
 import { useAddBook } from '#lib/queries/content/useAddBook.js';
 import { useAddMovie } from '#lib/queries/content/useAddMovie.js';
 import { useAddPassage } from '#lib/queries/content/useAddPassage.js';
 import { useCreateWebPage } from '#lib/queries/content/useCreateWebPage.js';
-import { isLibraryListKey } from '#lib/queries/content/contentCreatedEviction.js';
-import { makeClient, seed, invalidationOutcome } from '../helpers/queryBudget';
+import { isLibraryListKey, listFieldsForKey } from '#lib/queries/content/contentCreatedEviction.js';
+import { CREATE_CONTENT_FROM_YOUTUBE } from '#lib/queries/content/index.js';
+import { LIBRARY_BASE } from '#lib/utils/libraryColumns/base.js';
+import { Kind, parse, type FieldNode, type OperationDefinitionNode } from 'graphql';
+import { countingFetch, makeClient, seed, invalidationOutcome } from '../helpers/queryBudget';
 
 let client: QueryClient;
 let captured: any;
@@ -46,7 +49,32 @@ vi.mock('#lib/queries/client.js', () => ({
 	graphqlRequest: vi.fn(),
 }));
 
-const newRow = { id: '900', name: 'New row' } as any;
+/** A new video as CREATE_CONTENT_FROM_YOUTUBE returns it: the Library base plus the video's extras. */
+const newRow = {
+	id: '900',
+	name: 'New row',
+	addedByUserID: 4,
+	url: 'https://www.youtube.com/watch?v=abc',
+	contentType: 'YOUTUBE_VIDEO',
+	displayTitle: null,
+	verseStartID: null,
+	verseEndID: null,
+	movie: null,
+	book: null,
+	length: 300,
+	lengthUnits: 'seconds',
+	lengthDisplay: { source: 'youtube', precision: 'exact' },
+	viewCount: 10,
+	likeCount: 2,
+	channelTitle: 'A channel',
+	webPage: null,
+	primaryCategory: null,
+	publishedAt: '2026-01-01T12:00:00Z',
+	tags: ['x'],
+	description: 'About it',
+	createdAt: '2026-12-05T12:00:00Z',
+	updatedAt: '2026-12-05T12:00:00Z',
+} as any;
 const existingRow = { id: '1', name: 'Old row' } as any;
 
 const libraryList = queryKeys.content.list({ sortBy: 'UPDATED_AT', first: 50 } as any);
@@ -91,6 +119,81 @@ describe('content-created eviction', () => {
 			expect(isLibraryListKey(comparePicker)).toBe(false);
 			expect(isLibraryListKey(discoverLibrary)).toBe(false);
 			expect(isLibraryListKey(detail)).toBe(false);
+		});
+	});
+
+	describe('list field sets', () => {
+		it('a list key names the base plus its fragments; no fields entry means the base only', () => {
+			expect(listFieldsForKey(libraryList)).toEqual(LIBRARY_BASE.fields);
+			const withTags = queryKeys.content.list({ first: 50, fields: 'LibCol_channel,LibCol_tags' });
+			expect(listFieldsForKey(withTags)).toEqual([...LIBRARY_BASE.fields, 'channelId', 'tags']);
+		});
+
+		it('the video mutation selects every base field, so a new video can go into a base-only list', () => {
+			const op = parse(CREATE_CONTENT_FROM_YOUTUBE).definitions.find(
+				(d): d is OperationDefinitionNode => d.kind === Kind.OPERATION_DEFINITION,
+			)!;
+			const root = op.selectionSet.selections[0] as FieldNode;
+			const content = root.selectionSet!.selections.find(
+				(s): s is FieldNode => s.kind === Kind.FIELD && s.name.value === 'content',
+			)!;
+			const selected = new Set(
+				content.selectionSet!.selections.flatMap((s) => (s.kind === Kind.FIELD ? [s.name.value] : [])),
+			);
+			expect(LIBRARY_BASE.fields.filter((f) => !selected.has(f))).toEqual([]);
+		});
+
+		it('prepends to a list whose fields the new row has, and refetches one needing a field it lacks', () => {
+			const covered = queryKeys.content.list({ first: 50, fields: 'LibCol_tags' });
+			const needsChannelId = queryKeys.content.list({ first: 50, fields: 'LibCol_channel' });
+			seed(client, covered, { content: { items: [existingRow], totalCount: 1, pageInfo: {} } });
+			seed(client, needsChannelId, { content: { items: [existingRow], totalCount: 1, pageInfo: {} } });
+
+			runOnSuccess((o) => useAddVideo(o), {
+				createContentFromYouTube: { content: newRow, alreadyExisted: false },
+			});
+
+			expect((client.getQueryData(covered) as any).content.items).toEqual([newRow, existingRow]);
+			// No partial row: the list keeps what it had and is marked stale.
+			expect((client.getQueryData(needsChannelId) as any).content.items).toEqual([existingRow]);
+			expect((client.getQueryData(needsChannelId) as any).content.totalCount).toBe(1);
+			expect(invalidationOutcome(client, [covered, needsChannelId, detail])).toEqual({
+				invalidated: [covered, needsChannelId],
+				untouched: [detail],
+			});
+		});
+
+		it('an on-screen list that cannot take the row refetches; one that took it does not', async () => {
+			const covered = queryKeys.content.list({ first: 50, fields: 'LibCol_tags' });
+			const needsChannelId = queryKeys.content.list({ first: 50, fields: 'LibCol_channel' });
+			const page = { content: { items: [existingRow], totalCount: 1, pageInfo: {} } };
+			seed(client, covered, page);
+			seed(client, needsChannelId, page);
+			const coveredFetch = countingFetch(page);
+			const needsFetch = countingFetch(page);
+			const stops = [
+				new QueryObserver(client, { queryKey: covered, queryFn: coveredFetch, staleTime: 60_000 }).subscribe(() => {}),
+				new QueryObserver(client, { queryKey: needsChannelId, queryFn: needsFetch, staleTime: 60_000 }).subscribe(
+					() => {},
+				),
+			];
+
+			runOnSuccess((o) => useAddVideo(o), {
+				createContentFromYouTube: { content: newRow, alreadyExisted: false },
+			});
+			await vi.waitFor(() => expect(needsFetch.fetches()).toBe(1));
+			expect(coveredFetch.fetches()).toBe(0);
+			stops.forEach((stop) => stop());
+		});
+
+		it('a list naming a fragment no column has is refetched, never patched', () => {
+			const unknown = queryKeys.content.list({ first: 50, fields: 'LibCol_gone' });
+			seed(client, unknown, { content: { items: [existingRow], totalCount: 1, pageInfo: {} } });
+			runOnSuccess((o) => useAddVideo(o), {
+				createContentFromYouTube: { content: newRow, alreadyExisted: false },
+			});
+			expect((client.getQueryData(unknown) as any).content.items).toEqual([existingRow]);
+			expect(invalidationOutcome(client, [unknown]).invalidated).toEqual([unknown]);
 		});
 	});
 

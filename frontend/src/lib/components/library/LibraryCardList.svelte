@@ -71,6 +71,7 @@
 		onAddPerspective = () => {},
 		perspectiveContentIds = new Set<string>(),
 		onAddToPlan,
+		onRowHover,
 	}: {
 		rowData: CardRow[];
 		onOpenDetails: (contentId: string) => void;
@@ -80,6 +81,8 @@
 		onAddPerspective?: (contentId: string) => void;
 		/** Content ids the current user already has a perspective on — drives the glasses vs "+" affordance. */
 		perspectiveContentIds?: Set<string>;
+		/** Told when the pointer enters and leaves a card's details button (prefetches its details). */
+		onRowHover?: { over: (contentId: string) => void; out: () => void };
 	} = $props();
 
 	function handleAddPerspective(row: CardRow, e: MouseEvent) {
@@ -225,6 +228,8 @@
 				title="View content data + details"
 				class="min-w-0 flex-1 text-left"
 				onclick={() => onOpenDetails(String(row.id))}
+				onpointerenter={() => onRowHover?.over(String(row.id))}
+				onpointerleave={() => onRowHover?.out()}
 			>
 				<div
 					class="line-clamp-2 font-slot-cell font-[family-name:var(--font-family-serif)] text-sm leading-tight font-semibold text-foreground"
