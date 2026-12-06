@@ -25,6 +25,8 @@ import { useUserTodoLists } from '#lib/queries/userTodos/useUserTodoLists.js';
 import { useTodoActions } from '#lib/queries/userTodos/useTodoActions.js';
 import { useCreateUserTodo } from '#lib/queries/userTodos/useCreateUserTodo.js';
 import { useUpdateUserTodo } from '#lib/queries/userTodos/useUpdateUserTodo.js';
+import { usePrefetchUserTodo, userTodoOptions, useUserTodo } from '#lib/queries/userTodos/useUserTodo.js';
+import { createRowHoverPrefetch } from '#lib/utils/rowHoverPrefetch.js';
 import { useDeleteUserTodo } from '#lib/queries/userTodos/useDeleteUserTodo.js';
 import { useCreateTodoAction } from '#lib/queries/userTodos/useCreateTodoAction.js';
 import { useReorderUserTodoList } from '#lib/queries/userTodos/useReorderUserTodoList.js';
@@ -443,7 +445,7 @@ describe('eviction: each mutation evicts exactly the keys it changes', () => {
 		expect(outcome.untouched).toEqual(unrelated);
 	});
 
-	it('useUpdateUserTodo: invalidates this todo and the todo lists, not other todos', async () => {
+	it('useUpdateUserTodo: writes this todo, invalidates the todo lists, leaves other todos alone', async () => {
 		const todo = { id: '9' } as unknown as UserTodoItem;
 		graphqlRequest.mockResolvedValueOnce({ updateUserTodo: todo });
 		const m = asMutation(useUpdateUserTodo());
@@ -455,8 +457,9 @@ describe('eviction: each mutation evicts exactly the keys it changes', () => {
 		m.onSuccess(data, input);
 
 		const outcome = invalidationOutcome(client, [DETAIL_9, LIST_A, LIST_B, ...unrelated]);
-		expect(outcome.invalidated).toEqual([DETAIL_9, LIST_A, LIST_B]);
-		expect(outcome.untouched).toEqual(unrelated);
+		expect(outcome.invalidated).toEqual([LIST_A, LIST_B]);
+		expect(outcome.untouched).toEqual([DETAIL_9, ...unrelated]);
+		expect(client.getQueryData(DETAIL_9)).toEqual({ userTodoByID: todo });
 	});
 
 	it('useDeleteUserTodo: removes the deleted todo detail and invalidates the lists', async () => {
@@ -554,5 +557,96 @@ describe('eviction: each mutation evicts exactly the keys it changes', () => {
 		const outcome = invalidationOutcome(client, [OWNER_LISTS, LIST_A, LIST_B, DETAIL_9, ...unrelated]);
 		expect(outcome.invalidated).toEqual([OWNER_LISTS, LIST_A, LIST_B, DETAIL_9]);
 		expect(outcome.untouched).toEqual(unrelated);
+	});
+});
+
+describe('useUserTodo: the edit dialog reads the full todo', () => {
+	const FULL = {
+		id: '9',
+		priority: 3,
+		comments: '<p>Original notes</p>',
+		startDate: '2026-11-01',
+		endDate: '2026-11-20',
+		dueDate: '2026-11-30',
+		privacy: 'PRIVATE',
+	} as unknown as UserTodoItem;
+
+	it('is keyed on userTodos.detail(id), sends the id with USER_TODO_BY_ID and uses the user-todo staleTime', async () => {
+		graphqlRequest.mockResolvedValue({ userTodoByID: FULL });
+		const opts = asOptions(useUserTodo(() => '9'));
+		expect(opts.queryKey).toEqual(DETAIL_9);
+		expect(opts.staleTime).toBe(USER_TODO_STALE_TIME_MS);
+		await opts.queryFn();
+		expect(graphqlRequest.mock.calls[0][0]).toMatch(/query UserTodoByID\b/);
+		expect(graphqlRequest.mock.calls[0][0]).toContain('...UserTodoFields');
+		expect(graphqlRequest.mock.calls[0][1]).toEqual({ id: '9' });
+	});
+
+	it('does not fetch without an id (create mode, dialog closed)', () => {
+		expect(asOptions(useUserTodo(() => null)).enabled).toBe(false);
+		expect(asOptions(useUserTodo(() => '9')).enabled).toBe(true);
+	});
+
+	it('opening edit on a row fetches the full todo once, with comments and dates the list never selected', async () => {
+		// The list is cached on a field set without comments or dates.
+		const listKey = queryKeys.userTodos.list({ ...PAGE, fields: 'PlanCol_priority' });
+		client.setQueryData(listKey, { userTodos: { items: [{ id: '9', priority: 3 }], pageInfo: {}, totalCount: 1 } });
+		graphqlRequest.mockResolvedValue({ userTodoByID: FULL });
+
+		const opts = asOptions(useUserTodo(() => '9'));
+		const stop = await mountConsumers(client, opts, 2);
+		expect(graphqlRequest).toHaveBeenCalledTimes(1);
+		expect(client.getQueryData(DETAIL_9)).toEqual({ userTodoByID: FULL });
+		stop();
+	});
+
+	it('the hover prefetch fills the same entry with the same staleTime', () => {
+		const opts = asOptions(useUserTodo(() => '9'));
+		expect(userTodoOptions('9').queryKey).toEqual(opts.queryKey);
+		expect(userTodoOptions('9').staleTime).toBe(opts.staleTime);
+	});
+
+	it('a hover past 300ms prefetches; opening afterwards makes 0 calls', async () => {
+		graphqlRequest.mockResolvedValue({ userTodoByID: FULL });
+		vi.useFakeTimers();
+		try {
+			const hover = createRowHoverPrefetch(usePrefetchUserTodo());
+			hover.over('9');
+			vi.advanceTimersByTime(299);
+			expect(graphqlRequest).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(1);
+			expect(graphqlRequest).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+		await vi.waitFor(() => expect(client.getQueryData(DETAIL_9)).toBeDefined());
+
+		const stop = await mountConsumers(client, asOptions(useUserTodo(() => '9')), 1);
+		expect(graphqlRequest).toHaveBeenCalledTimes(1);
+		stop();
+	});
+
+	it('after an update on a smaller field set, the list row keeps its fields and gets the new values; reopening costs 0 calls', async () => {
+		const listKey = queryKeys.userTodos.list({ ...PAGE, fields: 'PlanCol_priority' });
+		const listRow = { id: '9', priority: 3, status: 'NOT_STARTED', percentComplete: 0 };
+		const otherRow = { id: '8', priority: 1, status: 'NOT_STARTED', percentComplete: 0 };
+		client.setQueryData(listKey, { userTodos: { items: [listRow, otherRow], pageInfo: {}, totalCount: 2 } });
+		const saved = { ...FULL, status: 'DONE', percentComplete: 100 } as unknown as UserTodoItem;
+		graphqlRequest.mockResolvedValueOnce({ updateUserTodo: saved });
+
+		const m = asMutation(useUpdateUserTodo());
+		const input = { id: 9, status: 'DONE', percentComplete: 100 };
+		m.onSuccess(await m.mutationFn(input), input);
+
+		const items = (client.getQueryData(listKey) as { userTodos: { items: Record<string, unknown>[] } }).userTodos.items;
+		expect(items[0]).toEqual({ ...listRow, ...saved });
+		expect(items[0]).toMatchObject({ status: 'DONE', percentComplete: 100, priority: 3 });
+		expect(items[1]).toBe(otherRow);
+		expect(client.getQueryData(DETAIL_9)).toEqual({ userTodoByID: saved });
+
+		graphqlRequest.mockClear();
+		const stop = await mountConsumers(client, asOptions(useUserTodo(() => '9')), 1);
+		expect(graphqlRequest).not.toHaveBeenCalled();
+		stop();
 	});
 });

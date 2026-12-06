@@ -7,6 +7,8 @@
 	import TodoDialog from '#lib/components/plan/TodoDialog.svelte';
 	import { useContentDetails } from '#lib/queries/content/useContentDetails.js';
 	import { useUserTodos } from '#lib/queries/userTodos/useUserTodos.js';
+	import { usePrefetchUserTodo, useUserTodo } from '#lib/queries/userTodos/useUserTodo.js';
+	import { createRowHoverPrefetch } from '#lib/utils/rowHoverPrefetch.js';
 	import { useUserTodoLists } from '#lib/queries/userTodos/useUserTodoLists.js';
 	import { useReorderUserTodoList } from '#lib/queries/userTodos/useReorderUserTodoList.js';
 	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
@@ -55,17 +57,30 @@
 	// ---- Dialogs -------------------------------------------------------------
 
 	let dialogOpen = $state(false);
-	let dialogTodo = $state<UserTodoItem | null>(null);
+	/** The todo being edited, or null in create mode. */
+	let editId = $state<string | null>(null);
 	let dialogFocusField = $state<TodoFocusField | null>(null);
 
+	// A list row holds only its columns' fields, so Edit Todo opens from the full todo: a form
+	// built from the row would save the fields it lacks (comments, dates) as null. Fetched only
+	// while the dialog is open; a row hover usually has it cached already.
+	const editQuery = useUserTodo(() => (dialogOpen ? editId : null));
+	const editTodo = $derived(editId === null ? null : (editQuery.data?.userTodoByID ?? null));
+	const rowHover = createRowHoverPrefetch(usePrefetchUserTodo());
+
+	function hoverTodo(id: string | null) {
+		if (id === null) rowHover.out();
+		else rowHover.over(id);
+	}
+
 	function openCreate() {
-		dialogTodo = null;
+		editId = null;
 		dialogFocusField = null;
 		dialogOpen = true;
 	}
 
 	function openEdit(todo: UserTodoItem, field: TodoFocusField | null = null) {
-		dialogTodo = todo;
+		editId = todo.id;
 		dialogFocusField = field;
 		dialogOpen = true;
 	}
@@ -126,6 +141,7 @@
 			{rows}
 			{listMode}
 			onOpen={openEdit}
+			onHoverTodo={hoverTodo}
 			onAddPerspective={openAddPerspective}
 			onSortChange={(next) => (userSort = next)}
 			onReorder={handleReorder}
@@ -138,10 +154,11 @@
 	{/if}
 </section>
 
-{#if dialogOpen}
+<!-- In edit mode, nothing shows until the full todo has loaded: the dialog builds its form once, on mount. -->
+{#if dialogOpen && (editId === null || editTodo !== null)}
 	<TodoDialog
 		bind:open={dialogOpen}
-		todo={dialogTodo}
+		todo={editTodo}
 		focusField={dialogFocusField}
 		onViewContent={viewContent}
 		{lists}

@@ -1,7 +1,13 @@
 <script lang="ts">
 	import AgGridSvelte5Component from 'ag-grid-svelte5';
 	import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model';
-	import type { CellClickedEvent, GridOptions, RowDragEndEvent, SortChangedEvent } from '@ag-grid-community/core';
+	import type {
+		CellClickedEvent,
+		CellMouseOverEvent,
+		GridOptions,
+		RowDragEndEvent,
+		SortChangedEvent,
+	} from '@ag-grid-community/core';
 	import type { UserTodoItem, UserTodoSortBy } from '#lib/queries/userTodos/index.js';
 	import { PLAN_GRID_THEME } from '#lib/utils/grid-theme.js';
 	import { emptyCellClassRules } from '#lib/utils/grid-empty.js';
@@ -34,6 +40,7 @@
 		onAddPerspective,
 		onSortChange,
 		onReorder,
+		onHoverTodo,
 	}: {
 		rows: UserTodoItem[];
 		/** True when one list is selected: rows are in list order and can be dragged. */
@@ -45,6 +52,8 @@
 		onSortChange: (sort: { sortBy: UserTodoSortBy; sortOrder: 'ASC' | 'DESC' } | null) => void;
 		/** New order (todo ids, top to bottom) after a drag in list mode. */
 		onReorder: (todoIds: number[]) => void;
+		/** The todo under the pointer (grid row or card), or null when the pointer leaves it. */
+		onHoverTodo?: (todoId: string | null) => void;
 	} = $props();
 
 	const grid = createGridHandle<UserTodoItem>();
@@ -70,6 +79,10 @@
 			onSortChanged: (event: SortChangedEvent<UserTodoItem>) => {
 				onSortChange(serverSortFromColumnState(event.api.getColumnState()));
 			},
+			onCellMouseOver: (event: CellMouseOverEvent<UserTodoItem>) => {
+				if (event.data) onHoverTodo?.(event.data.id);
+			},
+			onCellMouseOut: () => onHoverTodo?.(null),
 			onCellClicked: (event: CellClickedEvent<UserTodoItem>) => {
 				const todo = event.data;
 				if (!todo) return;
@@ -122,7 +135,11 @@
 	<ul class="flex flex-col gap-2" data-testid="plan-card-list">
 		{#each rows as todo (todo.id)}
 			{@const reason = addPerspectiveDisabledReason(todo)}
-			<li class="border-border bg-card text-card-foreground flex flex-col gap-2 rounded-lg border p-3">
+			<li
+				class="border-border bg-card text-card-foreground flex flex-col gap-2 rounded-lg border p-3"
+				onpointerenter={() => onHoverTodo?.(todo.id)}
+				onpointerleave={() => onHoverTodo?.(null)}
+			>
 				<button type="button" class="flex flex-col gap-1 text-left" onclick={() => onOpen(todo)}>
 					<span class="font-medium">{planContentLabel(todo)}</span>
 					{#if todo.content}
@@ -134,9 +151,9 @@
 						/>
 					</span>
 					{#if todo.list}
-						<span class="text-muted-foreground text-xs"
-							><EmptyAware text={planListLabel(todo.list, todo.listPosition)} /></span
-						>
+						<span class="text-muted-foreground text-xs">
+							<EmptyAware text={planListLabel(todo.list, todo.listPosition)} />
+						</span>
 					{/if}
 				</button>
 				<button

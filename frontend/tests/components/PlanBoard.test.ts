@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import PlanBoard from '#lib/components/plan/PlanBoard.svelte';
 import { preloadLazy } from '../helpers/warmUp';
@@ -11,6 +11,12 @@ const mocks = vi.hoisted(() => ({
 	gridProps: null as null | { gridOptions: Record<string, (...a: unknown[]) => void> },
 	/** The content id PlanBoard asked useContentDetails for. */
 	detailsId: null as null | (() => string | null),
+	/** What USER_TODO_BY_ID answers per id; an id missing here is still loading. */
+	fullTodos: new Map<string, unknown>(),
+	/** The todo id PlanBoard asked useUserTodo for. */
+	editId: null as null | (() => string | null),
+	prefetchTodo: vi.fn(),
+	updateTodo: vi.fn(),
 }));
 
 vi.mock('ag-grid-svelte5', () => ({
@@ -80,7 +86,25 @@ vi.mock('#lib/queries/userTodos/useCreateUserTodo.js', () => ({
 }));
 
 vi.mock('#lib/queries/userTodos/useUpdateUserTodo.js', () => ({
-	useUpdateUserTodo: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+	useUpdateUserTodo: vi.fn(() => ({ mutateAsync: mocks.updateTodo, isPending: false })),
+}));
+
+vi.mock('#lib/queries/userTodos/useUserTodo.js', () => ({
+	useUserTodo: vi.fn((id: () => string | null) => {
+		mocks.editId = id;
+		return {
+			get data() {
+				const current = id();
+				const todo = current === null ? undefined : mocks.fullTodos.get(current);
+				return todo ? { userTodoByID: todo } : undefined;
+			},
+			get isPending() {
+				const current = id();
+				return current !== null && !mocks.fullTodos.has(current);
+			},
+		};
+	}),
+	usePrefetchUserTodo: vi.fn(() => mocks.prefetchTodo),
 }));
 
 vi.mock('#lib/queries/userTodos/useTodoActions.js', () => ({
@@ -151,6 +175,14 @@ preloadLazy(
 );
 
 const USER_ID = 7;
+
+beforeEach(() => {
+	mocks.fullTodos.clear();
+	mocks.editId = null;
+	mocks.prefetchTodo.mockReset();
+	mocks.updateTodo.mockReset();
+	mocks.updateTodo.mockResolvedValue({});
+});
 
 /** The variables PlanBoard would send right now, for the current selection. */
 function currentArgs(): UserTodosArgs {
@@ -275,9 +307,10 @@ function todoRow(overrides: Partial<UserTodoItem> = {}): UserTodoItem {
 	};
 }
 
-/** A grid cell click, as AG Grid reports it to PlanTable. */
-function clickCell(colId: string, todo: UserTodoItem) {
+/** A grid cell click, as AG Grid reports it to PlanTable. By default the full todo is the row itself, loaded. */
+function clickCell(colId: string, todo: UserTodoItem, full: UserTodoItem | null = todo) {
 	if (!mocks.gridProps) throw new Error('grid not mounted');
+	if (full) mocks.fullTodos.set(full.id, full);
 	mocks.gridProps.gridOptions.onCellClicked({ data: todo, colDef: { colId } });
 }
 
@@ -307,5 +340,97 @@ describe('PlanBoard: View content', () => {
 		await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit Todo' })).not.toBeInTheDocument());
 		expect(mocks.detailsId?.()).toBe('9');
 		expect(await screen.findByText('A great video')).toBeInTheDocument();
+	});
+});
+
+describe('PlanBoard: Edit Todo opens from the full todo, not the list row', () => {
+	/** The full todo as USER_TODO_BY_ID returns it. */
+	const FULL = todoRow({
+		priority: 4000,
+		comments: '<p>Original notes</p>',
+		startDate: '2026-11-01',
+		endDate: '2026-11-20',
+		dueDate: '2026-11-30',
+		privacy: 'PRIVATE',
+	});
+
+	/** A row of a list cached on a field set without comments, dates or privacy. */
+	function slimRow(): UserTodoItem {
+		const { comments, startDate, endDate, dueDate, privacy, ...rest } = FULL;
+		void [comments, startDate, endDate, dueDate, privacy];
+		return rest as UserTodoItem;
+	}
+
+	it('asks useUserTodo for the clicked todo only while the dialog is open', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		expect(mocks.editId?.()).toBeNull();
+
+		clickCell('status', slimRow(), FULL);
+		expect(mocks.editId?.()).toBe('5');
+		expect(await screen.findByRole('heading', { name: 'Edit Todo' })).toBeInTheDocument();
+	});
+
+	it('saving any change sends the original comments and dates from the full todo, never null', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		clickCell('status', slimRow(), FULL);
+		await screen.findByRole('heading', { name: 'Edit Todo' });
+
+		fireEvent.change(document.querySelector('#todo-status')!, { target: { value: 'IN_PROGRESS' } });
+		fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+		await waitFor(() => expect(mocks.updateTodo).toHaveBeenCalledTimes(1));
+		expect(mocks.updateTodo.mock.calls[0][0]).toMatchObject({
+			id: 5,
+			status: 'IN_PROGRESS',
+			comments: '<p>Original notes</p>',
+			startDate: '2026-11-01',
+			endDate: '2026-11-20',
+			dueDate: '2026-11-30',
+			privacy: 'PRIVATE',
+			priority: 4000,
+		});
+	});
+
+	it('shows nothing while the full todo loads (no form built from the row)', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		clickCell('status', slimRow(), null);
+
+		await Promise.resolve();
+		expect(screen.queryByRole('heading', { name: 'Edit Todo' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	});
+
+	it('Add Todo still opens at once, with no todo fetch', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		fireEvent.click(screen.getByRole('button', { name: 'Add Todo' }));
+
+		expect(await screen.findByRole('heading', { name: 'Add Todo' })).toBeInTheDocument();
+		expect(mocks.editId?.()).toBeNull();
+	});
+});
+
+describe('PlanBoard: a row hover prefetches the full todo', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	function hover(todo: UserTodoItem) {
+		mocks.gridProps!.gridOptions.onCellMouseOver({ data: todo });
+	}
+
+	it('a hover resting 300ms prefetches that todo', () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		hover(todoRow());
+		vi.advanceTimersByTime(299);
+		expect(mocks.prefetchTodo).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(mocks.prefetchTodo).toHaveBeenCalledWith('5');
+	});
+
+	it('a pointer that leaves before 300ms prefetches nothing', () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		hover(todoRow());
+		mocks.gridProps!.gridOptions.onCellMouseOut({});
+		vi.advanceTimersByTime(300);
+		expect(mocks.prefetchTodo).not.toHaveBeenCalled();
 	});
 });
