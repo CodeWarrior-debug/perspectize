@@ -1,7 +1,7 @@
 # Library timing flag — Design
 
 **Date:** 2026-12-06
-**Status:** Draft, awaiting owner review. Plan not started; nothing is built until this is approved.
+**Status:** Approved by the owner's message of 2026-12-06 ("plan and implement the whole thing"), including the permanent request tag and header.
 **Size:** small change (one frontend module, one setting, docs). The optional backend header is a separate PR.
 
 ## Intent
@@ -36,6 +36,7 @@ Why: a change to Library loading (column-driven field selection, which cut the d
 ## Goals
 
 - One build-time setting turns the Library timing on or off. Off costs nothing, including bundle size.
+- Every GraphQL request is tagged with its operation name (`?op=<OperationName>`), and the API sends `Timing-Allow-Origin`, so response sizes are readable. Both are permanent, not behind the setting: they make every request in Faro's resource events identifiable, and they carry no data (see [ADR 0004](../../adr/0004-operation-tags-and-timing-header.md)).
 - When on, each Library load reports: how long the list took to arrive, how long it took to draw, how long the whole thing took from the start of the route load, the row count, the response size, and whether the view was cards or grid.
 - Reusable: the next timing (Plan, Discover) is a new name on the same setting, not a new setting.
 
@@ -55,12 +56,12 @@ Why: a change to Library loading (column-driven field selection, which cut the d
 
 ## Approaches considered
 
-| | How | Trade-off |
-|---|---|---|
-| **A. Build-time list (chosen)** | `VITE_RUM_TIMINGS=library-list`, read when Sevalla builds the site | Same pattern as `VITE_FARO_URL`. Off is truly absent from the bundle. Flipping it means changing the variable in Sevalla and redeploying (a rebuild of a few minutes). |
-| B. Runtime flag from the API | The app asks the API on load whether to measure | No frontend rebuild, but Sevalla applies environment-variable changes on the next deployment of the backend too, so a redeploy is still needed. Adds a request to every page load, and the code ships even when off. |
-| C. Always on, sampled | Measure a fraction of loads all the time | Constant (small) cost and noise in the data for the sake of a switch nobody needs. Sampling also makes before/after comparisons slower to reach a useful sample size. |
-| D. Per-browser switch | `?rum=library` or a localStorage key | Good for one person's debugging, but it says nothing about other devices, and the code ships even when off. Could be layered on A later. |
+|                                 | How                                                                | Trade-off                                                                                                                                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. Build-time list (chosen)** | `VITE_RUM_TIMINGS=library-list`, read when Sevalla builds the site | Same pattern as `VITE_FARO_URL`. Off is truly absent from the bundle. Flipping it means changing the variable in Sevalla and redeploying (a rebuild of a few minutes).                                               |
+| B. Runtime flag from the API    | The app asks the API on load whether to measure                    | No frontend rebuild, but Sevalla applies environment-variable changes on the next deployment of the backend too, so a redeploy is still needed. Adds a request to every page load, and the code ships even when off. |
+| C. Always on, sampled           | Measure a fraction of loads all the time                           | Constant (small) cost and noise in the data for the sake of a switch nobody needs. Sampling also makes before/after comparisons slower to reach a useful sample size.                                                |
+| D. Per-browser switch           | `?rum=library` or a localStorage key                               | Good for one person's debugging, but it says nothing about other devices, and the code ships even when off. Could be layered on A later.                                                                             |
 
 A is chosen because it matches how monitoring is already switched, and because off can be removed from the build entirely.
 
@@ -76,25 +77,26 @@ A is chosen because it matches how monitoring is already switched, and because o
 
 ### Off means absent
 
-The Library code guards the timing behind the constant, with a dynamic `import()` inside the guard, like `if (__RUM_TIMING_LIBRARY_LIST__) { import('…') }`. With the constant defined as `false`, the bundler drops the branch, and with it the import and the timing module's chunk. With the setting unset, the built output contains neither the module nor the event name.
+The timing module is imported statically, and every use of it sits behind the constant, like `if (__RUM_TIMING_LIBRARY_LIST__) { … }`. With the constant defined as `false`, the bundler drops the branches and then the unused module. With the setting unset, the built output contains neither the module nor the event name. The build check (below) proves this, and the fallback, a dynamic `import()` behind the constant, is used only if it does not. The request clock needs a synchronous timestamp at call time, which is why the module is not loaded lazily.
 
 This is why the list is parsed in the build config. A list parsed at run time (`.split`, `.includes`) cannot be folded by the bundler, so the branch and its chunk would stay in the build, loaded only when on. That is weaker: it would not be "absent from the bundle", and the build check below could not hold.
 
-When on, the dynamic import keeps the timing module out of the first-load chunk, as Faro itself is.
+When on, the recorder is part of the first-load code, because it is statically imported; only the Faro push is loaded on demand, as Faro itself is. The recorder is small, and it exists only in a flagged build.
 
 ### What is measured
 
 Three clocks, one event per Library load:
 
-| Value | From | To |
-|---|---|---|
-| `request_ms` | the list request is sent | the response is parsed and handed to the cache |
-| `render_ms` | the data is available to the Library | every row or card for it is drawn |
-| `total_ms` | the Library route started loading | every row or card is drawn |
+| Value        | From                                 | To                                             |
+| ------------ | ------------------------------------ | ---------------------------------------------- |
+| `request_ms` | the list request is sent             | the response is parsed and handed to the cache |
+| `render_ms`  | the data is available to the Library | every row or card for it is drawn              |
+| `total_ms`   | the Library route started loading    | every row or card is drawn                     |
 
 `total_ms` is the figure comparable between app versions. The gap between `total_ms` and the other two is time spent waiting on things that are not the list (the app and sign-in loading).
 
 "Drawn" means:
+
 - **Card view:** all cards are in the page on the frame after the data is bound.
 - **Grid view:** the grid reports its first data render. The grid draws only the rows in and near view, so "drawn" there means the rows it chose to draw, not all 50.
 

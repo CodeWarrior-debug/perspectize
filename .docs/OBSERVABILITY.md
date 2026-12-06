@@ -85,6 +85,7 @@ Docker build context has no `.git` and `vite.config.ts` falls back. The backend'
 | | `APP_ENV` | already set (`production`) |
 | Sevalla static site (build time) | `VITE_FARO_URL` | Faro collector URL from the Grafana Frontend Observability app |
 | | `VITE_APP_ENV` | `production` |
+| | `VITE_RUM_TIMINGS` | `library-list` turns on the Library list timing; blank = off. Needs `VITE_FARO_URL`. See [Library list timing](#library-list-timing) |
 | | `FARO_SOURCEMAP_API_KEY`, `FARO_APP_ID`, `FARO_STACK_ID`, `FARO_API_ENDPOINT` | source-map upload; secret key is human-entered |
 | Sevalla app (backend, runtime) — provided by Sevalla | `SVL_DEPLOYMENT_COMMIT_SHA`, `SVL_DEPLOYMENT_BRANCH` | read by `pkg/buildinfo`; nothing to set |
 | Sevalla app (backend, runtime) — optional | `BUILD_TAG` | full `v<date>-<sha7>` tag; without it `service.version` falls back to the short SHA |
@@ -284,3 +285,66 @@ is harmless but they only protect once the metrics do.
 - **Faro in production** goes to Grafana Cloud Frontend Observability, not Alloy.
   Alloy's `faro.receiver` doesn't work with the Cloud app. It's only here so the SDK can
   be exercised locally.
+
+## Library list timing
+
+`VITE_RUM_TIMINGS` is a build-time list of optional timings. Its first name, `library-list`,
+makes each Library page load send one Faro measurement, `library_list_timing`: how long the
+list took to arrive, how long it took to draw, the total from the start of the route load,
+the row count, the response sizes, and the view (cards or grid). Off by default. A build
+with the setting unset contains none of the timing code.
+
+**Turning it on and off (Sevalla static site):**
+
+1. Set `VITE_RUM_TIMINGS=library-list`. `VITE_FARO_URL` must also be set, or nothing is sent.
+2. Redeploy the frontend. The value is read at build time, so changing it alone does nothing.
+3. Read the results (below).
+4. Unset `VITE_RUM_TIMINGS` and redeploy the frontend again when done.
+
+**Reading the results:**
+
+```
+{service_name="perspectize-frontend", kind="measurement"} |= "type=library_list_timing"
+```
+
+Per-request events for the list request (the operation name is `ListContent`):
+
+```
+{service_name="perspectize-frontend"} |= "op=ListContent"
+```
+
+Compare versions with the app version field. A single load is noisy: collect at least nine
+loads per version before calling a difference.
+
+**Request tags and `Timing-Allow-Origin`** are permanent, not behind the setting. Every
+GraphQL request URL carries `?op=<OperationName>` (added by `taggedFetch` in
+`frontend/src/lib/queries/operationTag.ts`). Faro's URL scrubbing keeps that one parameter
+and drops everything else (`scrubUrl` in `frontend/src/lib/telemetry.ts`), so the resource
+events for `/graphql` can be told apart by operation. The API's `Timing-Allow-Origin` header
+lets the browser report response sizes for those requests. Until the API sends it, the
+sizes are withheld, so they read as 0 in Faro's resource events. The timing event omits a
+size it does not have rather than sending 0.
+
+**Reading the event:**
+
+- The setting is read at build time with the same mode fallback as the Clerk values in
+  `frontend/vite.config.ts` (`process.env.NODE_ENV ?? 'production'`). Under `vite dev` with
+  `NODE_ENV` unset, a value in a development env file may not reach it.
+- `total_ms` starts at the first line of the route load. SvelteKit's
+  `data-sveltekit-preload-data="hover"` can start that load at hover or touch time, before
+  the click, so `total_ms` can include time before the user chose the Library.
+- In a hidden tab the report waits for an animation frame, so it is sent later, when the tab
+  is shown.
+- An empty Library sends no event.
+- The landing page `/` forwards to the Library, and the record carries through that hop. A
+  signed-out visitor who lands on `/` and signs in later has their time on the landing page
+  included in `total_ms`.
+- A cache hit (no request this load) sends `cache: hit` and no `request_ms`.
+- Turning the setting on in production is the owner's decision after the code is merged. It
+  ships off.
+
+**Build check:** `pnpm run check:rum-build` (in `frontend/`) builds once unset and once with
+the setting on, into scratch directories, and checks that the event name is absent from the
+first and present in the second. `build/` is not touched. The pair run leaves `.svelte-kit/`
+holding the flagged build's server output; the next `pnpm run build` overwrites it. CI runs
+the absent half on its normal build (`node scripts/check-rum-build.mjs build --expect absent`).

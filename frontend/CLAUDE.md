@@ -67,6 +67,8 @@ Runes only: `$state`, `$derived`, `$props` (`let { data, children } = $props()`)
 - **Kit 3 exposes only variables declared in `src/env.ts`.** A library that reads the public env (svelte-clerk's `PUBLIC_CLERK_PUBLISHABLE_KEY` fallback) gets `undefined` for anything undeclared, and the build still passes. Without the key the root layout never leaves "Loading..." in production, where only the `PUBLIC_` name is set. Declare any such variable in `env.ts` and set it in `vite.config.ts`; `tests/unit/publicEnvDeclarations.test.ts` guards the four that exist.
 - **The GraphQL origin is preconnected from `app.html`** (`PUBLIC_GRAPHQL_ORIGIN`, from `VITE_GRAPHQL_URL` via `graphqlPreconnectOrigin`; Sevalla defines `VITE_GRAPHQL_URL`). Empty renders an ignored `href=""` tag.
 
+- **Faro timings:** `VITE_RUM_TIMINGS=library-list` (build time, needs `VITE_FARO_URL`) turns on the Library load event; `taggedFetch` tags every GraphQL URL `?op=<name>` and `scrubUrl` keeps only that tag. Setting, flip steps and `pnpm run check:rum-build` (the off-build must omit the event): [OBSERVABILITY.md](../.docs/OBSERVABILITY.md#library-list-timing).
+
 ## TanStack Query + GraphQL
 
 **Svelte 5 API (CRITICAL):** pass a function to `createQuery(() => ({ queryKey, queryFn }))`, never an options object, and read results as reactive properties (`query.data`, `query.isPending`), never store syntax (`$query.data`).
