@@ -348,6 +348,9 @@ events. The timing event omits a size it does not have rather than sending 0.
 - The landing page `/` forwards to the Library, and the record carries through that hop when
   the landing load began one (no Library list was mounted). A signed-out visitor who lands on
   `/` and signs in later has their time on the landing page included in `total_ms`.
+- A load that joins a list request still in flight from an earlier load (the header logo clicked
+  while the list was loading) starts its `total_ms` clock when that request started, so
+  `request_ms` is never larger than `total_ms`.
 - A `cache: hit` with no `request_ms` means no request of its own was timed for this load: the
   data was already cached, or a request started earlier was still in flight when the list was drawn.
 - Turning the setting on in production is the owner's decision after the code is merged. It

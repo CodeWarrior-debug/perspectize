@@ -215,7 +215,8 @@ describe('timeListRequest', () => {
 		reportLibraryDrawn({ key: KEY, view: 'grid', rows: 3 });
 		expect(sent()).toEqual({
 			context: { source: 'prefetch', cache: 'miss', view: 'grid' },
-			values: { request_ms: 30, render_ms: 10, total_ms: 30, rows: 3 },
+			// The load's clock starts with the request it adopted (30), not with its own begin (40).
+			values: { request_ms: 30, render_ms: 10, total_ms: 40, rows: 3 },
 		});
 
 		vi.mocked(pushMeasurement).mockClear();
@@ -223,6 +224,21 @@ describe('timeListRequest', () => {
 		now = 90;
 		reportLibraryDrawn({ key: KEY, view: 'grid', rows: 3 });
 		expect(sent().context.cache).toBe('hit');
+	});
+
+	it('an adopted request that began long before the load still leaves request_ms within total_ms', async () => {
+		beginLibraryLoad(0);
+		now = 0;
+		const pending = controlledRequest(KEY, 'prefetch');
+		beginLibraryLoad(90);
+		noteLibraryMounted();
+		await pending.finish(100);
+		now = 110;
+		reportLibraryDrawn({ key: KEY, view: 'grid', rows: 3 });
+		const { values } = sent();
+		expect(values.request_ms).toBe(100);
+		expect(values.total_ms).toBe(110);
+		expect(values.request_ms).toBeLessThanOrEqual(values.total_ms);
 	});
 
 	it('clears a failed prefetch adopted by a new load so its retry can be timed', async () => {

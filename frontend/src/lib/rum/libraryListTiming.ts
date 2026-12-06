@@ -44,14 +44,22 @@ export function listKey(queryKey: readonly unknown[]): string {
 	return JSON.stringify(queryKey);
 }
 
-/** Start a fresh measurement, adopting any requests the new load can still join. */
+/**
+ * Start a fresh measurement, adopting any requests the new load can still join. The load's clock
+ * starts with the earliest request it adopts, so `total_ms` always covers `request_ms`.
+ */
 export function beginLibraryLoad(startedAt: number): void {
 	const requests = new Map<string, RequestRecord>();
+	let began = startedAt;
 	for (const [key, record] of pendingRequests) {
-		if (record.isJoinable?.() === false) pendingRequests.delete(key);
-		else requests.set(key, record);
+		if (record.isJoinable?.() === false) {
+			pendingRequests.delete(key);
+			continue;
+		}
+		requests.set(key, record);
+		began = Math.min(began, record.start);
 	}
-	load = { startedAt, reported: false, requests };
+	load = { startedAt: began, reported: false, requests };
 }
 
 /** Note when the Library component exists. The first call in a load wins. */
