@@ -257,6 +257,7 @@ const resetRouteState = async () => {
 	const timing = await import('#lib/rum/libraryListTiming.js');
 	state.setLibraryListMounted(false);
 	state.takeLibraryLoadCarry();
+	state.takeLandingBegan();
 	vi.mocked(timing.beginLibraryLoad).mockClear();
 };
 
@@ -320,6 +321,28 @@ describe('timing wiring, flag on', () => {
 		expect(begin).toHaveBeenCalledTimes(1);
 		library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
 		expect(begin).toHaveBeenCalledTimes(2); // the stale carry was cleared, so this is a fresh record
+	});
+
+	it('the landing load sets the began flag only when it begins a record', async () => {
+		const landing = await import('../../src/routes/+page');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
+		expect(state.takeLandingBegan()).toBe(true);
+
+		state.setLibraryListMounted(true); // the list is mounted, so this load skips its begin
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
+		expect(state.takeLandingBegan()).toBe(false);
+	});
+
+	it('a landing load that skips its begin clears a stale began flag', async () => {
+		const landing = await import('../../src/routes/+page');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+
+		state.setLandingBegan(true); // left by an earlier landing that never hopped
+		state.setLibraryListMounted(true);
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
+		expect(state.takeLandingBegan()).toBe(false);
 	});
 
 	it('the in-page rerun guard still holds: no begin while the list is mounted', async () => {

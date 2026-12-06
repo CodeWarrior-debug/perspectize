@@ -7,10 +7,16 @@
  * modal sign-in, Clerk navigates to its afterSignIn URL (`/`), which cancels a forward already in
  * flight and reuses the mounted page, so a mount-only forward left `/` blank.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from '@testing-library/svelte';
 import { afterNavigate, goto } from '$app/navigation';
 import { mockPageState } from '../setup';
+import {
+	setLandingBegan,
+	setLibraryListMounted,
+	takeLandingBegan,
+	takeLibraryLoadCarry,
+} from '#lib/rum/libraryListLoadState.js';
 
 type AfterNavigateCallback = Parameters<typeof afterNavigate>[0];
 type AfterNavigate = Parameters<AfterNavigateCallback>[0];
@@ -67,5 +73,47 @@ describe('root page (/)', () => {
 
 		expect(goto).toHaveBeenCalledTimes(1);
 		expect(goto).toHaveBeenCalledWith('/content-library', { replace: true });
+	});
+
+	describe('timing carry through the hop, flag on', () => {
+		beforeEach(() => {
+			vi.stubGlobal('__RUM_TIMING_LIBRARY_LIST__', true);
+			setLibraryListMounted(false);
+			takeLandingBegan();
+			takeLibraryLoadCarry();
+		});
+		afterEach(() => {
+			vi.unstubAllGlobals();
+			setLibraryListMounted(false);
+			takeLandingBegan();
+			takeLibraryLoadCarry();
+		});
+
+		it('carries the record when the landing load began one: the next Library load takes the carry', () => {
+			setLandingBegan(true);
+			mockPageState.url = new URL('http://localhost/');
+			render(RootPage);
+			expect(goto).toHaveBeenCalledWith('/content-library', { replace: true });
+			expect(takeLibraryLoadCarry()).toBe(true);
+			expect(takeLandingBegan()).toBe(false);
+		});
+
+		it('carries nothing when the landing load skipped its begin (the Library was mounted)', () => {
+			setLibraryListMounted(true);
+			setLandingBegan(false);
+			mockPageState.url = new URL('http://localhost/');
+			render(RootPage);
+			expect(goto).toHaveBeenCalledWith('/content-library', { replace: true });
+			expect(takeLibraryLoadCarry()).toBe(false);
+		});
+
+		it('carries nothing when the flag is off, even if a landing record was flagged', () => {
+			vi.stubGlobal('__RUM_TIMING_LIBRARY_LIST__', false);
+			setLandingBegan(true);
+			mockPageState.url = new URL('http://localhost/');
+			render(RootPage);
+			expect(goto).toHaveBeenCalledWith('/content-library', { replace: true });
+			expect(takeLibraryLoadCarry()).toBe(false);
+		});
 	});
 });
