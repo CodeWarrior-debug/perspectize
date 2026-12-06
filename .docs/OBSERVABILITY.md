@@ -320,7 +320,7 @@ loads per version before calling a difference.
 GraphQL request URL carries `?op=<OperationName>` (added by `taggedFetch` in
 `frontend/src/lib/queries/operationTag.ts`). Faro's URL scrubbing keeps that one parameter
 and drops everything else (`scrubUrl` in `frontend/src/lib/telemetry.ts`), so the resource
-events for `/graphql` can be told apart by operation. The API's `Timing-Allow-Origin` header
+events for `/graphql` can be told apart by operation. Each `?op=` value is a separate URL, and the browser's preflight cache is keyed by URL: every GraphQL call is a non-simple request (a JSON body and `X-Client-*` headers), so each distinct operation pays its own OPTIONS round trip the first time it is used in each five-minute window (the API's CORS `MaxAge` is 300 seconds), for every user, in every build, where before the tag one cached preflight for `/graphql` covered every operation. Raising the API's CORS `MaxAge` would cut that cost (Chrome caps it at 7200 seconds); that is the owner's call and is not part of this change. The API's `Timing-Allow-Origin` header
 lets the browser report response sizes for those requests. Until the API sends it, the
 sizes are withheld, so they read as 0 in Faro's resource events. The timing event omits a
 size it does not have rather than sending 0.
@@ -333,19 +333,23 @@ size it does not have rather than sending 0.
 - `total_ms` starts at the first line of the route load. SvelteKit's
   `data-sveltekit-preload-data="hover"` can start that load at hover or touch time, before
   the click, so `total_ms` can include time before the user chose the Library.
-- In card view, the report waits for an animation frame, so in a hidden tab it is sent later,
-  when the tab is shown. In grid view it is sent on AG Grid's first data render.
+- In card view, the report waits for an animation frame, and the draw time is read inside that
+  frame. In a hidden tab `render_ms` and `total_ms` therefore include all the time the tab was
+  hidden: they are inflated, not just delayed. For the nine-load comparison, keep the tab in
+  front for the whole load. In grid view it is sent on AG Grid's first data render.
 - An empty Library sends no event.
-- The landing page `/` forwards to the Library, and the record carries through that hop. A
-  signed-out visitor who lands on `/` and signs in later has their time on the landing page
-  included in `total_ms`.
-- A cache hit (no request this load) sends `cache: hit` and no `request_ms`.
+- The landing page `/` forwards to the Library, and the record carries through that hop when
+  the landing load began one (no Library list was mounted). A signed-out visitor who lands on
+  `/` and signs in later has their time on the landing page included in `total_ms`.
+- A `cache: hit` with no `request_ms` means no request of its own was timed for this load: the
+  data was already cached, or a request started earlier was still in flight when the list was drawn.
 - Turning the setting on in production is the owner's decision after the code is merged. It
   ships off.
 
 **Build check:** `pnpm run check:rum-build` (in `frontend/`) builds twice with Faro configured
 (`VITE_FARO_URL` set in both): once with the flag on, which must contain the event name, and
-once with the flag unset, which must not. The two builds differ only in the flag, which is the
-deployed state after merge. They go into scratch directories, and `build/` is not touched. The
+once with the flag unset, which must not. Both builds have Faro configured, and they differ only
+in the flag. The flag-unset build is the one that matches what deploys after merge. They go into
+scratch directories, and `build/` is not touched. The
 unset build runs last, so `.svelte-kit/` is left holding a normal build's server output. CI runs
 the absent check on its normal build (`node scripts/check-rum-build.mjs build --expect absent`).
