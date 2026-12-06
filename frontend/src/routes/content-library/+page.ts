@@ -7,7 +7,7 @@ import { savedLayoutFor } from '#lib/queries/content/libraryListQuery.js';
 import { prefetchLibraryList } from '#lib/queries/content/prefetchLibraryList.js';
 import { parseGridParams } from '#lib/utils/gridUrlState.js';
 import { beginLibraryLoad } from '#lib/rum/libraryListTiming.js';
-import { isLibraryListMounted } from '#lib/rum/libraryListMounted.js';
+import { isLibraryListMounted, takeLibraryLoadCarry } from '#lib/rum/libraryListLoadState.js';
 
 // Start the Library list when the route loads, in parallel with Clerk. The root layout renders
 // nothing until ClerkLoaded, so ContentLibrary's own query could not start until Clerk finished.
@@ -18,7 +18,11 @@ import { isLibraryListMounted } from '#lib/rum/libraryListMounted.js';
 // so only a load that starts with no list mounted begins a timing record; the rest send nothing.
 // Begins before the prefetch: a request timed after this is a miss, not a cache hit.
 export const load: PageLoad = ({ url }) => {
-	if (__RUM_TIMING_LIBRARY_LIST__ && !isLibraryListMounted()) beginLibraryLoad(performance.now());
+	// A load that continues the landing page's record (carried over its hop) begins nothing, and
+	// consumes the carry so the next visit starts its own record.
+	if (__RUM_TIMING_LIBRARY_LIST__ && !isLibraryListMounted() && !takeLibraryLoadCarry()) {
+		beginLibraryLoad(performance.now());
+	}
 	if (!browser || DEMO_MODE) return;
 	const params = parseGridParams(url.searchParams);
 	void prefetchLibraryList(queryClient, libraryListRequest(params, null, savedLayoutFor(params)));

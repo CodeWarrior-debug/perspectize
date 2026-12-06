@@ -1,6 +1,6 @@
 import { onDestroy } from 'svelte';
 import { noteLibraryMounted, reportLibraryDrawn } from '#lib/rum/libraryListTiming.js';
-import { setLibraryListMounted } from '#lib/rum/libraryListMounted.js';
+import { setLibraryListMounted } from '#lib/rum/libraryListLoadState.js';
 
 /**
  * Sends the Library list's timing once its rows are on screen. Call from the component's init,

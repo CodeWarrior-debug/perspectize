@@ -9,11 +9,16 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { LIBRARY_PATH } from '#lib/utils/contentLinks.js';
+	import { carryLibraryLoadToLibrary } from '#lib/rum/libraryListLoadState.js';
 
 	// The root layout renders this page only for signed-in visitors (guests see GuestLanding at `/`),
 	// so this sends just them on to the Library. Query and hash carry over, so old Activity links
 	// such as `/?open=<id>` or a filtered `/?f.type=movie` still land on the same view.
-	const toLibrary = () => void goto(`${LIBRARY_PATH}${page.url.search}${page.url.hash}`, { replace: true });
+	// The timing record `/` began carries over this hop, so the Library's load continues it.
+	const toLibrary = () => {
+		if (__RUM_TIMING_LIBRARY_LIST__) carryLibraryLoadToLibrary();
+		void goto(`${LIBRARY_PATH}${page.url.search}${page.url.hash}`, { replace: true });
+	};
 
 	// onMount covers the first visit: the layout mounts this page behind the Clerk gate, after the
 	// first navigation has finished, so afterNavigate gets no call on mount.
