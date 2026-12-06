@@ -180,15 +180,17 @@ The list rows no longer hold every field. Each place that reused a list row as i
 
 The PR records before and after figures from a local run, signed in as the agent test user:
 
-| View | Response bytes | Time to first rows | Requests on load |
+| View | Response bytes (before → after) | Time to first rows, median (before → after) | Requests on load (before → after) |
 | --- | --- | --- | --- |
-| Library, YouTube, default columns | before 106,754 | | |
-| Library, Book, default columns | | | |
-| Library, no filter, default columns | | | |
-| Plan, default columns | | | |
-| Library, YouTube, phone width (card list) | | | |
-| Plan, phone width | | | |
-| Library, add one column (chooser commit) | n/a before (0 requests) | time until the new cells fill | |
+| Library, YouTube, default columns | 107,336 → 43,954 (−59%) | 421 → 438 ms (+4%); first 5-run pass 467 ms | 3 → 3 |
+| Library, Book, default columns | 18,539 → 17,619 (−5%) | 427 → 449 ms (+5%) | 3 → 3 |
+| Library, no filter, default columns | 107,336 → 43,954 (−59%) | 430 → 441 ms (+3%) | 3 → 3 |
+| Plan, default columns | 2,114 → 1,866 (−12%) | 564 → 591 ms (+5%); first 5-run pass 729 ms | 6 → 6 |
+| Library, YouTube, phone width (card list) | 107,336 → 43,954 (−59%) | 404 → 436 ms (+8%) | 3 → 3 |
+| Plan, phone width | 2,114 → 1,866 (−12%) | 551 → 567 ms (+3%) | 6 → 6 |
+| Library, add one column (chooser commit) | 0 requests before (all fields already loaded) | not timed; cells fill on the one request | 0 → 1 |
+
+Recorded 2026-12-05, verification slot 1, agent test user. Before: `origin/main` (see the plan's baseline doc). After: five runs per view; the two views over the limit on that pass (Library YouTube 467 ms, Plan 729 ms) were re-measured with nine runs, and the nine-run medians are shown. Plan's baseline runs alone ranged 525–666 ms. The YouTube and no-filter rows have the same bytes because the URL type filter reaches the first request inconsistently (a separate, older issue).
 
 Expected: load bytes fall sharply in every view; adding a column costs one request where it cost none before, and that's the accepted trade.
 
