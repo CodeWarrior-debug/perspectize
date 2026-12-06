@@ -1,7 +1,7 @@
 import type { GridApi } from '@ag-grid-community/core';
 import { toast } from 'svelte-sonner';
 import type { ContentItem } from '#lib/queries/content/index.js';
-import type { ChooserCommit } from '#lib/utils/columnChooserDraft.js';
+import { sameFlags, type ChooserCommit } from '#lib/utils/columnChooserDraft.js';
 import { loadChartFlags } from '#lib/utils/columnChartSettings.js';
 import { COLUMN_VIEW_LABEL, clearLayout, loadLayout, saveLayout, type ColumnLayout } from '#lib/utils/columnLayouts.js';
 import type { ColumnView } from '#lib/utils/grid-config.js';
@@ -24,12 +24,6 @@ export function applyLayout(api: GridApi, layout: ColumnLayout) {
 /** Only the colIds in `allowed`. */
 function pick(layout: ColumnLayout, allowed: readonly string[]): ColumnLayout {
 	return Object.fromEntries(allowed.map((colId) => [colId, layout[colId] ?? false]));
-}
-
-/** Same on/off for every key of either map (a missing key reads as off). */
-function sameFlags(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
-	const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-	return [...keys].every((k) => (a[k] ?? false) === (b[k] ?? false));
 }
 
 /**

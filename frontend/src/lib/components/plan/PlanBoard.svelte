@@ -12,6 +12,7 @@
 	import { useUserTodos } from '#lib/queries/userTodos/useUserTodos.js';
 	import { usePrefetchUserTodo, useUserTodo } from '#lib/queries/userTodos/useUserTodo.js';
 	import { createRowHoverPrefetch } from '#lib/utils/rowHoverPrefetch.js';
+	import { useCardMode } from '#lib/utils/responsive.svelte.js';
 	import { useUserTodoLists } from '#lib/queries/userTodos/useUserTodoLists.js';
 	import { useReorderUserTodoList } from '#lib/queries/userTodos/useReorderUserTodoList.js';
 	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
@@ -33,6 +34,8 @@
 	let userSort = $state<{ sortBy: UserTodoSortBy; sortOrder: 'ASC' | 'DESC' } | null>(null);
 	const listMode = $derived(selection.kind === 'list');
 	const chooser = createPlanColumnChooser();
+	// The card list (below 860px) shows fixed fields, so it offers no column chooser (as the Library).
+	const card = useCardMode();
 
 	const todosQuery = useUserTodos(
 		() => ({
@@ -143,10 +146,12 @@
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<h1 class="text-2xl font-semibold tracking-tight">Plan</h1>
 		<div class="flex items-center gap-2">
-			<Button type="button" variant="outline" onclick={() => (chooser.open = true)}>
-				<SlidersHorizontalIcon class="size-4" />
-				Columns
-			</Button>
+			{#if !card.current}
+				<Button type="button" variant="outline" onclick={() => (chooser.open = true)}>
+					<SlidersHorizontalIcon class="size-4" />
+					Columns
+				</Button>
+			{/if}
 			<Button type="button" onclick={openCreate}>Add Todo</Button>
 		</div>
 	</div>

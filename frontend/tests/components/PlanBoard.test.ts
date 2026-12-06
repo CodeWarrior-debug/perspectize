@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
 	fullTodos: new Map<string, unknown>(),
 	/** Ids whose USER_TODO_BY_ID fetch failed. */
 	failingTodos: new Set<string>(),
+	/** Ids whose USER_TODO_BY_ID fetch is running (a retry after a failure). */
+	fetchingTodos: new Set<string>(),
 	/** The todo id PlanBoard asked useUserTodo for. */
 	editId: null as null | (() => string | null),
 	prefetchTodo: vi.fn(),
@@ -113,7 +115,10 @@ vi.mock('#lib/queries/userTodos/useUserTodo.js', () => ({
 				const current = id();
 				return current !== null && mocks.failingTodos.has(current);
 			},
-			isFetching: false,
+			get isFetching() {
+				const current = id();
+				return current !== null && mocks.fetchingTodos.has(current);
+			},
 		};
 	}),
 	usePrefetchUserTodo: vi.fn(() => mocks.prefetchTodo),
@@ -192,6 +197,7 @@ beforeEach(() => {
 	// Reactive, so a todo that arrives (or fails) after the click re-renders the board.
 	mocks.fullTodos = new SvelteMap();
 	mocks.failingTodos = new SvelteSet();
+	mocks.fetchingTodos = new SvelteSet();
 	localStorage.clear();
 	vi.mocked(toast.error).mockClear();
 	mocks.editId = null;
@@ -436,6 +442,23 @@ describe('PlanBoard: Edit Todo opens from the full todo, not the list row', () =
 		expect(toast.error).toHaveBeenCalledOnce();
 	});
 
+	it('an error while a retry is already fetching shows no toast and keeps waiting', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		mocks.failingTodos.add(FULL.id);
+		mocks.fetchingTodos.add(FULL.id);
+		clickCell('status', slimRow(), null);
+
+		await new Promise((r) => setTimeout(r, 20));
+		expect(toast.error).not.toHaveBeenCalled();
+		expect(mocks.editId?.()).toBe('5');
+
+		// The retry succeeds: the dialog opens, so its state was kept.
+		mocks.failingTodos.delete(FULL.id);
+		mocks.fetchingTodos.delete(FULL.id);
+		mocks.fullTodos.set(FULL.id, FULL);
+		expect(await screen.findByRole('heading', { name: 'Edit Todo' })).toBeInTheDocument();
+	});
+
 	it('a failed background refetch leaves an open form alone', async () => {
 		render(PlanBoard, { props: { userId: USER_ID } });
 		clickCell('status', slimRow(), FULL);
@@ -513,6 +536,23 @@ describe('PlanBoard: the Columns chooser', () => {
 			comments: false,
 		});
 		expect(mocks.layoutVersion?.()).toBe(1);
+	});
+
+	it('is not offered in the card list (below 860px); the tests above find it with the grid', () => {
+		const original = window.matchMedia;
+		try {
+			window.matchMedia = ((query: string) =>
+				({
+					matches: /max-width/.test(query),
+					media: query,
+					addEventListener: vi.fn(),
+					removeEventListener: vi.fn(),
+				}) as unknown as MediaQueryList) as typeof window.matchMedia;
+			render(PlanBoard, { props: { userId: USER_ID } });
+			expect(screen.queryByRole('button', { name: 'Columns' })).toBeNull();
+		} finally {
+			window.matchMedia = original;
+		}
 	});
 
 	it('closing with no change saves nothing', async () => {

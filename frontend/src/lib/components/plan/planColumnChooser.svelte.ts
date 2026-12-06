@@ -1,16 +1,10 @@
-import type { ChooserCommit } from '#lib/utils/columnChooserDraft.js';
+import { sameFlags, type ChooserCommit } from '#lib/utils/columnChooserDraft.js';
 import type { ColumnLayout } from '#lib/utils/columnLayouts.js';
 import { PLAN_COLUMNS, planChosenColIds, type PlanColId } from '#lib/utils/plan-grid-config.js';
 import { clearPlanLayout, defaultPlanLayout, loadPlanLayout, savePlanLayout } from '#lib/utils/planColumnLayouts.js';
 
 /** The columns the chooser offers: every one but the pinned Action and Item. */
 const OFFERED = PLAN_COLUMNS.filter((c) => c.picker === 'data');
-
-/** Same on/off for every key of either map (a missing key reads as off). */
-function sameFlags(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
-	const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-	return [...keys].every((k) => (a[k] ?? false) === (b[k] ?? false));
-}
 
 /**
  * The Plan's column chooser. One saved layout for the Plan (planColumnLayouts.ts). The chooser edits

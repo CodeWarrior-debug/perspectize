@@ -32,7 +32,7 @@ export function resetDraft(d: ChooserDraft, defaults: Record<string, boolean>): 
 }
 
 /** Same on/off for every key of either map (a missing key reads as off). */
-function sameFlags(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
+export function sameFlags(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
 	const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
 	for (const k of keys) if ((a[k] ?? false) !== (b[k] ?? false)) return false;
 	return true;
