@@ -281,9 +281,25 @@ describe('timing wiring, flag on', () => {
 
 		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
 		expect(begin).toHaveBeenCalledTimes(1); // the landing page's record
-		state.carryLibraryLoadToLibrary(); // the landing page does this just before its goto
+		if (state.takeLandingBegan()) state.carryLibraryLoadToLibrary(); // the landing page's hop, as in +page.svelte
 		library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
 		expect(begin).toHaveBeenCalledTimes(1); // the Library continues that record
+	});
+
+	it('the header logo path (Library, then /, then Library) begins a record on the Library load', async () => {
+		const landing = await import('../../src/routes/+page');
+		const library = await import('../../src/routes/content-library/+page');
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const state = await import('#lib/rum/libraryListLoadState.js');
+		const begin = vi.mocked(timing.beginLibraryLoad);
+
+		state.setLibraryListMounted(true); // the user is on the Library
+		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never); // the logo links to /, which skips its begin
+		if (state.takeLandingBegan()) state.carryLibraryLoadToLibrary(); // the landing page's hop: no record began, so no carry
+		state.setLibraryListMounted(false); // the Library unmounts when / renders
+		begin.mockClear();
+		library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
+		expect(begin).toHaveBeenCalledTimes(1); // the Library's load starts the record the logo path used to lose
 	});
 
 	it('a Library load with no carry still begins a record', async () => {
@@ -302,7 +318,7 @@ describe('timing wiring, flag on', () => {
 		const visit = () => library.load({ url: new URL('http://localhost/content-library?mode=loaded') } as never);
 
 		landing.load({ url: new URL('http://localhost/?mode=loaded') } as never);
-		state.carryLibraryLoadToLibrary();
+		if (state.takeLandingBegan()) state.carryLibraryLoadToLibrary();
 		visit(); // consumes the carry
 		expect(begin).toHaveBeenCalledTimes(1);
 		visit(); // no carry left
