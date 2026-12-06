@@ -134,6 +134,20 @@ describe('reportLibraryDrawn: timings', () => {
 		expect(context).toEqual({ source: 'component', cache: 'hit', view: 'cards' });
 	});
 
+	it('reports a request still in flight at draw as a hit, with no request_ms', async () => {
+		beginLibraryLoad(0);
+		now = 10;
+		const inFlight = controlledRequest(KEY, 'component');
+		now = 150;
+		noteLibraryMounted();
+		now = 190;
+		reportLibraryDrawn({ key: KEY, view: 'cards', rows: 25 });
+		const { values, context } = sent();
+		expect(values).toEqual({ render_ms: 40, total_ms: 190, rows: 25 });
+		expect(context).toEqual({ source: 'component', cache: 'hit', view: 'cards' });
+		await inFlight.finish(200);
+	});
+
 	it('clamps a negative span to 0 when the clocks cross, never NaN', async () => {
 		beginLibraryLoad(0);
 		now = 10;
@@ -205,10 +219,14 @@ describe('timeListRequest', () => {
 	});
 
 	it('runs untracked before any beginLibraryLoad, so nothing is reported', async () => {
+		// A fresh module, so no record left by an earlier test exists: this exercises the "no record yet" branch.
+		vi.resetModules();
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const telemetry = await import('#lib/telemetry.js');
 		now = 10;
-		await expect(listRequest(KEY, 'prefetch', 110)).resolves.toBe('rows');
-		reportLibraryDrawn({ key: KEY, view: 'cards', rows: 1 });
-		expect(vi.mocked(pushMeasurement)).not.toHaveBeenCalled();
+		await expect(timing.timeListRequest(KEY, 'prefetch', async () => 'rows')).resolves.toBe('rows');
+		timing.reportLibraryDrawn({ key: KEY, view: 'cards', rows: 1 });
+		expect(telemetry.pushMeasurement).not.toHaveBeenCalled();
 	});
 });
 
@@ -312,9 +330,13 @@ describe('reportLibraryDrawn: once per load', () => {
 		expect(vi.mocked(pushMeasurement).mock.calls[1][1].total_ms).toBe(100);
 	});
 
-	it('sends nothing before any beginLibraryLoad', () => {
-		reportLibraryDrawn({ key: KEY, view: 'cards', rows: 25 });
-		expect(vi.mocked(pushMeasurement)).not.toHaveBeenCalled();
+	it('sends nothing before any beginLibraryLoad', async () => {
+		// A fresh module, so no record left by an earlier test exists: this exercises the "no record yet" branch.
+		vi.resetModules();
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const telemetry = await import('#lib/telemetry.js');
+		timing.reportLibraryDrawn({ key: KEY, view: 'cards', rows: 25 });
+		expect(telemetry.pushMeasurement).not.toHaveBeenCalled();
 	});
 });
 
@@ -324,6 +346,7 @@ describe('reportLibraryDrawn: failure isolation', () => {
 		beginLibraryLoad(0);
 		now = 190;
 		expect(() => reportLibraryDrawn({ key: KEY, view: 'cards', rows: 25 })).not.toThrow();
+		expect(vi.mocked(pushMeasurement)).toHaveBeenCalledTimes(1);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
 
@@ -334,5 +357,42 @@ describe('reportLibraryDrawn: failure isolation', () => {
 		beginLibraryLoad(0);
 		now = 190;
 		expect(() => reportLibraryDrawn({ key: KEY, view: 'cards', rows: 25 })).not.toThrow();
+		expect(vi.mocked(pushMeasurement)).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('reportLibraryDrawn: size lookup with an endpoint that normalises', () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.resetModules();
+	});
+
+	it('finds the sizes when the endpoint has an uppercase host and an explicit default port', async () => {
+		// graphql-request sends the URL after new URL(), so the resource entry carries the normal form.
+		vi.stubEnv('VITE_GRAPHQL_URL', 'HTTPS://API.Perspectize.test:443/graphql');
+		vi.resetModules();
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const telemetry = await import('#lib/telemetry.js');
+		const key = timing.listKey(['ContentLibrary', { search: '' }]);
+		setResourceEntries([
+			{
+				name: 'https://api.perspectize.test/graphql?op=ListContent',
+				startTime: 10,
+				encodedBodySize: 43000,
+				decodedBodySize: 106000,
+			} as PerformanceResourceTiming,
+		]);
+		timing.beginLibraryLoad(0);
+		now = 10;
+		await timing.timeListRequest(key, 'prefetch', async () => {
+			now = 110;
+			return 'rows';
+		});
+		now = 190;
+		timing.reportLibraryDrawn({ key, view: 'cards', rows: 25 });
+		expect(vi.mocked(telemetry.pushMeasurement).mock.calls[0][1]).toMatchObject({
+			encoded_bytes: 43000,
+			decoded_bytes: 106000,
+		});
 	});
 });

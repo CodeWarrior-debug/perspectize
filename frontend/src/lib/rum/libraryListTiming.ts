@@ -86,7 +86,9 @@ interface TransferSizes {
  */
 function listTransferSizes(requestStart: number): TransferSizes {
 	if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') return {};
-	const name = tagUrl(GRAPHQL_ENDPOINT, LIBRARY_LIST_OPERATION);
+	// graphql-request sends the URL after new URL(), so compare against that normal form, which also
+	// matches a relative endpoint once resolved against the page.
+	const name = new URL(tagUrl(GRAPHQL_ENDPOINT, LIBRARY_LIST_OPERATION), location.href).href;
 	let latest: PerformanceResourceTiming | undefined;
 	for (const entry of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
 		if (entry.name !== name || entry.startTime < requestStart) continue;
