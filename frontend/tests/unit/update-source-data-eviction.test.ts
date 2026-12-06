@@ -65,20 +65,20 @@ describe('useUpdateSourceData onSuccess cache eviction', () => {
 		useUpdateSourceData();
 	});
 
-	it('does not throw when the claims list is cached as a bare array', () => {
-		expect(() => captured.onSuccess({ updateContentSourceData: refreshed })).not.toThrow();
+	it('does not throw when the claims list is cached as a bare array', async () => {
+		await expect(captured.onSuccess({ updateContentSourceData: refreshed })).resolves.toBeUndefined();
 		expect(client.getQueryData(claims)).toEqual([{ id: 'c1' }]);
 	});
 
-	it('merges the refreshed row into the library list and keeps fields the mutation does not select', () => {
-		captured.onSuccess({ updateContentSourceData: refreshed });
+	it('merges the refreshed row into the library list and keeps fields the mutation does not select', async () => {
+		await captured.onSuccess({ updateContentSourceData: refreshed });
 
 		expect(libraryItems()).toEqual([{ ...existingRow, ...refreshed }, otherRow]);
 		expect((client.getQueryData(libraryList) as any).content.totalCount).toBe(2);
 	});
 
-	it('leaves the claims list and the picker keys untouched in data, and marks them stale', () => {
-		captured.onSuccess({ updateContentSourceData: refreshed });
+	it('leaves the claims list and the picker keys untouched in data, and marks them stale', async () => {
+		await captured.onSuccess({ updateContentSourceData: refreshed });
 
 		expect(client.getQueryData(claims)).toEqual([{ id: 'c1' }]);
 		expect(client.getQueryData(itemPicker)).toEqual({ content: { items: [existingRow] } });
@@ -89,10 +89,29 @@ describe('useUpdateSourceData onSuccess cache eviction', () => {
 		});
 	});
 
-	it('leaves the detail key untouched in data and not invalidated', () => {
-		captured.onSuccess({ updateContentSourceData: refreshed });
+	it('leaves the detail key untouched in data and not invalidated', async () => {
+		await captured.onSuccess({ updateContentSourceData: refreshed });
 
 		expect(client.getQueryData(detail)).toEqual({ id: '1' });
 		expect(invalidationOutcome(client, [detail]).untouched).toEqual([detail]);
+	});
+
+	it('merges into the cached details row, so an open modal shows the new counts and updatedAt', async () => {
+		const row = queryKeys.content.row('1');
+		const otherRowKey = queryKeys.content.row('2');
+		const cachedRow = { id: '1', name: 'Old title', viewCount: 5, updatedAt: '2026-01-01T12:00:00Z', response: 'kept' };
+		seed(client, row, { contentByID: cachedRow });
+		seed(client, otherRowKey, { contentByID: { id: '2', name: 'Other' } });
+		const update = { id: '1', name: 'Refreshed title', viewCount: 9, updatedAt: '2026-12-05T12:00:00Z' };
+
+		await captured.onSuccess({ updateContentSourceData: update });
+
+		expect(client.getQueryData(row)).toEqual({ contentByID: { ...cachedRow, ...update } });
+		expect(client.getQueryData(otherRowKey)).toEqual({ contentByID: { id: '2', name: 'Other' } });
+	});
+
+	it('does not create a details row that was never fetched', async () => {
+		await captured.onSuccess({ updateContentSourceData: refreshed });
+		expect(client.getQueryData(queryKeys.content.row('1'))).toBeUndefined();
 	});
 });

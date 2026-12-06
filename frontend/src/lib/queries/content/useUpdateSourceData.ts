@@ -4,6 +4,7 @@ import { graphqlRequest } from '../client';
 import { UPDATE_CONTENT_SOURCE_DATA, type UpdateContentSourceDataResponse, type ContentResponse } from './index';
 import { queryKeys } from '../keys';
 import { isLibraryListKey } from './contentCreatedEviction';
+import { mergeIntoContentRow } from './useContentDetails';
 
 export function useUpdateSourceData() {
 	const queryClient = useQueryClient();
@@ -14,14 +15,14 @@ export function useUpdateSourceData() {
 				contentId: Number(contentId),
 			});
 		},
-		onSuccess: (data: UpdateContentSourceDataResponse) => {
+		onSuccess: async (data: UpdateContentSourceDataResponse) => {
 			const updated = data?.updateContentSourceData;
 			if (!updated) return;
 
 			toast.success(`Updated: ${updated.name}`);
 
 			// Patch just this one item in cached library lists. The mutation selects a
-			// subset of LIST_CONTENT's fields, so merge rather than replace: list-only
+			// subset of a Library row's fields, so merge rather than replace: list-only
 			// fields (primaryCategory, displayTitle, addedByUserID, ...) stay on the row.
 			// Claims and the pickers cache other shapes under the same prefix, so the
 			// predicate skips them; they are only marked stale below.
@@ -37,6 +38,9 @@ export function useUpdateSourceData() {
 					};
 				},
 			);
+
+			// The details modal reads the full row; its cooldown runs from the row's updatedAt.
+			await mergeIntoContentRow(queryClient, updated);
 
 			// Mark stale for eventual consistency
 			queryClient.invalidateQueries({

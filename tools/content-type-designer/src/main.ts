@@ -4,6 +4,8 @@ import {
   MUSEUM_TYPES,
   TMDB_TYPES,
   TYPES,
+  columnWideFields,
+  fieldSource,
   type Applicability,
   type ColumnDef,
   type DiscoverDecision,
@@ -280,7 +282,14 @@ function renderColumnRow(col: ColumnDef): HTMLElement {
   const on = el('input', { type: 'checkbox', checked: current !== null });
   on.addEventListener('change', () => {
     state.decisions[col.id] = on.checked
-      ? { label: col.generic, applicability: 'typical', source: 'user', path: `response->>'${col.id}'`, defaultVisible: true }
+      ? {
+          label: col.generic,
+          applicability: 'typical',
+          source: 'user',
+          path: `response->>'${col.id}'`,
+          defaultVisible: true,
+          graphqlFields: columnWideFields(col.id)
+        }
       : null;
     if (!on.checked) delete state.decisions[col.id];
     save();
@@ -312,6 +321,24 @@ function renderColumnRow(col: ColumnDef): HTMLElement {
       'Cell appearance',
       input(b.appearance ?? '', (v) => (b.appearance = v || undefined), 'font, icon, subtitle, alignment, sort comparator…'),
       'How the cell renders for this type — carried into the spec.'
+    ),
+    field(
+      'GraphQL fields',
+      input(
+        (b.graphqlFields ?? []).join(', '),
+        (v) => {
+          const fields = v.split(',').map((f) => f.trim()).filter(Boolean);
+          b.graphqlFields = fields.length ? fields : undefined;
+        },
+        'movie, publishedAt…'
+      ),
+      `Fields on Content the column's data fragment selects (comma-separated). ${
+        fieldSource(b.graphqlFields) === 'base'
+          ? 'All in the Library base: no fragment needed.'
+          : fieldSource(b.graphqlFields) === 'own fragment'
+            ? 'Needs its own data fragment.'
+            : 'Empty = undecided.'
+      }`
     )
   ]);
 

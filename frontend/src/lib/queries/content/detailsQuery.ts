@@ -1,6 +1,6 @@
 import { gql } from 'graphql-request';
 
-// Same fields as a LIST_CONTENT row, so the details modal can render an item
+// Every field a Library list row can select, so the details modal can render an item
 // that isn't in the currently loaded Activity page (deep link via `?open=<id>`).
 export const GET_CONTENT_DETAILS = gql`
 	query GetContentDetails($id: ID!) {
@@ -30,6 +30,7 @@ export const GET_CONTENT_DETAILS = gql`
 			movie
 			customFields
 			book
+			webPage
 			parentContentID
 			parentContent {
 				id

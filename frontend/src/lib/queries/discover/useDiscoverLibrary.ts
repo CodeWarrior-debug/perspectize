@@ -1,7 +1,7 @@
 import { createQuery } from '@tanstack/svelte-query';
 import { graphqlRequest } from '../client';
 import { queryKeys } from '../keys';
-import { LIST_CONTENT, type ContentResponse } from '../content/index';
+import { DISCOVER_LIBRARY, type DiscoverLibraryResponse } from '../content/index';
 
 /**
  * The viewer's library, used on the Discover page to mark results that are already added.
@@ -9,7 +9,7 @@ import { LIST_CONTENT, type ContentResponse } from '../content/index';
  */
 export function useDiscoverLibrary() {
 	return createQuery(() => ({
-		queryKey: queryKeys.content.lists(),
-		queryFn: () => graphqlRequest<ContentResponse>(LIST_CONTENT, { first: 100, includeTotalCount: false }),
+		queryKey: queryKeys.content.discoverLibrary(),
+		queryFn: () => graphqlRequest<DiscoverLibraryResponse>(DISCOVER_LIBRARY),
 	}));
 }

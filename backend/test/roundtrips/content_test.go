@@ -165,8 +165,10 @@ func TestCategoryUpsertWikipediaURL(t *testing.T) {
 	require.Equal(t, "https://en.wikipedia.org/wiki/B", upsert("https://en.wikipedia.org/wiki/B"), "a new URL replaces it")
 }
 
-// listContentQuery is frontend/src/lib/queries/content/index.ts LIST_CONTENT,
-// copied verbatim (keep in sync) — the home page grid's query.
+// listContentQuery is a copy of the home page grid's ListContent query. The
+// frontend builds that query from the columns in use
+// (frontend/src/lib/queries/content/libraryListQuery.ts); this copy pins one
+// fixed field set of it.
 //
 //go:embed list_content_query.graphql
 var listContentQuery string

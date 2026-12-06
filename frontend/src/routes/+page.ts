@@ -3,6 +3,7 @@ import { browser } from '$app/env';
 import { DEMO_MODE } from '#lib/auth/index.js';
 import { queryClient } from '#lib/queries/client.js';
 import { libraryListRequest } from '#lib/queries/content/index.js';
+import { savedLayoutFor } from '#lib/queries/content/libraryListQuery.js';
 import { prefetchLibraryList } from '#lib/queries/content/prefetchLibraryList.js';
 import { parseGridParams } from '#lib/utils/gridUrlState.js';
 
@@ -11,5 +12,6 @@ import { parseGridParams } from '#lib/utils/gridUrlState.js';
 // who lands on `/`.
 export const load: PageLoad = ({ url }) => {
 	if (!browser || DEMO_MODE) return;
-	void prefetchLibraryList(queryClient, libraryListRequest(parseGridParams(url.searchParams), null));
+	const params = parseGridParams(url.searchParams);
+	void prefetchLibraryList(queryClient, libraryListRequest(params, null, savedLayoutFor(params)));
 };

@@ -19,6 +19,8 @@ export const queryKeys = {
 			after?: string | null;
 			filter?: Record<string, unknown>;
 			mode?: string;
+			/** The list query's field set (BuiltTableQuery.fieldSetKey). Never sent as a variable. */
+			fields: string;
 		}) => [...queryKeys.content.lists(), filters] as const,
 		details: () => [...queryKeys.content.all(), 'detail'] as const,
 		detail: (id: string) => [...queryKeys.content.details(), id] as const,
@@ -53,6 +55,10 @@ export const queryKeys = {
 		// The viewer's own claims (Declare page). Under lists() so any content-list
 		// invalidation (create/update of a claim) also marks it stale.
 		claimList: () => [...queryKeys.content.lists(), 'claims'] as const,
+		// The Discover page's URL → library row map (useDiscoverLibrary). Under lists() so adding
+		// content marks it stale; the string segment keeps it out of isLibraryListKey, so a new
+		// row is never prepended to its narrower rows.
+		discoverLibrary: () => [...queryKeys.content.lists(), 'discover-library'] as const,
 		// How many rows one user added (useOwnedContentCount). Under lists() so adding
 		// content marks it stale.
 		ownedCounts: () => [...queryKeys.content.lists(), 'owned-count'] as const,
@@ -115,12 +121,20 @@ export const queryKeys = {
 	},
 
 	// User todos ("Plan"). `list(filters)` takes the exact variables useUserTodos
-	// sends, so every variable changes the key. `todoLists(userId)` is one
-	// owner's todo lists; `todoListsAll()` is the prefix over every owner.
+	// sends plus the list's field set, so every variable and column set changes the
+	// key. `lookup(args)` is the perspective-save lookup (full todo shape); it sits
+	// under `lists()` so every list invalidation evicts it too. `todoLists(userId)`
+	// is one owner's todo lists; `todoListsAll()` is the prefix over every owner.
 	userTodos: {
 		all: () => [...queryKeys.all, 'userTodos'] as const,
 		lists: () => [...queryKeys.userTodos.all(), 'list'] as const,
-		list: (filters: UserTodosArgs) => [...queryKeys.userTodos.lists(), filters] as const,
+		list: (
+			filters: UserTodosArgs & {
+				/** The list query's field set (BuiltTableQuery.fieldSetKey). Never sent as a variable. */
+				fields: string;
+			},
+		) => [...queryKeys.userTodos.lists(), filters] as const,
+		lookup: (args: UserTodosArgs) => [...queryKeys.userTodos.lists(), 'lookup', args] as const,
 		details: () => [...queryKeys.userTodos.all(), 'detail'] as const,
 		detail: (id: string) => [...queryKeys.userTodos.details(), id] as const,
 		actions: () => [...queryKeys.userTodos.all(), 'actions'] as const,

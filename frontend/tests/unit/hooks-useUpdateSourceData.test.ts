@@ -22,6 +22,9 @@ vi.mock('@tanstack/svelte-query', () => ({
 	useQueryClient: vi.fn(() => ({
 		invalidateQueries: mockInvalidateQueries,
 		setQueriesData: mockSetQueriesData,
+		setQueryData: vi.fn(),
+		getQueryState: vi.fn(),
+		cancelQueries: vi.fn(),
 	})),
 }));
 
@@ -63,7 +66,7 @@ describe('useUpdateSourceData hook', () => {
 	});
 
 	describe('onSuccess cache update callback', () => {
-		it('patches only the matching item in cached list data, keeping fields the mutation does not select', () => {
+		it('patches only the matching item in cached list data, keeping fields the mutation does not select', async () => {
 			const updated = { id: '1', name: 'Refreshed Title' };
 			mockSetQueriesData.mockImplementation((_filter: any, updater: Function) => {
 				const oldData = {
@@ -80,28 +83,28 @@ describe('useUpdateSourceData hook', () => {
 				expect(result.content.items[1]).toEqual({ id: '2', name: 'Untouched' });
 			});
 
-			capturedMutationOptions.onSuccess({ updateContentSourceData: updated });
+			await capturedMutationOptions.onSuccess({ updateContentSourceData: updated });
 			expect(mockSetQueriesData).toHaveBeenCalled();
 			expect(mockInvalidateQueries).toHaveBeenCalled();
 		});
 
-		it('returns undefined when cache has no existing data', () => {
+		it('returns undefined when cache has no existing data', async () => {
 			mockSetQueriesData.mockImplementation((_filter: any, updater: Function) => {
 				const result = updater(undefined);
 				expect(result).toBeUndefined();
 			});
 
-			capturedMutationOptions.onSuccess({ updateContentSourceData: { id: '1', name: 'Video' } });
+			await capturedMutationOptions.onSuccess({ updateContentSourceData: { id: '1', name: 'Video' } });
 		});
 
-		it('shows a success toast with the video name', () => {
+		it('shows a success toast with the video name', async () => {
 			mockSetQueriesData.mockImplementation(() => {});
-			capturedMutationOptions.onSuccess({ updateContentSourceData: { id: '1', name: 'Refreshed Title' } });
+			await capturedMutationOptions.onSuccess({ updateContentSourceData: { id: '1', name: 'Refreshed Title' } });
 			expect(mockToastSuccess).toHaveBeenCalledWith('Updated: Refreshed Title');
 		});
 
-		it('does nothing when the response has no updated item', () => {
-			capturedMutationOptions.onSuccess({ updateContentSourceData: null });
+		it('does nothing when the response has no updated item', async () => {
+			await capturedMutationOptions.onSuccess({ updateContentSourceData: null });
 			expect(mockSetQueriesData).not.toHaveBeenCalled();
 			expect(mockToastSuccess).not.toHaveBeenCalled();
 		});
@@ -135,9 +138,11 @@ describe('UPDATE_CONTENT_SOURCE_DATA selection set', () => {
 	// so a result without them blanks the Book/Movie tiles (including the Open Library
 	// reading-log counts) until the next reload.
 	it('selects the typed payloads list rows carry, so a refreshed row keeps them', async () => {
-		const { UPDATE_CONTENT_SOURCE_DATA, LIST_CONTENT } = await import('#lib/queries/content/index.js');
+		const { UPDATE_CONTENT_SOURCE_DATA } = await import('#lib/queries/content/index.js');
+		const { libraryFragmentsByName } = await import('#lib/utils/libraryColumns/index.js');
+		const listRowFields = [...libraryFragmentsByName().values()].flatMap((f) => f.fields);
 		for (const field of ['book', 'movie']) {
-			expect(LIST_CONTENT).toMatch(new RegExp(`\\n\\s+${field}\\n`));
+			expect(listRowFields).toContain(field);
 			expect(UPDATE_CONTENT_SOURCE_DATA).toMatch(new RegExp(`\\n\\s+${field}\\n`));
 		}
 	});

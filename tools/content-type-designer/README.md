@@ -215,9 +215,20 @@ Two deterministic documents, copyable or downloadable:
    *Undecided surfaces* lists the rows of that guide's "Per-type surface
    checklist" the form cannot answer: the optional profile fields Content
    policy, Duplicate-add feedback, Add Content entry, Mobile card facts and Search fields (empty
-   or "TBD" means undecided), a missing details-view attribution, plus rows no
+   or "TBD" means undecided), a missing details-view attribution, a **Column
+   fields** row for every chosen column with no GraphQL fields, plus rows no
    field covers (computed sort keys, data modes, add-form errors, formatting
    edge values, rollout). Each is a blocker until answered in the spec.
+
+   **Column fields**: each binding carries the GraphQL field(s) on `Content`
+   the app's column reads (`graphqlFields`, editable per column in section 3).
+   The app builds the Library list query from the columns in use, so a column
+   whose fields no fragment selects shows nothing. Section 3 of the spec lists
+   each column's fields, marked *base* when all are in the Library base
+   (`LIBRARY_BASE_FIELDS` in `src/catalog.ts`, which mirrors
+   `frontend/src/lib/utils/libraryColumns/base.ts`) or *own fragment* when the
+   column needs its own `data` fragment. Seeded fields cover the types the app
+   ships (`APP_GRAPHQL_FIELDS`); other seeds' columns stay undecided.
 2. **Column × content type matrix** — every column against every type, marking
    default-visible / available / not applicable. Useful on its own for spotting
    a column that only one type will ever fill.

@@ -6,6 +6,7 @@
  */
 import type { ColDef } from '@ag-grid-community/core';
 import type { ContentItem } from '#lib/queries/content/index.js';
+import type { ColumnFragment } from '#lib/queries/fieldSelection/index.js';
 import type { ColTooltipSpec } from '#lib/utils/tooltipSpec.js';
 import type { ColumnView, ResponsiveTier } from '#lib/utils/grid-config.js';
 import type { ContentFilterInput } from './filterCodec';
@@ -88,6 +89,11 @@ export interface LibraryColumn {
 	unmanaged?: boolean;
 	/** Header component key (the chrome column's perspective header); resolved by the grid builder. */
 	headerComponent?: 'perspective';
+	/**
+	 * The row fields this column reads beyond LIBRARY_BASE (base.ts), as a fragment named
+	 * `LibCol_<colId>` on Content. Absent when the column reads only base fields.
+	 */
+	data?: ColumnFragment;
 }
 
 export type { ColumnView, ResponsiveTier };

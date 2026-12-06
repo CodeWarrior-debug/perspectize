@@ -11,10 +11,12 @@ import { hashKey, QueryObserver, type QueryClient } from '@tanstack/svelte-query
 import { libraryListRequest, type ContentFilterInput } from '#lib/queries/content/index.js';
 import { prefetchLibraryList, isViewerScoped } from '#lib/queries/content/prefetchLibraryList.js';
 import { libraryListQueryOptions } from '#lib/queries/content/useLibraryList.svelte.js';
-import { LIST_CONTENT, type ContentResponse } from '#lib/queries/content/index.js';
+import type { ContentResponse } from '#lib/queries/content/index.js';
 import { graphqlRequest, graphqlRequestAnonymous } from '#lib/queries/client.js';
 import { getAuthToken } from '#lib/auth/index.js';
 import { parseGridParams } from '#lib/utils/gridUrlState.js';
+import { savedLayoutFor } from '#lib/queries/content/libraryListQuery.js';
+import { COLUMN_LAYOUTS_KEY } from '#lib/utils/columnLayouts.js';
 import { makeClient, mountConsumers } from '../helpers/queryBudget';
 
 const env = vi.hoisted(() => ({ demo: false, browser: true }));
@@ -47,10 +49,10 @@ const response: ContentResponse = {
 	},
 } as unknown as ContentResponse;
 
-const request = (qs: string) => libraryListRequest(parseGridParams(new URLSearchParams(qs)), null);
+const request = (qs: string) => libraryListRequest(parseGridParams(new URLSearchParams(qs)), null, null);
 
 /** The options useLibraryList runs the list query with: same key, same variables, authenticated fetch. */
-const consumerOptions = (req: ReturnType<typeof request>) => libraryListQueryOptions(req);
+const consumerOptions = (req: ReturnType<typeof request>) => libraryListQueryOptions(req, client);
 
 let client: QueryClient;
 
@@ -122,6 +124,15 @@ describe('skips', () => {
 		expect(client.getQueryCache().getAll()).toHaveLength(0);
 	});
 
+	it('does nothing when the field set holds a viewer-scoped fragment', async () => {
+		const scoped = { ...request(''), viewerScoped: true };
+
+		expect(isViewerScoped(scoped)).toBe(true);
+		await prefetchLibraryList(client, scoped);
+		expect(requestMock).not.toHaveBeenCalled();
+		expect(client.getQueryCache().getAll()).toHaveLength(0);
+	});
+
 	it('an ordinary Activity request is not viewer-scoped', () => {
 		expect(isViewerScoped(request('mode=all&f.type=movie'))).toBe(false);
 	});
@@ -137,14 +148,14 @@ describe('anonymous fetch', () => {
 	});
 
 	it('for contrast, the authenticated consumer path does send the token', async () => {
-		await graphqlRequest(LIST_CONTENT, {});
+		await graphqlRequest(request('').query, {});
 
 		const headers = requestMock.mock.calls[0][2] as Record<string, string>;
 		expect(headers.Authorization).toBe('Bearer secret-token');
 	});
 
 	it('graphqlRequestAnonymous is exported for the prefetch path', async () => {
-		await graphqlRequestAnonymous(LIST_CONTENT, {});
+		await graphqlRequestAnonymous(request('').query, {});
 		expect(getAuthToken).not.toHaveBeenCalled();
 	});
 });
@@ -178,6 +189,22 @@ describe.each([
 		expect(requestMock).toHaveBeenCalledTimes(1);
 		const variables = requestMock.mock.calls[0][1] as Record<string, unknown>;
 		expect(variables.first).toBe(10); // "All" mode sends the URL page size
+	});
+
+	it('selects the saved column layout’s fields, under the key the page reads', async () => {
+		localStorage.setItem(COLUMN_LAYOUTS_KEY, JSON.stringify({ movie: { channel: true } }));
+		try {
+			const { load } = await importRoute();
+			load({ url: new URL('http://localhost/?mode=all&f.type=movie') } as never);
+
+			expect(requestMock.mock.calls[0][0]).toMatch(/fragment LibCol_channel /);
+			const params = parseGridParams(new URLSearchParams('mode=all&f.type=movie'));
+			const pageKey = libraryListRequest(params, null, savedLayoutFor(params)).queryKey;
+			const { queryClient } = await import('#lib/queries/client.js');
+			await vi.waitFor(() => expect(queryClient.getQueryData(pageKey)).toBeDefined());
+		} finally {
+			localStorage.clear();
+		}
 	});
 
 	it('skips the prefetch in demo mode (no Clerk gate to overlap)', async () => {

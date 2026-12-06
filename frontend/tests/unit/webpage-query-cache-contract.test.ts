@@ -37,8 +37,8 @@ preloadLazy(() => import('#lib/queries/content/useCreateWebPage.js'));
 describe('eviction: useCreateWebPage.onSuccess invalidates content lists only', () => {
 	it('marks every content list stale and leaves details, rows, previews and other domains alone', async () => {
 		const affected = [
-			queryKeys.content.list({ first: 50 }),
-			queryKeys.content.list({ first: 10, search: 'attention' }),
+			queryKeys.content.list({ fields: '', first: 50 }),
+			queryKeys.content.list({ fields: '', first: 10, search: 'attention' }),
 		];
 		const unrelated = [
 			queryKeys.content.detail('3'),

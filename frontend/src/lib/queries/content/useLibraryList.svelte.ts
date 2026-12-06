@@ -1,9 +1,11 @@
-import { createQuery, hashKey, keepPreviousData } from '@tanstack/svelte-query';
+import { createQuery, keepPreviousData, useQueryClient, type QueryClient } from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
 import { graphqlRequest } from '../client';
+import { largerCachedEntry, listArgumentsHash } from '../fieldSelection/index.js';
 import { useUsernames } from '../users/useUsernames.svelte';
-import { LIST_CONTENT, type ContentItem, type ContentResponse } from './index';
+import type { ContentItem, ContentResponse } from './index';
 import { LIBRARY_LIST_STALE_TIME_MS, cursorsAfterPage, libraryListRequest } from './libraryList';
+import { savedLayoutFor } from './libraryListQuery';
 import type { GridParams } from '#lib/utils/gridUrlState.js';
 import { createRowOrderMemory } from '#lib/utils/rowOrder.js';
 
@@ -12,11 +14,17 @@ type LibraryListRequest = ReturnType<typeof libraryListRequest>;
 /**
  * The options the Library list query runs with. The route prefetch (prefetchLibraryList) fills the
  * same key, so a first mount reads its data instead of fetching again.
+ *
+ * A key with no data yet starts from a cached entry of the same list with a larger field set, when
+ * there is one (columns removed): its rows already carry every field this query selects, so no
+ * fetch runs until that data goes stale.
  */
-export function libraryListQueryOptions(request: LibraryListRequest) {
+export function libraryListQueryOptions(request: LibraryListRequest, client: QueryClient) {
 	return {
 		queryKey: request.queryKey,
-		queryFn: () => graphqlRequest<ContentResponse>(LIST_CONTENT, request.variables),
+		queryFn: () => graphqlRequest<ContentResponse>(request.query, request.variables),
+		initialData: () => largerCachedEntry<ContentResponse>(client, request.queryKey)?.data,
+		initialDataUpdatedAt: () => largerCachedEntry<ContentResponse>(client, request.queryKey)?.updatedAt,
 		placeholderData: keepPreviousData,
 		staleTime: LIBRARY_LIST_STALE_TIME_MS,
 	};
@@ -28,19 +36,28 @@ export function libraryListQueryOptions(request: LibraryListRequest) {
  *
  * Owns the cursor stack. Pages are 1-indexed, so `cursors[0]` is null for page 1 and
  * `cursors[n - 1]` is the cursor that fetches page n. Call `resetCursors()` whenever a change
- * sends the list back to page 1 (sort, filter, mode, page size).
+ * sends the list back to page 1 (sort, filter, mode, page size). A column layout change keeps the
+ * page and its cursor; only the field set (and so the key) changes.
+ *
+ * `layoutVersion` must change whenever the view's saved column layout is saved or cleared, so the
+ * list re-reads it and selects the chosen columns' fields.
  *
  * Call during component init (it creates a query and an effect).
  */
-export function useLibraryList(params: () => GridParams) {
+export function useLibraryList(params: () => GridParams, layoutVersion: () => number) {
+	const client = useQueryClient();
 	let cursors = $state<(string | null)[]>([null]);
 	const currentCursor = $derived(cursors[params().page - 1] ?? null);
+	const layout = $derived.by(() => {
+		layoutVersion();
+		return savedLayoutFor(params());
+	});
 
-	// Key and LIST_CONTENT variables come from one builder (libraryList.ts), so the cache key cannot
-	// drift from the request. Captured in the options getter so queryFn sends the variables its key
-	// was built from.
-	const request = $derived(libraryListRequest(params(), currentCursor));
-	const query = createQuery(() => libraryListQueryOptions(request));
+	// Key, query text and variables come from one builder (libraryList.ts), so the cache key cannot
+	// drift from the request. Captured in the options getter so queryFn sends the query and
+	// variables its key was built from.
+	const request = $derived(libraryListRequest(params(), currentCursor, layout));
+	const query = createQuery(() => libraryListQueryOptions(request, client));
 
 	// Advance the cursor stack from the loaded page, not from inside queryFn: a cache hit (the route
 	// prefetch, or a remount inside staleTime) never runs queryFn, so Next would stall on page 1.
@@ -58,11 +75,12 @@ export function useLibraryList(params: () => GridParams) {
 
 	const usernames = useUsernames();
 	// The default server order (updatedAt desc) can put an edited row first on a refetch, so the row
-	// jumps out of view. Keep rows where they were while the list (its query key) stays the same.
+	// jumps out of view. Keep rows where they were while the list stays the same: the same query key
+	// apart from its field set, so showing or hiding a column keeps the order too.
 	const rowOrder = createRowOrderMemory();
 	const rows = $derived(
 		rowOrder.apply(
-			hashKey(request.queryKey),
+			listArgumentsHash(request.queryKey),
 			(query.data?.content.items ?? []).map((item): ContentItem => ({
 				...item,
 				addedByUsername: usernames.byId.get(item.addedByUserID) ?? null,

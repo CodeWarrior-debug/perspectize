@@ -24,8 +24,8 @@ const ALL: UserTodosArgs = {
 };
 
 /** The query object TanStack passes as `previousQuery`: only its key is read. */
-function previousQuery(variables: UserTodosArgs) {
-	return { queryKey: queryKeys.userTodos.list(variables) };
+function previousQuery(variables: UserTodosArgs, fields = 'PlanCol_priority') {
+	return { queryKey: queryKeys.userTodos.list({ ...variables, fields }) };
 }
 
 describe('sortOnlyPlaceholder: which previous page stays on screen', () => {
@@ -47,6 +47,15 @@ describe('sortOnlyPlaceholder: which previous page stays on screen', () => {
 	it('a change of filter to Unlisted gets no placeholder', () => {
 		const unlisted: UserTodosArgs = { ...ALL, filter: { userId: 7, unlisted: true } };
 		expect(sortOnlyPlaceholder(unlisted)(PAGE, previousQuery(ALL))).toBeUndefined();
+	});
+
+	it('a change of columns only (the field set grows) keeps the previous page while the new set loads', () => {
+		expect(sortOnlyPlaceholder(ALL)(PAGE, previousQuery(ALL, ''))).toBe(PAGE);
+	});
+
+	it('a change of filter and columns together gets no placeholder', () => {
+		const list: UserTodosArgs = { ...ALL, filter: { userId: 7, listId: 3 } };
+		expect(sortOnlyPlaceholder(list)(PAGE, previousQuery(ALL, ''))).toBeUndefined();
 	});
 
 	it('the first load (no previous query) gets no placeholder, so the loading state shows', () => {
