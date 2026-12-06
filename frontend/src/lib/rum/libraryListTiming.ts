@@ -12,10 +12,10 @@ import { pushMeasurement } from '#lib/telemetry.js';
  */
 
 /** The GraphQL operation the Library list sends. Its resource entries are matched by this tag. */
-export const LIBRARY_LIST_OPERATION = 'ListContent';
+const LIBRARY_LIST_OPERATION = 'ListContent';
 
 /** The Faro measurement type. Loki queries and the build check look for this exact name. */
-export const LIBRARY_LIST_MEASUREMENT = 'library_list_timing';
+const LIBRARY_LIST_MEASUREMENT = 'library_list_timing';
 
 type Source = 'prefetch' | 'component';
 type View = 'cards' | 'grid';
@@ -99,7 +99,7 @@ function listTransferSizes(requestStart: number): TransferSizes {
 	};
 }
 
-export interface LibraryListTimingInput {
+interface LibraryListTimingInput {
 	startedAt: number;
 	drawnAt: number;
 	/** Undefined when no mount was noted for the load; render_ms is then omitted. */
@@ -125,7 +125,7 @@ function span(from: number, to: number): number | undefined {
  * - render starts at the later of request end and mount (a cache hit has no request end).
  * - a cache hit carries source `component`, the consumer that drew from the cache.
  */
-export function buildLibraryListEvent(input: LibraryListTimingInput): {
+function buildLibraryListEvent(input: LibraryListTimingInput): {
 	values: Record<string, number>;
 	context: Record<string, string>;
 } {
@@ -144,8 +144,9 @@ export function buildLibraryListEvent(input: LibraryListTimingInput): {
 	put('rows', Number.isFinite(input.rows) ? input.rows : undefined);
 
 	const sizes = input.sizes ?? {};
-	put('encoded_bytes', sizes.encodedBytes !== undefined && sizes.encodedBytes > 0 ? sizes.encodedBytes : undefined);
-	put('decoded_bytes', sizes.decodedBytes !== undefined && sizes.decodedBytes > 0 ? sizes.decodedBytes : undefined);
+	// listTransferSizes has already left out a size of 0, so no second check is needed here.
+	put('encoded_bytes', sizes.encodedBytes);
+	put('decoded_bytes', sizes.decodedBytes);
 
 	return {
 		values,

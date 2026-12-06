@@ -2,7 +2,7 @@ import { useSetPrimaryCategory } from '#lib/queries/categories/useSetPrimaryCate
 import type { WikidataSearchResult } from '#lib/queries/categories/index.js';
 
 /** The category a row already has, as the typeahead shows it. */
-export interface LibraryCategory {
+interface LibraryCategory {
 	label: string;
 	wikidataQid: string;
 	wikipediaUrl?: string | null;

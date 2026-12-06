@@ -7,7 +7,7 @@
  * a name without VITE_FARO_URL would only add dead code to the build.
  */
 
-export interface RumTimings {
+interface RumTimings {
 	/** The Library list load timing (`library_list_timing` event). */
 	libraryList: boolean;
 }

@@ -2,6 +2,13 @@ import { onDestroy } from 'svelte';
 import { noteLibraryMounted, reportLibraryDrawn } from '#lib/rum/libraryListTiming.js';
 import { setLibraryListMounted } from '#lib/rum/libraryListLoadState.js';
 
+interface LibraryDrawnReportOptions {
+	key: () => string;
+	cardMode: () => boolean;
+	rows: () => number;
+	loading: () => boolean;
+}
+
 /**
  * Sends the Library list's timing once its rows are on screen. Call from the component's init,
  * behind `__RUM_TIMING_LIBRARY_LIST__`. Creating it also marks the list mounted for the route load.
@@ -12,13 +19,6 @@ import { setLibraryListMounted } from '#lib/rum/libraryListLoadState.js';
  *
  * `reportLibraryDrawn` dedupes, so a re-run of either effect after the report sends nothing.
  */
-export interface LibraryDrawnReportOptions {
-	key: () => string;
-	cardMode: () => boolean;
-	rows: () => number;
-	loading: () => boolean;
-}
-
 export function createLibraryDrawnReport(opts: LibraryDrawnReportOptions): { onFirstDataRendered: () => void } {
 	noteLibraryMounted();
 	setLibraryListMounted(true);
