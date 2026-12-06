@@ -18,13 +18,14 @@
 		buildPlanColumnDefs,
 		editFieldFor,
 		PLAN_COL_IDS,
-		planColumnsForTier,
 		planContentLabel,
 		planListLabel,
 		planPercentLabel,
 		planStatusLabel,
 		planTypeLabel,
+		planVisibleColIds,
 		serverSortFromColumnState,
+		type PlanColId,
 	} from '#lib/utils/plan-grid-config.js';
 	import { addPerspectiveDisabledReason, type TodoFocusField } from '#lib/utils/plan-todo-helpers.js';
 
@@ -35,6 +36,7 @@
 	 */
 	let {
 		rows,
+		chosen,
 		listMode = false,
 		onOpen,
 		onAddPerspective,
@@ -43,6 +45,8 @@
 		onHoverTodo,
 	}: {
 		rows: UserTodoItem[];
+		/** The columns the user's layout shows (planChosenColIds); the tier may still hide some. */
+		chosen: readonly PlanColId[];
 		/** True when one list is selected: rows are in list order and can be dragged. */
 		listMode?: boolean;
 		/** `field`: the clicked cell's form field, for the dialog to focus (none from the card list). */
@@ -112,10 +116,10 @@
 		if (cardMode) grid.detach();
 	});
 
-	// Column visibility follows the responsive tier. Re-applied on every grid ready,
-	// since a remounted grid starts from the column defs' own hide flags.
+	// Column visibility: the responsive tier's columns that the layout also chooses. Re-applied on
+	// every grid ready, since a remounted grid starts from the column defs' own hide flags.
 	$effect(() => {
-		const shown = new Set(planColumnsForTier(tier));
+		const shown = new Set(planVisibleColIds(tier, chosen));
 		if (!grid.ready) return;
 		// A frame later: column APIs throw when called straight from grid ready (see gridHandle).
 		return grid.afterFrame((api) => {

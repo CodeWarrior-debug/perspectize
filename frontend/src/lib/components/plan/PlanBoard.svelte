@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/shadcn/index.js';
+	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import LazyLoadError from '#lib/components/LazyLoadError.svelte';
+	import ColumnPickerDialog from '#lib/components/ColumnPickerDialog.svelte';
+	import { createPlanColumnChooser } from '#lib/components/plan/planColumnChooser.svelte.js';
 	import PlanTable from '#lib/components/plan/PlanTable.svelte';
 	import ListSwitcher from '#lib/components/plan/ListSwitcher.svelte';
 	import TodoDialog from '#lib/components/plan/TodoDialog.svelte';
@@ -29,6 +32,7 @@
 	let selection = $state<ListSelection>({ kind: 'all' });
 	let userSort = $state<{ sortBy: UserTodoSortBy; sortOrder: 'ASC' | 'DESC' } | null>(null);
 	const listMode = $derived(selection.kind === 'list');
+	const chooser = createPlanColumnChooser();
 
 	const todosQuery = useUserTodos(
 		() => ({
@@ -39,8 +43,8 @@
 			sortOrder: selection.kind === 'list' ? 'ASC' : (userSort?.sortOrder ?? 'DESC'),
 			filter: filterForSelection(userId, selection),
 		}),
-		// The saved column layout never changes while the board is mounted (no chooser yet).
-		() => 0,
+		// Bumps when the chooser saves or clears the layout, so the field set follows it.
+		() => chooser.layoutVersion,
 	);
 
 	const listsQuery = useUserTodoLists(() => userId);
@@ -67,6 +71,17 @@
 	const editQuery = useUserTodo(() => (dialogOpen ? editId : null));
 	const editTodo = $derived(editId === null ? null : (editQuery.data?.userTodoByID ?? null));
 	const rowHover = createRowHoverPrefetch(usePrefetchUserTodo());
+
+	// A failed fetch would leave the dialog "open" with nothing shown, so a click on the same row
+	// would change nothing. Say so and close, so the next click retries. A failed background refetch
+	// of a todo already in the form (editTodo set) leaves the form alone.
+	$effect(() => {
+		if (!dialogOpen || editId === null || editTodo !== null) return;
+		if (!editQuery.isError || editQuery.isFetching) return;
+		toast.error("Couldn't load this item. Try again.");
+		dialogOpen = false;
+		editId = null;
+	});
 
 	function hoverTodo(id: string | null) {
 		if (id === null) rowHover.out();
@@ -127,7 +142,13 @@
 <section class="flex flex-col gap-4">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<h1 class="text-2xl font-semibold tracking-tight">Plan</h1>
-		<Button type="button" onclick={openCreate}>Add Todo</Button>
+		<div class="flex items-center gap-2">
+			<Button type="button" variant="outline" onclick={() => (chooser.open = true)}>
+				<SlidersHorizontalIcon class="size-4" />
+				Columns
+			</Button>
+			<Button type="button" onclick={openCreate}>Add Todo</Button>
+		</div>
 	</div>
 
 	<ListSwitcher {lists} {selection} {userId} onSelect={selectFilter} />
@@ -139,6 +160,7 @@
 	{:else}
 		<PlanTable
 			{rows}
+			chosen={chooser.chosen}
 			{listMode}
 			onOpen={openEdit}
 			onHoverTodo={hoverTodo}
@@ -164,6 +186,12 @@
 		{lists}
 		defaultListId={selection.kind === 'list' ? selection.id : null}
 	/>
+{/if}
+
+<!-- Column chooser: ticks are a draft, committed on close. Mounted only while open, so bits-ui's
+     body scroll-lock never lingers. -->
+{#if chooser.open}
+	<ColumnPickerDialog bind:open={chooser.open} {...chooser.dialogProps} />
 {/if}
 
 <!-- The same details view as Activity, loaded only when "View content" is used. -->

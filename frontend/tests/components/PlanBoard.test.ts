@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { toast } from 'svelte-sonner';
 import PlanBoard from '#lib/components/plan/PlanBoard.svelte';
 import { preloadLazy } from '../helpers/warmUp';
 import type { UserTodoItem, UserTodoListItem, UserTodosArgs } from '#lib/queries/userTodos/index.js';
@@ -7,12 +9,16 @@ import type { UserTodoItem, UserTodoListItem, UserTodosArgs } from '#lib/queries
 const mocks = vi.hoisted(() => ({
 	/** The args getter PlanBoard handed to useUserTodos; re-read after each selection. */
 	todosArgs: null as null | (() => UserTodosArgs),
+	/** The layoutVersion getter PlanBoard handed to useUserTodos. */
+	layoutVersion: null as null | (() => number),
 	/** The props PlanTable handed to the grid (its callbacks are driven by the tests). */
 	gridProps: null as null | { gridOptions: Record<string, (...a: unknown[]) => void> },
 	/** The content id PlanBoard asked useContentDetails for. */
 	detailsId: null as null | (() => string | null),
 	/** What USER_TODO_BY_ID answers per id; an id missing here is still loading. */
 	fullTodos: new Map<string, unknown>(),
+	/** Ids whose USER_TODO_BY_ID fetch failed. */
+	failingTodos: new Set<string>(),
 	/** The todo id PlanBoard asked useUserTodo for. */
 	editId: null as null | (() => string | null),
 	prefetchTodo: vi.fn(),
@@ -35,8 +41,9 @@ vi.mock('svelte-sonner', () => ({
 }));
 
 vi.mock('#lib/queries/userTodos/useUserTodos.js', () => ({
-	useUserTodos: vi.fn((args: () => UserTodosArgs) => {
+	useUserTodos: vi.fn((args: () => UserTodosArgs, layoutVersion: () => number) => {
 		mocks.todosArgs = args;
+		mocks.layoutVersion = layoutVersion;
 		return {
 			data: { userTodos: { items: [], pageInfo: { hasNextPage: false }, totalCount: 0 } },
 			isPending: false,
@@ -100,8 +107,13 @@ vi.mock('#lib/queries/userTodos/useUserTodo.js', () => ({
 			},
 			get isPending() {
 				const current = id();
-				return current !== null && !mocks.fullTodos.has(current);
+				return current !== null && !mocks.fullTodos.has(current) && !mocks.failingTodos.has(current);
 			},
+			get isError() {
+				const current = id();
+				return current !== null && mocks.failingTodos.has(current);
+			},
+			isFetching: false,
 		};
 	}),
 	usePrefetchUserTodo: vi.fn(() => mocks.prefetchTodo),
@@ -177,7 +189,11 @@ preloadLazy(
 const USER_ID = 7;
 
 beforeEach(() => {
-	mocks.fullTodos.clear();
+	// Reactive, so a todo that arrives (or fails) after the click re-renders the board.
+	mocks.fullTodos = new SvelteMap();
+	mocks.failingTodos = new SvelteSet();
+	localStorage.clear();
+	vi.mocked(toast.error).mockClear();
 	mocks.editId = null;
 	mocks.prefetchTodo.mockReset();
 	mocks.updateTodo.mockReset();
@@ -398,6 +414,38 @@ describe('PlanBoard: Edit Todo opens from the full todo, not the list row', () =
 		await Promise.resolve();
 		expect(screen.queryByRole('heading', { name: 'Edit Todo' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+		// And it does show once the full todo arrives, so the absence above was the gate.
+		mocks.fullTodos.set(FULL.id, FULL);
+		expect(await screen.findByRole('heading', { name: 'Edit Todo' })).toBeInTheDocument();
+	});
+
+	it('a failed fetch says so, opens nothing, and a second click on the same row retries', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		mocks.failingTodos.add(FULL.id);
+		clickCell('status', slimRow(), null);
+
+		await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't load this item. Try again."));
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(mocks.editId?.()).toBeNull();
+
+		mocks.failingTodos.delete(FULL.id);
+		clickCell('status', slimRow(), FULL);
+		expect(mocks.editId?.()).toBe('5');
+		expect(await screen.findByRole('heading', { name: 'Edit Todo' })).toBeInTheDocument();
+		expect(toast.error).toHaveBeenCalledOnce();
+	});
+
+	it('a failed background refetch leaves an open form alone', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		clickCell('status', slimRow(), FULL);
+		await screen.findByRole('heading', { name: 'Edit Todo' });
+
+		// TanStack keeps the data on a failed refetch: isError with the todo still there.
+		mocks.failingTodos.add(FULL.id);
+		await new Promise((r) => setTimeout(r, 20));
+		expect(screen.getByRole('heading', { name: 'Edit Todo' })).toBeInTheDocument();
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 
 	it('Add Todo still opens at once, with no todo fetch', async () => {
@@ -432,5 +480,49 @@ describe('PlanBoard: a row hover prefetches the full todo', () => {
 		mocks.gridProps!.gridOptions.onCellMouseOut({});
 		vi.advanceTimersByTime(300);
 		expect(mocks.prefetchTodo).not.toHaveBeenCalled();
+	});
+});
+
+describe('PlanBoard: the Columns chooser', () => {
+	afterEach(async () => {
+		// bits-ui's Dialog schedules a body scroll-lock cleanup after unmount; let it run while `document` exists.
+		cleanup();
+		await new Promise((r) => setTimeout(r, 50));
+	});
+
+	it('offers a Columns button that opens the chooser, with no Action or Item checkbox', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+
+		expect(await screen.findByRole('heading', { name: 'Columns' })).toBeInTheDocument();
+		expect(screen.getByLabelText('Comments')).toBeInTheDocument();
+		expect(screen.queryByLabelText('Action')).toBeNull();
+		expect(screen.queryByLabelText('Item')).toBeNull();
+	});
+
+	it('closing with a change saves the layout and bumps the list query once', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		expect(mocks.layoutVersion?.()).toBe(0);
+		await fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+		await fireEvent.click(await screen.findByLabelText('Comments'));
+		expect(mocks.layoutVersion?.()).toBe(0);
+		await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+		await waitFor(() => expect(screen.queryByRole('heading', { name: 'Columns' })).toBeNull());
+		expect(JSON.parse(localStorage.getItem('perspectize:planColumns:v1') ?? 'null')).toMatchObject({
+			comments: false,
+		});
+		expect(mocks.layoutVersion?.()).toBe(1);
+	});
+
+	it('closing with no change saves nothing', async () => {
+		render(PlanBoard, { props: { userId: USER_ID } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+		await screen.findByLabelText('Comments');
+		await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+		await waitFor(() => expect(screen.queryByRole('heading', { name: 'Columns' })).toBeNull());
+		expect(localStorage.getItem('perspectize:planColumns:v1')).toBeNull();
+		expect(mocks.layoutVersion?.()).toBe(0);
 	});
 });

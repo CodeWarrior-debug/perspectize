@@ -196,6 +196,15 @@ export function planColumnsForTier(tier: ResponsiveTier): PlanColId[] {
 	return PLAN_COLUMNS.filter((c) => TIER_RANK[c.minTier] <= TIER_RANK[tier]).map((c) => c.colId);
 }
 
+/**
+ * The columns the grid shows: those of the tier that are also chosen (planChosenColIds). The tier
+ * hides narrow-screen columns; the chooser hides the rest. Pinned columns are always chosen.
+ */
+export function planVisibleColIds(tier: ResponsiveTier, chosen: readonly PlanColId[]): PlanColId[] {
+	const picked = new Set(chosen);
+	return planColumnsForTier(tier).filter((id) => picked.has(id));
+}
+
 /** Every Plan colId, for toggling visibility at a tier change. */
 export const PLAN_COL_IDS: readonly PlanColId[] = PLAN_COLUMNS.map((c) => c.colId);
 

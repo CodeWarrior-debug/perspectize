@@ -9,9 +9,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page as browserPage } from 'vitest/browser';
 
 import PlanTable from '#lib/components/plan/PlanTable.svelte';
+import { PLAN_COL_IDS } from '#lib/utils/plan-grid-config.js';
 
 const props = (listMode: boolean) => ({
 	rows: [],
+	chosen: PLAN_COL_IDS,
 	listMode,
 	onOpen: () => {},
 	onAddPerspective: () => {},
