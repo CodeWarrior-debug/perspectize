@@ -2187,6 +2187,76 @@
       bindings: Object.fromEntries(TYPES.map((t) => [t.id, b("Content ID", "required", "derived", "id", false)]))
     }
   ];
+  var LIBRARY_BASE_FIELDS = [
+    "id",
+    "name",
+    "addedByUserID",
+    "url",
+    "contentType",
+    "displayTitle",
+    "verseStartID",
+    "verseEndID",
+    "movie",
+    "book",
+    "length",
+    "lengthUnits",
+    "lengthDisplay",
+    "viewCount",
+    "likeCount",
+    "channelTitle",
+    "webPage",
+    "primaryCategory"
+  ];
+  function fieldSource(fields) {
+    if (!fields || fields.length === 0)
+      return void 0;
+    return fields.every((f) => LIBRARY_BASE_FIELDS.includes(f)) ? "base" : "own fragment";
+  }
+  var APP_GRAPHQL_FIELDS = {
+    perspectize: { "*": ["id"] },
+    item: {
+      "*": ["name", "displayTitle", "url", "contentType"],
+      movie: ["name", "displayTitle", "url", "contentType", "movie"],
+      book: ["name", "displayTitle", "url", "contentType", "book"],
+      bible: ["name", "displayTitle", "contentType", "verseStartID", "verseEndID"]
+    },
+    type: { "*": ["contentType"] },
+    series: { movie: ["movie"] },
+    category: { "*": ["primaryCategory"] },
+    genre: { movie: ["movie"] },
+    certification: { movie: ["movie"] },
+    creator: { youtube: ["channelTitle", "channelId"], movie: ["movie"], book: ["book"], article: ["webPage"] },
+    venue: { article: ["webPage"] },
+    length: {
+      youtube: ["length", "lengthUnits", "lengthDisplay"],
+      movie: ["length", "lengthUnits", "lengthDisplay"],
+      book: ["book"],
+      bible: ["length", "lengthUnits", "lengthDisplay"]
+    },
+    date: { youtube: ["publishedAt"], movie: ["movie"], book: ["book"], article: ["webPage"] },
+    audience: { youtube: ["viewCount"], movie: ["movie"] },
+    approval: { movie: ["movie"], book: ["book"] },
+    identifier: { movie: ["movie"], bible: ["verseStartID", "verseEndID"] },
+    tags: { youtube: ["tags"] },
+    description: { youtube: ["description"], movie: ["movie"] },
+    createdAt: { "*": ["createdAt"] },
+    updatedAt: { "*": ["updatedAt"] },
+    id: { "*": ["id"] }
+  };
+  function columnWideFields(colId) {
+    const all = APP_GRAPHQL_FIELDS[colId]?.["*"];
+    return all ? [...all] : void 0;
+  }
+  for (const col of COLUMNS) {
+    const byType = APP_GRAPHQL_FIELDS[col.id];
+    if (!byType)
+      continue;
+    for (const [typeId, binding] of Object.entries(col.bindings)) {
+      const fields = byType[typeId] ?? byType["*"];
+      if (fields)
+        binding.graphqlFields = [...fields];
+    }
+  }
   var GROUP_LABELS = {
     identity: "Identity",
     attribution: "Attribution",
@@ -4594,6 +4664,10 @@
     }
     return { rows, none };
   }
+  function fieldsText(b2) {
+    const where = fieldSource(b2.graphqlFields);
+    return where ? `${b2.graphqlFields.join(", ")} (${where})` : "(undecided)";
+  }
   function undecidedSurfaces(state2) {
     const d = state2.draft;
     const out = [];
@@ -4610,6 +4684,15 @@
       out.push({ surface: "Content policy", question: "Is there an adult / rating gate, and what is the exact rejection message?" });
     if (!layoutOf(state2, d.id).attribution)
       out.push({ surface: "Licensing / attribution", question: "Required attribution text, logo and API terms?" });
+    for (const col of COLUMNS) {
+      const b2 = state2.decisions[col.id];
+      if (b2 && !fieldSource(b2.graphqlFields)) {
+        out.push({
+          surface: `Column fields: ${b2.label || col.generic || col.id}`,
+          question: `Which GraphQL field(s) on Content does the \`${col.id}\` column's fragment select? Base field or its own \`data\` fragment; viewer-scoped?`
+        });
+      }
+    }
     out.push({ surface: "Sort: computed keys", question: "Are computed sort keys scanned so cursor pagination encodes the real value (page 2 must differ from page 1)?" }, { surface: "Data modes", question: "Does the Type filter reach the server in Loaded mode (100-row cap), and does the footer total reflect it?" }, { surface: "Add form: errors and close", question: "Specific error messages per failure, and does the popover close on success?" }, { surface: "Formatting edge values", question: "null, 0, huge ($1T, not $1000B) and tiny (<1%, not 0%) values?" }, { surface: "Rollout", question: "API token per environment, backend before frontend, migration number collisions, indexes, evidence on a throwaway Neon branch with a clip?" });
     return out;
   }
@@ -4688,7 +4771,7 @@
     }
     out.push("## 3. Fields for this type");
     out.push("");
-    out.push(table(["Column", "Label for this type", "Applicability", "Source", "Value path", "Unit", "Storage", "Sortable", "Default on"], chosen.map((col) => {
+    out.push(table(["Column", "Label for this type", "Applicability", "Source", "Value path", "GraphQL fields", "Unit", "Storage", "Sortable", "Default on"], chosen.map((col) => {
       const b2 = state2.decisions[col.id];
       return [
         col.id,
@@ -4696,6 +4779,7 @@
         b2.applicability,
         b2.source,
         b2.path,
+        fieldsText(b2),
         b2.unit ?? "\u2014",
         storageNote(col),
         col.sortable ? YES : NO,
@@ -4863,7 +4947,7 @@
       "Repository: sort rules in `helpers.go`, virtual fields in `gorm_models.go`.",
       ...filt.rows.length ? [
         `Filters (backend): add ${filt.rows.map((r) => r[3]).join("; ")} to \`ContentFilter\` in \`schema.graphql\` and \`domain/pagination.go\`, the repository conditions in \`gorm_content_repository.go\`, and the mapping in \`content.resolvers.go\`; \`make graphql-gen\`.`,
-        `Filters (frontend): \`filterKey\`/\`filterValue\`/\`filterRange\`/\`filterSet\` for ${filt.rows.map((r) => r[0]).join(", ")} in \`grid-config.ts\` COLUMNS, \`gridUrlState.ts\` mapping, \`filterContentRows\` client parity, FilterChips label.`
+        `Filters (frontend): a \`filter\` rule (key, kind, client, server) on the \`LibraryColumn\` for ${filt.rows.map((r) => r[0]).join(", ")} in \`libraryColumns/\`, \`gridUrlState.ts\` mapping, \`filterContentRows\` client parity, FilterChips label.`
       ] : ["Filters: none."],
       ...mixedSorts.length ? [
         ...mixedSorts.some((rc) => rc.col.id === "length") ? [
@@ -4876,7 +4960,7 @@
         `Frontend: in \`ContentLibrary.svelte\`, when the primary sort column mixes units across the loaded rows (${mixedSorts.map((rc) => rc.header || rc.col.generic).join(", ")}), group rows by unit before comparing values. Insert a synthetic divider row per unit into \`sortedRowData\`, rendered via \`isFullWidthRow\` + \`fullWidthCellRenderer\`, and show the dismissible sort note with "Show only <type>" shortcuts.`
       ] : [],
       "Resolver: mutation handler in `schema.resolvers.go`.",
-      "Frontend: types + queries in `src/lib/queries/content.ts`; mutation hook alongside `useAddVideo.ts`.",
+      "Frontend: types + mutation in `src/lib/queries/content/index.ts`; mutation hook alongside `useAddVideo.ts`. Never hand-write a `ListContent` query: the Library list is built from the columns in use.",
       d.urlRequired ? `Frontend: URL validation for ${d.urlPattern} in \`src/lib/utils/\`.` : "Frontend: form validation for the manual fields (no URL rule).",
       ...d.detect && d.detect.hosts.length && d.detect.path ? [
         `Frontend: detection in \`src/lib/utils/detectContentType.ts\` \u2014 add \`{ type: '${d.enumValue}' }\` for hosts ${d.detect.hosts.join(", ")} matching \`${d.detect.path}\`, after the Bible Gateway check and before the "any other URL" fallthrough; add unit cases for each example in the tester.`,
@@ -4885,7 +4969,7 @@
       ...discoverSteps(d),
       `Frontend: \`typeCellRenderer\` icon (${d.icon}) in \`src/lib/utils/formatting.ts\`; Item cell tile (${d.thumbnail}) in \`src/lib/utils/libraryItemCellRenderer.ts\`.`,
       ...d.detailOnly?.length ? [`Frontend: \`ContentDetailsModal.svelte\` \u2014 a ${d.label} branch with the bound fields as tiles and ${d.detailOnly.map((f) => f.label).join(", ")} in a details list.`] : [],
-      `Frontend: column defs + tooltips in \`library/columns.ts\` per section 5, with the alias swap from the per-type header table.`,
+      `Frontend: one \`LibraryColumn\` per column in \`src/lib/utils/libraryColumns/\` per section 5, with the alias swap from the per-type header table. Each column whose GraphQL fields (section 3) are not all in \`LIBRARY_BASE\` declares them as its \`data\` fragment (\`columnFragment\`; \`{ viewerScoped: true }\` if a field resolves per viewer), and \`tests/unit/fieldSelection/\` passes.`,
       "Tests: domain enum, service create paths, resolver mutation + filter-by-type, per-filter repo/resolver tests with Loaded/All parity, 2-page cursor pagination, formatting renderers, query definitions.",
       "Verify: `go build ./...`, `go test ./...`, `pnpm run test:run`."
     ];
@@ -5595,7 +5679,14 @@
     const others = TYPES.filter((t) => col.bindings[t.id]);
     const on = el("input", { type: "checkbox", checked: current !== null });
     on.addEventListener("change", () => {
-      state.decisions[col.id] = on.checked ? { label: col.generic, applicability: "typical", source: "user", path: `response->>'${col.id}'`, defaultVisible: true } : null;
+      state.decisions[col.id] = on.checked ? {
+        label: col.generic,
+        applicability: "typical",
+        source: "user",
+        path: `response->>'${col.id}'`,
+        defaultVisible: true,
+        graphqlFields: columnWideFields(col.id)
+      } : null;
       if (!on.checked)
         delete state.decisions[col.id];
       save();
@@ -5618,7 +5709,11 @@
       field("Value path", input(b2.path, (v) => b2.path = v, "response->>'field'")),
       field("Unit / format", input(b2.unit ?? "", (v) => b2.unit = v || void 0, "minutes, pages, minor units\u2026")),
       field("Tooltip override", input(b2.tooltip ?? "", (v) => b2.tooltip = v || void 0, col.tooltip)),
-      field("Cell appearance", input(b2.appearance ?? "", (v) => b2.appearance = v || void 0, "font, icon, subtitle, alignment, sort comparator\u2026"), "How the cell renders for this type \u2014 carried into the spec.")
+      field("Cell appearance", input(b2.appearance ?? "", (v) => b2.appearance = v || void 0, "font, icon, subtitle, alignment, sort comparator\u2026"), "How the cell renders for this type \u2014 carried into the spec."),
+      field("GraphQL fields", input((b2.graphqlFields ?? []).join(", "), (v) => {
+        const fields = v.split(",").map((f) => f.trim()).filter(Boolean);
+        b2.graphqlFields = fields.length ? fields : void 0;
+      }, "movie, publishedAt\u2026"), `Fields on Content the column's data fragment selects (comma-separated). ${fieldSource(b2.graphqlFields) === "base" ? "All in the Library base: no fragment needed." : fieldSource(b2.graphqlFields) === "own fragment" ? "Needs its own data fragment." : "Empty = undecided."}`)
     ]);
     const flags = el("div", { class: "flags" }, [
       checkbox(b2.defaultVisible, (v) => b2.defaultVisible = v, "Visible by default"),
