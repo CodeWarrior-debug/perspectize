@@ -7,11 +7,7 @@ import { savedLayoutFor } from '#lib/queries/content/libraryListQuery.js';
 import { prefetchLibraryList } from '#lib/queries/content/prefetchLibraryList.js';
 import { parseGridParams } from '#lib/utils/gridUrlState.js';
 import { beginLibraryLoad } from '#lib/rum/libraryListTiming.js';
-import {
-	isLibraryListMounted,
-	setLandingBegan,
-	takeLibraryLoadCarry,
-} from '#lib/rum/libraryListLoadState.js';
+import { isLibraryListMounted, setLandingBegan, takeLibraryLoadCarry } from '#lib/rum/libraryListLoadState.js';
 
 // `/` is where an installed home-screen app starts (manifest `start_url`). The page itself forwards signed-in visitors to /content-library;
 // starting the list here too keeps the head start (fetching in parallel with Clerk) for anyone
