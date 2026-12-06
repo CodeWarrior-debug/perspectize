@@ -1,9 +1,11 @@
 /**
  * Tests for the build-time RUM timing setting.
  *
- * `__RUM_TIMING_LIBRARY_LIST__` is a Vite `define` constant. Its default in the
- * `unit` project comes from vite.config.ts (the unit project `extends` it), so with no
- * stub the constant is `false` and code reading it does not throw.
+ * `__RUM_TIMING_LIBRARY_LIST__` is a Vite `define` constant. The `unit` project pins it
+ * to `false` in vite.config.ts, overriding the value `extends` would inherit from the
+ * shell and .env files. So with no stub the constant is `false` on every machine, and
+ * code reading it does not throw. The build-time wiring is not tested here; Task 6's
+ * off/on build check covers it.
  *
  * Stub mechanism: `vi.stubGlobal('__RUM_TIMING_LIBRARY_LIST__', true)` is the flip used
  * here. It is seen by code under test because Vitest exposes `define` entries as globals

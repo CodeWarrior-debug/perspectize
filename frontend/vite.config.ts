@@ -74,7 +74,8 @@ const buildInfo = { ...resolveGitBuildInfo(), buildTime: new Date().toISOString(
 const rumTimings = parseRumTimings(clerkBuildEnv);
 
 export default defineConfig({
-	// The vitest 'unit' project below `extends` this file, so it inherits these too.
+	// The vitest 'unit' project below `extends` this file, so it inherits these too, except
+	// __RUM_TIMING_LIBRARY_LIST__, which the unit project pins to 'false' itself.
 	define: {
 		__BUILD_INFO__: JSON.stringify(buildInfo),
 		__RUM_TIMING_LIBRARY_LIST__: JSON.stringify(rumTimings.libraryList),
@@ -192,6 +193,11 @@ export default defineConfig({
 		projects: [
 			{
 				extends: './vite.config.ts',
+				// Pinned off: `extends` would otherwise pick up the developer's shell and .env values,
+				// which makes unit tests depend on the machine. Build-time wiring is not tested here.
+				define: {
+					__RUM_TIMING_LIBRARY_LIST__: 'false',
+				},
 				test: {
 					name: 'unit',
 					include: ['tests/**/*.{test,spec}.{js,ts}'],
