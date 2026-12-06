@@ -166,7 +166,7 @@ ESLint (`eslint.config.js`, architecture rules only) and dependency-cruiser (`.d
 
 **AG Grid scroll behaviour (Activity table):** the `perspectize` and `item` columns are `pinned: 'left'` and `app.css` forces the horizontal scrollbar visible (`.ag-body-horizontal-scroll-viewport` and the `.ag-horizontal-left/right-spacer` gutters), because a mouse has no sideways-scroll gesture and macOS overlay scrollbars hide until used. Columns are `flex` + `sizeColumnsToFit()`, so the grid only overflows once the picker enables enough columns (25 in total).
 
-**Cloud-feasible visual check of the Activity grid (no Clerk, no backend):** `VITE_DEMO_MODE=true pnpm exec vite dev`, open `/?demo_as=alice`, and Playwright-`route('**/graphql')` mock `ListContent` (`content.items` needs `contentType: 'YOUTUBE_VIDEO'` or the default Type filter hides every row) and `Me`. Launch Chromium with `ignoreDefaultArgs: ['--hide-scrollbars']`, or scrollbar styling can't be seen.
+**Cloud-feasible visual check of the Activity grid (no Clerk, no backend):** `VITE_DEMO_MODE=true pnpm exec vite dev`, open `/?demo_as=alice`, and Playwright-`route('**/graphql*')` (every request is tagged `?op=<name>`, which `**/graphql` does not match) mock `ListContent` (`content.items` needs `contentType: 'YOUTUBE_VIDEO'` or the default Type filter hides every row) and `Me`. Launch Chromium with `ignoreDefaultArgs: ['--hide-scrollbars']`, or scrollbar styling can't be seen.
 
 **Date formatting timezone:** `formatDate`/`formatDateCompact` use local time (`toLocaleDateString`). Test with midday UTC (`T12:00:00Z`), not midnight, or dates shift a day in US timezones.
 
