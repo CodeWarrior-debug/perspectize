@@ -93,8 +93,8 @@ export default defineConfig({
 		sveltekit({
 			// Overridable so scripts/check-rum-pair.mjs can build twice into scratch directories.
 			adapter: adapter({
-				pages: process.env.FRONTEND_BUILD_DIR ?? 'build',
-				assets: process.env.FRONTEND_BUILD_DIR ?? 'build',
+				pages: process.env.FRONTEND_BUILD_DIR || 'build',
+				assets: process.env.FRONTEND_BUILD_DIR || 'build',
 				fallback: 'index.html',
 				strict: false,
 			}),

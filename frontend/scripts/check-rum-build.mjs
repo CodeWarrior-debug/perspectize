@@ -12,7 +12,7 @@ const USAGE = 'usage: node scripts/check-rum-build.mjs <buildDir> --expect absen
 const args = process.argv.slice(2);
 const expectAt = args.indexOf('--expect');
 const expect = expectAt === -1 ? undefined : args[expectAt + 1];
-const buildArg = args.find((arg, index) => index !== expectAt && index !== expectAt + 1);
+const buildArg = args.find((_arg, index) => index !== expectAt && index !== expectAt + 1);
 
 if (!buildArg || (expect !== 'absent' && expect !== 'present')) {
 	console.error(USAGE);

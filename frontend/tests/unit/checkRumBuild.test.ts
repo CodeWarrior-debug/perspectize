@@ -82,6 +82,21 @@ describe('check-rum-build', () => {
 		expect(run('sourcemap', 'absent').code).toBe(0);
 	});
 
+	it('fails on an empty build directory, so absent cannot pass on a build that produced nothing', () => {
+		mkdirSync(join(root, 'empty'), { recursive: true });
+		const result = run('empty', 'absent');
+		expect(result.code).toBe(1);
+		expect(result.output).toContain('no .js or .mjs files');
+	});
+
+	it('fails when the build holds only source maps and HTML, which are not scanned', () => {
+		write('no-js', 'index-abc.js.map', JSON.stringify({ sourcesContent: [`"${EVENT}"`] }));
+		write('no-js', 'index.html', '<p>plain</p>');
+		const result = run('no-js', 'absent');
+		expect(result.code).toBe(1);
+		expect(result.output).toContain('no .js or .mjs files');
+	});
+
 	it('fails with a clear message when the directory is missing', () => {
 		const result = run('does-not-exist', 'absent');
 		expect(result.code).toBe(1);

@@ -333,8 +333,8 @@ size it does not have rather than sending 0.
 - `total_ms` starts at the first line of the route load. SvelteKit's
   `data-sveltekit-preload-data="hover"` can start that load at hover or touch time, before
   the click, so `total_ms` can include time before the user chose the Library.
-- In a hidden tab the report waits for an animation frame, so it is sent later, when the tab
-  is shown.
+- In card view, the report waits for an animation frame, so in a hidden tab it is sent later,
+  when the tab is shown. In grid view it is sent on AG Grid's first data render.
 - An empty Library sends no event.
 - The landing page `/` forwards to the Library, and the record carries through that hop. A
   signed-out visitor who lands on `/` and signs in later has their time on the landing page
@@ -343,8 +343,9 @@ size it does not have rather than sending 0.
 - Turning the setting on in production is the owner's decision after the code is merged. It
   ships off.
 
-**Build check:** `pnpm run check:rum-build` (in `frontend/`) builds once unset and once with
-the setting on, into scratch directories, and checks that the event name is absent from the
-first and present in the second. `build/` is not touched. The pair run leaves `.svelte-kit/`
-holding the flagged build's server output; the next `pnpm run build` overwrites it. CI runs
-the absent half on its normal build (`node scripts/check-rum-build.mjs build --expect absent`).
+**Build check:** `pnpm run check:rum-build` (in `frontend/`) builds twice with Faro configured
+(`VITE_FARO_URL` set in both): once with the flag on, which must contain the event name, and
+once with the flag unset, which must not. The two builds differ only in the flag, which is the
+deployed state after merge. They go into scratch directories, and `build/` is not touched. The
+unset build runs last, so `.svelte-kit/` is left holding a normal build's server output. CI runs
+the absent check on its normal build (`node scripts/check-rum-build.mjs build --expect absent`).

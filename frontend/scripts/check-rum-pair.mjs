@@ -1,8 +1,10 @@
-// Builds the frontend twice, once with the Library timing unset and once with it on, and
-// runs scripts/check-rum-build.mjs on each. The unset build must not contain the event
-// name; the flagged build must, which proves the first check is not passing by accident.
-// Both builds go to scratch directories (never build/), one after the other, because they
-// share .svelte-kit/output. Both directories are removed when the run ends.
+// Builds the frontend twice with Faro configured, once with the Library timing flag on and
+// once with it unset, and runs scripts/check-rum-build.mjs on each. Faro being configured in
+// both builds means the only difference between them is the flag, which is the deployed state
+// after merge (the flag unset, Faro on). The flagged build must contain the event name; the
+// unset build must not. The unset build runs last, so .svelte-kit/output is left in the state
+// a normal build produces. Both builds go to scratch directories (never build/), one after the
+// other, because they share .svelte-kit/output. Both directories are removed when the run ends.
 // Run from frontend/: `pnpm run check:rum-build`.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -25,16 +27,19 @@ function baseEnv() {
 	return env;
 }
 
+const FARO_URL = 'https://faro.test/collect';
+
+// Both scenarios configure Faro, so the flag is the only difference between them.
 const SCENARIOS = [
 	{
-		name: 'unset',
-		expect: 'absent',
-		env: { VITE_RUM_TIMINGS: '', VITE_FARO_URL: '' },
+		name: 'faro-flag-on',
+		expect: 'present',
+		env: { VITE_FARO_URL: FARO_URL, VITE_RUM_TIMINGS: 'library-list' },
 	},
 	{
-		name: 'flagged',
-		expect: 'present',
-		env: { VITE_FARO_URL: 'https://faro.test/collect', VITE_RUM_TIMINGS: 'library-list' },
+		name: 'faro-flag-unset',
+		expect: 'absent',
+		env: { VITE_FARO_URL: FARO_URL, VITE_RUM_TIMINGS: '' },
 	},
 ];
 
