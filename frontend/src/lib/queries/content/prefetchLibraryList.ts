@@ -26,9 +26,11 @@ export function prefetchLibraryList(client: QueryClient, request: LibraryListReq
 	if (isViewerScoped(request)) return Promise.resolve();
 	return client.prefetchQuery({
 		queryKey: request.queryKey,
-		queryFn: () => {
+		queryFn: (context) => {
 			const run = () => graphqlRequestAnonymous<ContentResponse>(request.query, request.variables);
-			return __RUM_TIMING_LIBRARY_LIST__ ? timeListRequest(listKey(request.queryKey), 'prefetch', run) : run();
+			return __RUM_TIMING_LIBRARY_LIST__
+				? timeListRequest(listKey(request.queryKey), 'prefetch', run, context.signal)
+				: run();
 		},
 		staleTime: LIBRARY_LIST_STALE_TIME_MS,
 	});

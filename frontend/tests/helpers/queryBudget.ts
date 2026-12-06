@@ -7,7 +7,7 @@
  * inspecting which mock calls were made (a mock-only test passes even when the
  * key a hook invalidates matches nothing).
  */
-import { QueryClient, QueryObserver, type QueryKey } from '@tanstack/svelte-query';
+import { QueryClient, QueryObserver, type QueryFunction, type QueryKey } from '@tanstack/svelte-query';
 import { vi } from 'vitest';
 
 /** A QueryClient with retries off so a failing fetch settles immediately. */
@@ -31,7 +31,7 @@ export function countingFetch<T>(data: T) {
  */
 export async function mountConsumers(
 	client: QueryClient,
-	options: { queryKey: QueryKey; queryFn: () => Promise<unknown>; staleTime?: number },
+	options: { queryKey: QueryKey; queryFn: QueryFunction; staleTime?: number },
 	consumers: number,
 ): Promise<() => void> {
 	const unsubs = Array.from({ length: consumers }, () => new QueryObserver(client, options).subscribe(() => {}));

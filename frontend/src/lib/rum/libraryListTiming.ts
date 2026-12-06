@@ -59,21 +59,39 @@ export function noteLibraryMounted(): void {
  * A failed request is not recorded, so a later success for the same key becomes the record.
  * Before any `beginLibraryLoad` the request runs untracked.
  */
-export async function timeListRequest<T>(key: string, source: Source, run: () => Promise<T>): Promise<T> {
+export async function timeListRequest<T>(
+	key: string,
+	source: Source,
+	run: () => Promise<T>,
+	signal?: AbortSignal,
+): Promise<T> {
 	const current = load;
-	if (!current || pendingRequests.has(key)) return run();
+	if (!current || signal?.aborted || pendingRequests.has(key)) return run();
 	const record: RequestRecord = { source, start: performance.now() };
+	const clearPending = () => {
+		if (pendingRequests.get(key) === record) pendingRequests.delete(key);
+	};
+	const clearRecord = () => {
+		if (load?.requests.get(key) === record) load.requests.delete(key);
+	};
+	const onAbort = () => {
+		clearPending();
+		clearRecord();
+	};
 	pendingRequests.set(key, record);
 	if (!current.requests.has(key)) current.requests.set(key, record);
+	// A canceled query is no longer joinable, even if the transport has yet to settle.
+	signal?.addEventListener('abort', onAbort, { once: true });
 	try {
 		const result = await run();
-		record.end = performance.now();
+		if (!signal?.aborted) record.end = performance.now();
 		return result;
 	} catch (err) {
-		if (load?.requests.get(key) === record) load.requests.delete(key);
+		clearRecord();
 		throw err;
 	} finally {
-		pendingRequests.delete(key);
+		signal?.removeEventListener('abort', onAbort);
+		clearPending();
 	}
 }
 

@@ -19,6 +19,9 @@ import { savedLayoutFor } from '#lib/queries/content/libraryListQuery.js';
 import { COLUMN_LAYOUTS_KEY } from '#lib/utils/columnLayouts.js';
 import { makeClient, mountConsumers } from '../helpers/queryBudget';
 import { listKey, timeListRequest } from '#lib/rum/libraryListTiming.js';
+import { pushMeasurement } from '#lib/telemetry.js';
+
+vi.mock('#lib/telemetry.js', () => ({ pushMeasurement: vi.fn() }));
 
 // Spies over the real recorder: the flagged paths are asserted on, and the real code still runs.
 vi.mock('#lib/rum/libraryListTiming.js', async (importOriginal) => {
@@ -375,8 +378,45 @@ describe('timing wiring, flag on', () => {
 	it('the prefetch times its request as source prefetch under the list key', async () => {
 		const req = request('mode=all');
 		await prefetchLibraryList(client, req);
-		expect(timeListRequest).toHaveBeenCalledWith(listKey(req.queryKey), 'prefetch', expect.any(Function));
+		expect(timeListRequest).toHaveBeenCalledWith(
+			listKey(req.queryKey),
+			'prefetch',
+			expect.any(Function),
+			expect.any(AbortSignal),
+		);
 		expect(requestMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('adopts the replacement query even when a canceled prefetch settles late', async () => {
+		const timing = await import('#lib/rum/libraryListTiming.js');
+		const req = request('mode=all');
+		const key = listKey(req.queryKey);
+		const canceled = Promise.withResolvers<ContentResponse>();
+		const replacement = Promise.withResolvers<ContentResponse>();
+		requestMock.mockReturnValueOnce(canceled.promise).mockReturnValueOnce(replacement.promise);
+		vi.mocked(pushMeasurement).mockClear();
+
+		timing.beginLibraryLoad(performance.now());
+		const prefetch = prefetchLibraryList(client, req);
+		const canceledExecution = vi.mocked(timeListRequest).mock.results[0].value;
+		await client.cancelQueries({ queryKey: req.queryKey, exact: true });
+		await prefetch;
+
+		timing.beginLibraryLoad(performance.now());
+		const fetching = client.fetchQuery(consumerOptions(req));
+		await vi.waitFor(() => expect(requestMock).toHaveBeenCalledTimes(2));
+		canceled.resolve(response);
+		await canceledExecution;
+
+		timing.beginLibraryLoad(performance.now());
+		replacement.resolve(response);
+		await fetching;
+		timing.reportLibraryDrawn({ key, view: 'grid', rows: 1 });
+		expect(pushMeasurement).toHaveBeenCalledExactlyOnceWith(
+			'library_list_timing',
+			expect.objectContaining({ request_ms: expect.any(Number) }),
+			{ source: 'component', cache: 'miss', view: 'grid' },
+		);
 	});
 
 	it.each([

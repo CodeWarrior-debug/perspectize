@@ -1,4 +1,10 @@
-import { createQuery, keepPreviousData, useQueryClient, type QueryClient } from '@tanstack/svelte-query';
+import {
+	createQuery,
+	keepPreviousData,
+	useQueryClient,
+	type QueryClient,
+	type QueryFunctionContext,
+} from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
 import { graphqlRequest } from '../client';
 import { largerCachedEntry, listArgumentsHash } from '../fieldSelection/index.js';
@@ -23,9 +29,11 @@ type LibraryListRequest = ReturnType<typeof libraryListRequest>;
 export function libraryListQueryOptions(request: LibraryListRequest, client: QueryClient) {
 	return {
 		queryKey: request.queryKey,
-		queryFn: () => {
+		queryFn: (context: QueryFunctionContext) => {
 			const run = () => graphqlRequest<ContentResponse>(request.query, request.variables);
-			return __RUM_TIMING_LIBRARY_LIST__ ? timeListRequest(listKey(request.queryKey), 'component', run) : run();
+			return __RUM_TIMING_LIBRARY_LIST__
+				? timeListRequest(listKey(request.queryKey), 'component', run, context.signal)
+				: run();
 		},
 		initialData: () => largerCachedEntry<ContentResponse>(client, request.queryKey)?.data,
 		initialDataUpdatedAt: () => largerCachedEntry<ContentResponse>(client, request.queryKey)?.updatedAt,
