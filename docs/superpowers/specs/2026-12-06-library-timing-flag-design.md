@@ -137,7 +137,7 @@ Compare versions with the app version field. A single load is noisy: collect at 
 ## Testing
 
 - **Parsing:** unit tests for the pure parser: unset, empty, spaces, mixed case, unknown names, duplicates, and Faro not configured (every constant false).
-- **Absent from the build:** a build-time check (alongside `scripts/check-first-load.mjs`) that builds with the setting unset and fails if the output contains the event name. The same check also builds with the setting on and fails if the output does not contain it, so the check cannot pass by looking in the wrong place.
+- **Absent from the build:** a build-time check (alongside `scripts/check-first-load.mjs`) that builds with the setting unset and fails if the output contains the event name. Faro is configured in both builds (`VITE_FARO_URL` set), so only the flag differs. The same check also builds with the setting on and fails if the output does not contain it, so the check cannot pass by looking in the wrong place.
 - **Event shape:** with the constant on, the values and context above; sizes omitted when unavailable; `request_ms` omitted on a cache hit.
 - **Off at run time:** with the constant off, nothing is sent.
 - **Drawn:** a Vitest Browser Mode test that the card-view measurement is taken after the cards are in the page, and the grid measurement after its first data render (poll for cells, not rows).
