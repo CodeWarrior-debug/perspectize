@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -14,7 +15,9 @@ func ValidateDatabaseURL(raw string) error {
 
 	parsed, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("invalid URL format: %w", err)
+		// url.Parse quotes its input, which holds the password, so its error is
+		// not passed on.
+		return errors.New("invalid URL format: check that special characters in the password are percent-encoded")
 	}
 
 	// Check scheme
