@@ -325,7 +325,7 @@ export function extractVideoIdFromUrl(url: string | null): string | null {
 	try {
 		const urlObj = new URL(url);
 		// youtube.com/watch?v=ID
-		if (urlObj.hostname.includes('youtube.com') && urlObj.pathname === '/watch') {
+		if (/(^|\.)youtube\.com$/.test(urlObj.hostname) && urlObj.pathname === '/watch') {
 			return urlObj.searchParams.get('v');
 		}
 		// youtu.be/ID

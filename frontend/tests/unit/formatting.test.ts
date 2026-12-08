@@ -585,6 +585,12 @@ describe('extractVideoIdFromUrl', () => {
 		expect(extractVideoIdFromUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
 		expect(extractVideoIdFromUrl('https://youtube.com/watch?v=abc123')).toBe('abc123');
 		expect(extractVideoIdFromUrl('https://m.youtube.com/watch?v=xyz789')).toBe('xyz789');
+		expect(extractVideoIdFromUrl('https://music.youtube.com/watch?v=def456')).toBe('def456');
+	});
+
+	it('returns null for hosts that only look like youtube.com', () => {
+		expect(extractVideoIdFromUrl('https://notyoutube.com/watch?v=dQw4w9WgXcQ')).toBeNull();
+		expect(extractVideoIdFromUrl('https://youtube.com.example.com/watch?v=dQw4w9WgXcQ')).toBeNull();
 	});
 
 	it('extracts ID from youtu.be URL', () => {
