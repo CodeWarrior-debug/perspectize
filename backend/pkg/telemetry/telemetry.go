@@ -86,11 +86,7 @@ func Setup(ctx context.Context, cfg Config) (shutdown func(context.Context) erro
 
 	var shutdownFuncs []func(context.Context) error
 	cleanup := func(ctx context.Context) error {
-		var errs error
-		for _, fn := range shutdownFuncs {
-			errs = errors.Join(errs, fn(ctx))
-		}
-		return errs
+		return shutdownAll(ctx, shutdownFuncs...)
 	}
 
 	traceExporter, err := otlptracehttp.New(ctx)
@@ -143,6 +139,20 @@ func Setup(ctx context.Context, cfg Config) (shutdown func(context.Context) erro
 		mu.Unlock()
 		return cleanup(ctx)
 	}, nil
+}
+
+// shutdownAll runs every shutdown function at once and joins their errors.
+// Concurrency matters because they share ctx's deadline: run in turn, one
+// provider retrying against an unreachable endpoint would use it all up and the
+// others would never export what they still hold.
+func shutdownAll(ctx context.Context, fns ...func(context.Context) error) error {
+	errs := make([]error, len(fns))
+	var wg sync.WaitGroup
+	for i, fn := range fns {
+		wg.Go(func() { errs[i] = fn(ctx) })
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 // buildResource merges, in order: resource.Default() (SDK language/process
