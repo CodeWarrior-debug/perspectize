@@ -11,6 +11,8 @@ Cloud. The browser's Faro Web SDK sends errors, vitals and fetch spans to Grafan
 Frontend Observability, and propagates `traceparent` to the GraphQL API only, so one
 trace covers the click → `/graphql` → resolvers → SQL.
 
+The API sends `Timing-Allow-Origin` for the same origins as its CORS allowlist (`CORS_ORIGINS`), so the browser reports resource body sizes (`encodedBodySize`, `decodedBodySize`) to Faro. It exposes timing detail only, never response data.
+
 Everything is inert until env vars are set. With no `OTEL_EXPORTER_OTLP_ENDPOINT` and no
 `VITE_FARO_URL`, nothing leaves the process.
 
