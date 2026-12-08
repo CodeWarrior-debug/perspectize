@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import { graphqlRequestAnonymous } from '#lib/queries/client.js';
+import { listFetchJoinable, listKey, timeListRequest } from '#lib/rum/libraryListTiming.js';
 import type { ContentResponse } from './index';
 import { LIBRARY_LIST_STALE_TIME_MS, type libraryListRequest } from './libraryList';
 
@@ -25,7 +26,11 @@ export function prefetchLibraryList(client: QueryClient, request: LibraryListReq
 	if (isViewerScoped(request)) return Promise.resolve();
 	return client.prefetchQuery({
 		queryKey: request.queryKey,
-		queryFn: () => graphqlRequestAnonymous<ContentResponse>(request.query, request.variables),
+		queryFn: () => {
+			const run = () => graphqlRequestAnonymous<ContentResponse>(request.query, request.variables);
+			if (!__RUM_TIMING_LIBRARY_LIST__) return run();
+			return timeListRequest(listKey(request.queryKey), 'prefetch', run, listFetchJoinable(client, request.queryKey));
+		},
 		staleTime: LIBRARY_LIST_STALE_TIME_MS,
 	});
 }

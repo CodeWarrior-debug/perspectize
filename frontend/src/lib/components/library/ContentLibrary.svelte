@@ -65,8 +65,8 @@
 	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
 	import AddToPlanDialog from '#lib/components/plan/AddToPlanDialog.svelte';
 	import CategoryTypeahead from '#lib/components/CategoryTypeahead.svelte';
-	import { useSetPrimaryCategory } from '#lib/queries/categories/useSetPrimaryCategory.js';
-	import type { WikidataSearchResult } from '#lib/queries/categories/index.js';
+	import { createLibraryCategoryPopover } from '#lib/components/library/libraryCategoryPopover.svelte.js';
+	import { createLibraryDrawnReport } from '#lib/components/library/useLibraryDrawnReport.svelte.js';
 
 	// Popover state for Perspectize column
 	let popoverOpen = $state(false);
@@ -74,30 +74,8 @@
 	let popoverContentName = $state('');
 	let popoverExistingPerspective = $state<PerspectiveItem | null>(null);
 
-	// Popover state for Category column
-	let categoryPopoverOpen = $state(false);
-	let categoryPopoverContentId = $state<number | null>(null);
-	let categoryPopoverCurrentCategory = $state<{
-		label: string;
-		wikidataQid: string;
-		wikipediaUrl?: string | null;
-	} | null>(null);
-	let categoryPopoverPosition = $state({ x: 0, y: 0 });
-
-	// Category mutation hook
-	const setPrimaryCategoryMutation = useSetPrimaryCategory();
-
-	function handleCategorySelect(result: WikidataSearchResult) {
-		if (categoryPopoverContentId == null) return;
-		setPrimaryCategoryMutation.mutate({
-			contentId: categoryPopoverContentId,
-			qid: result.qid,
-			label: result.label,
-			description: result.description ?? undefined,
-			entityType: result.entityType ?? undefined,
-		});
-		categoryPopoverOpen = false;
-	}
+	// Category typeahead popover (opened from a Category cell)
+	const categoryPopover = createLibraryCategoryPopover();
 
 	// Details modal state (Item cell click -> metadata modal)
 	let detailsModalContentId = $state<string | null>(null);
@@ -236,6 +214,15 @@
 		() => chooser.layoutVersion,
 	);
 	const rowData = $derived(list.rows);
+	// Library list timing (VITE_RUM_TIMINGS builds only). Created here so it marks the list mounted.
+	const libraryDrawn = __RUM_TIMING_LIBRARY_LIST__
+		? createLibraryDrawnReport({
+				key: () => list.timingKey,
+				cardMode: () => cardMode,
+				rows: () => rowData.length,
+				loading: () => list.loading,
+			})
+		: undefined;
 	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
 	// A list row holds only its columns' fields: the modal fetches the full row and merges it over the list row (a deep link `?open=<id>` may have none).
 	const detailsFallbackQuery = useContentDetails(() => detailsModalContentId);
@@ -389,19 +376,18 @@
 					event.event?.target instanceof HTMLElement
 						? event.event.target.getBoundingClientRect()
 						: { left: 0, bottom: 0, x: 0, y: 0 };
-				categoryPopoverContentId = parseInt(String(event.data.id), 10);
-				categoryPopoverCurrentCategory = event.data.primaryCategory
-					? {
-							label: event.data.primaryCategory.label,
-							wikidataQid: event.data.primaryCategory.wikidataQid,
-							wikipediaUrl: event.data.primaryCategory.wikipediaUrl,
-						}
-					: null;
-				categoryPopoverPosition = { x: rect.left ?? rect.x, y: (rect.bottom ?? rect.y) + 4 };
-				categoryPopoverOpen = true;
+				const category = event.data.primaryCategory;
+				categoryPopover.show(
+					parseInt(String(event.data.id), 10),
+					category
+						? { label: category.label, wikidataQid: category.wikidataQid, wikipediaUrl: category.wikipediaUrl }
+						: null,
+					{ x: rect.left ?? rect.x, y: (rect.bottom ?? rect.y) + 4 },
+				);
 			}
 		},
 		...grid.options({ onDetach: () => (displayedRowCount = null) }),
+		onFirstDataRendered: __RUM_TIMING_LIBRARY_LIST__ ? libraryDrawn?.onFirstDataRendered : undefined,
 		onSortChanged: (event: SortChangedEvent) => {
 			hover.close();
 			// Every sorted column in priority order (shift- or ctrl-click builds a multi-column sort).
@@ -841,26 +827,22 @@
 {/if}
 
 <!-- Category typeahead popover — rendered outside the grid for correct portal positioning -->
-{#if categoryPopoverOpen}
+{#if categoryPopover.open}
 	<button
 		type="button"
 		class="fixed inset-0 z-40"
-		onclick={() => {
-			categoryPopoverOpen = false;
-		}}
+		onclick={() => categoryPopover.close()}
 		aria-label="Close category search"
 	></button>
 	<div
 		class="fixed z-50 rounded-md border bg-popover shadow-md"
-		style="left: {categoryPopoverPosition.x}px; top: {categoryPopoverPosition.y}px;"
+		style="left: {categoryPopover.position.x}px; top: {categoryPopover.position.y}px;"
 	>
 		<CategoryTypeahead
-			contentId={categoryPopoverContentId ?? 0}
-			currentCategory={categoryPopoverCurrentCategory}
-			onSelect={handleCategorySelect}
-			onClose={() => {
-				categoryPopoverOpen = false;
-			}}
+			contentId={categoryPopover.contentId ?? 0}
+			currentCategory={categoryPopover.current}
+			onSelect={(result) => categoryPopover.select(result)}
+			onClose={() => categoryPopover.close()}
 		/>
 	</div>
 {/if}
