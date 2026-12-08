@@ -63,7 +63,7 @@
 
 1. **Build**: `go build ./...` in `backend/` — zero errors
 2. **Format**: `gofmt -l .` in `backend/` — empty (CI's `Build` job fails otherwise). `make install-hooks` (once per checkout, in `backend/`; no root target) auto-fixes on every commit.
-3. **Backend tests**: `go test ./...` in `backend/` — all pass
+3. **Backend tests**: `go test ./...` in `backend/` — all pass. **First run `test -n "$DATABASE_URL"`** (exit 0 = set): integration tests write to whatever it names, so never run them against the shared Neon DB; use a throwaway database ([backend/CLAUDE.md → Testing](backend/CLAUDE.md#testing)) or leave them to CI.
 4. **Frontend tests**: `pnpm run test:run` in `frontend/` — all pass
 5. **Query budget**: a change touching DB access or data fetching carries a query-count test (backend) / cache-contract test (frontend) — [.docs/QUERY_BUDGET.md](.docs/QUERY_BUDGET.md)
 6. **Stale references**: after renaming/moving files or paths, grep the whole repo for old names
