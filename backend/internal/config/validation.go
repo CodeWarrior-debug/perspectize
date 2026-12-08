@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"strings"
 )
 
@@ -35,23 +34,4 @@ func ValidateDatabaseURL(raw string) error {
 	}
 
 	return nil
-}
-
-// SanitizeDSN removes password from DSN for safe logging
-func SanitizeDSN(dsn string) string {
-	// Try parsing as URL first
-	parsed, err := url.Parse(dsn)
-	if err == nil && parsed.Scheme != "" {
-		// URL format: postgres://user:password@host/db
-		if parsed.User != nil {
-			username := parsed.User.Username()
-			parsed.User = url.User(username) // Remove password
-		}
-		return parsed.String()
-	}
-
-	// Key-value format: host=x port=y user=u password=p dbname=d
-	// Use regex to mask password
-	re := regexp.MustCompile(`password=[^\s]+`)
-	return re.ReplaceAllString(dsn, "password=***")
 }

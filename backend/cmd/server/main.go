@@ -101,7 +101,8 @@ func main() {
 
 	dsn := cfg.Database.GetDSN()
 
-	// Mask credentials in log output
+	// Say which database is in use here. The DSN carries the password, so it is
+	// never logged, including by the failure messages below.
 	if os.Getenv("DATABASE_URL") != "" {
 		slog.Info("connecting to database using DATABASE_URL")
 	} else {
@@ -112,7 +113,7 @@ func main() {
 	poolCfg := database.PoolConfigFromEnv()
 	db, err := database.ConnectGORM(dsn, poolCfg)
 	if err != nil {
-		log.Fatalf("Failed to connect to database %s: %v", config.SanitizeDSN(dsn), err)
+		log.Fatalf("Failed to connect to database: %v", err)
 	}
 	sqlDB, _ := db.DB()
 	defer sqlDB.Close()
@@ -135,7 +136,7 @@ func main() {
 
 	// Test connection
 	if err := database.PingGORM(context.Background(), db); err != nil {
-		log.Fatalf("Database ping failed for %s: %v", config.SanitizeDSN(dsn), err)
+		log.Fatalf("Database ping failed: %v", err)
 	}
 
 	slog.Info("successfully connected to database")
