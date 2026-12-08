@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import PlanTable from '#lib/components/plan/PlanTable.svelte';
-import { PLAN_COL_IDS, planColumnsForTier } from '#lib/utils/plan-grid-config.js';
+import { PLAN_COL_IDS, planChosenColIds, planColumnsForTier, type PlanColId } from '#lib/utils/plan-grid-config.js';
 import type { UserTodoItem } from '#lib/queries/userTodos/index.js';
 
 /**
@@ -35,19 +35,30 @@ function setViewport(width: number) {
 function fakeApi(overrides: Record<string, unknown> = {}) {
 	return {
 		setColumnsVisible: vi.fn(),
+		getColumnState: vi.fn(() => []),
 		applyColumnState: vi.fn(),
 		isDestroyed: vi.fn(() => false),
 		...overrides,
 	};
 }
 
-function renderTable(props: { listMode?: boolean; rows?: UserTodoItem[] } = {}) {
+function renderTable(props: { listMode?: boolean; rows?: UserTodoItem[]; chosen?: readonly PlanColId[] } = {}) {
 	const onReorder = vi.fn();
 	const onSortChange = vi.fn();
-	render(PlanTable, {
-		props: { rows: [], onOpen: vi.fn(), onAddPerspective: vi.fn(), onSortChange, onReorder, ...props },
+	const onHoverTodo = vi.fn();
+	const result = render(PlanTable, {
+		props: {
+			rows: [],
+			chosen: PLAN_COL_IDS,
+			onOpen: vi.fn(),
+			onAddPerspective: vi.fn(),
+			onSortChange,
+			onReorder,
+			onHoverTodo,
+			...props,
+		},
 	});
-	return { onReorder, onSortChange };
+	return { onReorder, onSortChange, onHoverTodo, rerender: result.rerender };
 }
 
 function gridOption(name: string): (arg: unknown) => void {
@@ -94,6 +105,48 @@ describe('PlanTable', () => {
 				PLAN_COL_IDS.filter((id) => !shown.includes(id)),
 				false,
 			);
+		});
+
+		it('hides a column the chooser left out, at a tier that would show it', async () => {
+			renderTable({ chosen: planChosenColIds({ comments: false }) });
+			const api = fakeApi();
+			gridOption('onGridReady')({ api });
+			await tick();
+			await vi.advanceTimersByTimeAsync(50);
+
+			const [shownCall, hiddenCall] = api.setColumnsVisible.mock.calls;
+			expect(shownCall[1]).toBe(true);
+			expect(shownCall[0]).not.toContain('comments');
+			expect(shownCall[0]).toEqual(expect.arrayContaining(['action', 'content', 'priority']));
+			expect(hiddenCall[1]).toBe(false);
+			expect(hiddenCall[0]).toContain('comments');
+		});
+
+		it.each(['comments', 'startDate', 'endDate'])('clears an active client sort when %s is hidden', async (colId) => {
+			const { rerender } = renderTable();
+			const api = fakeApi({ getColumnState: () => [{ colId, sort: 'asc' }, { colId: 'dueDate', sort: 'desc' }] });
+			gridOption('onGridReady')({ api });
+			await tick();
+			await vi.advanceTimersByTimeAsync(50);
+			expect(api.applyColumnState).not.toHaveBeenCalled();
+
+			await rerender({ chosen: planChosenColIds({ [colId]: false, dueDate: false }) });
+			await vi.advanceTimersByTimeAsync(50);
+			expect(api.applyColumnState).toHaveBeenCalledExactlyOnceWith({ state: [{ colId, sort: null }] });
+		});
+
+		it('re-applies when the chosen columns change, without a remount', async () => {
+			const { rerender } = renderTable();
+			const api = fakeApi();
+			gridOption('onGridReady')({ api });
+			await tick();
+			await vi.advanceTimersByTimeAsync(50);
+			api.setColumnsVisible.mockClear();
+
+			await rerender({ chosen: planChosenColIds({ privacy: false }) });
+			await vi.advanceTimersByTimeAsync(50);
+
+			expect(api.setColumnsVisible).toHaveBeenCalledWith(expect.arrayContaining(['privacy']), false);
 		});
 
 		it('leaves a grid that was destroyed in the meantime alone', async () => {
@@ -144,6 +197,19 @@ describe('PlanTable', () => {
 			).toBeInTheDocument();
 		});
 
+		it('reports the hovered card, and null when the pointer leaves it', async () => {
+			setViewport(400);
+			const { onHoverTodo } = renderTable({ rows: [todo({})] });
+			const card = within(screen.getByTestId('plan-card-list'))
+				.getByText('Read the paper')
+				.closest('li') as HTMLElement;
+
+			await fireEvent.pointerEnter(card);
+			expect(onHoverTodo).toHaveBeenLastCalledWith('5');
+			await fireEvent.pointerLeave(card);
+			expect(onHoverTodo).toHaveBeenLastCalledWith(null);
+		});
+
 		it('shows no type line for a free-text todo', () => {
 			setViewport(400);
 			renderTable({ rows: [todo({})] });
@@ -152,6 +218,22 @@ describe('PlanTable', () => {
 				.closest('li') as HTMLElement;
 			expect(within(card).queryByText('Movie')).toBeNull();
 			expect(within(card).queryByTestId('plan-card-type')).toBeNull();
+		});
+	});
+
+	describe('row hover', () => {
+		it('reports the hovered row id, and null when the pointer leaves a cell', () => {
+			const { onHoverTodo } = renderTable();
+			gridOption('onCellMouseOver')({ data: { id: '9' } });
+			expect(onHoverTodo).toHaveBeenLastCalledWith('9');
+			gridOption('onCellMouseOut')({});
+			expect(onHoverTodo).toHaveBeenLastCalledWith(null);
+		});
+
+		it('ignores a cell with no row data', () => {
+			const { onHoverTodo } = renderTable();
+			gridOption('onCellMouseOver')({});
+			expect(onHoverTodo).not.toHaveBeenCalled();
 		});
 	});
 

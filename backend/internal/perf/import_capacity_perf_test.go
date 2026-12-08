@@ -421,7 +421,7 @@ func (l *stubLister) item(pos int) *domain.ImportItemWithDetails {
 	return &domain.ImportItemWithDetails{
 		Item: domain.ImportItem{
 			ExternalID: id, DestinationType: domain.ContentTypeYouTubeVideo,
-			CanonicalURL: youtube.NormalizeYouTubeURL(id), Title: "Perf video " + id, Position: pos,
+			CanonicalURL: domain.NormalizeYouTubeURL(id), Title: "Perf video " + id, Position: pos,
 			StatsFetchedAt: time.Now().UTC(),
 			Facts: domain.ImportFacts{Kind: domain.ImportItemKindVideo, Summary: &summary, PublishedAt: &published,
 				DurationSeconds: &duration, ViewCount: &views, LikeCount: &likes, CommentCount: &comments},
@@ -462,6 +462,14 @@ func (c *timedCreator) CreateFromYouTube(ctx context.Context, url string, userID
 
 func (c *timedCreator) CreateFromMovie(ctx context.Context, rawURL string, userID int) (*domain.Content, error) {
 	return c.inner.CreateFromMovie(ctx, rawURL, userID)
+}
+
+func (c *timedCreator) CreateFromWebPage(ctx context.Context, in portservices.CreateWebPageInput, userID int) (*domain.Content, error) {
+	return c.inner.CreateFromWebPage(ctx, in, userID)
+}
+
+func (c *timedCreator) CreateFromWebsite(ctx context.Context, rawURL string, userID int) (*domain.Content, error) {
+	return c.inner.CreateFromWebsite(ctx, rawURL, userID)
 }
 
 // ---- probe and sampler ---------------------------------------------------------
@@ -752,7 +760,7 @@ func newProbeHandler(db *gorm.DB, contentRepo *postgres.GormContentRepository, c
 	categoryService := services.NewCategoryService(postgres.NewGormCategoryRepository(db), contentRepo, nil)
 	perspectiveService := services.NewPerspectiveService(perspectiveRepo, userRepo)
 	userService := services.NewUserService(userRepo, contentRepo, perspectiveRepo, nil, nil, nil)
-	resolver := resolvers.NewResolver(contentService, userService, perspectiveService, categoryService, nil, nil, nil, nil)
+	resolver := resolvers.NewResolver(contentService, userService, perspectiveService, categoryService, nil, nil, nil)
 	srv := handler.New(generated.NewExecutableSchema(generated.Config{
 		Resolvers: resolver,
 		Directives: generated.DirectiveRoot{
@@ -779,7 +787,7 @@ func (h *harness) seedContent(n int) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			url := youtube.NormalizeYouTubeURL(fmt.Sprintf("%04x%07x", h.salt, h.seq.Add(1)))
+			url := domain.NormalizeYouTubeURL(fmt.Sprintf("%04x%07x", h.salt, h.seq.Add(1)))
 			if _, err := h.content.CreateFromYouTube(context.Background(), url, h.admin.ID); err != nil {
 				firstErr.CompareAndSwap(nil, err.Error())
 			}

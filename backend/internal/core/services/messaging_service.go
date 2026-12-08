@@ -19,6 +19,7 @@ type MessagingServiceImpl struct {
 	msgRepo    repositories.MessageRepository
 	publisher  portservices.EventPublisher
 	limiter    *SlidingWindowLimiter
+	now        func() time.Time
 }
 
 var _ portservices.MessagingService = (*MessagingServiceImpl)(nil)
@@ -29,8 +30,27 @@ func NewMessagingService(
 	msgRepo repositories.MessageRepository,
 	publisher portservices.EventPublisher,
 	limiter *SlidingWindowLimiter,
+	opts ...MessagingServiceOption,
 ) *MessagingServiceImpl {
-	return &MessagingServiceImpl{threadRepo, msgRepo, publisher, limiter}
+	s := &MessagingServiceImpl{
+		threadRepo: threadRepo,
+		msgRepo:    msgRepo,
+		publisher:  publisher,
+		limiter:    limiter,
+		now:        time.Now,
+	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// MessagingServiceOption configures optional MessagingServiceImpl dependencies.
+type MessagingServiceOption func(*MessagingServiceImpl)
+
+// WithMessagingClock overrides the time source that stamps message edits, deletes and thread departures (tests only).
+func WithMessagingClock(now func() time.Time) MessagingServiceOption {
+	return func(s *MessagingServiceImpl) { s.now = now }
 }
 
 // AssertParticipant verifies that the actor is an active participant in the thread.
@@ -87,7 +107,7 @@ func (s *MessagingServiceImpl) EditMessage(ctx context.Context, actorUserID int,
 	if len(body) == 0 || len([]byte(body)) > maxMessageBodyBytes {
 		return nil, fmt.Errorf("%w: message body must be 1..%d bytes", domain.ErrInvalidInput, maxMessageBodyBytes)
 	}
-	updated, err := s.msgRepo.UpdateBody(ctx, messageID, actorUserID, body, time.Now().UTC())
+	updated, err := s.msgRepo.UpdateBody(ctx, messageID, actorUserID, body, s.now().UTC())
 	if errors.Is(err, domain.ErrNotFound) {
 		msg, why := s.explainOwnMessageMiss(ctx, actorUserID, messageID, "edit")
 		if why != nil {
@@ -99,7 +119,7 @@ func (s *MessagingServiceImpl) EditMessage(ctx context.Context, actorUserID int,
 		return nil, err
 	}
 	_ = s.publisher.PublishEphemeral(ctx, domain.EventEnvelope{
-		Type:      "MESSAGE_EDITED",
+		Type:      domain.KindMessageEdited,
 		ThreadID:  updated.ThreadID,
 		Seq:       updated.Seq,
 		MessageID: messageID,
@@ -110,7 +130,7 @@ func (s *MessagingServiceImpl) EditMessage(ctx context.Context, actorUserID int,
 // DeleteMessage soft-deletes a message the actor sent. Idempotent when the
 // message is already deleted (returned as is, nothing published).
 func (s *MessagingServiceImpl) DeleteMessage(ctx context.Context, actorUserID int, messageID int64) (*domain.Message, error) {
-	tombstoned, err := s.msgRepo.SoftDelete(ctx, messageID, actorUserID, time.Now().UTC())
+	tombstoned, err := s.msgRepo.SoftDelete(ctx, messageID, actorUserID, s.now().UTC())
 	if errors.Is(err, domain.ErrNotFound) {
 		msg, why := s.explainOwnMessageMiss(ctx, actorUserID, messageID, "delete")
 		if why != nil {
@@ -122,7 +142,7 @@ func (s *MessagingServiceImpl) DeleteMessage(ctx context.Context, actorUserID in
 		return nil, err
 	}
 	_ = s.publisher.PublishEphemeral(ctx, domain.EventEnvelope{
-		Type:      "MESSAGE_DELETED",
+		Type:      domain.KindMessageDeleted,
 		ThreadID:  tombstoned.ThreadID,
 		Seq:       tombstoned.Seq,
 		MessageID: messageID,
@@ -178,7 +198,7 @@ func (s *MessagingServiceImpl) MarkRead(ctx context.Context, actorUserID, thread
 		return nil, err
 	}
 	_ = s.publisher.PublishEphemeral(ctx, domain.EventEnvelope{
-		Type:        "READ_RECEIPT_CHANGED",
+		Type:        domain.KindReadReceiptChanged,
 		ThreadID:    threadID,
 		UserID:      actorUserID,
 		LastReadSeq: seq,
@@ -198,7 +218,7 @@ func (s *MessagingServiceImpl) SetTyping(ctx context.Context, actorUserID, threa
 		return err
 	}
 	return s.publisher.PublishEphemeral(ctx, domain.EventEnvelope{
-		Type:     "TYPING_CHANGED",
+		Type:     domain.KindTypingChanged,
 		ThreadID: threadID,
 		UserID:   actorUserID,
 		Typing:   typing,
@@ -250,10 +270,10 @@ func (s *MessagingServiceImpl) AddParticipants(ctx context.Context, actorUserID,
 	envs := make([]domain.EventEnvelope, len(userIDs))
 	for i, uid := range userIDs {
 		envs[i] = domain.EventEnvelope{
-			Type:     "PARTICIPANT_CHANGED",
+			Type:     domain.KindParticipantChanged,
 			ThreadID: threadID,
 			UserID:   uid,
-			Change:   "ADDED",
+			Change:   domain.ParticipantAdded,
 		}
 	}
 	_ = s.publisher.PublishEphemeral(ctx, envs...)
@@ -277,14 +297,14 @@ func (s *MessagingServiceImpl) LeaveThread(ctx context.Context, actorUserID, thr
 	if err := s.AssertParticipant(ctx, actorUserID, threadID); err != nil {
 		return err
 	}
-	if err := s.threadRepo.SetLeft(ctx, threadID, actorUserID, time.Now()); err != nil {
+	if err := s.threadRepo.SetLeft(ctx, threadID, actorUserID, s.now()); err != nil {
 		return err
 	}
 	return s.publisher.PublishEphemeral(ctx, domain.EventEnvelope{
-		Type:     "PARTICIPANT_CHANGED",
+		Type:     domain.KindParticipantChanged,
 		ThreadID: threadID,
 		UserID:   actorUserID,
-		Change:   "REMOVED",
+		Change:   domain.ParticipantRemoved,
 	})
 }
 

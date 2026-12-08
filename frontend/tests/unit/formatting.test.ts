@@ -10,17 +10,12 @@ import {
 	formatDateTime,
 	formatCount,
 	formatCountExact,
-	percentLikedValueGetter,
-	formatPercentLiked,
-	percentLikedTooltip,
 	formatPublishDate,
 	formatClaimDate,
 	formatTags,
 	truncateDescription,
 	extractVideoIdFromUrl,
-	itemCellRenderer,
 	typeCellRenderer,
-	nameCellRenderer,
 	categoryCellRenderer,
 	durationValueGetter,
 	durationFilterValueGetter,
@@ -430,42 +425,6 @@ describe('contentRowId', () => {
 		expect(contentRowId({ data: undefined })).toBe('');
 	});
 });
-
-describe('nameCellRenderer', () => {
-	it('returns empty string when data is missing', () => {
-		expect(nameCellRenderer({ data: undefined })).toBe('');
-	});
-
-	it('returns anchor element when URL is present', () => {
-		const result = nameCellRenderer({
-			data: { name: 'My Video', url: 'https://youtube.com/watch?v=abc' },
-		});
-		expect(result).toBeInstanceOf(HTMLAnchorElement);
-		const anchor = result as HTMLAnchorElement;
-		expect(anchor.href).toBe('https://youtube.com/watch?v=abc');
-		expect(anchor.textContent).toBe('My Video');
-		expect(anchor.target).toBe('_blank');
-		expect(anchor.rel).toBe('noopener noreferrer');
-		expect(anchor.className).toBe('text-primary hover:underline');
-	});
-
-	it('returns span element when URL is null', () => {
-		const result = nameCellRenderer({
-			data: { name: 'No URL Video', url: null },
-		});
-		expect(result).toBeInstanceOf(HTMLSpanElement);
-		expect((result as HTMLSpanElement).textContent).toBe('No URL Video');
-	});
-
-	it('returns span element when URL is empty string', () => {
-		const result = nameCellRenderer({
-			data: { name: 'Empty URL', url: '' as unknown as null },
-		});
-		expect(result).toBeInstanceOf(HTMLSpanElement);
-		expect((result as HTMLSpanElement).textContent).toBe('Empty URL');
-	});
-});
-
 describe('formatCount', () => {
 	it('returns — for null', () => {
 		expect(formatCount(null)).toBe('—');
@@ -513,65 +472,6 @@ describe('formatCountExact', () => {
 
 	it('formats millions with commas', () => {
 		expect(formatCountExact(1000000)).toBe('1,000,000');
-	});
-});
-
-describe('percentLikedValueGetter', () => {
-	it('computes likes as a percentage of views', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: 1000, likeCount: 42 } })).toBeCloseTo(4.2);
-	});
-
-	it('returns null when views is 0', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: 0, likeCount: 5 } })).toBeNull();
-	});
-
-	it('returns null when views is null', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: null, likeCount: 5 } })).toBeNull();
-	});
-
-	it('returns null when likes is null', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: 1000, likeCount: null } })).toBeNull();
-	});
-
-	it('returns null when data is missing', () => {
-		expect(percentLikedValueGetter({})).toBeNull();
-	});
-
-	it('returns 0 when likes is 0 but views is positive', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: 1000, likeCount: 0 } })).toBe(0);
-	});
-});
-
-describe('formatPercentLiked', () => {
-	it('formats to 1 decimal place', () => {
-		expect(formatPercentLiked(4.2)).toBe('4.2%');
-		expect(formatPercentLiked(4.234)).toBe('4.2%');
-	});
-
-	it('renders — for null', () => {
-		expect(formatPercentLiked(null)).toBe('—');
-	});
-
-	it('formats 0 as 0.0%, not —', () => {
-		expect(formatPercentLiked(0)).toBe('0.0%');
-	});
-});
-
-describe('percentLikedTooltip', () => {
-	it('shows the exact calculation with math symbols, 3 decimal places', () => {
-		expect(percentLikedTooltip({ data: { viewCount: 1000, likeCount: 42 } })).toBe('42 ÷ 1,000 × 100 = 4.200%');
-	});
-
-	it('shows a no-views message when views is 0', () => {
-		expect(percentLikedTooltip({ data: { viewCount: 0, likeCount: 5 } })).toBe('No views recorded');
-	});
-
-	it('shows a no-views message when views is null', () => {
-		expect(percentLikedTooltip({ data: { viewCount: null, likeCount: 5 } })).toBe('No views recorded');
-	});
-
-	it('shows a no-views message when likes is null', () => {
-		expect(percentLikedTooltip({ data: { viewCount: 1000, likeCount: null } })).toBe('No views recorded');
 	});
 });
 
@@ -705,53 +605,6 @@ describe('extractVideoIdFromUrl', () => {
 		expect(extractVideoIdFromUrl('https://www.youtube.com/channel/UC123')).toBeNull();
 	});
 });
-
-describe('itemCellRenderer', () => {
-	it('returns empty string when data is missing', () => {
-		expect(itemCellRenderer({ data: undefined })).toBe('');
-	});
-
-	it('renders container with thumbnail and title link', () => {
-		const result = itemCellRenderer({
-			data: { name: 'My Video', url: 'https://youtube.com/watch?v=abc123' },
-		}) as HTMLElement;
-
-		expect(result).toBeInstanceOf(HTMLDivElement);
-		expect(result.className).toContain('flex');
-		expect(result.className).toContain('items-center');
-
-		const img = result.querySelector('img');
-		expect(img).toBeTruthy();
-		expect(img?.src).toBe('https://i.ytimg.com/vi/abc123/default.jpg');
-		expect(img?.className).toContain('w-10');
-
-		const link = result.querySelector('a');
-		expect(link).toBeTruthy();
-		expect(link?.href).toBe('https://youtube.com/watch?v=abc123');
-		expect(link?.textContent).toBe('My Video');
-		expect(link?.target).toBe('_blank');
-	});
-
-	it('renders without thumbnail when no video ID', () => {
-		const result = itemCellRenderer({
-			data: { name: 'No URL', url: null },
-		}) as HTMLElement;
-
-		expect(result.querySelector('img')).toBeNull();
-		const span = result.querySelector('span');
-		expect(span?.textContent).toBe('No URL');
-	});
-
-	it('adds thumbnail-mobile-hide class to thumbnail', () => {
-		const result = itemCellRenderer({
-			data: { name: 'Video with thumbnail', url: 'https://youtube.com/watch?v=test123' },
-		}) as HTMLElement;
-
-		const img = result.querySelector('img');
-		expect(img?.className).toContain('thumbnail-mobile-hide');
-	});
-});
-
 describe('typeCellRenderer', () => {
 	it('returns empty string when data is missing', () => {
 		expect(typeCellRenderer({ data: undefined })).toBe('');
@@ -939,8 +792,9 @@ describe('categoryCellRenderer', () => {
 		const span = result.querySelector('span');
 		expect(span).toBeTruthy();
 		expect(span?.textContent).toBe('+');
-		// JSDOM normalizes hex colors to rgb() format
-		expect(span?.style.color).toBe('rgb(163, 163, 163)');
+		// The '+' follows the theme's muted text token, not a fixed grey.
+		expect(span?.style.cssText).toContain('var(--color-muted-foreground)');
+		expect(span?.style.cssText).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i);
 	});
 
 	it('sets no native title (the hover popover is the only tooltip)', () => {

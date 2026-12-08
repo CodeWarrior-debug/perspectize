@@ -391,6 +391,26 @@ func TestResolveBookISBN_InvalidShape(t *testing.T) {
 	assert.ErrorIs(t, err, domain.ErrInvalidInput)
 }
 
+// TestResolveBookISBN_BadCheckDigitNeverLookedUp: a checksum-invalid ISBN is
+// rejected before the ISBN client runs, so Open Library never sees it.
+func TestResolveBookISBN_BadCheckDigitNeverLookedUp(t *testing.T) {
+	for _, isbn := range []string{"9999999999999", "978-0-434-74002-5", "0434740021"} {
+		t.Run(isbn, func(t *testing.T) {
+			called := false
+			bi := &mockBookISBNClient{resolveFn: func(ctx context.Context, isbn string) (string, error) {
+				called = true
+				return "OL23166W", nil
+			}}
+			bs := singleResultSearch(t, "OL23166W", eastOfEden())
+			svc := services.NewContentService(&mockContentRepository{}, nil, nil, services.WithBookSearch(bs), services.WithBookISBN(bi))
+
+			_, err := svc.ResolveBookISBN(context.Background(), isbn)
+			assert.ErrorIs(t, err, domain.ErrInvalidInput)
+			assert.False(t, called, "the ISBN client must not be called for a bad check digit")
+		})
+	}
+}
+
 type mockBookWorkClient struct {
 	fetchFn      func(ctx context.Context, workKey string) (*portservices.BookWork, error)
 	editionFn    func(ctx context.Context, editionKey string) (string, error)
@@ -604,12 +624,14 @@ func TestResolveBookISBN_HyphenatedISBN(t *testing.T) {
 // metadataWrite records what a refresh read and wrote, so tests can assert both
 // the payload and the DB cost (one GetByID, one UpdateMetadata).
 type metadataWrite struct {
-	getByIDCalls int
-	calls        int
-	id           int
-	name         string
-	response     json.RawMessage
-	length       *int
+	getByIDCalls  int
+	calls         int
+	id            int
+	name          string
+	response      json.RawMessage
+	length        *int
+	lengthUnits   *string
+	lengthDisplay *domain.LengthDisplay
 }
 
 func bookRefreshRepo(row *domain.Content, w *metadataWrite) *mockContentRepository {
@@ -618,12 +640,14 @@ func bookRefreshRepo(row *domain.Content, w *metadataWrite) *mockContentReposito
 			w.getByIDCalls++
 			return row, nil
 		},
-		updateMetadataFn: func(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error) {
+		updateMetadataFn: func(ctx context.Context, id int, name string, response json.RawMessage, length *int, lengthUnits *string, lengthDisplay *domain.LengthDisplay) (*domain.Content, error) {
 			w.calls++
 			w.id = id
 			w.name = name
 			w.response = response
 			w.length = length
+			w.lengthUnits = lengthUnits
+			w.lengthDisplay = lengthDisplay
 			return &domain.Content{ID: id, Name: name, ContentType: domain.ContentTypeBook, Response: response}, nil
 		},
 	}
@@ -739,21 +763,6 @@ func TestUpdateSourceData_BookWithoutSearchClient(t *testing.T) {
 
 	_, err := svc.UpdateSourceData(context.Background(), 9, 7)
 	assert.ErrorIs(t, err, services.ErrBookClientUnavailable)
-}
-
-func TestUpdateSourceData_MovieRefreshStaysOutOfScope(t *testing.T) {
-	url := "https://www.themoviedb.org/movie/603"
-	row := &domain.Content{ID: 9, Name: "The Matrix", URL: &url, ContentType: domain.ContentTypeMovie}
-	w := &metadataWrite{}
-	yt := &mockYouTubeClient{extractVideoIDFn: func(u string) (string, error) {
-		t.Fatal("a movie row must not reach the YouTube path")
-		return "", nil
-	}}
-	svc := services.NewContentService(bookRefreshRepo(row, w), yt, nil)
-
-	_, err := svc.UpdateSourceData(context.Background(), 9, 7)
-	assert.ErrorIs(t, err, domain.ErrInvalidInput)
-	assert.Equal(t, 0, w.calls)
 }
 
 func TestResolveBookISBN_NotFound(t *testing.T) {

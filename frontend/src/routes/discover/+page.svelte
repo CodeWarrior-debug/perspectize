@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PageWrapper from '#lib/components/PageWrapper.svelte';
@@ -11,20 +10,18 @@
 	import VideoResultsGrid from '#lib/components/discover/VideoResultsGrid.svelte';
 	import type { LibraryItem } from '#lib/components/discover/libraryItem.js';
 	import { Button } from '#lib/components/shadcn/index.js';
-	import { graphqlRequest } from '#lib/queries/client.js';
 	import {
-		LIST_CONTENT,
-		type ContentResponse,
 		type CreateContentResponse,
 		type CreateContentFromMovieResponse,
 		type CreateContentFromBookResponse,
 	} from '#lib/queries/content/index.js';
-	import { queryKeys } from '#lib/queries/keys.js';
+	import { useDiscoverLibrary } from '#lib/queries/discover/useDiscoverLibrary.js';
+	import { useYouTubeTrending } from '#lib/queries/discover/useYouTubeTrending.js';
 	import { useAddVideo } from '#lib/queries/content/useAddVideo.js';
 	import { useAddMovie } from '#lib/queries/content/useAddMovie.js';
 	import { useAddBook } from '#lib/queries/content/useAddBook.js';
 	import type { TrendingWindow } from '#lib/services/tmdbApi.js';
-	import { fetchYouTubeTrending, toWatchUrl, youtubeKeys, type VideoItem } from '#lib/services/youtubeApi.js';
+	import { toWatchUrl, type VideoItem } from '#lib/services/youtubeApi.js';
 
 	// Two sources share this page. The choice lives in the URL (?source=movies),
 	// so a reload or a shared link lands on the same tab. YouTube is the default.
@@ -100,13 +97,8 @@
 		});
 	}
 
-	const trendingResult = createQuery(() => ({
-		queryKey: youtubeKeys.trending(),
-		queryFn: () => fetchYouTubeTrending(),
-		staleTime: 60 * 60 * 1000,
-		gcTime: 24 * 60 * 60 * 1000,
-		enabled: source === 'youtube',
-	}));
+	const youtube = useYouTubeTrending(() => source === 'youtube');
+	const trendingResult = youtube.query;
 
 	// Accumulated results (first page from the query + any Load More pages).
 	let allResults = $state<VideoItem[]>([]);
@@ -128,7 +120,7 @@
 		isLoadingMore = true;
 		loadMoreError = null;
 		try {
-			const response = await fetchYouTubeTrending('US', requestToken);
+			const response = await youtube.fetchNextPage(requestToken);
 			// Ignore a response that lands after a refetch replaced the first page.
 			if (nextPageToken === requestToken) {
 				allResults = [...allResults, ...response.items];
@@ -146,10 +138,7 @@
 	// Library content, used to determine which results are already added.
 	// Note: capped at the API's max page size (100) — an MVP tradeoff for
 	// libraries larger than 100 items (see 15-CONTEXT.md quota/caching notes).
-	const libraryQuery = createQuery(() => ({
-		queryKey: queryKeys.content.lists(),
-		queryFn: () => graphqlRequest<ContentResponse>(LIST_CONTENT, { first: 100, includeTotalCount: false }),
-	}));
+	const libraryQuery = useDiscoverLibrary();
 
 	// Items added this session, by URL. The list refetches after an add, but until it lands the
 	// card would flip back to "Add" for a moment; this keeps it on "In Library" straight away.
@@ -245,10 +234,8 @@
 		return { message: 'Trending is unavailable right now.', showRetry: true };
 	}
 
-	const queryClient = useQueryClient();
-
 	function handleRetry() {
-		queryClient.refetchQueries({ queryKey: youtubeKeys.trending() });
+		youtube.refetch();
 	}
 </script>
 

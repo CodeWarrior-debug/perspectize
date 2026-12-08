@@ -1,14 +1,9 @@
 <script lang="ts">
 	import type { LibraryItem } from './libraryItem';
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { Button } from '#lib/components/shadcn/index.js';
 	import BookCard from './BookCard.svelte';
-	import {
-		BOOK_TRENDING_STALE_TIME,
-		fetchTrendingBooks,
-		openLibraryKeys,
-		type BookSearchPage,
-	} from '#lib/services/openLibraryApi.js';
+	import { useBookTrending } from '#lib/queries/discover/useBookTrending.js';
+	import type { BookSearchPage } from '#lib/services/openLibraryApi.js';
 	import type { TrendingWindow } from '#lib/services/tmdbApi.js';
 
 	// Trending books, shown on the Books source (the Trending tab, and the idle state of the search
@@ -28,16 +23,8 @@
 		onAdd: (url: string) => void;
 	} = $props();
 
-	const queryClient = useQueryClient();
-
-	const trending = createQuery(() => {
-		const win = timeWindow;
-		return {
-			queryKey: openLibraryKeys.trending(win, 1),
-			queryFn: () => fetchTrendingBooks(win, 1),
-			staleTime: BOOK_TRENDING_STALE_TIME,
-		};
-	});
+	const books = useBookTrending(() => timeWindow);
+	const trending = books.query;
 
 	// Pages after the first, loaded by "Load More". Tagged with the window they belong to, and reset
 	// when the window changes, so no page from another window ever shows. `epoch` stops a late
@@ -67,11 +54,7 @@
 		const requestEpoch = epoch;
 		more = { window: win, pages: moreForWindow.pages, loading: true, error: null };
 		try {
-			const next = await queryClient.fetchQuery({
-				queryKey: openLibraryKeys.trending(win, nextPage),
-				queryFn: () => fetchTrendingBooks(win, nextPage),
-				staleTime: BOOK_TRENDING_STALE_TIME,
-			});
+			const next = await books.fetchPage(win, nextPage);
 			if (requestEpoch === epoch) {
 				more = { window: win, pages: [...moreForWindow.pages, next], loading: false, error: null };
 			}

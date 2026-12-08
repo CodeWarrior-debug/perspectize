@@ -21,6 +21,9 @@ vi.mock('@tanstack/svelte-query', () => ({
 	}),
 	useQueryClient: vi.fn(() => ({
 		invalidateQueries: mockInvalidateQueries,
+		setQueryData: vi.fn(),
+		getQueryState: vi.fn(),
+		cancelQueries: vi.fn(),
 	})),
 }));
 
@@ -100,8 +103,8 @@ describe('useSetPrimaryCategory hook', () => {
 	});
 
 	describe('onSuccess', () => {
-		it('shows a success toast naming the selected category and invalidates content lists', () => {
-			capturedMutationOptions.onSuccess({
+		it('shows a success toast naming the selected category and invalidates content lists', async () => {
+			await capturedMutationOptions.onSuccess({
 				setPrimaryCategory: { id: '1', name: 'Video', primaryCategory: { label: 'Politics' } },
 			});
 
@@ -109,8 +112,8 @@ describe('useSetPrimaryCategory hook', () => {
 			expect(mockInvalidateQueries).toHaveBeenCalled();
 		});
 
-		it('falls back to "unknown" when primaryCategory is missing', () => {
-			capturedMutationOptions.onSuccess({
+		it('falls back to "unknown" when primaryCategory is missing', async () => {
+			await capturedMutationOptions.onSuccess({
 				setPrimaryCategory: { id: '1', name: 'Video', primaryCategory: null },
 			});
 

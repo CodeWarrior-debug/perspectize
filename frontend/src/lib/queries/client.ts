@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/svelte-query';
 import { browser } from '$app/env';
 import { clientInfoHeaders } from '#lib/buildInfo.js';
 import { getAuthToken } from '#lib/auth/index.js';
+import { taggedFetch } from '#lib/queries/operationTag.js';
 
 /** GraphQL HTTP endpoint (VITE_GRAPHQL_URL build var, localhost fallback). */
 export const GRAPHQL_ENDPOINT = import.meta.env.VITE_GRAPHQL_URL || 'http://localhost:8080/graphql';
@@ -16,7 +17,7 @@ if (!import.meta.env.VITE_GRAPHQL_URL && import.meta.env.PROD) {
 
 console.debug('[GraphQL] endpoint:', GRAPHQL_ENDPOINT);
 
-export const graphqlClient = new GraphQLClient(GRAPHQL_ENDPOINT);
+export const graphqlClient = new GraphQLClient(GRAPHQL_ENDPOINT, { fetch: taggedFetch });
 
 /**
  * The one TanStack QueryClient. A module singleton (not created in a component) so the route

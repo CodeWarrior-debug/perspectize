@@ -1,4 +1,4 @@
-import { COLUMNS, GROUP_LABELS, TYPES } from './catalog.js';
+import { COLUMNS, GROUP_LABELS, TYPES, fieldSource } from './catalog.js';
 import { detailsFor } from './details.js';
 import { bindingFor, gapText, resolveGrid, samplesFor, typeLabel, unitKeysFor } from './model.js';
 const YES = 'yes';
@@ -98,6 +98,11 @@ function filterRows(state, chosen) {
     }
     return { rows, none };
 }
+/** A binding's GraphQL fields for the spec: "movie (base)", "publishedAt (own fragment)" or "(undecided)". */
+function fieldsText(b) {
+    const where = fieldSource(b.graphqlFields);
+    return where ? `${b.graphqlFields.join(', ')} (${where})` : '(undecided)';
+}
 /** Checklist rows (see .claude/docs/ADDING_CONTENT_TYPE.md) that the form state does not answer. */
 function undecidedSurfaces(state) {
     const d = state.draft;
@@ -115,6 +120,15 @@ function undecidedSurfaces(state) {
         out.push({ surface: 'Content policy', question: 'Is there an adult / rating gate, and what is the exact rejection message?' });
     if (!layoutOf(state, d.id).attribution)
         out.push({ surface: 'Licensing / attribution', question: 'Required attribution text, logo and API terms?' });
+    for (const col of COLUMNS) {
+        const b = state.decisions[col.id];
+        if (b && !fieldSource(b.graphqlFields)) {
+            out.push({
+                surface: `Column fields: ${b.label || col.generic || col.id}`,
+                question: `Which GraphQL field(s) on Content does the \`${col.id}\` column's fragment select? Base field or its own \`data\` fragment; viewer-scoped?`
+            });
+        }
+    }
     out.push({ surface: 'Sort: computed keys', question: 'Are computed sort keys scanned so cursor pagination encodes the real value (page 2 must differ from page 1)?' }, { surface: 'Data modes', question: 'Does the Type filter reach the server in Loaded mode (100-row cap), and does the footer total reflect it?' }, { surface: 'Add form: errors and close', question: 'Specific error messages per failure, and does the popover close on success?' }, { surface: 'Formatting edge values', question: 'null, 0, huge ($1T, not $1000B) and tiny (<1%, not 0%) values?' }, { surface: 'Rollout', question: 'API token per environment, backend before frontend, migration number collisions, indexes, evidence on a throwaway Neon branch with a clip?' });
     return out;
 }
@@ -204,7 +218,7 @@ export function buildSpec(state) {
     }
     out.push('## 3. Fields for this type');
     out.push('');
-    out.push(table(['Column', 'Label for this type', 'Applicability', 'Source', 'Value path', 'Unit', 'Storage', 'Sortable', 'Default on'], chosen.map((col) => {
+    out.push(table(['Column', 'Label for this type', 'Applicability', 'Source', 'Value path', 'GraphQL fields', 'Unit', 'Storage', 'Sortable', 'Default on'], chosen.map((col) => {
         const b = state.decisions[col.id];
         return [
             col.id,
@@ -212,6 +226,7 @@ export function buildSpec(state) {
             b.applicability,
             b.source,
             b.path,
+            fieldsText(b),
             b.unit ?? '—',
             storageNote(col),
             col.sortable ? YES : NO,
@@ -398,7 +413,7 @@ export function buildSpec(state) {
         ...(filt.rows.length
             ? [
                 `Filters (backend): add ${filt.rows.map((r) => r[3]).join('; ')} to \`ContentFilter\` in \`schema.graphql\` and \`domain/pagination.go\`, the repository conditions in \`gorm_content_repository.go\`, and the mapping in \`content.resolvers.go\`; \`make graphql-gen\`.`,
-                `Filters (frontend): \`filterKey\`/\`filterValue\`/\`filterRange\`/\`filterSet\` for ${filt.rows.map((r) => r[0]).join(', ')} in \`grid-config.ts\` COLUMNS, \`gridUrlState.ts\` mapping, \`filterContentRows\` client parity, FilterChips label.`
+                `Filters (frontend): a \`filter\` rule (key, kind, client, server) on the \`LibraryColumn\` for ${filt.rows.map((r) => r[0]).join(', ')} in \`libraryColumns/\`, \`gridUrlState.ts\` mapping, \`filterContentRows\` client parity, FilterChips label.`
             ]
             : ['Filters: none.']),
         ...(mixedSorts.length
@@ -406,7 +421,7 @@ export function buildSpec(state) {
                 ...(mixedSorts.some((rc) => rc.col.id === 'length')
                     ? [
                         'Repository: in `helpers.go`, make `ContentSortByLength` emit two paginator rules, `length_units` then `length`, both in the requested order, so server-side Length sorts group by unit. No new sort enum.',
-                        'Frontend: in `ActivityTable.svelte`, `compareContentBySorts` compares `lengthUnits` before `length`.'
+                        'Frontend: in `ContentLibrary.svelte`, `compareContentBySorts` compares `lengthUnits` before `length`.'
                     ]
                     : []),
                 ...(mixedSorts.some((rc) => rc.col.id !== 'length')
@@ -417,13 +432,13 @@ export function buildSpec(state) {
                             .join(', ')} has no unit-grouping rule yet. Decide one before that column is sorted server-side.`
                     ]
                     : []),
-                `Frontend: in \`ActivityTable.svelte\`, when the primary sort column mixes units across the loaded rows (${mixedSorts
+                `Frontend: in \`ContentLibrary.svelte\`, when the primary sort column mixes units across the loaded rows (${mixedSorts
                     .map((rc) => rc.header || rc.col.generic)
                     .join(', ')}), group rows by unit before comparing values. Insert a synthetic divider row per unit into \`sortedRowData\`, rendered via \`isFullWidthRow\` + \`fullWidthCellRenderer\`, and show the dismissible sort note with "Show only <type>" shortcuts.`
             ]
             : []),
         'Resolver: mutation handler in `schema.resolvers.go`.',
-        'Frontend: types + queries in `src/lib/queries/content.ts`; mutation hook alongside `useAddVideo.ts`.',
+        'Frontend: types + mutation in `src/lib/queries/content/index.ts`; mutation hook alongside `useAddVideo.ts`. Never hand-write a `ListContent` query: the Library list is built from the columns in use.',
         d.urlRequired ? `Frontend: URL validation for ${d.urlPattern} in \`src/lib/utils/\`.` : 'Frontend: form validation for the manual fields (no URL rule).',
         ...(d.detect && d.detect.hosts.length && d.detect.path
             ? [
@@ -432,11 +447,11 @@ export function buildSpec(state) {
             ]
             : []),
         ...discoverSteps(d),
-        `Frontend: \`typeCellRenderer\` icon (${d.icon}) in \`src/lib/utils/formatting.ts\`; Item cell tile (${d.thumbnail}) in \`src/lib/utils/activityItemCellRenderer.ts\`.`,
+        `Frontend: \`typeCellRenderer\` icon (${d.icon}) in \`src/lib/utils/formatting.ts\`; Item cell tile (${d.thumbnail}) in \`src/lib/utils/libraryItemCellRenderer.ts\`.`,
         ...(d.detailOnly?.length
-            ? [`Frontend: \`ActivityDetailsModal.svelte\` — a ${d.label} branch with the bound fields as tiles and ${d.detailOnly.map((f) => f.label).join(', ')} in a details list.`]
+            ? [`Frontend: \`ContentDetailsModal.svelte\` — a ${d.label} branch with the bound fields as tiles and ${d.detailOnly.map((f) => f.label).join(', ')} in a details list.`]
             : []),
-        `Frontend: column defs + tooltips in \`ActivityTable.svelte\` per section 5, with the alias swap from the per-type header table.`,
+        `Frontend: one \`LibraryColumn\` per column in \`src/lib/utils/libraryColumns/\` per section 5, with the alias swap from the per-type header table. Each column whose GraphQL fields (section 3) are not all in \`LIBRARY_BASE\` declares them as its \`data\` fragment (\`columnFragment\`; \`{ viewerScoped: true }\` if a field resolves per viewer), and \`tests/unit/fieldSelection/\` passes.`,
         'Tests: domain enum, service create paths, resolver mutation + filter-by-type, per-filter repo/resolver tests with Loaded/All parity, 2-page cursor pagination, formatting renderers, query definitions.',
         'Verify: `go build ./...`, `go test ./...`, `pnpm run test:run`.'
     ];

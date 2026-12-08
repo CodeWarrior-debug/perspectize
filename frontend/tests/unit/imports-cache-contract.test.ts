@@ -202,7 +202,7 @@ describe('useImportItemDetails', () => {
 
 describe('eviction: importItemsOnSuccess', () => {
 	it("evicts that import's sheet and the Activity content lists, nothing else", async () => {
-		const affected = [queryKeys.imports.detail('7'), queryKeys.content.list({ first: 50 })];
+		const affected = [queryKeys.imports.detail('7'), queryKeys.content.list({ fields: '', first: 50 })];
 		const untouched = [
 			queryKeys.imports.detail('8'),
 			queryKeys.imports.list(),
@@ -239,7 +239,7 @@ describe('eviction: requests, reviews and closing', () => {
 		const untouched = [
 			queryKeys.imports.detail('7'),
 			queryKeys.imports.itemDetails('1'),
-			queryKeys.content.list({ first: 50 }),
+			queryKeys.content.list({ fields: '', first: 50 }),
 		];
 		for (const k of [...affected, ...untouched]) seed(client, k);
 		await createImportJobOnSuccess(client);
@@ -253,7 +253,7 @@ describe('eviction: requests, reviews and closing', () => {
 		const untouched = [
 			queryKeys.imports.detail('8'),
 			queryKeys.imports.itemDetails('1'),
-			queryKeys.content.list({ first: 50 }),
+			queryKeys.content.list({ fields: '', first: 50 }),
 		];
 		for (const k of [...affected, ...untouched]) seed(client, k);
 		await importJobChangedOnSuccess(client, '7');
@@ -334,7 +334,7 @@ describe('useImportListingProgress', () => {
 		);
 		await mountConsumers(
 			client,
-			{ queryKey: queryKeys.content.list({ first: 50 }), queryFn: content, staleTime: Infinity },
+			{ queryKey: queryKeys.content.list({ fields: '', first: 50 }), queryFn: content, staleTime: Infinity },
 			1,
 		);
 		expect([sheet.fetches(), openList.fetches(), closedList.fetches(), content.fetches()]).toEqual([1, 1, 1, 1]);
@@ -383,7 +383,7 @@ describe('eviction: editing a request description', () => {
 		const untouched = [
 			queryKeys.imports.detail('8'),
 			queryKeys.imports.itemDetails('1'),
-			queryKeys.content.list({ first: 50 }),
+			queryKeys.content.list({ fields: '', first: 50 }),
 		];
 		for (const k of [...affected, ...untouched]) seed(client, k);
 

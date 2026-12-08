@@ -14,22 +14,24 @@ import (
 
 // GormCategoryRepository implements the CategoryRepository interface using GORM
 type GormCategoryRepository struct {
-	db *gorm.DB
+	db  *gorm.DB
+	now func() time.Time
 }
 
 // Compile-time interface check
 var _ repositories.CategoryRepository = (*GormCategoryRepository)(nil)
 
-// NewGormCategoryRepository creates a new GORM category repository
-func NewGormCategoryRepository(db *gorm.DB) *GormCategoryRepository {
-	return &GormCategoryRepository{db: db}
+// NewGormCategoryRepository creates a new GORM category repository. Options
+// (StoreOption) override the wall clock that stamps updated_at.
+func NewGormCategoryRepository(db *gorm.DB, opts ...StoreOption) *GormCategoryRepository {
+	return &GormCategoryRepository{db: db, now: storeClock(opts)}
 }
 
 // Upsert inserts a new category or updates an existing one by wikidata_qid.
 // Uses clause.OnConflict for atomic upsert (same pattern as GetOrCreateByURL).
 func (r *GormCategoryRepository) Upsert(ctx context.Context, category *domain.Category) (*domain.Category, error) {
 	model := categoryDomainToModel(category)
-	model.UpdatedAt = time.Now()
+	model.UpdatedAt = r.now()
 
 	// RETURNING * gives back the stored row (inserted or updated): no re-read.
 	// wikipedia_url is refreshed too, but a blank one (the Wikidata lookup

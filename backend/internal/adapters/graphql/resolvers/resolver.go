@@ -2,7 +2,6 @@ package resolvers
 
 import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/generated"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/realtime"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 )
 
@@ -27,11 +26,12 @@ type Resolver struct {
 	// ImportService is set after NewResolver by cmd/server (nil in tests that
 	// don't exercise imports; the import resolvers then report "not configured").
 	ImportService portservices.ImportService
+	// SourceData backs purgeSourceData; set after NewResolver by cmd/server.
+	SourceData portservices.SourceDataPurger
 
 	// Messaging feature dependencies.
 	Messaging portservices.MessagingService
-	Hub       *realtime.Hub
-	Presence  *realtime.PresenceTracker
+	Hub       portservices.MessageHub
 }
 
 // NewResolver creates a new resolver with dependencies
@@ -42,8 +42,7 @@ func NewResolver(
 	categoryService portservices.CategoryService,
 	userTodoService portservices.UserTodoService,
 	messagingService portservices.MessagingService,
-	hub *realtime.Hub,
-	presence *realtime.PresenceTracker,
+	hub portservices.MessageHub,
 ) *Resolver {
 	return &Resolver{
 		ContentService:     contentService,
@@ -53,7 +52,6 @@ func NewResolver(
 		UserTodoService:    userTodoService,
 		Messaging:          messagingService,
 		Hub:                hub,
-		Presence:           presence,
 	}
 }
 

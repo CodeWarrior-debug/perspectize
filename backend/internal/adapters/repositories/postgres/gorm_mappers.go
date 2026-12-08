@@ -174,6 +174,7 @@ func contentModelToDomain(m *ContentModel) *domain.Content {
 		CustomFields:      nonEmptyRawJSON(m.CustomFields),
 		Privacy:           contentPrivacyFromDB(m.Privacy),
 		ImportJobID:       m.ImportJobID,
+		ParentContentID:   m.ParentContentID,
 		CreatedAt:         m.CreatedAt,
 		UpdatedAt:         m.UpdatedAt,
 	}
@@ -217,6 +218,7 @@ func contentDomainToModel(c *domain.Content) *ContentModel {
 		CustomFields:      nonEmptyRawJSON(c.CustomFields),
 		Privacy:           contentPrivacyToDB(c.Privacy),
 		ImportJobID:       c.ImportJobID,
+		ParentContentID:   c.ParentContentID,
 		// CreatedAt and UpdatedAt are managed by GORM
 	}
 }
@@ -247,12 +249,6 @@ func perspectiveModelToDomain(m *PerspectiveModel) *domain.Perspective {
 		p.Privacy = domain.Privacy(strings.ToUpper(*m.Privacy))
 	} else {
 		p.Privacy = domain.PrivacyPublic
-	}
-
-	// ReviewStatus: convert pointer with ToUpper
-	if m.ReviewStatus != nil {
-		rs := domain.ReviewStatus(strings.ToUpper(*m.ReviewStatus))
-		p.ReviewStatus = &rs
 	}
 
 	// Parts: convert int64 to int
@@ -335,12 +331,6 @@ func perspectiveDomainToModel(p *domain.Perspective) *PerspectiveModel {
 	// Privacy: ToLower
 	privacy := strings.ToLower(string(p.Privacy))
 	m.Privacy = &privacy
-
-	// ReviewStatus: ToLower pointer
-	if p.ReviewStatus != nil {
-		rs := strings.ToLower(string(*p.ReviewStatus))
-		m.ReviewStatus = &rs
-	}
 
 	// Parts: convert int to int64
 	if len(p.Parts) > 0 {

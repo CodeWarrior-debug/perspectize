@@ -17,15 +17,16 @@ import (
 
 // GormContentRepository implements the ContentRepository interface using GORM
 type GormContentRepository struct {
-	db *gorm.DB
+	db  *gorm.DB
+	now func() time.Time
 }
 
 // Compile-time interface check
 var _ repositories.ContentRepository = (*GormContentRepository)(nil)
 
 // NewGormContentRepository creates a new GORM content repository
-func NewGormContentRepository(db *gorm.DB) *GormContentRepository {
-	return &GormContentRepository{db: db}
+func NewGormContentRepository(db *gorm.DB, opts ...StoreOption) *GormContentRepository {
+	return &GormContentRepository{db: db, now: storeClock(opts)}
 }
 
 // Create inserts a new content record into the database
@@ -124,33 +125,6 @@ func (r *GormContentRepository) GetOrCreateByURL(ctx context.Context, content *d
 	// moves only updated_at, so they differ.
 	alreadyExisted := !model.CreatedAt.Equal(model.UpdatedAt)
 	return contentModelToDomain(model), alreadyExisted, nil
-}
-
-// UpdateMetadata performs a direct UPDATE of an existing content row's refreshable
-// fields (name, response, length) plus updated_at. It never touches created_at or
-// added_by_user_id, and it does not insert — the row must already exist.
-func (r *GormContentRepository) UpdateMetadata(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error) {
-	// RETURNING * gives back the updated row: one round trip, no re-read.
-	var updated ContentModel
-	result := r.db.WithContext(ctx).
-		Model(&updated).
-		Clauses(clause.Returning{}).
-		Where("id = ?", id).
-		Updates(map[string]interface{}{
-			"name":       name,
-			"response":   response,
-			"length":     length,
-			"updated_at": time.Now(),
-		})
-
-	if result.Error != nil {
-		return nil, fmt.Errorf("failed to update content metadata: %w", result.Error)
-	}
-	if result.RowsAffected == 0 {
-		return nil, domain.ErrNotFound
-	}
-
-	return contentModelToDomain(&updated), nil
 }
 
 // List retrieves a paginated list of content using cursor-based pagination
@@ -347,17 +321,18 @@ func applyContentSearch(query *gorm.DB, term string, fields []domain.ContentSear
 
 // applyContentVisibility restricts a content query to rows the viewer may read.
 func applyContentVisibility(query *gorm.DB, viewerID *int) *gorm.DB {
-	public := privacyToDBValue(domain.PrivacyPublic)
-	if viewerID == nil {
-		return query.Where("content.privacy = ?", public)
+	cond, args := contentAudience.readableSQL("content.", viewerID)
+	if viewerID != nil {
+		// The viewer form is an OR; parentheses keep it apart from the caller's ANDs.
+		cond = "(" + cond + ")"
 	}
-	return query.Where("(content.privacy = ? OR content.added_by_user_id = ?)", public, *viewerID)
+	return query.Where(cond, args...)
 }
 
 func (r *GormContentRepository) List(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
-	limit := 10
-	if params.First != nil {
-		limit = *params.First
+	window, err := domain.ResolvePage(params.First, params.Last, params.After, params.Before)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list content: %w", err)
 	}
 
 	// Build sort rules using helper from helpers.go. Multi-column sort (params.Sorts)
@@ -372,17 +347,6 @@ func (r *GormContentRepository) List(ctx context.Context, params domain.ContentL
 	// The cursor is built from the last row's struct fields, so every computed sort
 	// expression must come back as a scanned column (C-02).
 	computedSelects := computedSortSelects(rules)
-
-	// Configure paginator options
-	opts := []paginator.Option{
-		paginator.WithRules(rules...),
-		paginator.WithLimit(limit),
-		paginator.WithAllowTupleCmp(paginator.TRUE),
-	}
-	if params.After != nil {
-		opts = append(opts, paginator.WithAfter(*params.After))
-	}
-	p := paginator.New(opts...)
 
 	// Start query with context and apply filters BEFORE pagination
 	query := r.db.WithContext(ctx).Model(&ContentModel{})
@@ -411,28 +375,26 @@ func (r *GormContentRepository) List(ctx context.Context, params domain.ContentL
 		query = applyPersonFilter(query, params.Filter.PersonID, params.Filter.PersonRole)
 		query = applyMovieColumnFilters(query, params.Filter)
 		query = applyBookColumnFilters(query, params.Filter)
-		query = applyWebPageRoleFilter(query, params.Filter.WebPageRoles)
+		query = applyWebPageFilters(query, params.Filter)
+		if params.Filter.ParentContentID != nil {
+			query = query.Where("parent_content_id = ?", *params.Filter.ParentContentID)
+		}
 		// View count filters (JSONB extraction)
 		if params.Filter.MinViewCount != nil {
-			query = query.Where("(response->'items'->0->'statistics'->>'viewCount')::BIGINT >= ?", *params.Filter.MinViewCount)
+			query = query.Where(statCountExpr("viewCount")+" >= ?", *params.Filter.MinViewCount)
 		}
 		if params.Filter.MaxViewCount != nil {
-			query = query.Where("(response->'items'->0->'statistics'->>'viewCount')::BIGINT <= ?", *params.Filter.MaxViewCount)
+			query = query.Where(statCountExpr("viewCount")+" <= ?", *params.Filter.MaxViewCount)
 		}
 		// Like count filters (JSONB extraction)
 		if params.Filter.MinLikeCount != nil {
-			query = query.Where("(response->'items'->0->'statistics'->>'likeCount')::BIGINT >= ?", *params.Filter.MinLikeCount)
+			query = query.Where(statCountExpr("likeCount")+" >= ?", *params.Filter.MinLikeCount)
 		}
 		if params.Filter.MaxLikeCount != nil {
-			query = query.Where("(response->'items'->0->'statistics'->>'likeCount')::BIGINT <= ?", *params.Filter.MaxLikeCount)
+			query = query.Where(statCountExpr("likeCount")+" <= ?", *params.Filter.MaxLikeCount)
 		}
-		// Published date filters (JSONB extraction, ISO 8601 string comparison)
-		if params.Filter.PublishedAfter != nil {
-			query = query.Where("response->'items'->0->'snippet'->>'publishedAt' >= ?", *params.Filter.PublishedAfter)
-		}
-		if params.Filter.PublishedBefore != nil {
-			query = query.Where("response->'items'->0->'snippet'->>'publishedAt' <= ?", *params.Filter.PublishedBefore)
-		}
+		// Published date and web page facts (see applyFactFilters)
+		query = applyFactFilters(query, params.Filter)
 		// Channel title filter (JSONB extraction + ILIKE)
 		if params.Filter.ChannelTitle != nil && *params.Filter.ChannelTitle != "" {
 			query = query.Where("response->'items'->0->'snippet'->>'channelTitle' ILIKE ?", "%"+*params.Filter.ChannelTitle+"%")
@@ -453,7 +415,7 @@ func (r *GormContentRepository) List(ctx context.Context, params domain.ContentL
 		// their own), the same scope as the perspectives list, so a row that
 		// passes here has that many perspectives to compare.
 		if params.Filter.MinPerspectiveCount != nil && *params.Filter.MinPerspectiveCount > 0 {
-			visible, args := visiblePerspectivePredicate(params.ViewerID)
+			visible, args := perspectiveAudience.readableSQL("", params.ViewerID)
 			args = append(args, *params.Filter.MinPerspectiveCount)
 			query = query.Where(
 				"(SELECT COUNT(*) FROM perspectives WHERE perspectives.content_id = content.id AND ("+visible+")) >= ?",
@@ -492,12 +454,9 @@ func (r *GormContentRepository) List(ctx context.Context, params domain.ContentL
 
 	// Execute pagination
 	var models []ContentModel
-	pageResult, cursor, err := p.Paginate(query, &models)
+	cursor, err := listPage(query, rules, window, &models)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list content: %w", err)
-	}
-	if pageResult.Error != nil {
-		return nil, fmt.Errorf("failed to list content: %w", pageResult.Error)
 	}
 
 	var totalCountInt *int
@@ -506,8 +465,8 @@ func (r *GormContentRepository) List(ctx context.Context, params domain.ContentL
 		switch {
 		case len(models) > 0 && models[0].TotalCount != nil:
 			count = *models[0].TotalCount
-		case params.After != nil:
-			// An empty page past the end carries no row to read the total from.
+		case window.After != nil || window.Before != nil:
+			// An empty page past either end carries no row to read the total from.
 			if err := countQuery.Count(&count).Error; err != nil {
 				return nil, fmt.Errorf("failed to count content: %w", err)
 			}
@@ -522,18 +481,14 @@ func (r *GormContentRepository) List(ctx context.Context, params domain.ContentL
 		items[i] = contentModelToDomain(&models[i])
 	}
 
-	result := &domain.PaginatedContent{
-		Items:      items,
-		HasNext:    cursor.After != nil,
-		HasPrev:    cursor.Before != nil,
-		TotalCount: totalCountInt,
-	}
-
-	// StartCursor = cursor.Before, EndCursor = cursor.After
-	result.StartCursor = cursor.Before
-	result.EndCursor = cursor.After
-
-	return result, nil
+	return &domain.PaginatedContent{
+		Items:       items,
+		HasNext:     cursor.HasNext,
+		HasPrev:     cursor.HasPrev,
+		StartCursor: cursor.StartCursor,
+		EndCursor:   cursor.EndCursor,
+		TotalCount:  totalCountInt,
+	}, nil
 }
 
 // ReassignByUser updates all content owned by fromUserID to toUserID
@@ -551,10 +506,11 @@ func (r *GormContentRepository) ReassignByUser(ctx context.Context, fromUserID, 
 // the viewer, and both answer domain.ErrNotFound.
 func (r *GormContentRepository) UpdatePrimaryCategoryID(ctx context.Context, contentID int, categoryID *int, viewerID int) (*domain.Content, error) {
 	var updated ContentModel
+	readable, readArgs := contentAudience.readableSQL("", &viewerID)
 	result := r.db.WithContext(ctx).
 		Model(&updated).
 		Clauses(clause.Returning{}).
-		Where("id = ? AND (privacy = 'public' OR added_by_user_id = ?)", contentID, viewerID).
+		Where("id = ? AND ("+readable+")", append([]any{contentID}, readArgs...)...).
 		Update("primary_category_id", categoryID)
 	if result.Error != nil {
 		return nil, fmt.Errorf("failed to update primary category: %w", result.Error)

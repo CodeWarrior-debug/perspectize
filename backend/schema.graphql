@@ -30,16 +30,24 @@ type User {
   updatedAt: String!
 }
 
+# Kinds of stored source-API data a purge can clear.
+enum SourceDataTarget {
+  # View, like and comment counts stored for YouTube videos.
+  YOUTUBE_STATISTICS
+}
+
+# What one run of the source-data sweep did.
+type SourceDataSweepResult {
+  # Rows that lost their stored counts in this run.
+  rowsCleared: Int!
+  # The retention window, in days, the run applied.
+  maxAgeDays: Int!
+}
+
 # Perspective enums
 enum Privacy {
   PUBLIC
   PRIVATE
-}
-
-enum ReviewStatus {
-  PENDING
-  APPROVED
-  REJECTED
 }
 
 enum PerspectiveSortBy {
@@ -75,7 +83,6 @@ type Perspective {
   privacy: Privacy!
   description: String
   category: String
-  reviewStatus: ReviewStatus
   parts: [Int!]
   labels: [String!]
   categorizedRatings: [CategorizedRating!]
@@ -138,7 +145,7 @@ type MovieSearchResult {
   posterPath: String
   # TMDB vote average 0-10; null when there are no votes
   voteAverage: Float
-  # Canonical content URL (https://www.themoviedb.org/movie/<id>) — pass to createContentFromMovie
+  # Canonical content URL (https://www.themoviedb.org/movie/<id>) — pass to createContent (movie field)
   url: String!
 }
 
@@ -169,7 +176,7 @@ type BookSearchResult {
   alreadyReadCount: Int
   # Open Library's own total across the shelves
   readingLogCount: Int
-  # Canonical content URL (https://openlibrary.org/works/<id>) — pass to createContentFromBook
+  # Canonical content URL (https://openlibrary.org/works/<id>) — pass to createContent (book field)
   url: String!
 }
 
@@ -226,16 +233,24 @@ type Content {
   likeCount: Int
   commentCount: Int
   channelTitle: String
+  "YouTube channel ID of the video's channel; null for non-YouTube content and for rows stored before it was recorded (until refreshed)."
+  channelId: String
   publishedAt: String
   tags: [String!]
   description: String
   response: JSON
+  "True when this row's source numbers (views, likes, comments) are past the retention window or were cleared. They read as null, never 0; refreshing the source data brings them back."
+  sourceDataExpired: Boolean!
   "Movie-specific metadata (the shaped TMDB payload); null for other content types."
   movie: JSON
   "Book-specific metadata (the shaped Open Library payload); null for other content types."
   book: JSON
-  "Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles (never null, [] when none); null for other content types."
+  "Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); null for other content types."
   webPage: JSON
+  "The WEBSITE row this page is filed under; null when it is not filed under one."
+  parentContentID: Int
+  "The parent content row, batched per request; null when there is none or the viewer cannot read it."
+  parentContent: Content
   primaryCategory: Category
   # The import that created this row. Null for hand-added content, and when that
   # import is closed and the viewer isn't an admin.
@@ -294,7 +309,6 @@ enum ContentSortBy {
   NAME
   VIEW_COUNT
   LIKE_COUNT
-  PERCENT_LIKED
   PUBLISHED_AT
   CHANNEL_TITLE
   LENGTH
@@ -326,6 +340,7 @@ enum ContentType {
   MOVIE
   BOOK
   WEB_PAGE
+  WEBSITE
 }
 
 # Text columns that ContentFilter.search can be scoped to.
@@ -367,6 +382,13 @@ input CreateContentFromWebPageInput {
   url: String!
   # Roles the adder picked. Omitted or [] saves a plain webpage. Never inferred from the page.
   webPageRoles: [WebPageRole!]
+  # File the page under this WEBSITE row (same host). Ignored when the page already exists.
+  parentContentID: IntID
+}
+
+input CreateContentFromWebsiteInput {
+  # Any http(s) URL on the site; the website is stored under its root (https://host/)
+  url: String!
 }
 
 # Outcome of reading a page's <head>. Shown in the Add dialog's import preview.
@@ -418,6 +440,17 @@ input CreateContentFromPassageInput {
   endChapter: Int!
   endVerse: Int!
   userID: IntID!
+}
+
+# One content create. Set exactly one field; the field picks the content type and
+# carries that type's input. Zero or two fields are refused with INVALID_INPUT.
+input CreateContentInput @oneOf {
+  youtube: CreateContentFromYouTubeInput
+  webPage: CreateContentFromWebPageInput
+  website: CreateContentFromWebsiteInput
+  movie: CreateContentFromMovieInput
+  book: CreateContentFromBookInput
+  passage: CreateContentFromPassageInput
 }
 
 input SetPassageDisplayTitleInput {
@@ -510,14 +543,21 @@ input ContentFilter {
   maxBookRating: Float
   # Webpage role filter (webpage rows only; other rows never match). Matches any of these roles (OR'd).
   webPageRoles: [WebPageRole!]
+  # Webpage rows with a label containing this, ignoring case. Other rows never match.
+  webPageLabel: String
+  # Rows filed under this content (e.g. a website's pages)
+  parentContentID: IntID
   # View/like count filters
   minViewCount: Int
   maxViewCount: Int
   minLikeCount: Int
   maxLikeCount: Int
-  # Published date filters (ISO 8601 date string)
+  # Published date filters (ISO 8601 date string). Cover YouTube videos and web pages.
   publishedAfter: String
   publishedBefore: String
+  # Web page filters (web page rows only; other rows never match). Case-insensitive contains.
+  webPageSiteContains: String
+  webPageAuthorContains: String
   # Channel/tag/description filters
   channelTitle: String       # ILIKE search
   tagContains: String        # Tag text contains
@@ -603,7 +643,6 @@ input UpdatePerspectiveInput {
   privacy: Privacy
   description: String
   category: String
-  reviewStatus: ReviewStatus
   parts: [Int!]
   labels: [String!]
   categorizedRatings: [CategorizedRatingInput!]
@@ -657,6 +696,9 @@ enum ImportSourceType {
   YOUTUBE_CHANNEL
   # A TMDB person's filmography; rows become MOVIE content.
   TMDB_PERSON
+  # A file of candidates an admin supplies (stageImportFromFile); rows become
+  # WEB_PAGE content. Nothing is listed from an outside API.
+  CANDIDATE_FILE
 }
 
 enum ImportPersonRole {
@@ -745,11 +787,12 @@ type ImportItem {
   title: String!
   # Decision facts, shown as sheet columns named after the keys. Keys mean the
   # same thing for every content type; a missing key is unknown, never 0.
-  # kind ("VIDEO" | "SHORT" | "LIVE" | "MOVIE"), summary, publishedAt,
+  # kind ("VIDEO" | "SHORT" | "LIVE" | "MOVIE" | "PAGE"), summary, publishedAt,
   # durationSeconds, viewCount, likeCount (absent when the channel hides likes),
   # commentCount, rating (0-10), ratingCount, ratingSource (e.g. "TMDB"),
   # chapterCount, hasCaptions, genres, topCast (up to 3 top-billed),
-  # popularity (TMDB), reviewCount, revenue and budget (USD), thumbnailUrl.
+  # popularity (TMDB), reviewCount, revenue and budget (USD), thumbnailUrl,
+  # webPageRoles (e.g. ["BLOG_POST"]), wordCount, labels (the source author's own).
   facts: JSON!
   # Marked "don't import" (by anyone, until the import is closed): can't be imported.
   excluded: Boolean!
@@ -885,21 +928,78 @@ type ImportItemsResult {
   excluded: Int!
 }
 
+# One row of a candidates file. facts and details are JSON objects with only the
+# keys of ImportItem.facts and the import item details; an unknown key refuses the file.
+input StageImportItemInput {
+  # At most 64 characters, unique in the file.
+  externalId: String!
+  # http or https; on websiteUrl's host when websiteUrl is set. A bare site root is refused.
+  url: String!
+  # At most 300 characters.
+  title: String!
+  # 0 = newest.
+  position: Int!
+  facts: JSON!
+  details: JSON
+}
+
+input ImportItemLabelsInput {
+  externalId: String!
+  # At most 10, each 1-60 characters. [] removes the item's labels.
+  labels: [String!]!
+}
+
+input SetImportItemLabelsInput {
+  sourceId: IntID!
+  # 1 to 5,000 entries; one bad entry refuses them all.
+  items: [ImportItemLabelsInput!]!
+}
+
+type SetImportItemLabelsResult {
+  itemsUpdated: Int!
+  pagesUpdated: Int!
+  unknownExternalIds: [String!]!
+}
+
+input StageImportFromFileInput {
+  # The import's name.
+  name: String!
+  # e.g. "Jordan's Journey".
+  sourceTitle: String
+  # Set: every row must be on this site and is filed under it. Null: standalone pages.
+  websiteUrl: String
+  # 1 to 5,000 rows.
+  items: [StageImportItemInput!]!
+}
+
 type Mutation {
-  createContentFromYouTube(input: CreateContentFromYouTubeInput!): CreateContentResult! @auth
+  # Creates or finds one content row. Send exactly one field of CreateContentInput.
+  createContent(input: CreateContentInput!): CreateContentResult! @auth
+  createContentFromYouTube(input: CreateContentFromYouTubeInput!): CreateContentResult! @auth @deprecated(reason: "Use createContent")
   updateContentSourceData(contentId: IntID!): Content! @auth
+  # Admin only. Deletes stored source counts of the given kind that were fetched
+  # more than olderThanDays days ago (at least 1), keeping the rows themselves.
+  # Returns how many rows were cleared. The scheduled sweep runs the same code.
+  purgeSourceData(target: SourceDataTarget!, olderThanDays: Int!): Int! @auth
+  # Admin only. Runs exactly the sweep the daily schedule runs, now, at the
+  # configured retention window (no arguments). Safe to repeat.
+  runSourceDataSweep: SourceDataSweepResult! @auth
 
   # Movie mutations
-  createContentFromMovie(input: CreateContentFromMovieInput!): Content! @auth
+  # Returns the row without saying whether it already existed.
+  createContentFromMovie(input: CreateContentFromMovieInput!): Content! @auth @deprecated(reason: "Use createContent")
 
   # Book mutations
-  createContentFromBook(input: CreateContentFromBookInput!): Content! @auth
+  # Returns the row without saying whether it already existed.
+  createContentFromBook(input: CreateContentFromBookInput!): Content! @auth @deprecated(reason: "Use createContent")
 
   # Webpage mutations
-  createContentFromWebPage(input: CreateContentFromWebPageInput!): CreateContentResult! @auth
+  createContentFromWebPage(input: CreateContentFromWebPageInput!): CreateContentResult! @auth @deprecated(reason: "Use createContent")
+  createContentFromWebsite(input: CreateContentFromWebsiteInput!): CreateContentResult! @auth @deprecated(reason: "Use createContent")
 
   # Bible passage mutations
-  createContentFromPassage(input: CreateContentFromPassageInput!): Content! @auth
+  # Returns the row without saying whether it already existed.
+  createContentFromPassage(input: CreateContentFromPassageInput!): Content! @auth @deprecated(reason: "Use createContent")
   # First-write-wins: if a title already exists, returns the content with the existing title.
   setPassageDisplayTitle(input: SetPassageDisplayTitleInput!): Content! @auth
   # Admin only: resets the title so it can be set again.
@@ -967,6 +1067,13 @@ type Mutation {
   setImportItemsExcluded(input: SetImportItemsExcludedInput!): Int! @auth
   # Admin only: close (hide from non-admins, read-only) or reopen an import.
   closeImportJob(input: CloseImportJobInput!): ImportJob! @auth
+  # Admin only: stage a file of candidates as an approved import with one READY
+  # source. The whole file is checked first; one bad row refuses it, naming the row.
+  stageImportFromFile(input: StageImportFromFileInput!): ImportJob! @auth
+  # Admin only. Sets labels on staged rows and on every webpage whose URL is one
+  # of those rows' URLs, however it was added. Refused for a closed import, and
+  # when rows with one URL ask for different labels.
+  setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult! @auth
   # Queues the picked rows and imports them in the background as the caller.
   importItems(input: ImportItemsInput!): ImportItemsResult! @auth
 }
@@ -977,6 +1084,13 @@ type Query {
 
   # Get single content by ID
   contentByID(id: ID!): Content
+
+  # The signed-in viewer's own plan todos on the given content rows, in every
+  # status and privacy, flat across rows (group by UserTodo.content.id). Signed
+  # out returns []. The owner is always the authenticated caller: there is no
+  # user argument. Duplicate and non-positive ids are dropped; more than 200
+  # ids is rejected with an error, never truncated.
+  myTodosByContent(contentIds: [IntID!]!): [UserTodo!]!
 
   # Paginated content list with optional filtering
   content(

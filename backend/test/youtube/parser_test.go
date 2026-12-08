@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/youtube"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -131,7 +132,7 @@ func TestNormalizeYouTubeURL(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := youtube.NormalizeYouTubeURL(tt.videoID)
+			result := domain.NormalizeYouTubeURL(tt.videoID)
 			assert.Equal(t, tt.expected, result)
 		})
 	}

@@ -1,4 +1,4 @@
-import { COLUMNS, GROUP_LABELS, MUSEUM_TYPES, TMDB_TYPES, TYPES } from './catalog.js';
+import { COLUMNS, GROUP_LABELS, MUSEUM_TYPES, TMDB_TYPES, TYPES, columnWideFields, fieldSource } from './catalog.js';
 import { detailsFor } from './details.js';
 import { detect } from './detect.js';
 import { el } from './dom.js';
@@ -218,7 +218,14 @@ function renderColumnRow(col) {
     const on = el('input', { type: 'checkbox', checked: current !== null });
     on.addEventListener('change', () => {
         state.decisions[col.id] = on.checked
-            ? { label: col.generic, applicability: 'typical', source: 'user', path: `response->>'${col.id}'`, defaultVisible: true }
+            ? {
+                label: col.generic,
+                applicability: 'typical',
+                source: 'user',
+                path: `response->>'${col.id}'`,
+                defaultVisible: true,
+                graphqlFields: columnWideFields(col.id)
+            }
             : null;
         if (!on.checked)
             delete state.decisions[col.id];
@@ -242,7 +249,15 @@ function renderColumnRow(col) {
         field('Value path', input(b.path, (v) => (b.path = v), "response->>'field'")),
         field('Unit / format', input(b.unit ?? '', (v) => (b.unit = v || undefined), 'minutes, pages, minor units…')),
         field('Tooltip override', input(b.tooltip ?? '', (v) => (b.tooltip = v || undefined), col.tooltip)),
-        field('Cell appearance', input(b.appearance ?? '', (v) => (b.appearance = v || undefined), 'font, icon, subtitle, alignment, sort comparator…'), 'How the cell renders for this type — carried into the spec.')
+        field('Cell appearance', input(b.appearance ?? '', (v) => (b.appearance = v || undefined), 'font, icon, subtitle, alignment, sort comparator…'), 'How the cell renders for this type — carried into the spec.'),
+        field('GraphQL fields', input((b.graphqlFields ?? []).join(', '), (v) => {
+            const fields = v.split(',').map((f) => f.trim()).filter(Boolean);
+            b.graphqlFields = fields.length ? fields : undefined;
+        }, 'movie, publishedAt…'), `Fields on Content the column's data fragment selects (comma-separated). ${fieldSource(b.graphqlFields) === 'base'
+            ? 'All in the Library base: no fragment needed.'
+            : fieldSource(b.graphqlFields) === 'own fragment'
+                ? 'Needs its own data fragment.'
+                : 'Empty = undecided.'}`)
     ]);
     const flags = el('div', { class: 'flags' }, [
         checkbox(b.defaultVisible, (v) => (b.defaultVisible = v), 'Visible by default'),
@@ -1003,7 +1018,7 @@ function renderPerspectiveMock(row) {
 }
 function renderSurfaces() {
     const row = focusedRow();
-    const blurb = 'What a row opens into. Pick a row by clicking its title in the preview above, or choose one here. These are mockups of ActivityDetailsModal.svelte and PerspectivePopover.svelte, drawn from the bindings, not the real components.';
+    const blurb = 'What a row opens into. Pick a row by clicking its title in the preview above, or choose one here. These are mockups of ContentDetailsModal.svelte and PerspectivePopover.svelte, drawn from the bindings, not the real components.';
     if (!row)
         return el('section', { id: 'surfaces' }, [el('h2', {}, ['5 · Row details & perspective']), el('p', { class: 'blurb' }, [blurb]), el('p', { class: 'muted' }, ['Select a type with sample rows in section 4.'])]);
     const fullness = state.fullness ?? 'usual';

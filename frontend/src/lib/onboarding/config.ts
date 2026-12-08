@@ -19,5 +19,3 @@ export const ONBOARDING_VIDEOS = {
 	howAddVideo: optionalEnvUrl(import.meta.env.VITE_ONBOARDING_VIDEO_HOW_ADD_VIDEO),
 	howPerspective: optionalEnvUrl(import.meta.env.VITE_ONBOARDING_VIDEO_HOW_PERSPECTIVE),
 } as const;
-
-export type OnboardingVideoKey = keyof typeof ONBOARDING_VIDEOS;

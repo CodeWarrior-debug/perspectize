@@ -110,7 +110,7 @@ export interface UserTodoFilter {
 }
 
 /**
- * Every variable `useUserTodos` sends; its queryKey mirrors this object exactly.
+ * Every variable `useUserTodos` sends; its queryKey mirrors this object exactly, plus the field set.
  * A type alias, not an interface: graphqlRequest takes Record<string, unknown>,
  * which an interface does not satisfy.
  */
@@ -203,10 +203,6 @@ export interface UpdateUserTodoResponse {
 	updateUserTodo: UserTodoItem;
 }
 
-export interface DeleteUserTodoResponse {
-	deleteUserTodo: boolean;
-}
-
 export interface CreateTodoActionResponse {
 	createTodoAction: TodoActionItem;
 }
@@ -257,8 +253,8 @@ const USER_TODO_LIST_FIELDS = gql`
 	}
 `;
 
-// One shape for list items, by-id and every mutation result, so a cached detail
-// and a cached list row are interchangeable.
+// The full todo: by-id, the perspective-save lookup and every mutation result. The Plan list
+// selects a subset of it (planListQuery.ts), so a list row may lack fields this shape has.
 const USER_TODO_FIELDS = gql`
 	${TODO_ACTION_FIELDS}
 	fragment UserTodoFields on UserTodo {
@@ -304,9 +300,13 @@ const USER_TODO_FIELDS = gql`
 // Queries
 // ---------------------------------------------------------------------------
 
-export const USER_TODOS = gql`
+/**
+ * The perspective-save lookup (useFetchUserTodos): one page of todos in the full shape. The Plan
+ * table's own list query is built from its columns (planListQuery.ts), not written here.
+ */
+export const USER_TODOS_LOOKUP = gql`
 	${USER_TODO_FIELDS}
-	query UserTodos(
+	query UserTodosLookup(
 		$first: Int
 		$after: String
 		$last: Int
@@ -386,12 +386,6 @@ export const UPDATE_USER_TODO = gql`
 		updateUserTodo(input: $input) {
 			...UserTodoFields
 		}
-	}
-`;
-
-export const DELETE_USER_TODO = gql`
-	mutation DeleteUserTodo($id: ID!) {
-		deleteUserTodo(id: $id)
 	}
 `;
 

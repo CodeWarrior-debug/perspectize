@@ -9,7 +9,8 @@
 	 * RatingInput — compact stepper + progress bar rating component.
 	 *
 	 * value: storage units (0-10000), or null if unset.
-	 * hasInteracted: when false, shows gray 5.000 default; when true, shows actual value in primary color.
+	 * Unset shows a muted em dash placeholder; set shows the value in primary color.
+	 * Focus or stepping alone does not set it.
 	 */
 	let {
 		label,
@@ -27,21 +28,15 @@
 		trackWidth?: number;
 	} = $props();
 
-	// Track whether the user has interacted with this input
-	let hasInteracted = $state(value !== null);
+	// A rating is set only when a value is stored; the box never shows a value that isn't saved
+	const isSet = $derived(value !== null);
 
 	// Display value in 0-10 scale (what user sees)
 	let displayValue = $state(value !== null ? value / 1000 : RATING_DEFAULT_DISPLAY);
 
 	// Keep displayValue in sync when value prop changes (e.g., edit mode population)
 	$effect(() => {
-		if (value !== null) {
-			displayValue = value / 1000;
-			hasInteracted = true;
-		} else {
-			displayValue = RATING_DEFAULT_DISPLAY;
-			hasInteracted = false;
-		}
+		displayValue = value !== null ? value / 1000 : RATING_DEFAULT_DISPLAY;
 	});
 
 	// Hold-to-repeat state
@@ -53,16 +48,21 @@
 		const clamped = Math.max(RATING_MIN, Math.min(RATING_MAX, newDisplay));
 		const rounded = Math.round(clamped * 1000) / 1000; // keep 3 decimal places
 		displayValue = rounded;
-		hasInteracted = true;
 		value = Math.round(rounded * 1000);
 	}
 
+	// An unset rating's first step lands on the neutral 5.000 rather than on 4.750 or 5.250,
+	// so the first press of either direction starts from the same place for every field.
+	function stepDisplay(delta: number) {
+		setDisplay(isSet ? displayValue + delta : RATING_DEFAULT_DISPLAY);
+	}
+
 	function increment() {
-		setDisplay(displayValue + RATING_STEP);
+		stepDisplay(RATING_STEP);
 	}
 
 	function decrement() {
-		setDisplay(displayValue - RATING_STEP);
+		stepDisplay(-RATING_STEP);
 	}
 
 	function startIncrement(e: MouseEvent | TouchEvent) {
@@ -101,13 +101,28 @@
 		const input = e.currentTarget as HTMLInputElement;
 		const raw = input.value;
 		const parsed = parseFloat(raw);
-		if (!isNaN(parsed) && parsed >= RATING_MIN && parsed <= RATING_MAX) {
-			setDisplay(parsed);
-		}
+		// An out-of-range entry is clamped (setDisplay) rather than left in the box: a stray
+		// "11" would otherwise stay on screen while native validation silently blocked Save.
+		if (!isNaN(parsed)) setDisplay(parsed);
+		// Re-sync the box even when the stored value didn't change (e.g. 11 typed over 10).
+		input.value = isSet ? displayValue.toFixed(3) : '';
 	}
 
-	function handleFocus() {
-		hasInteracted = true;
+	function handleFocus(e: FocusEvent) {
+		// Select the whole number so typing "7" replaces "8.500" instead of editing it into
+		// "8.5007". Deferred a frame because the mouseup that follows a click would
+		// otherwise collapse the selection again.
+		const input = e.currentTarget as HTMLInputElement;
+		requestAnimationFrame(() => input.select());
+	}
+
+	function handleKeydown(e: KeyboardEvent) {
+		// With nothing stored, the native spinner would step the empty box to 1.000 (or 0.000).
+		// Start from the neutral 5.000 instead, matching the stepper buttons.
+		if (!isSet && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+			e.preventDefault();
+			setDisplay(RATING_DEFAULT_DISPLAY);
+		}
 	}
 
 	function handleProgressBarClick(e: MouseEvent) {
@@ -122,27 +137,24 @@
 	function clearRating() {
 		value = null;
 		displayValue = RATING_DEFAULT_DISPLAY;
-		hasInteracted = false;
 	}
 
 	// Progress bar percentage
-	const percentage = $derived(hasInteracted ? (displayValue / RATING_MAX) * 100 : 50);
+	const percentage = $derived(isSet ? (displayValue / RATING_MAX) * 100 : 50);
 
 	// Progress bar color based on value
 	const barColor = $derived(() => {
-		if (!hasInteracted) return 'color-mix(in srgb, var(--color-muted-foreground) 35%, transparent)';
+		if (!isSet) return 'color-mix(in srgb, var(--color-muted-foreground) 35%, transparent)';
 		if (displayValue > 7) return 'var(--color-rating-positive)';
 		if (displayValue >= 3) return 'var(--color-rating-neutral)';
 		return 'var(--color-rating-negative)';
 	});
 
-	// Number display color
-	const numberColor = $derived(
-		hasInteracted ? 'var(--color-primary)' : 'color-mix(in srgb, var(--color-muted-foreground) 35%, transparent)',
-	);
+	// Number display color: muted text while unset (readable in every theme), primary once set
+	const numberColor = $derived(isSet ? 'var(--color-primary)' : 'var(--color-muted-foreground)');
 </script>
 
-<div class="flex flex-col items-center" class:space-y-1.5={!compact} class:space-y-1={compact}>
+<div class="relative flex flex-col items-center" class:space-y-1.5={!compact} class:space-y-1={compact}>
 	<!-- Label -->
 	<label for={name} class="text-xs font-medium text-center text-muted-foreground">
 		{label}
@@ -174,10 +186,12 @@
 				min={RATING_MIN}
 				max={RATING_MAX}
 				step="any"
-				value={hasInteracted ? displayValue.toFixed(3) : RATING_DEFAULT_DISPLAY.toFixed(3)}
+				value={isSet ? displayValue.toFixed(3) : ''}
+				placeholder="—"
 				onchange={handleInputChange}
 				onfocus={handleFocus}
-				class="text-center bg-transparent border-none outline-none font-mono text-sm font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+				onkeydown={handleKeydown}
+				class="text-center bg-transparent border-none outline-none font-mono text-sm font-medium placeholder:text-muted-foreground [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
 				style="width: 60px; color: {numberColor};"
 				aria-label="{label} rating"
 			/>
@@ -196,8 +210,8 @@
 				<ChevronUpIcon class="size-3.5" strokeWidth={2} />
 			</button>
 
-			<!-- Clear button (X) — shown only when hasInteracted and no onRemove handler -->
-			{#if !onRemove && hasInteracted}
+			<!-- Clear button (X) — shown only when a value is stored and no onRemove handler -->
+			{#if !onRemove && isSet}
 				<button
 					type="button"
 					onclick={clearRating}
@@ -207,22 +221,22 @@
 					<XIcon class="size-3" strokeWidth={1.25} />
 				</button>
 			{/if}
-
-			<!-- Remove field button (X) — snug to the right of the stepper row, vertically centered on it -->
-			{#if onRemove}
-				<button
-					type="button"
-					onclick={onRemove}
-					class="hover-tooltip flex items-center justify-center bg-card border border-border rounded-full shadow-sm text-muted-foreground hover:opacity-70 transition-opacity z-10"
-					style="position: absolute; top: 50%; left: 100%; margin-left: 10px; transform: translateY(-50%); width: 16px; height: 16px;"
-					aria-label="Remove {label}"
-					data-tooltip="Remove {label}"
-				>
-					<XIcon class="size-2" strokeWidth={3} />
-				</button>
-			{/if}
 		</div>
 	</div>
+
+	<!-- Remove field button (X) — pinned to the field's top-left corner, so it stays attached to this field at every width -->
+	{#if onRemove}
+		<button
+			type="button"
+			onclick={onRemove}
+			class="hover-tooltip flex items-center justify-center bg-card border border-border rounded-full shadow-sm text-muted-foreground hover:opacity-70 transition-opacity z-10"
+			style="position: absolute; top: -6px; left: -6px; width: 16px; height: 16px;"
+			aria-label="Remove {label}"
+			data-tooltip="Remove {label}"
+		>
+			<XIcon class="size-2" strokeWidth={3} />
+		</button>
+	{/if}
 
 	<!-- Progress bar -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->

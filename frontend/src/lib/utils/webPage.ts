@@ -74,6 +74,11 @@ export function webPageRolesOf(row: WebPageRow): WebPageRole[] {
 	return row.webPage?.webPageRoles ?? [];
 }
 
+/** Labels the source's author gave the page. `[]` when there are none. */
+export function webPageLabelsOf(row: WebPageRow): string[] {
+	return (row.webPage as { labels?: string[] } | null | undefined)?.labels ?? [];
+}
+
 /** Author column: the author the page declares, or null (shown as a dash, never "Unknown"). */
 export function webPageAuthor(row: WebPageRow): string | null {
 	return row.webPage?.author || null;

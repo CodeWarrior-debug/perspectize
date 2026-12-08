@@ -5,7 +5,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -28,7 +27,6 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/resolvers"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/realtime"
 	apimw "github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/web/middleware"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 	gqltiming "github.com/CodeWarrior-debug/perspectize/backend/pkg/graphql"
@@ -47,8 +45,10 @@ type Deps struct {
 	MessagingService   portservices.MessagingService
 	// ImportService is optional; nil leaves the import queries reporting "not configured".
 	ImportService portservices.ImportService
+	// SourceData is optional; nil leaves purgeSourceData reporting "not configured".
+	SourceData portservices.SourceDataPurger
 
-	UserRepo   repositories.UserRepository
+	Identity   portservices.IdentityResolver
 	ThreadRepo repositories.MessageThreadRepository
 
 	Hub      *realtime.Hub
@@ -68,9 +68,10 @@ type Deps struct {
 func NewGraphQLServer(d Deps) *handler.Server {
 	resolver := resolvers.NewResolver(
 		d.ContentService, d.UserService, d.PerspectiveService, d.CategoryService,
-		d.UserTodoService, d.MessagingService, d.Hub, d.Presence,
+		d.UserTodoService, d.MessagingService, d.Hub,
 	)
 	resolver.ImportService = d.ImportService
+	resolver.SourceData = d.SourceData
 	directiveRoot := directives.NewDirectiveRoot(d.ContentService, d.PerspectiveService)
 	gqlConfig := generated.Config{
 		Resolvers: resolver,
@@ -84,8 +85,10 @@ func NewGraphQLServer(d Deps) *handler.Server {
 	// WebSocket transport for GraphQL subscriptions. InitFunc authenticates the
 	// connection from the graphql-ws connection_init payload, then starts a
 	// presence session that marks the user ONLINE for the life of the socket
-	// and OFFLINE a grace period after the last one closes.
-	srv.AddTransport(transport.Websocket{
+	// and OFFLINE a grace period after the last one closes. WithLiveness closes
+	// a socket whose client stops answering pings, so a vanished browser ends
+	// its session too.
+	srv.AddTransport(WithLiveness(transport.Websocket{
 		// gqlgen v0.17.95's default WebsocketImplementation (coder/websocket)
 		// rejects cross-origin upgrades unless told otherwise. Reuse the
 		// configured CORS allowlist instead of same-origin-only.
@@ -111,28 +114,14 @@ func NewGraphQLServer(d Deps) *handler.Server {
 				}
 			}
 			token = strings.TrimPrefix(token, "Bearer ")
-			if token == "" {
-				return ctx, nil, fmt.Errorf("unauthenticated websocket: missing token")
+			authUser, err := AuthenticateWebSocket(ctx, token, d.TokenVerifier, d.Identity)
+			if err != nil {
+				return ctx, nil, err
 			}
-			identity, err := d.TokenVerifier.Verify(ctx, token)
-			if err != nil || identity.ClerkID == "" {
-				return ctx, nil, fmt.Errorf("unauthenticated websocket: invalid token")
-			}
-			user, err := d.UserRepo.GetByClerkID(ctx, identity.ClerkID)
-			if err != nil || user == nil {
-				return ctx, nil, fmt.Errorf("unauthenticated websocket: unknown user")
-			}
-			authUser := &domain.AuthenticatedUser{
-				ID:       user.ID,
-				ClerkID:  identity.ClerkID,
-				Username: user.Username,
-				Email:    user.Email,
-				Role:     user.Role,
-			}
-			go realtime.RunPresenceSession(ctx, d.Presence, d.Hub, d.ThreadRepo, user.ID, realtime.DefaultPresenceConfig())
+			go realtime.RunPresenceSession(ctx, d.Presence, d.Hub, d.ThreadRepo, authUser.ID, realtime.DefaultPresenceConfig())
 			return auth.WithAuthenticatedUser(ctx, authUser), &initPayload, nil
 		},
-	})
+	}, WebsocketPingPongInterval))
 	srv.AddTransport(transport.GET{})
 	srv.AddTransport(transport.POST{})
 	srv.AddTransport(transport.MultipartForm{})
@@ -163,10 +152,11 @@ func Middleware(d Deps) []func(http.Handler) http.Handler {
 		middleware.RealIP,
 		perfmw.ClientInfo,                        // tags every request (even unauthenticated/rate-limited) with client.version/platform
 		cors.Handler(CORSOptions(d.CORSOrigins)), // C-05: CORS restricted to config origins; before the limiter so 429s carry CORS headers
+		TimingAllowOrigin(d.CORSOrigins),         // same origins as CORS; before the limiter so a 429's timing and size are still reported
 		apimw.GlobalRateLimit(d.RateLimitPerMin), // H-11: rate limiting before auth
 		apimw.SecureHeaders(),                    // M-14: security headers (HSTS, X-Content-Type-Options, X-Frame-Options)
 		apimw.ContentTypeValidation,              // M-15: CSRF protection via Content-Type
-		auth.Middleware(d.UserRepo, d.TokenVerifier),
+		auth.Middleware(d.Identity, d.TokenVerifier),
 		// per-request GraphQL dataloaders (batches Content.primaryCategory,
 		// Content.perspectiveCount/averageRating, users, thread stats)
 		graphqldl.Middleware(graphqldl.Services{

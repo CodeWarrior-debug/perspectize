@@ -1,4 +1,4 @@
-.PHONY: build run dev test docker-up docker-down clean migrate-up migrate-up-n migrate-down migrate-down-n migrate-create graphql-gen fmt lint test-coverage test-duplication install-hooks mutate mutate-diff mutate-preflight
+.PHONY: build run dev test docker-up docker-down clean migrate-up migrate-up-n migrate-down migrate-down-n migrate-create graphql-gen fmt lint deadcode test-coverage test-duplication install-hooks mutate mutate-diff mutate-preflight
 
 # Load .env file if it exists
 ifneq (,$(wildcard .env))
@@ -81,6 +81,12 @@ fmt:
 lint:
 	golangci-lint run ./...
 
+# Dead-code report (report-only, not gating). Pinned via the `tool` directive in go.mod.
+# Reachability from main packages with tests excluded, so a test calling a function does not
+# keep it live: the project rule is "live only with a non-test caller". Do not pass -test.
+deadcode:
+	go tool deadcode ./...
+
 # Install git hooks (shared hooks in repo root .hooks/)
 install-hooks:
 	git config core.hooksPath .hooks
@@ -102,7 +108,7 @@ test-coverage:
 #  - these tests are skipped because they read files outside backend/ (repo-root data/bible,
 #    shared frontend fixtures) that the copy doesn't have. Left in, they fail on EVERY mutant and
 #    Gremlins reports a bogus 100% kill rate. `make mutate-preflight` catches any new offender.
-MUTATE_SKIP = ^(TestManifestMatchesReleaseFilesWhenPresent|TestParseBSB_RealFile_SequentialAndMatchesVerseTotal|TestBibleBooksJSON_Has66Books|TestSeederEmbeddedBooksJSON_MatchesRepoRoot|TestFrontendBooksJSON_MatchesRepoRoot|TestBibleVerseOrdinal_RealBooks|TestBibleVerseOrdinal_RoundTripsForAllRealVerses|TestComputeTag_MatchesSharedFixture)$$
+MUTATE_SKIP = ^(TestManifestMatchesReleaseFilesWhenPresent|TestParseBSB_RealFile_SequentialAndMatchesVerseTotal|TestBibleBooksJSON_Has66Books|TestSeederEmbeddedBooksJSON_MatchesRepoRoot|TestFrontendBooksJSON_MatchesRepoRoot|TestBibleVerseOrdinal_RealBooks|TestBibleVerseOrdinal_RoundTripsForAllRealVerses)$$
 MUTATE_GOFLAGS = -count=1 -skip=$(MUTATE_SKIP)
 MUTATE_BASE ?= origin/main
 GREMLINS_ARGS ?=

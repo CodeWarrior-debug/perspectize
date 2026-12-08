@@ -20,6 +20,8 @@ export default defineConfig({
 			commitShort: 'unknown',
 			buildTime: '1970-01-01T00:00:00.000Z',
 		}),
+		// Fixed stand-in for the env-derived value vite.config.ts injects: off, as in a build without the switch.
+		__RUM_TIMING_LIBRARY_LIST__: 'false',
 	},
 	plugins: [sveltekit()],
 	resolve: {
@@ -35,6 +37,9 @@ export default defineConfig({
 			// abort the dry run. Their mutants (buildTag.ts, bibleVersion) read as LIVED.
 			'tests/unit/bibleVersion.test.ts',
 			'tests/unit/buildTag.test.ts',
+			'tests/unit/contentTypes/registry.test.ts',
+			// Validates built queries against backend/*.graphql (tests/helpers/schemaValidation.ts).
+			'tests/unit/fieldSelection/**',
 		],
 		environment: 'jsdom',
 		globals: true,

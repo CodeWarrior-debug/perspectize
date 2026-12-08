@@ -78,7 +78,7 @@ func TestPerspectiveCreate_ContentPrivacy(t *testing.T) {
 				UserID:      tc.actor,
 				ContentID:   pvInt(privacyClaimID),
 				Description: pvStr("a view"),
-			})
+			}, tc.actor)
 
 			assert.Equal(t, 1, lookups, "content is looked up exactly once")
 			assert.Equal(t, tc.wantCreated, created, "perspective repo write")
@@ -109,7 +109,7 @@ func TestPerspectiveCreate_AnonymousCannotAttachPrivateContent(t *testing.T) {
 		UserID:      0,
 		ContentID:   pvInt(privacyClaimID),
 		Description: pvStr("a view"),
-	})
+	}, 0)
 
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, domain.ErrInvalidInput), "viewer 0 is rejected before any content lookup")
@@ -125,7 +125,7 @@ func TestPerspectiveCreate_NoContentIDSkipsLookup(t *testing.T) {
 	_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{
 		UserID:      privacyOtherID,
 		Description: pvStr("a view"),
-	})
+	}, privacyOtherID)
 
 	require.NoError(t, err)
 	assert.Equal(t, 0, lookups, "no content id means no content lookup")
@@ -141,7 +141,7 @@ func TestPerspectiveCreate_NoContentRepositorySkipsCheck(t *testing.T) {
 		UserID:      privacyOtherID,
 		ContentID:   pvInt(privacyClaimID),
 		Description: pvStr("a view"),
-	})
+	}, privacyOtherID)
 
 	require.NoError(t, err)
 }
@@ -150,7 +150,9 @@ func TestPerspectiveUpdate_ContentPrivacy(t *testing.T) {
 	// The perspective belongs to the actor in every case, so only the content
 	// being attached varies.
 	ownPerspective := func(actor int) *domain.Perspective {
-		return &domain.Perspective{ID: 5, UserID: actor, Privacy: domain.PrivacyPublic}
+		// A stored perspective always has content; the update's non-empty rule
+		// is checked against the row, so the fixture carries a description.
+		return &domain.Perspective{ID: 5, UserID: actor, Privacy: domain.PrivacyPublic, Description: pvStr("existing view")}
 	}
 
 	tests := []struct {
@@ -249,7 +251,7 @@ func TestPerspectiveUpdate_UnchangedContentIDSkipsLookup(t *testing.T) {
 	lookups := 0
 	repo := &mockPerspectiveRepository{
 		getByIDFn: func(ctx context.Context, id int) (*domain.Perspective, error) {
-			return &domain.Perspective{ID: 5, UserID: privacyOtherID, ContentID: pvInt(privacyClaimID)}, nil
+			return &domain.Perspective{ID: 5, UserID: privacyOtherID, ContentID: pvInt(privacyClaimID), Description: pvStr("existing view")}, nil
 		},
 	}
 	svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{},

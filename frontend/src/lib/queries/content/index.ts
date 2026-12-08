@@ -7,11 +7,30 @@ export interface LengthDisplay {
 	precision: string;
 }
 
-export type { ContentFilterInput } from '#lib/utils/gridUrlState.js';
-export { activityListRequest, cursorsAfterPage, ACTIVITY_LIST_STALE_TIME_MS, LOADED_MODE_FIRST } from './activityList';
+export type { ContentFilterInput } from '#lib/utils/libraryColumns/filterCodec.js';
+export {
+	LIST_COMPARABLE_CONTENT,
+	LIST_CONTENT_PICKER,
+	DISCOVER_LIBRARY,
+	OWNED_CONTENT_IDS,
+	ONBOARDING_COACH_CONTENT,
+} from './listQueries';
+export type {
+	DiscoverLibraryItem,
+	DiscoverLibraryResponse,
+	OwnedContentIdsItem,
+	OwnedContentIdsResponse,
+	OnboardingCoachContentItem,
+	OnboardingCoachContentResponse,
+	ComparePickerContentItem,
+	ListComparableContentResponse,
+	ContentPickerItem,
+	ContentPickerResponse,
+} from './listQueries';
+export { libraryListRequest, cursorsAfterPage, LIBRARY_LIST_STALE_TIME_MS, LOADED_MODE_FIRST } from './libraryList';
 
 // Values the API returns in Content.contentType (a String, not a GraphQL enum).
-export type ContentType = 'YOUTUBE_VIDEO' | 'CLAIM' | 'BIBLE_PASSAGE' | 'MOVIE' | 'BOOK' | 'WEB_PAGE';
+export type ContentType = 'YOUTUBE_VIDEO' | 'CLAIM' | 'BIBLE_PASSAGE' | 'MOVIE' | 'BOOK' | 'WEB_PAGE' | 'WEBSITE';
 
 /**
  * A webpage's role (the backend `WebPageRole` enum). Chosen by the adder, never read from the page.
@@ -86,7 +105,7 @@ export interface ContentItem {
 	id: string;
 	name: string;
 	addedByUserID: string;
-	// Client-side only (not in the GraphQL selection): ActivityTable fills it from the
+	// Client-side only (not in the GraphQL selection): ContentLibrary fills it from the
 	// cached users list, so the User column can render/sort/filter without a per-row join.
 	addedByUsername?: string | null;
 	url: string | null;
@@ -103,6 +122,8 @@ export interface ContentItem {
 	viewCount: number | null;
 	likeCount: number | null;
 	channelTitle: string | null;
+	// YouTube channel ID (YouTube rows only). Null on other types and on YouTube rows stored before a refresh.
+	channelId?: string | null;
 	publishedAt: string | null;
 	tags: string[] | null;
 	description: string | null;
@@ -117,6 +138,10 @@ export interface ContentItem {
 	// WEB_PAGE rows only: the shaped page fields for list rows (same split as `movie`/`book`; the raw
 	// `response` is never selected in lists). Null for every other type. Read it through webPage.ts.
 	webPage?: WebPageListMeta | null;
+	// The WEBSITE a WEB_PAGE is filed under, and a WEBSITE's own id. Selected by the details query
+	// only (GET_CONTENT_DETAILS), so list rows don't carry them. Null/absent when not filed.
+	parentContentID?: number | null;
+	parentContent?: { id: string; name: string; url: string | null } | null;
 	primaryCategory: {
 		id: string;
 		wikidataQid: string;
@@ -160,138 +185,6 @@ export interface UpdateContentSourceDataResponse {
 	updateContentSourceData: ContentItem;
 }
 
-export const LIST_CONTENT = gql`
-	query ListContent(
-		$first: Int
-		$after: String
-		$sortBy: ContentSortBy = UPDATED_AT
-		$sortOrder: SortOrder = DESC
-		$sorts: [ContentSortInput!]
-		$filter: ContentFilter
-		$includeTotalCount: Boolean = true
-	) {
-		content(
-			first: $first
-			after: $after
-			sortBy: $sortBy
-			sortOrder: $sortOrder
-			sorts: $sorts
-			filter: $filter
-			includeTotalCount: $includeTotalCount
-		) {
-			items {
-				id
-				name
-				addedByUserID
-				url
-				contentType
-				verseStartID
-				verseEndID
-				displayTitle
-				length
-				lengthUnits
-				lengthDisplay {
-					source
-					precision
-				}
-				viewCount
-				likeCount
-				channelTitle
-				publishedAt
-				tags
-				description
-				movie
-				customFields
-				book
-				webPage
-				primaryCategory {
-					id
-					wikidataQid
-					label
-					description
-					entityType
-					wikipediaUrl
-				}
-				createdAt
-				updatedAt
-			}
-			pageInfo {
-				hasNextPage
-				hasPreviousPage
-				startCursor
-				endCursor
-			}
-			totalCount
-		}
-	}
-`;
-
-// Compare page's "choose something to compare" picker: filters server-side to
-// content with 2+ perspectives the viewer can read (minPerspectiveCount) and
-// shows each row's visiblePerspectiveCount. A separate query from LIST_CONTENT
-// (see the cost comment on GET_CONTENT_AGGREGATES below) — capped at a modest
-// `first` so the added per-row dataloader cost stays bounded to this one
-// picker fetch, not every Activity grid page load.
-export interface ComparePickerContentItem {
-	id: string;
-	name: string;
-	contentType: string;
-	channelTitle: string | null;
-	url: string | null;
-	// Perspectives the viewer can read (public + their own). perspectiveCount
-	// also counts other people's private ones, so it can read higher than the
-	// Compare page can show.
-	visiblePerspectiveCount: number | null;
-}
-
-export interface ListComparableContentResponse {
-	content: {
-		items: ComparePickerContentItem[];
-	};
-}
-
-export const LIST_COMPARABLE_CONTENT = gql`
-	query ListComparableContent($first: Int = 40, $filter: ContentFilter) {
-		content(first: $first, sortBy: UPDATED_AT, sortOrder: DESC, filter: $filter, includeTotalCount: false) {
-			items {
-				id
-				name
-				contentType
-				channelTitle
-				url
-				visiblePerspectiveCount
-			}
-		}
-	}
-`;
-
-export interface ContentPickerItem {
-	id: string;
-	name: string;
-	contentType: string;
-	channelTitle: string | null;
-}
-
-export interface ContentPickerResponse {
-	content: {
-		items: ContentPickerItem[];
-	};
-}
-
-/** Search-as-you-type item picker (Plan's Add Todo dialog): just enough to show and choose a row. */
-export const LIST_CONTENT_PICKER = gql`
-	query ListContentPicker($first: Int = 20, $filter: ContentFilter) {
-		content(first: $first, sortBy: UPDATED_AT, sortOrder: DESC, filter: $filter, includeTotalCount: false) {
-			items {
-				id
-				name
-				contentType
-				channelTitle
-			}
-		}
-	}
-`;
-
 export const GET_CONTENT = gql`
 	query GetContent($id: ID!) {
 		contentByID(id: $id) {
@@ -318,56 +211,46 @@ export const GET_CONTENT = gql`
 	}
 `;
 
-// Same fields as a LIST_CONTENT row, so the details modal can render an item
-// that isn't in the currently loaded Activity page (deep link via `?open=<id>`).
-export const GET_CONTENT_DETAILS = gql`
-	query GetContentDetails($id: ID!) {
-		contentByID(id: $id) {
-			id
-			name
-			addedByUserID
-			url
-			contentType
-			verseStartID
-			verseEndID
-			displayTitle
-			length
-			lengthUnits
-			lengthDisplay {
-				source
-				precision
-			}
-			viewCount
-			likeCount
-			channelTitle
-			publishedAt
-			tags
-			description
-			response
-			movie
-			customFields
-			book
-			primaryCategory {
-				id
-				wikidataQid
-				label
-				description
-				entityType
-				wikipediaUrl
-			}
-			createdAt
-			updatedAt
-		}
-	}
-`;
+export { GET_CONTENT_DETAILS } from './detailsQuery';
 
 export interface ContentDetailsResponse {
 	contentByID: ContentItem | null;
 }
 
+/** How many of a website's pages the details view lists; `totalCount` covers the rest. */
+export const WEBSITE_PAGES_LIMIT = 50;
+
+// The pages filed under one WEBSITE, newest first (the website's details view). One request per
+// opened website; `totalCount` is the whole filed set, not just the capped list.
+export const LIST_WEBSITE_PAGES = gql`
+	query ListWebsitePages($parentContentID: IntID!, $first: Int!) {
+		content(
+			first: $first
+			sortBy: PUBLISHED_AT
+			sortOrder: DESC
+			filter: { parentContentID: $parentContentID }
+			includeTotalCount: true
+		) {
+			items {
+				id
+				name
+				url
+				contentType
+				publishedAt
+				webPage
+			}
+			totalCount
+		}
+	}
+`;
+
+export interface WebsitePagesResponse {
+	content: { items: ContentItem[]; totalCount: number };
+}
+
 // perspectiveCount/averageRating are computed aggregates over a content's
 // perspectives (see backend Content.perspectiveCount/averageRating resolvers)
-// — too expensive to include on every row of LIST_CONTENT, so they're
+// — too expensive to include on every row of the Library list, so they're
 // fetched lazily via this dedicated query only when the details modal opens.
 export interface ContentAggregates {
 	perspectiveCount: number | null;
@@ -401,14 +284,23 @@ export const GET_CONTENT_AGGREGATES = gql`
 	}
 `;
 
+// The new row goes straight into cached Library lists, so it selects every Library base field
+// (LIBRARY_BASE; a test keeps the two in step) plus the video's own fields. A list selecting more
+// than the row has refetches instead.
 export const CREATE_CONTENT_FROM_YOUTUBE = gql`
 	mutation CreateContentFromYouTube($input: CreateContentFromYouTubeInput!) {
 		createContentFromYouTube(input: $input) {
 			content {
 				id
 				name
+				addedByUserID
 				url
 				contentType
+				displayTitle
+				verseStartID
+				verseEndID
+				movie
+				book
 				length
 				lengthUnits
 				lengthDisplay {
@@ -418,9 +310,8 @@ export const CREATE_CONTENT_FROM_YOUTUBE = gql`
 				viewCount
 				likeCount
 				channelTitle
-				publishedAt
-				tags
-				description
+				channelId
+				webPage
 				primaryCategory {
 					id
 					wikidataQid
@@ -429,6 +320,9 @@ export const CREATE_CONTENT_FROM_YOUTUBE = gql`
 					entityType
 					wikipediaUrl
 				}
+				publishedAt
+				tags
+				description
 				createdAt
 				updatedAt
 			}

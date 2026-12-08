@@ -11,6 +11,8 @@ Cloud. The browser's Faro Web SDK sends errors, vitals and fetch spans to Grafan
 Frontend Observability, and propagates `traceparent` to the GraphQL API only, so one
 trace covers the click → `/graphql` → resolvers → SQL.
 
+The API sends `Timing-Allow-Origin` for the same origins as its CORS allowlist (`CORS_ORIGINS`), so the browser reports resource body sizes (`encodedBodySize`, `decodedBodySize`) to Faro. It exposes timing detail only, never response data.
+
 Everything is inert until env vars are set. With no `OTEL_EXPORTER_OTLP_ENDPOINT` and no
 `VITE_FARO_URL`, nothing leaves the process.
 
@@ -85,6 +87,7 @@ Docker build context has no `.git` and `vite.config.ts` falls back. The backend'
 | | `APP_ENV` | already set (`production`) |
 | Sevalla static site (build time) | `VITE_FARO_URL` | Faro collector URL from the Grafana Frontend Observability app |
 | | `VITE_APP_ENV` | `production` |
+| | `VITE_RUM_TIMINGS` | `library-list` turns on the Library list timing; blank = off. Needs `VITE_FARO_URL`. See [Library list timing](#library-list-timing) |
 | | `FARO_SOURCEMAP_API_KEY`, `FARO_APP_ID`, `FARO_STACK_ID`, `FARO_API_ENDPOINT` | source-map upload; secret key is human-entered |
 | Sevalla app (backend, runtime) — provided by Sevalla | `SVL_DEPLOYMENT_COMMIT_SHA`, `SVL_DEPLOYMENT_BRANCH` | read by `pkg/buildinfo`; nothing to set |
 | Sevalla app (backend, runtime) — optional | `BUILD_TAG` | full `v<date>-<sha7>` tag; without it `service.version` falls back to the short SHA |
@@ -174,6 +177,9 @@ The rules come from `prometheus/otlptranslator` v1.0.0 (`metric_namer.go`):
 | `db.client.connection.wait_count` | counter | `db_client_connection_wait_count_total` | |
 | `db.client.connection.wait_duration` | counter, `s` | `db_client_connection_wait_duration_seconds_total` | |
 | `app.build.info` | gauge (=1) | `app_build_info` | `service_version`, `vcs_ref_head_revision` |
+| `source_data.sweep.runs` | counter, `{run}` | `source_data_sweep_runs_total` | `trigger` (`schedule`/`manual`), `outcome` (`success`/`failure`) |
+| `source_data.sweep.rows_cleared` | counter, `{row}` | `source_data_sweep_rows_cleared_total` | |
+| `source_data.sweep.last_success` | gauge, `s` (Unix time) | `source_data_sweep_last_success_seconds` | absent until this process has seen a success |
 | `app.client.requests` | counter | `app_client_requests_total` | `client_version`, `client_platform` |
 | Go runtime (`contrib/instrumentation/runtime` v0.71) | e.g. `go.goroutine.count` `{goroutine}`, `go.memory.used` `By` | `go_goroutine_count`, `go_memory_used_bytes` | |
 
@@ -198,6 +204,72 @@ otel-lgtm's own Go example test (`examples/go/oats-case.yaml`: `go_goroutine_cou
 Grafana Cloud's OTLP gateway uses the same `_seconds`/`_total` suffix conventions, but
 check the names in Cloud's Explore after the first deploy (Manual step M5).
 
+## Source data sweep
+
+The backend deletes stored YouTube view/like/comment counts that are 28 full days old
+(design: `docs/superpowers/specs/2026-11-20-source-data-expiry-design.md`). The API already hides
+them from day 28; the sweep makes that permanent. It runs **daily at 08:00 UTC** (3 AM US Eastern
+in winter, 4 AM in summer) and is **off until `SOURCE_DATA_SWEEP_ENABLED=true`**.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SOURCE_DATA_MAX_AGE_DAYS` | `28` | Full days counts are kept. Read path, sweep and the "expired" flag all use it. |
+| `SOURCE_DATA_SWEEP_ENABLED` | `false` | `true` (or `1`) runs the daily sweep. Anything else, including a typo, leaves it off; startup logs which. |
+| `SOURCE_DATA_SWEEP_HOUR_UTC` | `8` | UTC hour of the run. Change it twice a year if you want 3 AM through daylight saving. |
+
+Env changes on Sevalla apply at the next deploy.
+
+**Turning it on** (first time): deploy, run the sweep once by hand (below), then set
+`SOURCE_DATA_SWEEP_ENABLED=true` and redeploy. The first run deletes every count older than 28
+days, which for rows with no fetch stamp is anything created more than 28 days ago. The manual run
+also arms the stale-run alert (it starts watching after the first successful sweep).
+
+**Running it by hand:** Postman collection `.docs/postman/source-data-sweep.postman_collection.json`,
+request 1, or `mutation { runSourceDataSweep { rowsCleared maxAgeDays } }` as an admin. It calls the
+same function as the schedule. A second run straight after returns `rowsCleared: 0`.
+
+**Alert pathway:**
+
+```
+backend sweep ──OTLP, every 30s──▶ Grafana Cloud Prometheus (datasource grafanacloud-prom)
+   └─ logs "source data sweep …" ──▶ Loki ({service_name="perspectize-backend"})
+                                         │
+   alert rules, folder Perspectize, group perspectize-source-data (5m evaluation)
+                                         │ rule's own notification_settings.receiver
+                                         ▼
+                              contact point "Perspectize email"  ──▶  email
+```
+
+The Grafana root notification policy has no routes (it points at an empty receiver), so each rule
+names its receiver itself, as the existing "Perspectize backend has stopped reporting" rule does. A
+new rule that omits `notification_settings.receiver` notifies nobody.
+
+| Rule (uid) | Fires when | What to do |
+|---|---|---|
+| Source data sweep failed (`perspectize-source-data-sweep-failed`) | a scheduled or manual run errored in the last hour | Read the error: Loki `{service_name="perspectize-backend"} \|= "source data sweep failed"`. Fix the cause, then run the sweep by hand. |
+| No successful source data sweep in 26 hours (`perspectize-source-data-sweep-stale`) | the latest success (scheduled or manual) is over 26h old | Run the sweep by hand now, then find why it did not run: Sevalla runtime logs for "source data sweep", and that `SOURCE_DATA_SWEEP_ENABLED` is `true`. |
+
+Counts are deleted 28 to 29 days after fetch, so the 26-hour alert leaves about a day before any
+count could be 30 days old. If the backend restarts at 08:00 UTC the run is skipped, not retried.
+That is a miss like any other: the stale-run alert fires at about 10:00 UTC and clears once a sweep
+succeeds, either tomorrow's or one you run by hand. The rule looks back 35 days, so a schedule that
+has stopped for good keeps alerting instead of resolving after three days. A sweep cut off by a
+deploy or a dropped admin request is logged as "interrupted" and counts as neither a success nor a
+failure.
+
+The rules match `job="perspectize-backend"` only. The stack has one backend today. If a second
+environment ever exports here, add a matcher for its environment label, or its successful sweeps
+would hide a stale production one. If `SOURCE_DATA_MAX_AGE_DAYS` is set to more than 28 the backend
+logs a warning at startup (an old `30` left in an environment overrides the default).
+
+**Importing the rules into Grafana Cloud** (after the first deploy that exports the metrics): in
+Explore, confirm `source_data_sweep_runs_total` and `source_data_sweep_last_success_seconds` exist
+(the names come from the mapping rules above, same caveat as M5). Then create the two rules from
+`ops/grafana/alerts/perspectize-alerts.yaml` with `datasourceUid: grafanacloud-prom`, folder uid
+`perspectize`, rule group `perspectize-source-data`, and `notification_settings.receiver:
+"Perspectize email"`. Both rules answer "no data" as OK, so creating them before the metrics exist
+is harmless but they only protect once the metrics do.
+
 ## Caveats
 
 - **Subscription latency isn't real latency.** `graphql.server.operation.duration` is
@@ -215,3 +287,81 @@ check the names in Cloud's Explore after the first deploy (Manual step M5).
 - **Faro in production** goes to Grafana Cloud Frontend Observability, not Alloy.
   Alloy's `faro.receiver` doesn't work with the Cloud app. It's only here so the SDK can
   be exercised locally.
+
+## Library list timing
+
+`VITE_RUM_TIMINGS` is a build-time list of optional timings. Its first name, `library-list`,
+makes each Library page load send one Faro measurement, `library_list_timing`: how long the
+list took to arrive, how long it took to draw, the total from the start of the route load,
+the row count, the response sizes, and the view (cards or grid). Off by default. A build
+with the setting unset contains none of the timing code.
+
+**Turning it on and off (Sevalla static site):**
+
+1. Set `VITE_RUM_TIMINGS=library-list`. `VITE_FARO_URL` must also be set, or nothing is sent.
+2. Redeploy the frontend. The value is read at build time, so changing it alone does nothing.
+3. Read the results (below).
+4. Unset `VITE_RUM_TIMINGS` and redeploy the frontend again when done.
+
+**Reading the results:**
+
+```
+{service_name="perspectize-frontend", kind="measurement"} |= "type=library_list_timing"
+```
+
+Per-request events for the list request (the operation name is `ListContent`):
+
+```
+{service_name="perspectize-frontend"} |= "op=ListContent"
+```
+
+Compare versions with the app version field. A single load is noisy: collect at least nine
+loads per version before calling a difference.
+
+**Request tags and `Timing-Allow-Origin`** are permanent, not behind the setting. Every
+GraphQL request URL carries `?op=<OperationName>` (added by `taggedFetch` in
+`frontend/src/lib/queries/operationTag.ts`). Faro's URL scrubbing keeps that one parameter
+and drops everything else (`scrubUrl` in `frontend/src/lib/telemetry.ts`), so the resource
+events for `/graphql` can be told apart by operation. Each `?op=` value is a separate URL, and
+the browser's preflight cache is keyed by URL. Every GraphQL call is a non-simple request (a
+JSON body and `X-Client-*` headers), so each distinct operation pays its own OPTIONS round trip
+the first time it is used in each five-minute window (the API's CORS `MaxAge` is 300 seconds),
+for every user, in every build. Before the tag, one cached preflight for `/graphql` covered
+every operation. Raising the API's CORS `MaxAge` would cut that cost (Chrome caps it at 7200
+seconds); that is the owner's call and is not part of this change.
+
+The API's `Timing-Allow-Origin` header lets the browser report response sizes for those
+requests. Until the API sends it, the sizes are withheld, so they read as 0 in Faro's resource
+events. The timing event omits a size it does not have rather than sending 0.
+
+**Reading the event:**
+
+- The setting is read at build time with the same mode fallback as the Clerk values in
+  `frontend/vite.config.ts` (`process.env.NODE_ENV ?? 'production'`). Under `vite dev` with
+  `NODE_ENV` unset, a value in a development env file may not reach it.
+- `total_ms` starts at the first line of the route load. SvelteKit's
+  `data-sveltekit-preload-data="hover"` can start that load at hover or touch time, before
+  the click, so `total_ms` can include time before the user chose the Library.
+- In card view, the report waits for an animation frame, and the draw time is read inside that
+  frame. In a hidden tab `render_ms` and `total_ms` therefore include all the time the tab was
+  hidden: they are inflated, not just delayed. For the nine-load comparison, keep the tab in
+  front for the whole load. In grid view it is sent on AG Grid's first data render.
+- An empty Library sends no event.
+- The landing page `/` forwards to the Library, and the record carries through that hop when
+  the landing load began one (no Library list was mounted). A signed-out visitor who lands on
+  `/` and signs in later has their time on the landing page included in `total_ms`.
+- A load that joins a list request still in flight from an earlier load (the header logo clicked
+  while the list was loading) starts its `total_ms` clock when that request started, so
+  `request_ms` is never larger than `total_ms`.
+- A `cache: hit` with no `request_ms` means no request of its own was timed for this load: the
+  data was already cached, or a request started earlier was still in flight when the list was drawn.
+- Turning the setting on in production is the owner's decision after the code is merged. It
+  ships off.
+
+**Build check:** `pnpm run check:rum-build` (in `frontend/`) builds twice with Faro configured
+(`VITE_FARO_URL` set in both): once with the flag on, which must contain the event name, and
+once with the flag unset, which must not. Both builds have Faro configured, and they differ only
+in the flag. The flag-unset build is the one that matches what deploys after merge. They go into
+scratch directories, and `build/` is not touched. The
+unset build runs last, so `.svelte-kit/` is left holding a normal build's server output. CI runs
+the absent check on its normal build (`node scripts/check-rum-build.mjs build --expect absent`).

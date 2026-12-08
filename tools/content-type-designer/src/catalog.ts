@@ -167,6 +167,13 @@ export interface Binding {
    * Free text; carried into the spec so the renderer is decided up front.
    */
   appearance?: string;
+  /**
+   * The GraphQL field(s) on `Content` the app's column reads for this type: what the
+   * column's `data` fragment (or the Library base) must select. The Library list query is
+   * built from the columns in use, so a field no fragment selects never reaches the grid.
+   * Undefined or empty = undecided; the spec lists it under "Undecided surfaces".
+   */
+  graphqlFields?: string[];
 }
 
 export interface ColumnDef {
@@ -1686,7 +1693,6 @@ export const COLUMNS: ColumnDef[] = [
     gapFallback: 'em-dash',
     align: 'right',
     bindings: {
-      youtube: b('% Liked', 'typical', 'derived', 'likeCount ÷ viewCount', true, { tooltip: 'Likes as a percentage of views' }),
       movie: b('Score', 'typical', 'api', "response->>'vote_average' × 10", true, {
         tooltip: 'TMDB user score (vote_average × 10). Community votes, not critics.',
         cellTip: 'Score with its vote count ("81% from 6,912 votes"). Copy copies the raw 0–10 average.',
@@ -2016,6 +2022,92 @@ export const COLUMNS: ColumnDef[] = [
     )
   }
 ];
+
+/**
+ * The top-level fields of the Library base fragment, which every Library row is fetched with
+ * whatever columns are on screen. Mirrors `LIBRARY_BASE` in
+ * frontend/src/lib/utils/libraryColumns/base.ts; update both together.
+ */
+export const LIBRARY_BASE_FIELDS: readonly string[] = [
+  'id',
+  'name',
+  'addedByUserID',
+  'url',
+  'contentType',
+  'displayTitle',
+  'verseStartID',
+  'verseEndID',
+  'movie',
+  'book',
+  'length',
+  'lengthUnits',
+  'lengthDisplay',
+  'viewCount',
+  'likeCount',
+  'channelTitle',
+  'webPage',
+  'primaryCategory'
+];
+
+/** 'base' when every field is in the Library base, 'own fragment' otherwise, undefined when undecided. */
+export function fieldSource(fields: readonly string[] | undefined): 'base' | 'own fragment' | undefined {
+  if (!fields || fields.length === 0) return undefined;
+  return fields.every((f) => LIBRARY_BASE_FIELDS.includes(f)) ? 'base' : 'own fragment';
+}
+
+/**
+ * GraphQL fields per column and type, for the types the app ships (YouTube video, Movie, Book,
+ * web page = Blog article, Claim, Bible passage), taken from what the app's Library columns read
+ * (frontend/src/lib/utils/libraryColumns/): movie and book columns read the `movie` / `book`
+ * JSON, web-page columns read `webPage`. `'*'` applies to every type the column binds. A binding
+ * left out has no app column yet, so its fields are undecided until its type is designed.
+ */
+const APP_GRAPHQL_FIELDS: Record<string, Partial<Record<TypeId | '*', string[]>>> = {
+  perspectize: { '*': ['id'] },
+  item: {
+    '*': ['name', 'displayTitle', 'url', 'contentType'],
+    movie: ['name', 'displayTitle', 'url', 'contentType', 'movie'],
+    book: ['name', 'displayTitle', 'url', 'contentType', 'book'],
+    bible: ['name', 'displayTitle', 'contentType', 'verseStartID', 'verseEndID']
+  },
+  type: { '*': ['contentType'] },
+  series: { movie: ['movie'] },
+  category: { '*': ['primaryCategory'] },
+  genre: { movie: ['movie'] },
+  certification: { movie: ['movie'] },
+  creator: { youtube: ['channelTitle', 'channelId'], movie: ['movie'], book: ['book'], article: ['webPage'] },
+  venue: { article: ['webPage'] },
+  length: {
+    youtube: ['length', 'lengthUnits', 'lengthDisplay'],
+    movie: ['length', 'lengthUnits', 'lengthDisplay'],
+    book: ['book'],
+    bible: ['length', 'lengthUnits', 'lengthDisplay']
+  },
+  date: { youtube: ['publishedAt'], movie: ['movie'], book: ['book'], article: ['webPage'] },
+  audience: { youtube: ['viewCount'], movie: ['movie'] },
+  approval: { movie: ['movie'], book: ['book'] },
+  identifier: { movie: ['movie'], bible: ['verseStartID', 'verseEndID'] },
+  tags: { youtube: ['tags'], movie: ['tags', 'movie'], book: ['tags', 'book'] },
+  description: { youtube: ['description'], movie: ['movie'] },
+  createdAt: { '*': ['createdAt'] },
+  updatedAt: { '*': ['updatedAt'] },
+  id: { '*': ['id'] }
+};
+
+/** Column-wide fields (the `'*'` entry), used to seed a binding the form adds to a column. */
+export function columnWideFields(colId: string): string[] | undefined {
+  const all = APP_GRAPHQL_FIELDS[colId]?.['*'];
+  return all ? [...all] : undefined;
+}
+
+for (const col of COLUMNS) {
+  const byType = APP_GRAPHQL_FIELDS[col.id];
+  if (!byType) continue;
+  for (const [typeId, binding] of Object.entries(col.bindings) as [TypeId, Binding][]) {
+    const fields = byType[typeId] ?? byType['*'];
+    if (fields) binding.graphqlFields = [...fields];
+  }
+}
 
 export const GROUP_LABELS: Record<ColumnDef['group'], string> = {
   identity: 'Identity',

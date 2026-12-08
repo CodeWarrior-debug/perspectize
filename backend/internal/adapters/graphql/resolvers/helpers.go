@@ -1,23 +1,22 @@
 package resolvers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/auth"
 	"log/slog"
-	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/dataloader"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/model"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/tmdb"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
 // webPageInputMessage is the user-facing message for a webpage input error, or ""
@@ -28,6 +27,14 @@ func webPageInputMessage(err error) string {
 	switch {
 	case errors.Is(err, domain.ErrUnknownWebPageRole):
 		return "unknown webpage role"
+	case errors.Is(err, domain.ErrWebPageIsWebsite):
+		return "that link is a whole website: add it as a website, not a page"
+	case errors.Is(err, domain.ErrParentNotFound):
+		return "the website to file this page under does not exist"
+	case errors.Is(err, domain.ErrParentNotWebsite):
+		return "the parent must be a website"
+	case errors.Is(err, domain.ErrParentOtherHost):
+		return "the parent website is on a different host than this page"
 	case errors.Is(err, domain.ErrInvalidInput):
 		return "invalid webpage URL: use an http or https link to a public page"
 	}
@@ -76,7 +83,7 @@ func movieSearchPageToModel(page *portservices.MovieSearchPage) *model.MovieSear
 			Overview:    item.Overview,
 			PosterPath:  item.PosterPath,
 			VoteAverage: item.VoteAverage,
-			URL:         tmdb.CanonicalMovieURL(item.TMDBID),
+			URL:         domain.CanonicalMovieURL(item.TMDBID),
 		})
 	}
 	return out
@@ -128,23 +135,6 @@ func bookSearchPageToModel(page *portservices.BookSearchPage) *model.BookSearchP
 	return out
 }
 
-// hyphenatedISBNRe matches a string made only of digits, X/x and hyphens —
-// shaped like a human-entered ISBN-10/13 (e.g. "978-0-434-74002-4").
-var hyphenatedISBNRe = regexp.MustCompile(`^[0-9Xx-]+$`)
-
-// normalizeHyphenatedISBN strips hyphens from a raw ISBN-shaped input before
-// it reaches ContentService: its isbnRe only matches bare-digit ISBN-10/13,
-// so a hyphenated ISBN would otherwise be misclassified and rejected with
-// ErrInvalidInput (Task 5 review finding). Input that isn't ISBN-shaped (an
-// Open Library work URL, or an already bare ISBN) passes through unchanged.
-func normalizeHyphenatedISBN(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if strings.Contains(trimmed, "-") && hyphenatedISBNRe.MatchString(trimmed) {
-		return strings.ReplaceAll(trimmed, "-", "")
-	}
-	return raw
-}
-
 // userDomainToModel converts a domain User to a GraphQL model User
 func userDomainToModel(u *domain.User) *model.User {
 	// Email stored on model for field resolver access (auth-gated by userResolver.Email)
@@ -177,25 +167,6 @@ func onboardingDomainToModel(o *domain.UserOnboarding) *model.UserOnboarding {
 	}
 }
 
-// webPageGridPayload is the trimmed webpage payload the grid reads, taken from the
-// stored response already loaded with the row. A key the page never declared is
-// null (missing is not a value); webPageRoles is never null, [] when there are none.
-func webPageGridPayload(response map[string]any) map[string]any {
-	roles, ok := response["webPageRoles"].([]any)
-	if !ok || roles == nil {
-		roles = []any{}
-	}
-	return map[string]any{
-		"siteName":     response["siteName"],
-		"domain":       response["domain"],
-		"imageUrl":     response["imageUrl"],
-		"faviconUrl":   response["faviconUrl"],
-		"publishedAt":  response["publishedAt"],
-		"author":       response["author"],
-		"webPageRoles": roles,
-	}
-}
-
 // domainToModel converts a domain Content to a GraphQL model Content
 func domainToModel(c *domain.Content) *model.Content {
 	m := &model.Content{
@@ -218,6 +189,8 @@ func domainToModel(c *domain.Content) *model.Content {
 		VerseEndID:   c.VerseEndID,
 		DisplayTitle: c.DisplayTitle,
 		Privacy:      contentPrivacy(c.Privacy),
+		// The row's own FK; ParentContent batch-loads the parent by it.
+		ParentContentID: c.ParentContentID,
 	}
 
 	// Parse the user-set custom fields JSONB; nil/empty stays null in GraphQL.
@@ -248,65 +221,10 @@ func domainToModel(c *domain.Content) *model.Content {
 			}
 		}
 
-		// Extract fields from the YouTube API response
-		var resp struct {
-			Items []struct {
-				Snippet struct {
-					ChannelTitle string   `json:"channelTitle"`
-					PublishedAt  string   `json:"publishedAt"`
-					Tags         []string `json:"tags"`
-					Description  string   `json:"description"`
-				} `json:"snippet"`
-				Statistics struct {
-					ViewCount    string `json:"viewCount"`
-					LikeCount    string `json:"likeCount"`
-					CommentCount string `json:"commentCount"`
-				} `json:"statistics"`
-			} `json:"items"`
-		}
-		if err := json.Unmarshal(c.Response, &resp); err != nil {
-			slog.Warn("failed to parse YouTube response JSON", "contentID", c.ID, "error", err)
-		} else if len(resp.Items) > 0 {
-			item := resp.Items[0]
-
-			// Extract snippet fields
-			if item.Snippet.ChannelTitle != "" {
-				m.ChannelTitle = &item.Snippet.ChannelTitle
-			}
-			if item.Snippet.PublishedAt != "" {
-				m.PublishedAt = &item.Snippet.PublishedAt
-			}
-			if len(item.Snippet.Tags) > 0 {
-				m.Tags = item.Snippet.Tags
-			}
-			if item.Snippet.Description != "" {
-				m.Description = &item.Snippet.Description
-			}
-
-			// Extract statistics — empty strings from YouTube API default to 0
-			stats := item.Statistics
-			m.ViewCount = parseStatCount(stats.ViewCount, "viewCount", c.ID)
-			m.LikeCount = parseStatCount(stats.LikeCount, "likeCount", c.ID)
-			m.CommentCount = parseStatCount(stats.CommentCount, "commentCount", c.ID)
-		}
+		applyYouTubeFields(m, c)
 	}
 
 	return m
-}
-
-// parseStatCount parses a YouTube statistics string to *int.
-// Returns pointer to 0 for empty strings, nil for non-numeric values.
-func parseStatCount(value, field string, contentID int) *int {
-	if value == "" {
-		zero := 0
-		return &zero
-	}
-	v, err := strconv.Atoi(value)
-	if err != nil {
-		slog.Warn("failed to parse "+field, "value", value, "contentID", contentID, "error", err)
-		return nil
-	}
-	return &v
 }
 
 // categoryDomainToModel converts a domain Category to a GraphQL model Category
@@ -334,21 +252,20 @@ func categoryDomainToModel(c *domain.Category) *model.Category {
 // perspectiveDomainToModel converts a domain Perspective to a GraphQL model Perspective
 func perspectiveDomainToModel(p *domain.Perspective) *model.Perspective {
 	m := &model.Perspective{
-		ID:           strconv.Itoa(p.ID),
-		UserID:       strconv.Itoa(p.UserID),
-		Quality:      p.Quality,
-		Agreement:    p.Agreement,
-		Importance:   p.Importance,
-		Confidence:   p.Confidence,
-		Like:         p.Like,
-		Privacy:      p.Privacy,
-		Description:  p.Description,
-		Category:     p.Category,
-		Parts:        p.Parts,
-		Labels:       p.Labels,
-		ReviewStatus: p.ReviewStatus,
-		CreatedAt:    p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		UpdatedAt:    p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		ID:          strconv.Itoa(p.ID),
+		UserID:      strconv.Itoa(p.UserID),
+		Quality:     p.Quality,
+		Agreement:   p.Agreement,
+		Importance:  p.Importance,
+		Confidence:  p.Confidence,
+		Like:        p.Like,
+		Privacy:     p.Privacy,
+		Description: p.Description,
+		Category:    p.Category,
+		Parts:       p.Parts,
+		Labels:      p.Labels,
+		CreatedAt:   p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt:   p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 
 	if p.ContentID != nil {
@@ -690,7 +607,6 @@ func modelToUpdatePerspectiveInput(input model.UpdatePerspectiveInput) portservi
 		Privacy:               input.Privacy,
 		Description:           input.Description,
 		Category:              input.Category,
-		ReviewStatus:          input.ReviewStatus,
 		Parts:                 input.Parts,
 		Labels:                input.Labels,
 		CategorizedRatings:    categorizedRatingInputsToDomain(input.CategorizedRatings),
@@ -813,14 +729,25 @@ func onlyIDAndAggregatesSelected(ctx context.Context) bool {
 	return true
 }
 
+// statsViewer is the caller's ID for scoping aggregate stats, or nil when the
+// caller is anonymous.
+func statsViewer(ctx context.Context) *int {
+	viewer, ok := auth.ForContext(ctx)
+	if !ok {
+		return nil
+	}
+	id := viewer.ID
+	return &id
+}
+
 // canViewContent reports whether the caller may read a content row: public
 // rows are readable by anyone, private rows only by their owner.
 func canViewContent(ctx context.Context, privacy domain.Privacy, ownerID int) bool {
-	if privacy != domain.PrivacyPrivate {
-		return true
+	viewerID := 0
+	if viewer, ok := auth.ForContext(ctx); ok {
+		viewerID = viewer.ID
 	}
-	viewer, ok := auth.ForContext(ctx)
-	return ok && viewer.ID == ownerID
+	return domain.ContentAudience(privacy, ownerID).ReadableBy(viewerID)
 }
 
 // ---- User todo ("Plan") mappers ----
@@ -1105,14 +1032,6 @@ func isoTimePtr(t *time.Time) *string {
 	return &s
 }
 
-func int64ToFloatPtr(n *int64) *float64 {
-	if n == nil {
-		return nil
-	}
-	f := float64(*n)
-	return &f
-}
-
 // importJobRefToModel is the short form of an import, as Content.importedFrom shows it.
 func importJobRefToModel(j *domain.ImportJob) *model.ImportJobRef {
 	return &model.ImportJobRef{ID: strconv.Itoa(j.ID), Name: j.Name}
@@ -1224,6 +1143,44 @@ func modelToCreateImportJobInput(in model.CreateImportJobInput) domain.CreateImp
 	return out
 }
 
+// modelToStageImportFileInput maps a staged file to its domain form. facts and
+// details are JSON objects decoded into ImportFacts / ImportItemDetails with
+// unknown keys refused, so a typo'd key fails the file instead of being dropped.
+func modelToStageImportFileInput(in model.StageImportFromFileInput) (domain.StageImportFileInput, error) {
+	out := domain.StageImportFileInput{
+		Name: in.Name, SourceTitle: in.SourceTitle, WebsiteURL: in.WebsiteURL,
+		Items: make([]domain.StageImportFileItem, len(in.Items)),
+	}
+	for i, it := range in.Items {
+		if it == nil {
+			return domain.StageImportFileInput{}, fmt.Errorf("%w: row %d is empty", domain.ErrInvalidInput, i+1)
+		}
+		row := domain.StageImportFileItem{ExternalID: it.ExternalID, URL: it.URL, Title: it.Title, Position: it.Position}
+		if err := decodeStrictJSON(it.Facts, &row.Facts); err != nil {
+			return domain.StageImportFileInput{}, fmt.Errorf("%w: row %d: facts: %s", domain.ErrInvalidInput, i+1, err)
+		}
+		if it.Details != nil {
+			if err := decodeStrictJSON(it.Details, &row.Details); err != nil {
+				return domain.StageImportFileInput{}, fmt.Errorf("%w: row %d: details: %s", domain.ErrInvalidInput, i+1, err)
+			}
+		}
+		out.Items[i] = row
+	}
+	return out, nil
+}
+
+// decodeStrictJSON decodes a JSON object (as gqlgen hands it over) into dst,
+// refusing keys dst has no field for.
+func decodeStrictJSON(src map[string]any, dst any) error {
+	raw, err := json.Marshal(src)
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	return dec.Decode(dst)
+}
+
 // stringsOrEmpty returns s, or an empty slice for nil, for non-null GraphQL lists.
 func stringsOrEmpty(s []string) []string {
 	if s == nil {
@@ -1290,4 +1247,24 @@ func forward[In, Out any](ctx context.Context, in <-chan In, mapFn func(In) Out)
 		}
 	}()
 	return out
+}
+
+// pageInfoToModel maps one list's paging state onto the GraphQL PageInfo. Every
+// paged list resolver builds its connection's PageInfo here.
+func pageInfoToModel(hasNext, hasPrev bool, start, end *string) *model.PageInfo {
+	return &model.PageInfo{
+		HasNextPage:     hasNext,
+		HasPreviousPage: hasPrev,
+		StartCursor:     start,
+		EndCursor:       end,
+	}
+}
+
+// invalidPagingError is the INVALID_INPUT error for a list's paging arguments.
+// The message keeps the "invalid pagination parameters" prefix clients match on.
+func invalidPagingError(err error) error {
+	return &gqlerror.Error{
+		Message:    fmt.Sprintf("invalid pagination parameters: %v", err),
+		Extensions: map[string]any{"code": string(domain.KindInvalid)},
+	}
 }

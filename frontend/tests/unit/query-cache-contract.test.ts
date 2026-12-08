@@ -5,7 +5,7 @@
  *  1. De-duplication: N consumers of one key cost one network call.
  *  2. Freshness: a consumer mounting inside staleTime costs zero calls.
  *  3. Key hygiene: every variable a queryFn sends changes the key hash (the
- *     ActivityTable search-box bug), and equal inputs hash equal (no needless
+ *     ContentLibrary search-box bug), and equal inputs hash equal (no needless
  *     refetch from an unstable key).
  *  4. Eviction: a mutation's onSuccess evicts exactly the affected entries —
  *     and nothing else.
@@ -46,6 +46,7 @@ beforeEach(() => {
 preloadLazy(
 	() => import('#lib/queries/bible/useSetPassageDisplayTitle.js'),
 	() => import('#lib/queries/content/useAddMovie.js'),
+	() => import('#lib/queries/content/useUpdateSourceData.js'),
 	() => import('#lib/queries/perspectives/useDeletePerspective.js'),
 );
 
@@ -83,15 +84,15 @@ describe('de-duplication and freshness', () => {
 });
 
 describe('query key hygiene', () => {
-	const base = { sortBy: 'UPDATED_AT', sortOrder: 'DESC', search: '', first: 50 };
+	const base = { sortBy: 'UPDATED_AT', sortOrder: 'DESC', search: '', first: 50, fields: '' };
 
 	it('structurally equal filters hash equal (a stable key does not refetch)', () => {
 		expect(hashKey(queryKeys.content.list({ ...base }))).toBe(hashKey(queryKeys.content.list({ ...base })));
 	});
 
 	it('property order does not change the hash', () => {
-		const a = queryKeys.content.list({ sortBy: 'A', first: 1 });
-		const b = queryKeys.content.list({ first: 1, sortBy: 'A' });
+		const a = queryKeys.content.list({ fields: '', sortBy: 'A', first: 1 });
+		const b = queryKeys.content.list({ fields: '', first: 1, sortBy: 'A' });
 		expect(hashKey(a)).toBe(hashKey(b));
 	});
 
@@ -105,6 +106,7 @@ describe('query key hygiene', () => {
 		['filter', { filter: { contentType: 'YOUTUBE' } }],
 		['mode', { mode: 'all' }],
 		['sorts', { sorts: [{ field: 'NAME', order: 'ASC' }] }],
+		['fields', { fields: 'LibCol_tags' }],
 	])('changing %s changes the content list key', (_name, change) => {
 		expect(hashKey(queryKeys.content.list({ ...base, ...change }))).not.toBe(
 			hashKey(queryKeys.content.list({ ...base })),
@@ -151,7 +153,7 @@ describe('eviction: useDeletePerspective.onSuccess evicts exactly what changed',
 		const unrelated = [
 			queryKeys.perspectives.detail('8'),
 			queryKeys.content.detail('4'),
-			queryKeys.content.list({ first: 50 }),
+			queryKeys.content.list({ fields: '', first: 50 }),
 			queryKeys.users.list(),
 			queryKeys.messaging.threads.list(),
 			queryKeys.bible.passageText(1, 2),
@@ -170,7 +172,7 @@ describe('eviction: useDeletePerspective.onSuccess evicts exactly what changed',
 
 describe('eviction: useSetPassageDisplayTitle.onSuccess patches in place, evicts nothing', () => {
 	it('updates only that passage in cached lists/rows and invalidates no entry', async () => {
-		const listKey = queryKeys.content.list({ first: 50 });
+		const listKey = queryKeys.content.list({ fields: '', first: 50 });
 		const rowKey = queryKeys.content.row('3');
 		const aggregatesKey = queryKeys.content.aggregates('3', null);
 		const otherRowKey = queryKeys.content.row('4');
@@ -215,9 +217,58 @@ describe('eviction: useSetPassageDisplayTitle.onSuccess patches in place, evicts
 	});
 });
 
+describe('eviction: useUpdateSourceData.onSuccess merges the refreshed row, marks lists stale, leaves the rest', () => {
+	it('keeps list-only fields on the refreshed row and touches no other key', async () => {
+		const affected = [
+			queryKeys.content.list({ fields: '', first: 50 }),
+			queryKeys.content.list({ fields: '', first: 10, search: 'matrix' }),
+		];
+		const unrelated = [
+			queryKeys.content.detail('603'),
+			queryKeys.perspectives.listByContent(603),
+			queryKeys.users.list(),
+		];
+		const movieRow = {
+			id: '603',
+			name: 'The Matrix',
+			contentType: 'MOVIE',
+			updatedAt: '2026-03-01T00:00:00Z',
+			primaryCategory: { id: '1', label: 'Film' },
+			movie: { runtimeMinutes: 136 },
+		};
+		const otherRow = { id: '4', name: 'Other', contentType: 'YOUTUBE_VIDEO', updatedAt: '2026-03-01T00:00:00Z' };
+		for (const k of affected) seed(client, k, { content: { items: [movieRow, otherRow], totalCount: 2 } });
+		for (const k of unrelated) seed(client, k);
+
+		const { useUpdateSourceData } = await import('#lib/queries/content/useUpdateSourceData.js');
+		useUpdateSourceData();
+		await capturedDeleteOptions.onSuccess({
+			updateContentSourceData: {
+				id: '603',
+				name: 'The Matrix',
+				contentType: 'MOVIE',
+				updatedAt: '2026-11-20T00:00:00Z',
+				movie: { runtimeMinutes: 137 },
+			},
+		});
+
+		for (const k of affected) {
+			const items = (client.getQueryData(k) as any).content.items;
+			expect(items[0]).toEqual({ ...movieRow, updatedAt: '2026-11-20T00:00:00Z', movie: { runtimeMinutes: 137 } });
+			expect(items[1]).toEqual(otherRow);
+		}
+		const outcome = invalidationOutcome(client, [...affected, ...unrelated]);
+		expect(outcome.invalidated).toEqual(affected);
+		expect(outcome.untouched).toEqual(unrelated);
+	});
+});
+
 describe('eviction: useAddMovie.onSuccess invalidates content lists only', () => {
 	it('marks every content list stale and leaves details, rows and other domains alone', async () => {
-		const affected = [queryKeys.content.list({ first: 50 }), queryKeys.content.list({ first: 10, search: 'matrix' })];
+		const affected = [
+			queryKeys.content.list({ fields: '', first: 50 }),
+			queryKeys.content.list({ fields: '', first: 10, search: 'matrix' }),
+		];
 		const unrelated = [
 			queryKeys.content.detail('3'),
 			queryKeys.content.row('3'),
