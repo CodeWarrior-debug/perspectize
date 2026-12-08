@@ -31,6 +31,7 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/pkg/telemetry"
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/joho/godotenv"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	otelruntime "go.opentelemetry.io/contrib/instrumentation/runtime"
@@ -113,7 +114,12 @@ func main() {
 	poolCfg := database.PoolConfigFromEnv()
 	db, err := database.ConnectGORM(dsn, poolCfg)
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		var parseErr *pgconn.ParseConfigError
+		if errors.As(err, &parseErr) {
+			log.Fatal("Failed to connect to database: invalid PostgreSQL connection configuration")
+		} else {
+			log.Fatalf("Failed to connect to database: %v", err)
+		}
 	}
 	sqlDB, _ := db.DB()
 	defer sqlDB.Close()
