@@ -118,6 +118,60 @@ func TestExtractVideoID_LiveWithParams(t *testing.T) {
 	assert.Equal(t, "dQw4w9WgXcQ", id)
 }
 
+func TestExtractVideoID_AcceptedForms(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+	}{
+		{"no scheme", "youtube.com/watch?v=dQw4w9WgXcQ"},
+		{"no scheme with www", "www.youtube.com/watch?v=dQw4w9WgXcQ"},
+		{"no scheme short URL", "youtu.be/dQw4w9WgXcQ"},
+		{"protocol relative", "//youtu.be/dQw4w9WgXcQ"},
+		{"surrounding whitespace", "  https://youtu.be/dQw4w9WgXcQ\n"},
+		{"trailing slash after ID", "https://www.youtube.com/watch?v=dQw4w9WgXcQ/"},
+		{"short URL with params", "https://youtu.be/dQw4w9WgXcQ?si=abc123"},
+		{"v is not the first param", "https://www.youtube.com/watch?app=desktop&v=dQw4w9WgXcQ"},
+		{"mixed case scheme and host", "HTTPS://WWW.YouTube.com/watch?v=dQw4w9WgXcQ"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id, err := youtube.ExtractVideoID(tt.url)
+			require.NoError(t, err)
+			assert.Equal(t, "dQw4w9WgXcQ", id)
+		})
+	}
+}
+
+func TestExtractVideoID_RejectedForms(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+	}{
+		{"youtube in the path of another host", "https://example.com/youtube.com/watch?v=dQw4w9WgXcQ"},
+		{"youtube link in a query param", "https://example.com/?u=https://youtu.be/dQw4w9WgXcQ"},
+		{"youtube as a subdomain prefix", "https://youtube.com.example.com/watch?v=dQw4w9WgXcQ"},
+		{"look-alike youtube.com", "https://notyoutube.com/watch?v=dQw4w9WgXcQ"},
+		{"look-alike youtu.be", "https://notyoutu.be/dQw4w9WgXcQ"},
+		{"look-alike nocookie", "https://notyoutube-nocookie.com/embed/dQw4w9WgXcQ"},
+		{"youtube as userinfo", "https://youtube.com@example.com/watch?v=dQw4w9WgXcQ"},
+		{"backslash in host", `https://example.com\.youtube.com/watch?v=dQw4w9WgXcQ`},
+		{"script scheme", "javascript:alert(1)//youtube.com/watch?v=dQw4w9WgXcQ"},
+		{"text before the URL", "see https://youtu.be/dQw4w9WgXcQ"},
+		{"watch on nocookie", "https://www.youtube-nocookie.com/watch?v=dQw4w9WgXcQ"},
+		{"ID too short", "https://youtu.be/short"},
+		{"watch without v", "https://www.youtube.com/watch?list=dQw4w9WgXcQ"},
+		{"channel page", "https://www.youtube.com/channel/dQw4w9WgXcQ"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id, err := youtube.ExtractVideoID(tt.url)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "could not extract video ID")
+			assert.Empty(t, id)
+		})
+	}
+}
+
 // --- NormalizeYouTubeURL Tests ---
 
 func TestNormalizeYouTubeURL(t *testing.T) {
