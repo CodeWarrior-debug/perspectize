@@ -10,6 +10,7 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/repositories/postgres"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/services"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/perf/querycount"
 	"github.com/CodeWarrior-debug/perspectize/backend/pkg/database"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -82,7 +83,7 @@ func TestRetentionSweeper_KeepsNewestN(t *testing.T) {
 	threadID, sender := seedThreadWithMessages(t, db, 30)
 	_ = sender
 
-	sw := services.NewRetentionSweeper(db, 10, 0)
+	sw := services.NewRetentionSweeper(postgres.NewGormMessageRepository(db), 10, 0)
 	deleted, err := sw.SweepOnce(ctx)
 	if err != nil {
 		t.Fatalf("SweepOnce: %v", err)
@@ -106,9 +107,13 @@ func TestRetentionSweeper_KeepsNewestN(t *testing.T) {
 }
 
 func TestRetentionSweeper_DisabledIsNoop(t *testing.T) {
-	sw := services.NewRetentionSweeper(nil, 0, 0)
+	db, _ := newSweeperMockDB(t)
+	sw := services.NewRetentionSweeper(postgres.NewGormMessageRepository(db), 0, 0)
+
+	c := querycount.Attach(t, db)
 	deleted, err := sw.SweepOnce(context.Background())
 	if err != nil || deleted != 0 {
 		t.Fatalf("disabled sweep: deleted=%d err=%v, want 0,nil", deleted, err)
 	}
+	c.AssertExactly(t, 0)
 }
