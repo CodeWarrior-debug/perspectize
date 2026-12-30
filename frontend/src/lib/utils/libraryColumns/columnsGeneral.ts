@@ -2,6 +2,8 @@
  * General (YouTube and other non-single-type views) and claim columns. Column order within this
  * file is not the registry order; index.ts lists the columns in picker order.
  */
+import { columnFragment } from '#lib/queries/fieldSelection/index.js';
+import { channelCellRenderer } from '#lib/utils/channelCellRenderer.js';
 import {
 	typeCellRenderer,
 	categoryCellRenderer,
@@ -85,7 +87,8 @@ export const itemColumn: LibraryColumn = {
 		filterValueGetter: (params) => params.data?.name ?? '',
 		cellRenderer: libraryItemCellRenderer,
 		cellStyle: { padding: 0 },
-		headerTooltip: 'Video title and thumbnail from YouTube API',
+		// Item is shown in every view and holds every content type, so the header names no source.
+		headerTooltip: 'Title and thumbnail of each item',
 	},
 };
 
@@ -140,6 +143,7 @@ export const categoryColumn: LibraryColumn = {
 // the backend has no sort on custom fields, so in "All Items" mode they are not sortable.
 export const effectiveDateColumn: LibraryColumn = {
 	colId: 'effectiveDate',
+	data: columnFragment('fragment LibCol_effectiveDate on Content { customFields }'),
 	label: 'Effective',
 	picker: 'data',
 	sort: { client: (row) => row.customFields?.effectiveDate ?? null },
@@ -162,6 +166,7 @@ export const effectiveDateColumn: LibraryColumn = {
 
 export const evaluateByColumn: LibraryColumn = {
 	colId: 'evaluateBy',
+	data: columnFragment('fragment LibCol_evaluateBy on Content { customFields }'),
 	label: 'Evaluate by',
 	picker: 'data',
 	sort: { client: (row) => row.customFields?.evaluateBy ?? null },
@@ -256,6 +261,9 @@ export const durationColumn: LibraryColumn = {
 		maxWidth: 140,
 		filter: 'agNumberColumnFilter',
 		filterParams: {
+			// Applied on Apply, not per keystroke: a partly typed "20:00" reads as 20 seconds and would
+			// empty the table before the ":00" arrives.
+			buttons: ['apply', 'reset'],
 			allowedCharPattern: '\\d\\:',
 			numberParser: parseDurationInput,
 			numberFormatter: (value: number | null) => (value == null ? null : formatDurationSeconds(value)),
@@ -319,6 +327,7 @@ export const likesColumn: LibraryColumn = {
 
 export const publishDateColumn: LibraryColumn = {
 	colId: 'publishDate',
+	data: columnFragment('fragment LibCol_publishDate on Content { publishedAt }'),
 	label: 'Date',
 	picker: 'data',
 	sort: { server: 'PUBLISHED_AT', client: (row) => row.publishedAt },
@@ -346,6 +355,7 @@ export const publishDateColumn: LibraryColumn = {
 
 export const channelColumn: LibraryColumn = {
 	colId: 'channel',
+	data: columnFragment('fragment LibCol_channel on Content { channelId }'),
 	label: 'Channel',
 	picker: 'data',
 	sort: { server: 'CHANNEL_TITLE', client: (row) => row.channelTitle?.toLowerCase() ?? null },
@@ -360,6 +370,7 @@ export const channelColumn: LibraryColumn = {
 		field: 'channelTitle',
 		flex: 1.2,
 		maxWidth: 200,
+		cellRenderer: channelCellRenderer,
 		filter: 'agTextColumnFilter',
 		headerTooltip: 'Channel name from YouTube API',
 	},
@@ -388,6 +399,7 @@ export const userColumn: LibraryColumn = {
 
 export const tagsColumn: LibraryColumn = {
 	colId: 'tags',
+	data: columnFragment('fragment LibCol_tags on Content { tags }'),
 	label: 'Tags',
 	picker: 'data',
 	sort: false,
@@ -414,6 +426,7 @@ export const tagsColumn: LibraryColumn = {
 
 export const descriptionColumn: LibraryColumn = {
 	colId: 'description',
+	data: columnFragment('fragment LibCol_description on Content { description }'),
 	label: 'Description',
 	picker: 'data',
 	sort: false,

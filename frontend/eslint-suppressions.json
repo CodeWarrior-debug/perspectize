@@ -1,7 +1,2 @@
 {
-  "src/lib/components/AuthUserSync.svelte": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  }
 }

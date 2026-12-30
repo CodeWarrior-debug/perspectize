@@ -19,6 +19,10 @@ export const GRID_THEME_PARAMS = {
 	foregroundColor: 'var(--color-foreground)',
 	borderColor: 'var(--color-border)',
 	accentColor: 'var(--color-primary)',
+	// Balham's chrome tint also paints tooltips, the tab bar and the side bar; left at its default it
+	// stays a fixed cool grey whatever the theme.
+	chromeBackgroundColor: 'var(--color-muted)',
+	invalidColor: 'var(--color-destructive)',
 	oddRowBackgroundColor: 'var(--color-row-alt)',
 	rowHoverColor: 'var(--color-row-hover)',
 	selectedRowBackgroundColor: 'var(--color-row-hover)',
@@ -33,9 +37,6 @@ export const GRID_THEME_PARAMS = {
 	headerHeight: 36,
 	listItemHeight: 24,
 } as const;
-
-/** Params whose value is a colour — the ones that must never be hard-coded. */
-export const GRID_COLOR_PARAM_KEYS = Object.keys(GRID_THEME_PARAMS).filter((k) => /Color$/.test(k));
 
 /**
  * Quieter Activity headers: 11px labels in the muted-foreground token, which `deriveTheme` picks to

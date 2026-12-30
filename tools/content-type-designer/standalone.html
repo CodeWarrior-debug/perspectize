@@ -5,10 +5,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Perspectize — Content Type Designer</title>
+    <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" />
     <style>
+      /* The app's own fonts (frontend/src/app.css), served from the repo when the tool is opened over
+         http from the repo root (python3 -m http.server). Opened any other way, the fallback stacks apply. */
+      @font-face { font-family: 'Geist'; src: url('../../frontend/static/fonts/Geist-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+      @font-face { font-family: 'Charter'; src: url('../../frontend/static/fonts/Charter-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+      @font-face { font-family: 'Charter'; src: url('../../frontend/static/fonts/Charter-Italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+      @font-face { font-family: 'Charter'; src: url('../../frontend/static/fonts/Charter-Bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
       :root {
         color-scheme: light dark;
         --bg: #f6f7f9;
@@ -517,6 +524,25 @@
         .tiles { grid-template-columns: 1fr; }
         .modal-body { padding: 16px; }
       }
+
+      /* ---- mobile view: the phone frame around src/mobile.ts's screen ------ */
+      .viewport-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+      .solo-views { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+      .solo-views > .solo-desktop { flex: 1 1 520px; min-width: 0; }
+      .phone-figure { flex: none; }
+      .phone {
+        position: relative; width: 414px; padding: 12px; border-radius: 44px; background: #1b1d21;
+        box-shadow: 0 0 0 1px #3a3d44 inset, 0 18px 40px -16px rgb(0 0 0 / 0.45);
+      }
+      .phone-viewport { position: relative; width: 390px; height: 844px; border-radius: 32px; overflow: hidden; background: #fff; }
+      .modal-backdrop.in-phone { position: absolute; padding: 0; align-items: stretch; z-index: 60; }
+      .modal-backdrop.in-phone .modal { max-width: none; border-radius: 0; display: flex; flex-direction: column; }
+      .modal-backdrop.in-phone .modal-body { max-height: none; flex: 1; padding: 16px; }
+      .modal-backdrop.in-phone .tiles { grid-template-columns: 1fr; }
+      .mobile-missing { max-width: 390px; }
+      /* ?phone=<type>: only the phone's screen, at the page origin, for pixel comparison with the app. */
+      body.phone-only { margin: 0; background: #fff; }
+      body.phone-only .phone-viewport { border-radius: 0; }
     </style>
   </head>
   <body>
@@ -2187,6 +2213,76 @@
       bindings: Object.fromEntries(TYPES.map((t) => [t.id, b("Content ID", "required", "derived", "id", false)]))
     }
   ];
+  var LIBRARY_BASE_FIELDS = [
+    "id",
+    "name",
+    "addedByUserID",
+    "url",
+    "contentType",
+    "displayTitle",
+    "verseStartID",
+    "verseEndID",
+    "movie",
+    "book",
+    "length",
+    "lengthUnits",
+    "lengthDisplay",
+    "viewCount",
+    "likeCount",
+    "channelTitle",
+    "webPage",
+    "primaryCategory"
+  ];
+  function fieldSource(fields) {
+    if (!fields || fields.length === 0)
+      return void 0;
+    return fields.every((f) => LIBRARY_BASE_FIELDS.includes(f)) ? "base" : "own fragment";
+  }
+  var APP_GRAPHQL_FIELDS = {
+    perspectize: { "*": ["id"] },
+    item: {
+      "*": ["name", "displayTitle", "url", "contentType"],
+      movie: ["name", "displayTitle", "url", "contentType", "movie"],
+      book: ["name", "displayTitle", "url", "contentType", "book"],
+      bible: ["name", "displayTitle", "contentType", "verseStartID", "verseEndID"]
+    },
+    type: { "*": ["contentType"] },
+    series: { movie: ["movie"] },
+    category: { "*": ["primaryCategory"] },
+    genre: { movie: ["movie"] },
+    certification: { movie: ["movie"] },
+    creator: { youtube: ["channelTitle", "channelId"], movie: ["movie"], book: ["book"], article: ["webPage"] },
+    venue: { article: ["webPage"] },
+    length: {
+      youtube: ["length", "lengthUnits", "lengthDisplay"],
+      movie: ["length", "lengthUnits", "lengthDisplay"],
+      book: ["book"],
+      bible: ["length", "lengthUnits", "lengthDisplay"]
+    },
+    date: { youtube: ["publishedAt"], movie: ["movie"], book: ["book"], article: ["webPage"] },
+    audience: { youtube: ["viewCount"], movie: ["movie"] },
+    approval: { movie: ["movie"], book: ["book"] },
+    identifier: { movie: ["movie"], bible: ["verseStartID", "verseEndID"] },
+    tags: { youtube: ["tags"], movie: ["tags", "movie"], book: ["tags", "book"] },
+    description: { youtube: ["description"], movie: ["movie"] },
+    createdAt: { "*": ["createdAt"] },
+    updatedAt: { "*": ["updatedAt"] },
+    id: { "*": ["id"] }
+  };
+  function columnWideFields(colId) {
+    const all = APP_GRAPHQL_FIELDS[colId]?.["*"];
+    return all ? [...all] : void 0;
+  }
+  for (const col of COLUMNS) {
+    const byType = APP_GRAPHQL_FIELDS[col.id];
+    if (!byType)
+      continue;
+    for (const [typeId, binding] of Object.entries(col.bindings)) {
+      const fields = byType[typeId] ?? byType["*"];
+      if (fields)
+        binding.graphqlFields = [...fields];
+    }
+  }
   var GROUP_LABELS = {
     identity: "Identity",
     attribution: "Attribution",
@@ -4262,9 +4358,9 @@
       node.append(c);
     return node;
   }
-  async function copyText(text) {
+  async function copyText(text2) {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(text2);
       return true;
     } catch {
       return false;
@@ -4491,15 +4587,15 @@
       return value.sort;
     return sortValue(cellText(value));
   }
-  function sortValue(text) {
-    if (text === void 0 || text === "" || text === "\u2014")
+  function sortValue(text2) {
+    if (text2 === void 0 || text2 === "" || text2 === "\u2014")
       return null;
-    if (/^\d+(:\d{2}){1,2}$/.test(text))
-      return text.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
-    const num = text.replace(/[,%]/g, "");
+    if (/^\d+(:\d{2}){1,2}$/.test(text2))
+      return text2.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
+    const num = text2.replace(/[,%]/g, "");
     if (/^-?\d+(\.\d+)?$/.test(num))
       return Number(num);
-    return text.toLowerCase();
+    return text2.toLowerCase();
   }
 
   // dist/emit.js
@@ -4594,6 +4690,10 @@
     }
     return { rows, none };
   }
+  function fieldsText(b2) {
+    const where = fieldSource(b2.graphqlFields);
+    return where ? `${b2.graphqlFields.join(", ")} (${where})` : "(undecided)";
+  }
   function undecidedSurfaces(state2) {
     const d = state2.draft;
     const out = [];
@@ -4610,6 +4710,15 @@
       out.push({ surface: "Content policy", question: "Is there an adult / rating gate, and what is the exact rejection message?" });
     if (!layoutOf(state2, d.id).attribution)
       out.push({ surface: "Licensing / attribution", question: "Required attribution text, logo and API terms?" });
+    for (const col of COLUMNS) {
+      const b2 = state2.decisions[col.id];
+      if (b2 && !fieldSource(b2.graphqlFields)) {
+        out.push({
+          surface: `Column fields: ${b2.label || col.generic || col.id}`,
+          question: `Which GraphQL field(s) on Content does the \`${col.id}\` column's fragment select? Base field or its own \`data\` fragment; viewer-scoped?`
+        });
+      }
+    }
     out.push({ surface: "Sort: computed keys", question: "Are computed sort keys scanned so cursor pagination encodes the real value (page 2 must differ from page 1)?" }, { surface: "Data modes", question: "Does the Type filter reach the server in Loaded mode (100-row cap), and does the footer total reflect it?" }, { surface: "Add form: errors and close", question: "Specific error messages per failure, and does the popover close on success?" }, { surface: "Formatting edge values", question: "null, 0, huge ($1T, not $1000B) and tiny (<1%, not 0%) values?" }, { surface: "Rollout", question: "API token per environment, backend before frontend, migration number collisions, indexes, evidence on a throwaway Neon branch with a clip?" });
     return out;
   }
@@ -4688,7 +4797,7 @@
     }
     out.push("## 3. Fields for this type");
     out.push("");
-    out.push(table(["Column", "Label for this type", "Applicability", "Source", "Value path", "Unit", "Storage", "Sortable", "Default on"], chosen.map((col) => {
+    out.push(table(["Column", "Label for this type", "Applicability", "Source", "Value path", "GraphQL fields", "Unit", "Storage", "Sortable", "Default on"], chosen.map((col) => {
       const b2 = state2.decisions[col.id];
       return [
         col.id,
@@ -4696,6 +4805,7 @@
         b2.applicability,
         b2.source,
         b2.path,
+        fieldsText(b2),
         b2.unit ?? "\u2014",
         storageNote(col),
         col.sortable ? YES : NO,
@@ -4846,7 +4956,7 @@
     const undecided = undecidedSurfaces(state2);
     out.push("## Undecided surfaces");
     out.push("");
-    out.push('Rows of the per-type surface checklist in `.claude/docs/ADDING_CONTENT_TYPE.md` that this form does not answer. Each is a blocker: answer it in the spec (or write "n/a because \u2026") before implementation.');
+    out.push('Rows of the per-type surface checklist in `.claude/skills/add-content-type/DECISIONS.md` that this form does not answer. Each is a blocker: answer it in the spec (or write "n/a because \u2026") before implementation.');
     out.push("");
     out.push(table(["Surface", "Question"], undecided.map((u) => [u.surface, u.question])));
     out.push("## Implementation checklist");
@@ -4863,7 +4973,7 @@
       "Repository: sort rules in `helpers.go`, virtual fields in `gorm_models.go`.",
       ...filt.rows.length ? [
         `Filters (backend): add ${filt.rows.map((r) => r[3]).join("; ")} to \`ContentFilter\` in \`schema.graphql\` and \`domain/pagination.go\`, the repository conditions in \`gorm_content_repository.go\`, and the mapping in \`content.resolvers.go\`; \`make graphql-gen\`.`,
-        `Filters (frontend): \`filterKey\`/\`filterValue\`/\`filterRange\`/\`filterSet\` for ${filt.rows.map((r) => r[0]).join(", ")} in \`grid-config.ts\` COLUMNS, \`gridUrlState.ts\` mapping, \`filterContentRows\` client parity, FilterChips label.`
+        `Filters (frontend): a \`filter\` rule (key, kind, client, server) on the \`LibraryColumn\` for ${filt.rows.map((r) => r[0]).join(", ")} in \`libraryColumns/\`, \`gridUrlState.ts\` mapping, \`filterContentRows\` client parity, FilterChips label.`
       ] : ["Filters: none."],
       ...mixedSorts.length ? [
         ...mixedSorts.some((rc) => rc.col.id === "length") ? [
@@ -4876,7 +4986,7 @@
         `Frontend: in \`ContentLibrary.svelte\`, when the primary sort column mixes units across the loaded rows (${mixedSorts.map((rc) => rc.header || rc.col.generic).join(", ")}), group rows by unit before comparing values. Insert a synthetic divider row per unit into \`sortedRowData\`, rendered via \`isFullWidthRow\` + \`fullWidthCellRenderer\`, and show the dismissible sort note with "Show only <type>" shortcuts.`
       ] : [],
       "Resolver: mutation handler in `schema.resolvers.go`.",
-      "Frontend: types + queries in `src/lib/queries/content.ts`; mutation hook alongside `useAddVideo.ts`.",
+      "Frontend: types + mutation in `src/lib/queries/content/index.ts`; mutation hook alongside `useAddVideo.ts`. Never hand-write a `ListContent` query: the Library list is built from the columns in use.",
       d.urlRequired ? `Frontend: URL validation for ${d.urlPattern} in \`src/lib/utils/\`.` : "Frontend: form validation for the manual fields (no URL rule).",
       ...d.detect && d.detect.hosts.length && d.detect.path ? [
         `Frontend: detection in \`src/lib/utils/detectContentType.ts\` \u2014 add \`{ type: '${d.enumValue}' }\` for hosts ${d.detect.hosts.join(", ")} matching \`${d.detect.path}\`, after the Bible Gateway check and before the "any other URL" fallthrough; add unit cases for each example in the tester.`,
@@ -4885,7 +4995,7 @@
       ...discoverSteps(d),
       `Frontend: \`typeCellRenderer\` icon (${d.icon}) in \`src/lib/utils/formatting.ts\`; Item cell tile (${d.thumbnail}) in \`src/lib/utils/libraryItemCellRenderer.ts\`.`,
       ...d.detailOnly?.length ? [`Frontend: \`ContentDetailsModal.svelte\` \u2014 a ${d.label} branch with the bound fields as tiles and ${d.detailOnly.map((f) => f.label).join(", ")} in a details list.`] : [],
-      `Frontend: column defs + tooltips in \`library/columns.ts\` per section 5, with the alias swap from the per-type header table.`,
+      `Frontend: one \`LibraryColumn\` per column in \`src/lib/utils/libraryColumns/\` per section 5, with the alias swap from the per-type header table. Each column whose GraphQL fields (section 3) are not all in \`LIBRARY_BASE\` declares them as its \`data\` fragment (\`columnFragment\`; \`{ viewerScoped: true }\` if a field resolves per viewer), and \`tests/unit/fieldSelection/\` passes.`,
       "Tests: domain enum, service create paths, resolver mutation + filter-by-type, per-filter repo/resolver tests with Loaded/All parity, 2-page cursor pagination, formatting renderers, query definitions.",
       "Verify: `go build ./...`, `go test ./...`, `pnpm run test:run`."
     ];
@@ -5109,8 +5219,8 @@
           status.textContent = "Nothing selected";
           return;
         }
-        const text = values.join(", ");
-        status.textContent = await copyText(text) ? `Copied: ${text}` : `Would copy: ${text}`;
+        const text2 = values.join(", ");
+        status.textContent = await copyText(text2) ? `Copied: ${text2}` : `Would copy: ${text2}`;
       };
       copySelected.addEventListener("click", () => run(content.items.filter((_, i) => boxes[i].checked)));
       copyAll.addEventListener("click", () => run(content.items));
@@ -5215,12 +5325,12 @@
     const col = tile.col ? COLUMNS.find((c) => c.id === tile.col) : void 0;
     const label = tile.label ?? b2?.label ?? col?.generic ?? tile.key ?? "";
     const value = valueOf(input2.row, tile);
-    const text = value !== void 0 && typeof value !== "string" && value.items ? value.items.join(", ") : cellText(value) ?? "\u2014";
+    const text2 = value !== void 0 && typeof value !== "string" && value.items ? value.items.join(", ") : cellText(value) ?? "\u2014";
     const tooltip = tile.tooltip ?? b2?.tooltip ?? col?.tooltip;
     const source = tile.source ?? b2?.path ?? "";
     const node = el("div", { class: "tile" }, [
       el("div", { class: "tile-label" }, [label]),
-      el("div", { class: "tile-value" }, [text]),
+      el("div", { class: "tile-value" }, [text2]),
       ...showSources && source ? [el("div", { class: "tile-source" }, [source])] : []
     ]);
     if (tile.col && !b2)
@@ -5297,8 +5407,8 @@
     const crumbs = (layout.breadcrumb ?? []).map((k) => cellText(row[k])).filter(Boolean);
     const subtitle = layout.subtitle.map((s) => {
       const key = typeof s === "string" ? s : s.key;
-      const text = cellText(row[key]);
-      return text && typeof s !== "string" ? `${text} ${s.suffix}` : text;
+      const text2 = cellText(row[key]);
+      return text2 && typeof s !== "string" ? `${text2} ${s.suffix}` : text2;
     }).filter(Boolean).join(" \xB7 ");
     hero.append(el("div", { class: "modal-titles" }, [
       ...crumbs.length ? [el("div", { class: "crumbs" }, crumbs.flatMap((c, i) => [...i ? [" \u203A "] : [], el("a", { href: "#", class: "crumb" }, [c])]))] : [],
@@ -5345,15 +5455,358 @@
       el("div", { class: "modal-head" }, [el("span", {}, [layout.heading]), el("span", { class: "modal-head-right" }, [sources, close])]),
       el("div", { class: "modal-body" }, [hero, links, tiles, footer, ...sections, ...nav, ...attribution, ...notes])
     ]);
-    const backdrop = el("div", { class: "modal-backdrop" }, [dialog]);
+    const backdrop = el("div", { class: `modal-backdrop${input2.container ? " in-phone" : ""}` }, [dialog]);
     backdrop.addEventListener("mousedown", (e) => {
       if (e.target === backdrop)
         closeDetails();
     });
-    document.body.append(backdrop);
+    (input2.container ?? document.body).append(backdrop);
     openModal = backdrop;
     document.addEventListener("keydown", onKey);
     close.focus();
+  }
+
+  // dist/icons.js
+  var LUCIDE = {
+    "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    "glasses": '<circle cx="6" cy="15" r="4"/><circle cx="18" cy="15" r="4"/><path d="M14 15a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M2.5 13 5 7c.7-1.3 1.4-2 3-2"/><path d="M21.5 13 19 7c-.7-1.3-1.5-2-3-2"/>',
+    "list-plus": '<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="M18 9v6"/><path d="M21 12h-6"/>',
+    "play": '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+    "settings": '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
+    "search": '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+    "sliders-horizontal": '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
+    "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+    "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+    "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    "list-x": '<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="m15.5 9.5 5 5"/><path d="m20.5 9.5-5 5"/>',
+    "list-ordered": '<path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/>',
+    "arrow-up-down": '<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>',
+    "message-circle": '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>'
+  };
+  function lucideSvg(name, size, extraClass = "") {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide ${extraClass}">${LUCIDE[name] ?? ""}</svg>`;
+  }
+
+  // dist/mobile-data.js
+  var APP_TYPE_LABELS = ["YouTube Video", "Claim", "Bible Passage", "Movie", "Book", "Webpage"];
+  function formatDurationSeconds(seconds) {
+    const pad = (n) => n.toString().padStart(2, "0");
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor(seconds % 3600 / 60);
+    const s = seconds % 60;
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  }
+  function formatCount(count) {
+    if (count < 1e3)
+      return String(count);
+    if (count < 1e6)
+      return `${(count / 1e3).toFixed(1)} K`;
+    if (count < 1e9)
+      return `${(count / 1e6).toFixed(1)} M`;
+    return `${(count / 1e9).toFixed(1)} B`;
+  }
+  function text(row, key) {
+    const v = row[key];
+    return v === void 0 ? void 0 : typeof v === "string" ? v : v.text;
+  }
+  function secondsOf(clock) {
+    if (!clock || !/^\d+(:\d{2}){1,2}$/.test(clock))
+      return null;
+    return clock.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
+  }
+  function numberOf(value) {
+    if (!value)
+      return null;
+    const n = Number(value.replace(/[,%]/g, ""));
+    return Number.isFinite(n) ? n : null;
+  }
+  function youtubeThumbSvg(hue) {
+    const a = `hsl(${hue} 55% 34%)`;
+    const b2 = `hsl(${(hue + 40) % 360} 60% 58%)`;
+    const c = `hsl(${(hue + 200) % 360} 45% 86%)`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360"><rect width="480" height="360" fill="#000"/><rect y="45" width="480" height="270" fill="${a}"/><polygon points="480,45 480,315 120,315" fill="${b2}"/><circle cx="350" cy="150" r="70" fill="${c}" opacity="0.85"/><rect x="40" y="215" width="220" height="22" rx="4" fill="#fff" opacity="0.9"/><rect x="40" y="248" width="150" height="14" rx="4" fill="#fff" opacity="0.6"/></svg>`;
+  }
+  function svgDataUri(svg) {
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  }
+  var YOUTUBE_EXTRAS = [
+    { videoId: "smpBeatitud", hue: 28, hasPerspective: false },
+    { videoId: "smpIsaiah40", hue: 205, hasPerspective: true },
+    { videoId: "smpRevelatn", hue: 290, hasPerspective: false }
+  ];
+  function youtubeFixtures(rows = SAMPLES.youtube ?? []) {
+    return rows.map((row, i) => {
+      const extra = YOUTUBE_EXTRAS[i % YOUTUBE_EXTRAS.length];
+      const views = numberOf(text(row, "audience")) ?? 0;
+      const liked = numberOf(text(row, "approval")) ?? 0;
+      return {
+        title: text(row, "item") ?? "",
+        channel: text(row, "creator") ?? "",
+        seconds: secondsOf(text(row, "length")) ?? 0,
+        views,
+        likes: Math.round(views * liked / 100),
+        category: text(row, "category"),
+        videoId: extra.videoId,
+        hue: extra.hue,
+        hasPerspective: extra.hasPerspective,
+        published: text(row, "date") ?? "2026-01-01",
+        added: text(row, "createdAt") ?? "2026-01-01"
+      };
+    });
+  }
+  var YOUTUBE_MOBILE_FIXTURES = youtubeFixtures();
+  var youtubeSpec = {
+    appLabel: "YouTube Video",
+    source: "ActivityCardList.svelte, YouTube branch: channelTitle \xB7 formatDuration(length) \xB7 primaryCategory chip; then formatCount(viewCount) views \xB7 formatCount(likeCount) likes",
+    cards: (rows) => youtubeFixtures(rows).map((f) => {
+      const facts = [f.channel, f.seconds ? formatDurationSeconds(f.seconds) : ""].filter(Boolean);
+      return {
+        title: f.title,
+        href: `https://www.youtube.com/watch?v=${f.videoId}`,
+        thumb: { src: svgDataUri(youtubeThumbSvg(f.hue)), fitted: false, play: true },
+        hasPerspective: f.hasPerspective,
+        lines: [
+          { facts, chip: f.category, first: true },
+          { facts: [`${formatCount(f.views)} views`, `${formatCount(f.likes)} likes`], first: false }
+        ]
+      };
+    })
+  };
+  var MOBILE_CARDS = {
+    youtube: youtubeSpec
+  };
+
+  // dist/mobile.js
+  var PHONE_WIDTH = 390;
+  var PHONE_HEIGHT = 844;
+  var CSS = `
+:host {
+  --color-background: #ffffff; --color-foreground: #171717; --color-card: #ffffff;
+  --color-primary: #1a365d; --color-primary-foreground: #ffffff;
+  --color-muted: #f5f5f5; --color-muted-foreground: #525252;
+  --color-border: #d4d4d4; --color-input: #d4d4d4;
+  --font-sans: 'Geist', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Charter', 'Georgia', 'Times New Roman', serif;
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  display: block; width: ${PHONE_WIDTH}px; height: ${PHONE_HEIGHT}px; position: relative; overflow: hidden;
+  font-family: var(--font-sans); font-size: 16px; line-height: 1.5; font-weight: 400;
+  color: var(--color-foreground); background: var(--color-background);
+  -webkit-text-size-adjust: 100%; tab-size: 4; text-align: left; letter-spacing: normal;
+  font-feature-settings: normal; font-variation-settings: normal;
+}
+*, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
+img, svg { display: block; vertical-align: middle; }
+img { max-width: 100%; height: auto; }
+button, input { font: inherit; font-feature-settings: inherit; font-variation-settings: inherit; letter-spacing: inherit; color: inherit; border-radius: 0; background-color: transparent; opacity: 1; }
+button { cursor: pointer; text-align: center; }
+button:disabled { cursor: default; }
+input::placeholder { color: var(--color-muted-foreground); opacity: 1; }
+.scroll-x, .scroll-y { scrollbar-width: none; }
+.scroll-x::-webkit-scrollbar, .scroll-y::-webkit-scrollbar { display: none; }
+
+/* root layout: min-h-screen bg-background; page: flex flex-col h-[calc(100vh-4rem)] */
+.root { min-height: 100%; background: var(--color-background); color: var(--color-foreground); }
+
+/* Header.svelte */
+.hdr { height: 64px; border-bottom: 1px solid var(--color-border); background: var(--color-primary); color: var(--color-primary-foreground); position: sticky; top: 0; z-index: 50; }
+.hdr-in { height: 100%; padding: 0 16px; max-width: 1280px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hdr-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.brand { font-weight: 700; font-size: 16px; line-height: 24px; color: var(--color-primary-foreground); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; text-decoration: none; }
+.nav { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; padding: 4px; margin: -4px; }
+.nav a { padding: 4px 6px; border-radius: 6px; font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; text-decoration: none; color: color-mix(in oklab, var(--color-primary-foreground) 80%, transparent); }
+.nav a.on { color: var(--color-primary-foreground); background: color-mix(in oklab, var(--color-primary-foreground) 15%, transparent); }
+.hdr-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; border-radius: 6px; font-size: 14px; line-height: 20px; font-weight: 500; background: var(--color-background); color: var(--color-foreground); border: 1px solid var(--color-border); box-shadow: var(--shadow-xs); }
+.btn-add { height: 36px; padding: 8px 12px; }
+.btn-icon { width: 36px; height: 36px; flex-shrink: 0; }
+.btn-settings { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; width: 36px; height: 36px; color: color-mix(in oklab, var(--color-primary-foreground) 80%, transparent); }
+.avatar { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9999px; background: var(--color-primary-foreground); color: var(--color-primary); font-size: 14px; line-height: 20px; font-weight: 600; }
+
+/* routes/content-library/+page.svelte */
+.page { display: flex; flex-direction: column; height: calc(${PHONE_HEIGHT}px - 4rem); }
+.page-head { width: 100%; max-width: 1280px; margin: 0 auto; padding: 16px; }
+.page-head-in { display: flex; flex-direction: column; gap: 12px; }
+.h1 { font-size: 24px; line-height: 32px; font-weight: 600; color: var(--color-foreground); }
+.lede { font-size: 14px; line-height: 20px; color: var(--color-muted-foreground); margin-top: 4px; }
+.pills-wrap { order: 9999; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.controls { display: flex; align-items: center; gap: 8px; }
+.mine { padding: 6px 10px; font-size: 12px; line-height: 16px; font-weight: 500; border-radius: 6px; border: 1px solid var(--color-input); background: var(--color-background); color: var(--color-muted-foreground); }
+.search { position: relative; width: 100%; }
+.search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--color-muted-foreground); pointer-events: none; }
+.search input { display: flex; height: 36px; width: 100%; min-width: 0; border-radius: 6px; border: 1px solid var(--color-input); background: var(--color-background); padding: 4px 12px 4px 36px; font-size: 16px; line-height: 24px; box-shadow: var(--shadow-xs); outline: none; }
+.content { flex: 1 1 0%; min-height: 0; width: 100%; max-width: 1280px; margin: 0 auto; padding: 0 16px 16px; }
+.frame { border: 1px solid var(--color-border); border-radius: 8px; box-shadow: var(--shadow-sm); overflow: hidden; height: 100%; display: flex; flex-direction: column; }
+.table { display: flex; flex-direction: column; height: 100%; gap: 0; }
+
+/* TypePills.svelte */
+.tp { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.tp-label { flex-shrink: 0; font-size: 12px; line-height: 16px; color: var(--color-muted-foreground); }
+.tp-row { display: flex; min-width: 0; flex: 1 1 0%; align-items: center; gap: 4px; }
+.tp-arrow { display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0; border-radius: 9999px; border: 1px solid var(--color-border); background: var(--color-background); color: var(--color-muted-foreground); }
+.tp-arrow:disabled { opacity: 0.4; pointer-events: none; }
+.tp-scroll { display: flex; min-width: 0; flex: 1 1 0%; align-items: center; gap: 8px; overflow-x: auto; padding: 2px 0; }
+.tp-pill { flex-shrink: 0; white-space: nowrap; display: inline-flex; align-items: center; padding: 4px 10px; font-size: 12px; line-height: 16px; border-radius: 9999px; border: 1px solid var(--color-border); color: var(--color-muted-foreground); }
+
+/* FilterChips.svelte */
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 12px; border-bottom: 1px solid var(--color-border); background: color-mix(in oklab, var(--color-muted) 30%, transparent); }
+.fchip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; font-size: 12px; line-height: 16px; border-radius: 9999px; background: color-mix(in oklab, var(--color-primary) 10%, transparent); color: var(--color-primary); border: 1px solid color-mix(in oklab, var(--color-primary) 20%, transparent); }
+.fchip b { font-weight: 600; }
+.fchip i { font-style: normal; opacity: 0.8; }
+.fchip button { margin-left: 2px; padding: 2px; border-radius: 9999px; }
+.clear { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; font-size: 12px; line-height: 16px; color: var(--color-muted-foreground); }
+
+/* ActivityTable.svelte card-mode wrapper + ActivityCardList.svelte */
+.list-scroll { flex: 1 1 0%; min-height: 0; overflow-y: auto; }
+.list { display: flex; flex-direction: column; gap: 10px; padding: 8px; }
+.card { display: flex; align-items: center; gap: 12px; border-radius: 8px; border: 1px solid var(--color-border); background: var(--color-card); padding: 10px; }
+.card:hover { background: color-mix(in oklab, var(--color-primary) 6%, transparent); }
+.thumb { position: relative; height: 64px; width: 96px; flex: none; overflow: hidden; border-radius: 6px; }
+.thumb.grey { background: var(--color-muted); }
+.thumb img { height: 100%; width: 100%; object-fit: cover; }
+.thumb img.fitted { object-fit: contain; }
+.play { position: absolute; right: 4px; bottom: 4px; display: flex; align-items: center; justify-content: center; border-radius: 4px; background: color-mix(in oklab, #000 65%, transparent); padding: 4px; }
+.play svg { fill: #fff; color: #fff; }
+.text { min-width: 0; flex: 1 1 0%; text-align: left; }
+.title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-family: var(--font-serif); font-size: 14px; line-height: 1.25; font-weight: 600; color: var(--color-foreground); }
+.facts { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; font-size: 12px; line-height: 16px; color: var(--color-muted-foreground); }
+.facts.more { margin-top: 4px; flex-wrap: nowrap; gap: 8px; }
+.cat { border-radius: 4px; background: var(--color-muted); padding: 2px 6px; color: var(--color-foreground); }
+.act { display: flex; width: 36px; height: 36px; flex: none; align-items: center; justify-content: center; border-radius: 6px; color: var(--color-muted-foreground); }
+.act.mine-p { color: var(--color-primary); }
+.act:hover { background: color-mix(in oklab, var(--color-primary) 10%, transparent); color: var(--color-primary); }
+
+/* ActivityTable.svelte footer + DataModeToggle.svelte */
+.foot { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 8px; border-top: 1px solid var(--color-border); font-size: 12px; line-height: 16px; }
+.foot-in { display: flex; align-items: center; gap: 8px; }
+.total { color: var(--color-muted-foreground); }
+.mode { display: flex; align-items: center; gap: 4px; border-radius: 6px; border: 1px solid var(--color-input); background: var(--color-background); padding: 2px; }
+.mode button { padding: 4px 10px; font-size: 12px; line-height: 16px; font-weight: 500; border-radius: 4px; color: var(--color-muted-foreground); }
+.mode button.on { background: var(--color-primary); color: var(--color-primary-foreground); }
+.sortbtn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 14px; line-height: 20px; border: 1px solid var(--color-input); border-radius: 6px; background: var(--color-background); }
+.sortbtn:disabled { opacity: 0.5; }
+
+/* messaging/MessagingWidget.svelte: fixed bottom-right, drawn inside the phone */
+.fab { position: absolute; right: 20px; bottom: 20px; z-index: 40; display: flex; width: 56px; height: 56px; align-items: center; justify-content: center; border-radius: 9999px; background: var(--color-primary); color: var(--color-primary-foreground); box-shadow: var(--shadow-lg); transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1); will-change: transform; }
+`;
+  var NAV = ["Library", "Discover", "Compare", "Plan", "Declare", "Import"];
+  function icon(name, size) {
+    const span = document.createElement("span");
+    span.innerHTML = lucideSvg(name, size);
+    return span.firstElementChild;
+  }
+  function cardView(card, index, input2) {
+    const thumb = el("button", { type: "button", title: "Open original content in new tab", class: `thumb${card.thumb && card.thumb.fitted ? "" : " grey"}` });
+    if (card.thumb) {
+      const img = el("img", { src: card.thumb.src, alt: "" });
+      if (card.thumb.fitted)
+        img.classList.add("fitted");
+      img.addEventListener("error", () => img.remove());
+      thumb.append(img);
+      if (card.thumb.play)
+        thumb.append(el("span", { class: "play" }, [icon("play", 10)]));
+    }
+    if (card.href)
+      thumb.addEventListener("click", () => window.open(card.href, "_blank", "noopener,noreferrer"));
+    const text2 = el("button", { type: "button", title: "View content data + details", class: "text" }, [el("div", { class: "title" }, [card.title])]);
+    for (const line of card.lines) {
+      const parts = [];
+      line.facts.forEach((fact, i) => {
+        if (i > 0)
+          parts.push(el("span", {}, ["\xB7"]));
+        parts.push(el("span", {}, [fact]));
+      });
+      if (line.chip) {
+        if (line.facts.length)
+          parts.push(el("span", {}, ["\xB7"]));
+        parts.push(el("span", { class: "cat" }, [line.chip]));
+      }
+      if (parts.length)
+        text2.append(el("div", { class: `facts${line.first ? "" : " more"}` }, parts));
+    }
+    text2.addEventListener("click", () => input2.onOpen(index));
+    let mine = card.hasPerspective;
+    const persp = el("button", { type: "button", class: "act" });
+    const paint2 = () => {
+      persp.className = `act${mine ? " mine-p" : ""}`;
+      persp.title = mine ? "Edit your perspective" : "Add a perspective";
+      persp.ariaLabel = persp.title;
+      persp.replaceChildren(icon(mine ? "glasses" : "plus", 16));
+    };
+    paint2();
+    persp.addEventListener("click", () => {
+      mine = !mine;
+      paint2();
+    });
+    const plan = el("button", { type: "button", class: "act", title: "Add to plan", ariaLabel: "Add to plan" }, [icon("list-plus", 16)]);
+    return el("div", { class: "card" }, [thumb, text2, persp, plan]);
+  }
+  function renderMobileScreen(input2) {
+    const host = el("div", { class: "phone-screen" });
+    const root = host.attachShadow({ mode: "open" });
+    const header = el("div", { class: "hdr" }, [
+      el("div", { class: "hdr-in" }, [
+        el("div", { class: "hdr-left" }, [
+          el("a", { class: "brand", href: "#" }, ["Perspectize"]),
+          el("nav", { class: "nav scroll-x" }, NAV.map((n2) => el("a", { href: "#", class: n2 === "Library" ? "on" : "" }, [n2])))
+        ]),
+        el("div", { class: "hdr-right" }, [
+          el("button", { type: "button", class: "btn-outline btn-add", ariaLabel: "Add content" }, [icon("plus", 16)]),
+          el("button", { type: "button", class: "btn-settings", ariaLabel: "Settings" }, [icon("settings", 16)]),
+          el("button", { type: "button", class: "avatar" }, ["A"])
+        ])
+      ])
+    ]);
+    const others = APP_TYPE_LABELS.filter((l) => l !== input2.spec.appLabel);
+    const left = el("button", { type: "button", class: "tp-arrow", ariaLabel: "Scroll types left", disabled: true }, [icon("chevron-left", 14)]);
+    const right = el("button", { type: "button", class: "tp-arrow", ariaLabel: "Scroll types right" }, [icon("chevron-right", 14)]);
+    const scroller = el("div", { class: "tp-scroll scroll-x" }, others.map((l) => el("button", { type: "button", class: "tp-pill", ariaLabel: `Show only ${l}` }, [l])));
+    const fade = () => {
+      const atStart = scroller.scrollLeft <= 2;
+      const atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
+      left.disabled = atStart;
+      right.disabled = atEnd;
+      const mask = `linear-gradient(to right, ${atStart ? "black 0, black 0" : "transparent 0, black 2.5rem"}, ${atEnd ? "black 100%, black 100%" : "black calc(100% - 2.5rem), transparent 100%"})`;
+      scroller.style.setProperty("mask-image", mask);
+      scroller.style.setProperty("-webkit-mask-image", mask);
+    };
+    scroller.addEventListener("scroll", fade);
+    left.addEventListener("click", () => scroller.scrollBy({ left: -scroller.clientWidth * 0.8, behavior: "smooth" }));
+    right.addEventListener("click", () => scroller.scrollBy({ left: scroller.clientWidth * 0.8, behavior: "smooth" }));
+    fade();
+    requestAnimationFrame(fade);
+    const pageHead = el("div", { class: "page-head" }, [
+      el("div", { class: "page-head-in" }, [
+        el("div", {}, [el("div", { class: "h1" }, ["Library"]), el("p", { class: "lede" }, ["Everything Perspectize members have added."])]),
+        el("div", { class: "pills-wrap" }, [el("div", { class: "tp" }, [el("span", { class: "tp-label" }, ["Other types:"]), el("div", { class: "tp-row" }, [left, scroller, right])])]),
+        el("div", { class: "controls" }, [
+          el("button", { type: "button", class: "mine" }, ["Mine"]),
+          el("div", { class: "search" }, [icon("search", 16), el("input", { type: "text", placeholder: "Search content..." })]),
+          el("button", { type: "button", class: "btn-outline btn-icon", ariaLabel: "Choose which fields to search" }, [icon("sliders-horizontal", 16)])
+        ])
+      ])
+    ]);
+    const n = input2.cards.length;
+    const table2 = el("div", { class: "table" }, [
+      el("div", { class: "chips" }, [
+        el("span", { class: "fchip" }, [el("b", {}, ["Type:"]), el("i", {}, [input2.spec.appLabel]), el("button", { type: "button", ariaLabel: "Remove Type filter" }, [icon("x", 12)])]),
+        el("button", { type: "button", class: "clear" }, [icon("list-x", 14), "Clear all"])
+      ]),
+      el("div", { class: "list-scroll scroll-y" }, [el("div", { class: "list" }, input2.cards.map((c, i) => cardView(c, i, input2)))]),
+      el("div", { class: "foot" }, [
+        el("div", { class: "foot-in" }, [
+          el("div", { class: "total" }, [`${n} total`]),
+          el("div", { class: "mode" }, [el("button", { type: "button" }, ["All Items"]), el("button", { type: "button", class: "on" }, [`Loaded ${n} Items`])]),
+          el("button", { type: "button", class: "sortbtn", ariaLabel: "Edit sorts" }, [icon("list-ordered", 16)]),
+          el("button", { type: "button", class: "sortbtn", ariaLabel: "Clear sorts", disabled: true }, [icon("arrow-up-down", 16)])
+        ])
+      ])
+    ]);
+    const page = el("div", { class: "page" }, [pageHead, el("div", { class: "content" }, [el("div", { class: "frame" }, [table2])])]);
+    const fab = el("button", { type: "button", class: "fab", ariaLabel: "Open messages" }, [icon("message-circle", 24)]);
+    root.append(el("style", {}, [CSS]), el("div", { class: "root" }, [header, page]), fab);
+    return host;
   }
 
   // dist/thumbs.js
@@ -5595,7 +6048,14 @@
     const others = TYPES.filter((t) => col.bindings[t.id]);
     const on = el("input", { type: "checkbox", checked: current !== null });
     on.addEventListener("change", () => {
-      state.decisions[col.id] = on.checked ? { label: col.generic, applicability: "typical", source: "user", path: `response->>'${col.id}'`, defaultVisible: true } : null;
+      state.decisions[col.id] = on.checked ? {
+        label: col.generic,
+        applicability: "typical",
+        source: "user",
+        path: `response->>'${col.id}'`,
+        defaultVisible: true,
+        graphqlFields: columnWideFields(col.id)
+      } : null;
       if (!on.checked)
         delete state.decisions[col.id];
       save();
@@ -5618,7 +6078,11 @@
       field("Value path", input(b2.path, (v) => b2.path = v, "response->>'field'")),
       field("Unit / format", input(b2.unit ?? "", (v) => b2.unit = v || void 0, "minutes, pages, minor units\u2026")),
       field("Tooltip override", input(b2.tooltip ?? "", (v) => b2.tooltip = v || void 0, col.tooltip)),
-      field("Cell appearance", input(b2.appearance ?? "", (v) => b2.appearance = v || void 0, "font, icon, subtitle, alignment, sort comparator\u2026"), "How the cell renders for this type \u2014 carried into the spec.")
+      field("Cell appearance", input(b2.appearance ?? "", (v) => b2.appearance = v || void 0, "font, icon, subtitle, alignment, sort comparator\u2026"), "How the cell renders for this type \u2014 carried into the spec."),
+      field("GraphQL fields", input((b2.graphqlFields ?? []).join(", "), (v) => {
+        const fields = v.split(",").map((f) => f.trim()).filter(Boolean);
+        b2.graphqlFields = fields.length ? fields : void 0;
+      }, "movie, publishedAt\u2026"), `Fields on Content the column's data fragment selects (comma-separated). ${fieldSource(b2.graphqlFields) === "base" ? "All in the Library base: no fragment needed." : fieldSource(b2.graphqlFields) === "own fragment" ? "Needs its own data fragment." : "Empty = undecided."}`)
     ]);
     const flags = el("div", { class: "flags" }, [
       checkbox(b2.defaultVisible, (v) => b2.defaultVisible = v, "Visible by default"),
@@ -5636,10 +6100,11 @@
   function accentFor(typeId) {
     return profileFor(typeId, state.draft)?.accent || "#3B6FD4";
   }
-  function showDetails(typeId, row) {
+  function showDetails(typeId, row, container, image) {
     const img = typeof row.item === "object" ? row.item.img : void 0;
     openDetails({
-      image: img ? THUMBS[img] ?? img : void 0,
+      container,
+      image: image ?? (img ? THUMBS[img] ?? img : void 0),
       layout: layoutFor(typeId),
       row,
       typeLabel: typeLabel(typeId, state.draft),
@@ -5868,13 +6333,23 @@
     if (!grid.warnings.length)
       warn.append(el("li", { class: "w-ok" }, ["No gaps flagged with this type alone."]));
     const offCount = grid.columns.filter((rc) => !rc.visible && rc.bound.length > 0 && !rc.col.hideWhenSolo).length;
-    return section("Single-type view \u2014 suggested columns, tooltips, details", "What the Activity table shows when this is the only type filtered in. Headers use the type\u2019s own labels; Type is dropped because every row would repeat it.", [
-      tabs,
-      el("p", { class: "solo-summary" }, [
-        el("strong", {}, [`${visible.length} columns`]),
-        ` on by default for ${label} alone \xB7 ${offCount} more in the column picker`,
-        ...forcedCount ? [` \xB7 ${forcedCount} what-if change${forcedCount > 1 ? "s" : ""}`] : []
-      ]),
+    const viewport = state.soloViewport ?? "desktop";
+    const vseg = el("div", { class: "seg", role: "group" });
+    for (const [mode, text2] of [
+      ["desktop", "Desktop"],
+      ["mobile", "Mobile"],
+      ["both", "Both"]
+    ]) {
+      const b2 = el("button", { type: "button", class: mode === viewport ? "on" : "" }, [text2]);
+      b2.setAttribute("aria-pressed", String(mode === viewport));
+      b2.addEventListener("click", () => {
+        state.soloViewport = mode;
+        save();
+        render();
+      });
+      vseg.append(b2);
+    }
+    const desktop = el("div", { class: "solo-desktop" }, [
       picker,
       el("div", { class: "row" }, [openFirst, resetBtn]),
       el("p", { class: "muted small" }, [
@@ -5883,7 +6358,47 @@
       ]),
       table2,
       warn
+    ]);
+    const views = [];
+    if (viewport !== "mobile")
+      views.push(desktop);
+    if (viewport !== "desktop")
+      views.push(renderPhone(typeId));
+    return section("Single-type view \u2014 suggested columns, tooltips, details", "What the Activity table shows when this is the only type filtered in. Headers use the type\u2019s own labels; Type is dropped because every row would repeat it.", [
+      tabs,
+      el("p", { class: "solo-summary" }, [
+        el("strong", {}, [`${visible.length} columns`]),
+        ` on by default for ${label} alone \xB7 ${offCount} more in the column picker`,
+        ...forcedCount ? [` \xB7 ${forcedCount} what-if change${forcedCount > 1 ? "s" : ""}`] : []
+      ]),
+      el("div", { class: "viewport-bar" }, [el("span", { class: "field-label" }, ["Viewport"]), vseg, el("span", { class: "muted small" }, ["Mobile is the Library page below 860px, drawn at 390\xD7844."])]),
+      el("div", { class: "solo-views" }, views)
     ], "solo");
+  }
+  function renderPhone(typeId) {
+    const source = typeId === state.draft.id ? state.seed ?? typeId : typeId;
+    const spec = MOBILE_CARDS[source];
+    if (!spec) {
+      return el("div", { class: "phone-figure mobile-missing" }, [
+        el("p", { class: "w-warn" }, [
+          `No mobile drawing for ${typeLabel(typeId, state.draft)} yet. The phone view covers YouTube video so far; a type is added by giving it an entry in MOBILE_CARDS (src/mobile-data.ts).`
+        ])
+      ]);
+    }
+    const rows = samplesFor(typeId, state);
+    const cards = spec.cards(rows);
+    const viewport = el("div", { class: "phone-viewport" });
+    viewport.append(renderMobileScreen({
+      spec,
+      cards,
+      onOpen: (i) => showDetails(typeId, rows[i], viewport, cards[i].thumb?.src)
+    }));
+    return el("figure", { class: "phone-figure" }, [
+      el("div", { class: "phone" }, [viewport]),
+      el("figcaption", { class: "muted small" }, [
+        `ActivityCardList at 390px with ${typeLabel(typeId, state.draft)} filtered in. Tap a card for its details sheet; tap + to flip it to the glasses (has a perspective) state.`
+      ])
+    ]);
   }
   function renderPreview() {
     const picks = el("div", { class: "chips" });
@@ -6207,9 +6722,9 @@
     if (pc.state === "missing-required")
       return el("span", { class: "m-bad", title: "Required, but missing" }, ["missing"]);
     const cell = pc.cell;
-    const text = cellText(cell) ?? "";
+    const text2 = cellText(cell) ?? "";
     const sub = typeof cell === "object" && cell.sub ? cell.sub : "";
-    return el("span", { class: pc.state === "placeholder" ? "m-ph" : "" }, [text, ...sub ? [el("span", { class: "m-sub" }, [sub])] : []]);
+    return el("span", { class: pc.state === "placeholder" ? "m-ph" : "" }, [text2, ...sub ? [el("span", { class: "m-sub" }, [sub])] : []]);
   }
   function renderDetailsMock(row) {
     const profile = profileFor(row.typeId, state.draft);
@@ -6629,7 +7144,13 @@
     save();
     render();
   });
-  render();
+  var phoneOnly = new URLSearchParams(location.search).get("phone");
+  if (phoneOnly) {
+    document.body.className = "phone-only";
+    document.body.replaceChildren(el("div", { id: "phone-only" }, [renderPhone(phoneOnly).querySelector(".phone-viewport") ?? el("p", {}, ["No mobile drawing for that type."])]));
+  } else {
+    render();
+  }
 })();
 </script>
   </body>

@@ -79,3 +79,14 @@ describe('LibraryCardList: webpage card', () => {
 		expect(screen.queryByTestId('card-play-badge')).toBeNull();
 	});
 });
+
+describe('LibraryCardList: website card', () => {
+	it("shows the site's favicon in the thumbnail slot", () => {
+		const row = { ...(pageRow('9', { faviconUrl: 'https://www.example.com/icon.png' }) as object) };
+		render(LibraryCardList, {
+			props: { rowData: [{ ...row, contentType: 'WEBSITE' } as never], onOpenDetails: vi.fn() },
+		});
+		const img = screen.getByTestId('card-thumb-9').querySelector('img');
+		expect(img?.getAttribute('src')).toBe('https://www.example.com/icon.png');
+	});
+});

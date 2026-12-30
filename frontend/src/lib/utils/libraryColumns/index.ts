@@ -6,7 +6,9 @@
 import type { ContentItem } from '#lib/queries/content/index.js';
 import { EMPTY_VALUE } from '#lib/utils/formatting.js';
 import { columnViewFor, type ColumnView, type ResponsiveTier } from '#lib/utils/grid-config.js';
+import type { ColumnFragment } from '#lib/queries/fieldSelection/index.js';
 import type { LibraryColumn } from './definition';
+import { LIBRARY_BASE } from './base';
 import {
 	perspectizeColumn,
 	itemColumn,
@@ -181,6 +183,15 @@ if (GRID_COLUMNS.length !== LIBRARY_COLUMNS.length) {
 	throw new Error('GRID_ORDER must list every column exactly once');
 }
 
+const FRAGMENTS_BY_NAME: ReadonlyMap<string, ColumnFragment> = new Map(
+	[LIBRARY_BASE, ...LIBRARY_COLUMNS.flatMap((c) => (c.data ? [c.data] : []))].map((f) => [f.name, f]),
+);
+
+/** Every Library fragment by name: the base (`LibBase`) and each column's `LibCol_<colId>`. */
+export function libraryFragmentsByName(): ReadonlyMap<string, ColumnFragment> {
+	return FRAGMENTS_BY_NAME;
+}
+
 /** The definition for a grid colId, or undefined for an unknown or retired one. */
 export function libraryColumn(colId: string): LibraryColumn | undefined {
 	return BY_ID.get(colId);
@@ -247,19 +258,6 @@ export const COL_TO_SORT: Record<string, string> = Object.fromEntries(
 	LIBRARY_COLUMNS.filter((c) => c.sort && c.sort.server).map((c) => [c.colId, (c.sort as { server: string }).server]),
 );
 
-/**
- * GraphQL ContentSortBy → AG Grid colId. The first colId per server key in column order wins, so an
- * aliased column (`type`, after `item`, both → NAME) never takes the canonical one.
- */
-export const SORT_TO_COL: Record<string, string> = (() => {
-	const map: Record<string, string> = {};
-	for (const c of LIBRARY_COLUMNS) {
-		const server = c.sort && c.sort.server;
-		if (server && !(server in map)) map[server] = c.colId;
-	}
-	return map;
-})();
-
 /** AG Grid colId → URL `f.*` param key, for every column with a URL filter. */
 export const COL_TO_FILTER_KEY: Record<string, string> = Object.fromEntries(
 	LIBRARY_COLUMNS.filter((c) => c.filter).map((c) => [c.colId, c.filter!.key]),
@@ -280,19 +278,9 @@ export const DAY_DATE_COLS: ReadonlySet<string> = new Set(
 	LIBRARY_COLUMNS.filter((c) => c.filter?.day).map((c) => c.colId),
 );
 
-/** Filterable colIds that have no GraphQL field and are applied in "Loaded" mode only. */
-export const CLIENT_ONLY_FILTER_COLS: ReadonlySet<string> = new Set(
-	LIBRARY_COLUMNS.filter((c) => c.filter?.clientOnly).map((c) => c.colId),
-);
-
 // ---------------------------------------------------------------------------
 // Right alignment, charts, export
 // ---------------------------------------------------------------------------
-
-/** Columns whose cells are numbers: right-aligned, header included, so digits line up down the column. */
-export const NUMERIC_COL_IDS: ReadonlySet<string> = new Set(
-	LIBRARY_COLUMNS.filter((c) => c.numeric).map((c) => c.colId),
-);
 
 /** Columns that can chart in some view; their headers carry the chart button. */
 export const CHART_ELIGIBLE_COLS: ReadonlySet<string> = new Set(

@@ -63,11 +63,3 @@ export function subscribeGraphql<T>(
 		complete: () => handlers.complete?.(),
 	});
 }
-
-export function disposeWsClient(): void {
-	if (client) {
-		client.dispose();
-		client = null;
-	}
-	wsStatus.value = 'closed';
-}

@@ -6,13 +6,12 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 )
 
-// CreateClaimInput holds the input for creating a claim content entry.
-// ParentContentID is optional: a claim may stand alone. EffectiveDate
-// (YYYY-MM-DD) defaults to today UTC when nil or empty; EvaluateBy
-// (YYYY-MM-DD) is optional and nil or empty means unset.
+// CreateClaimInput holds the input for creating a claim content entry. The
+// author is the acting user passed to CreateClaim. ParentContentID is optional:
+// a claim may stand alone. EffectiveDate (YYYY-MM-DD) defaults to today UTC when
+// nil or empty; EvaluateBy (YYYY-MM-DD) is optional and nil or empty means unset.
 type CreateClaimInput struct {
 	Text            string
-	UserID          int
 	ParentContentID *int
 	EffectiveDate   *string
 	EvaluateBy      *string
@@ -37,11 +36,10 @@ type CreateWebPageInput struct {
 }
 
 // UpdateClaimInput holds the input for replacing a claim's text and dates.
-// ActorUserID must own the claim. Nil or empty EffectiveDate means today UTC;
-// nil or empty EvaluateBy clears the evaluate-by date.
+// The acting user passed to UpdateClaim must own the claim. Nil or empty
+// EffectiveDate means today UTC; nil or empty EvaluateBy clears the evaluate-by date.
 type UpdateClaimInput struct {
 	ContentID     int
-	ActorUserID   int
 	Text          string
 	EffectiveDate *string
 	EvaluateBy    *string
@@ -49,11 +47,11 @@ type UpdateClaimInput struct {
 	Privacy *domain.Privacy
 }
 
-// DeleteClaimInput holds the input for deleting a claim. ActorUserID must own it.
-// KeepAnonymous hands the claim to the [deleted] sentinel user instead of deleting it.
+// DeleteClaimInput holds the input for deleting a claim. The acting user passed
+// to DeleteClaim must own it. KeepAnonymous hands the claim to the [deleted]
+// sentinel user instead of deleting it.
 type DeleteClaimInput struct {
 	ContentID     int
-	ActorUserID   int
 	KeepAnonymous bool
 }
 
@@ -104,16 +102,17 @@ type ContentService interface {
 	// ListContent retrieves a paginated list of content
 	ListContent(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error)
 
-	// CreateClaim creates a new claim content entry associated with a parent content item
-	CreateClaim(ctx context.Context, input CreateClaimInput) (*domain.Content, error)
+	// CreateClaim creates a new claim content entry associated with a parent content item,
+	// authored by actorUserID.
+	CreateClaim(ctx context.Context, actorUserID int, input CreateClaimInput) (*domain.Content, error)
 
-	// UpdateClaim replaces an owned claim's text and dates. A claim the actor
-	// does not own is domain.ErrNotFound.
-	UpdateClaim(ctx context.Context, input UpdateClaimInput) (*domain.Content, error)
+	// UpdateClaim replaces a claim's text and dates. A claim the actor does not
+	// own is domain.ErrNotFound.
+	UpdateClaim(ctx context.Context, actorUserID int, input UpdateClaimInput) (*domain.Content, error)
 	// DeleteClaim deletes an owned claim, or with KeepAnonymous hands it to the
 	// [deleted] sentinel user. A claim another user has a perspective or plan item on
 	// can't be deleted: domain.ErrClaimHasOthers (use KeepAnonymous instead).
-	DeleteClaim(ctx context.Context, input DeleteClaimInput) error
+	DeleteClaim(ctx context.Context, actorUserID int, input DeleteClaimInput) error
 
 	// UpdateSourceData refreshes an existing content item's metadata from its source.
 	// viewerID must be able to see the row (0 for anonymous); a row they can't see

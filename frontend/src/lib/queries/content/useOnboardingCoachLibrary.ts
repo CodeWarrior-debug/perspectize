@@ -1,7 +1,7 @@
 import { createQuery } from '@tanstack/svelte-query';
 import { graphqlRequest } from '../client';
 import { queryKeys } from '../keys';
-import { LIST_CONTENT, type ContentResponse } from './index';
+import { ONBOARDING_COACH_CONTENT, type OnboardingCoachContentResponse } from './index';
 
 /**
  * The onboarding coach's small library read: the viewer's recent content, used for the step 2
@@ -12,13 +12,7 @@ import { LIST_CONTENT, type ContentResponse } from './index';
 export function useOnboardingCoachLibrary(params: () => { userId: number; enabled: boolean }) {
 	return createQuery(() => ({
 		queryKey: queryKeys.content.onboardingCoach(params().userId),
-		queryFn: () =>
-			graphqlRequest<ContentResponse>(LIST_CONTENT, {
-				first: 50,
-				sortBy: 'UPDATED_AT',
-				sortOrder: 'DESC',
-				includeTotalCount: true,
-			}),
+		queryFn: () => graphqlRequest<OnboardingCoachContentResponse>(ONBOARDING_COACH_CONTENT),
 		enabled: params().enabled,
 		staleTime: 30_000,
 	}));

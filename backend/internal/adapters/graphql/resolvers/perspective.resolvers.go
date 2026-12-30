@@ -147,7 +147,7 @@ func (r *queryResolver) PerspectiveByID(ctx context.Context, id string) (*model.
 }
 
 // Perspectives is the resolver for the perspectives field.
-func (r *queryResolver) Perspectives(ctx context.Context, first *int, after *string, last *int, before *string, sortBy *domain.PerspectiveSortBy, sortOrder *domain.SortOrder, includeTotalCount *bool, filter *model.PerspectiveFilter) (*model.PaginatedPerspectives, error) {
+func (r *queryResolver) Perspectives(ctx context.Context, first *int, after *string, last *int, before *string, sortBy *domain.PerspectiveSortBy, sortOrder *domain.SortOrder, includeTotalCount *bool, filter *model.PerspectiveFilter, metricSort *model.PerspectiveMetricSortInput) (*model.PaginatedPerspectives, error) {
 	params := domain.PerspectiveListParams{
 		First:  first,
 		After:  after,
@@ -172,19 +172,8 @@ func (r *queryResolver) Perspectives(ctx context.Context, first *int, after *str
 		params.IncludeTotalCount = *includeTotalCount
 	}
 
-	// Map filter
-	if filter != nil {
-		params.Filter = &domain.PerspectiveFilter{}
-		if filter.UserID != nil {
-			params.Filter.UserID = filter.UserID
-		}
-		if filter.ContentID != nil {
-			params.Filter.ContentID = filter.ContentID
-		}
-		if filter.Privacy != nil {
-			params.Filter.Privacy = filter.Privacy
-		}
-	}
+	params.Filter = modelToPerspectiveFilter(filter)
+	params.MetricSort = modelToPerspectiveMetricSort(metricSort)
 
 	// Scope the listing to what this viewer may see (public rows + their own).
 	// See docs/superpowers/specs/2026-09-09-perspective-privacy-design.md.

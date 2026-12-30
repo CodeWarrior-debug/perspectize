@@ -45,6 +45,10 @@ type Deps struct {
 	MessagingService   portservices.MessagingService
 	// ImportService is optional; nil leaves the import queries reporting "not configured".
 	ImportService portservices.ImportService
+	// SourceData is optional; nil leaves purgeSourceData reporting "not configured".
+	SourceData portservices.SourceDataPurger
+	// PerspectiveMetricsService is optional; nil leaves contentMetrics reporting "not configured".
+	PerspectiveMetricsService portservices.PerspectiveMetricsService
 
 	Identity   portservices.IdentityResolver
 	ThreadRepo repositories.MessageThreadRepository
@@ -69,6 +73,8 @@ func NewGraphQLServer(d Deps) *handler.Server {
 		d.UserTodoService, d.MessagingService, d.Hub,
 	)
 	resolver.ImportService = d.ImportService
+	resolver.SourceData = d.SourceData
+	resolver.PerspectiveMetricsService = d.PerspectiveMetricsService
 	directiveRoot := directives.NewDirectiveRoot(d.ContentService, d.PerspectiveService)
 	gqlConfig := generated.Config{
 		Resolvers: resolver,
@@ -82,8 +88,10 @@ func NewGraphQLServer(d Deps) *handler.Server {
 	// WebSocket transport for GraphQL subscriptions. InitFunc authenticates the
 	// connection from the graphql-ws connection_init payload, then starts a
 	// presence session that marks the user ONLINE for the life of the socket
-	// and OFFLINE a grace period after the last one closes.
-	srv.AddTransport(transport.Websocket{
+	// and OFFLINE a grace period after the last one closes. WithLiveness closes
+	// a socket whose client stops answering pings, so a vanished browser ends
+	// its session too.
+	srv.AddTransport(WithLiveness(transport.Websocket{
 		// gqlgen v0.17.95's default WebsocketImplementation (coder/websocket)
 		// rejects cross-origin upgrades unless told otherwise. Reuse the
 		// configured CORS allowlist instead of same-origin-only.
@@ -116,7 +124,7 @@ func NewGraphQLServer(d Deps) *handler.Server {
 			go realtime.RunPresenceSession(ctx, d.Presence, d.Hub, d.ThreadRepo, authUser.ID, realtime.DefaultPresenceConfig())
 			return auth.WithAuthenticatedUser(ctx, authUser), &initPayload, nil
 		},
-	})
+	}, WebsocketPingPongInterval))
 	srv.AddTransport(transport.GET{})
 	srv.AddTransport(transport.POST{})
 	srv.AddTransport(transport.MultipartForm{})
@@ -147,6 +155,7 @@ func Middleware(d Deps) []func(http.Handler) http.Handler {
 		middleware.RealIP,
 		perfmw.ClientInfo,                        // tags every request (even unauthenticated/rate-limited) with client.version/platform
 		cors.Handler(CORSOptions(d.CORSOrigins)), // C-05: CORS restricted to config origins; before the limiter so 429s carry CORS headers
+		TimingAllowOrigin(d.CORSOrigins),         // same origins as CORS; before the limiter so a 429's timing and size are still reported
 		apimw.GlobalRateLimit(d.RateLimitPerMin), // H-11: rate limiting before auth
 		apimw.SecureHeaders(),                    // M-14: security headers (HSTS, X-Content-Type-Options, X-Frame-Options)
 		apimw.ContentTypeValidation,              // M-15: CSRF protection via Content-Type

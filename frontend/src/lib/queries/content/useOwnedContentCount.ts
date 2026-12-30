@@ -1,6 +1,6 @@
 import { createQuery } from '@tanstack/svelte-query';
 import { graphqlRequest } from '../client';
-import { LIST_CONTENT, type ContentResponse } from './index';
+import { OWNED_CONTENT_IDS, type OwnedContentIdsResponse } from './index';
 import { queryKeys } from '../keys';
 
 export interface ContentOwner {
@@ -12,14 +12,9 @@ export function ownedContentCountQuery(owner: ContentOwner | null) {
 	const ownerID = String(owner?.id ?? 0);
 	return {
 		queryKey: queryKeys.content.ownedCount(owner?.id ?? 0, owner?.username ?? ''),
-		queryFn: () =>
-			graphqlRequest<ContentResponse>(LIST_CONTENT, {
-				first: 100,
-				includeTotalCount: false,
-				filter: { addedByUsername: owner?.username },
-			}),
+		queryFn: () => graphqlRequest<OwnedContentIdsResponse>(OWNED_CONTENT_IDS, { username: owner?.username }),
 		// The server matches usernames by substring, so "dan" also returns "dana"'s rows.
-		select: (data: ContentResponse) => data.content.items.filter((c) => c.addedByUserID === ownerID).length,
+		select: (data: OwnedContentIdsResponse) => data.content.items.filter((c) => c.addedByUserID === ownerID).length,
 		enabled: owner !== null,
 		staleTime: 60_000,
 	};

@@ -26,6 +26,10 @@ type Resolver struct {
 	// ImportService is set after NewResolver by cmd/server (nil in tests that
 	// don't exercise imports; the import resolvers then report "not configured").
 	ImportService portservices.ImportService
+	// SourceData backs purgeSourceData; set after NewResolver by cmd/server.
+	SourceData portservices.SourceDataPurger
+	// PerspectiveMetricsService backs contentMetrics; set after NewResolver by cmd/server.
+	PerspectiveMetricsService portservices.PerspectiveMetricsService
 
 	// Messaging feature dependencies.
 	Messaging portservices.MessagingService

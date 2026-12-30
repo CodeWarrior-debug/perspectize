@@ -77,6 +77,27 @@ func TestMiddleware_RateLimited429CarriesCORSHeaders(t *testing.T) {
 	assert.Equal(t, "true", last.Header().Get("Access-Control-Allow-Credentials"))
 }
 
+func TestMiddleware_RateLimited429CarriesTimingAllowOrigin(t *testing.T) {
+	const origin = "https://app.example.com"
+	h := chainMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}), server.Deps{CORSOrigins: []string{origin}, RateLimitPerMin: 1, TokenVerifier: rejectingVerifier{}})
+
+	var responses []*httptest.ResponseRecorder
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/health", nil)
+		req.Header.Set("Origin", origin)
+		req.RemoteAddr = "203.0.113.9:1234"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		responses = append(responses, rec)
+	}
+
+	assert.Equal(t, http.StatusOK, responses[0].Code)
+	assert.Equal(t, http.StatusTooManyRequests, responses[1].Code)
+	assert.Equal(t, origin, responses[1].Header().Get("Timing-Allow-Origin"))
+}
+
 func TestMiddleware_PreflightStillAnsweredWhenRateLimited(t *testing.T) {
 	const origin = "https://app.example.com"
 	h := chainMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -3,7 +3,6 @@
 	import LazyLoadError from '#lib/components/LazyLoadError.svelte';
 	import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model';
 	import type {
-		GridApi,
 		GridOptions,
 		SortChangedEvent,
 		FilterChangedEvent,
@@ -13,12 +12,14 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import type { ContentItem } from '#lib/queries/content/index.js';
-	import { useContentDetails } from '#lib/queries/content/useContentDetails.js';
+	import { useContentDetails, usePrefetchContentDetails } from '#lib/queries/content/useContentDetails.js';
+	import { detailsSource } from '#lib/queries/content/detailsSource.js';
+	import { createRowHoverPrefetch } from '#lib/utils/rowHoverPrefetch.js';
 	import { OPEN_CONTENT_PARAM } from '#lib/utils/contentLinks.js';
 	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
 	import { urlParamsToFilter, type SortSpec } from '#lib/utils/gridUrlState.js';
 	import { contentRowId, moviePeople, PERSON_ID_ATTR } from '#lib/utils/formatting.js';
-	import { CLIENT_ONLY_SORT_COLS, sortableColumnsFor, togglableColIds } from '#lib/utils/libraryColumns/index.js';
+	import { CLIENT_ONLY_SORT_COLS, sortableColumnsFor } from '#lib/utils/libraryColumns/index.js';
 	import { compareContentBySorts, filterContentRows } from '#lib/utils/libraryColumns/clientRows.js';
 	import {
 		itemColumnHeader,
@@ -40,16 +41,8 @@
 	import { isExportDisabled } from '#lib/utils/exportGrid.js';
 	import ColumnChartPopover from '#lib/components/charts/ColumnChartPopover.svelte';
 	import { itemNounFor } from '#lib/utils/chartReadout';
-	import {
-		COLUMN_VIEW_LABEL,
-		clearLayout,
-		defaultLayout,
-		loadLayout,
-		planColumnSwitch,
-		saveLayout,
-		type ColumnLayout,
-	} from '#lib/utils/columnLayouts.js';
-	import { toast } from 'svelte-sonner';
+	import { defaultLayout, loadLayout, planColumnSwitch } from '#lib/utils/columnLayouts.js';
+	import { applyLayout, createLibraryColumnChooser } from '#lib/components/library/libraryColumnChooser.svelte.js';
 	import SortPickerDialog from '#lib/components/SortPickerDialog.svelte';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
@@ -59,6 +52,7 @@
 	import ListXIcon from '@lucide/svelte/icons/list-x';
 	import DataModeToggle from '#lib/components/DataModeToggle.svelte';
 	import FilterChips from '#lib/components/FilterChips.svelte';
+	import LibraryEmptyState from '#lib/components/library/LibraryEmptyState.svelte';
 	import ColumnRelevanceCallout from '#lib/components/ColumnRelevanceCallout.svelte';
 	import ContentDetailsModal from '#lib/components/ContentDetailsModal.svelte';
 	import LibraryCardList from '#lib/components/library/LibraryCardList.svelte';
@@ -71,8 +65,8 @@
 	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
 	import AddToPlanDialog from '#lib/components/plan/AddToPlanDialog.svelte';
 	import CategoryTypeahead from '#lib/components/CategoryTypeahead.svelte';
-	import { useSetPrimaryCategory } from '#lib/queries/categories/useSetPrimaryCategory.js';
-	import type { WikidataSearchResult } from '#lib/queries/categories/index.js';
+	import { createLibraryCategoryPopover } from '#lib/components/library/libraryCategoryPopover.svelte.js';
+	import { createLibraryDrawnReport } from '#lib/components/library/useLibraryDrawnReport.svelte.js';
 
 	// Popover state for Perspectize column
 	let popoverOpen = $state(false);
@@ -80,30 +74,8 @@
 	let popoverContentName = $state('');
 	let popoverExistingPerspective = $state<PerspectiveItem | null>(null);
 
-	// Popover state for Category column
-	let categoryPopoverOpen = $state(false);
-	let categoryPopoverContentId = $state<number | null>(null);
-	let categoryPopoverCurrentCategory = $state<{
-		label: string;
-		wikidataQid: string;
-		wikipediaUrl?: string | null;
-	} | null>(null);
-	let categoryPopoverPosition = $state({ x: 0, y: 0 });
-
-	// Category mutation hook
-	const setPrimaryCategoryMutation = useSetPrimaryCategory();
-
-	function handleCategorySelect(result: WikidataSearchResult) {
-		if (categoryPopoverContentId == null) return;
-		setPrimaryCategoryMutation.mutate({
-			contentId: categoryPopoverContentId,
-			qid: result.qid,
-			label: result.label,
-			description: result.description ?? undefined,
-			entityType: result.entityType ?? undefined,
-		});
-		categoryPopoverOpen = false;
-	}
+	// Category typeahead popover (opened from a Category cell)
+	const categoryPopover = createLibraryCategoryPopover();
 
 	// Details modal state (Item cell click -> metadata modal)
 	let detailsModalContentId = $state<string | null>(null);
@@ -161,78 +133,6 @@
 	// Signed-in user — drives the admin-only "Internal" group in the column picker.
 	const meCtx = useMe();
 
-	// Column picker. Each column view (Movie, or the general set; see columnLayouts.ts)
-	// keeps its own saved setup in localStorage once the user changes a column, and the
-	// visibility $effect below applies it instead of that view's responsive defaults.
-	// `layoutVersion` bumps after every save/clear so that effect and the picker re-read.
-	let columnPickerOpen = $state(false);
-	let layoutVersion = $state(0);
-	const customLayout = $derived.by(() => {
-		void layoutVersion;
-		return loadLayout(columnView) !== null;
-	});
-
-	function currentVisibility(): Record<string, boolean> {
-		const out: Record<string, boolean> = {};
-		if (!gridApi) return out;
-		const allowed = new Set(togglableColIds(meCtx.isAdmin));
-		for (const colState of gridApi.getColumnState()) {
-			if (colState.colId && allowed.has(colState.colId)) out[colState.colId] = !colState.hide;
-		}
-		return out;
-	}
-
-	function handleColumnToggle(colId: string, next: boolean) {
-		if (!gridApi || !gridReady) return;
-		const base = loadLayout(columnView) ?? currentVisibility();
-		saveLayout(columnView, { ...base, [colId]: next });
-		gridApi.setColumnsVisible([colId], next);
-		layoutVersion++;
-	}
-
-	function handleColumnsReset() {
-		clearLayout(columnView);
-		layoutVersion++;
-	}
-
-	function applyLayout(api: GridApi, layout: ColumnLayout) {
-		const entries = Object.entries(layout);
-		api.setColumnsVisible(
-			entries.filter(([, v]) => v).map(([c]) => c),
-			true,
-		);
-		api.setColumnsVisible(
-			entries.filter(([, v]) => !v).map(([c]) => c),
-			false,
-		);
-	}
-
-	/** After a switch of column view: offer the previous columns back, or the picker. */
-	function showColumnSwitchToast(view: ColumnView, previous: ColumnLayout) {
-		toast.warning(`Showing ${COLUMN_VIEW_LABEL[view]}`, {
-			id: 'column-view-switch',
-			action: {
-				label: 'Revert',
-				onClick: () => {
-					saveLayout(view, previous);
-					layoutVersion++;
-				},
-			},
-			cancel: {
-				label: 'Choose columns',
-				onClick: () => (columnPickerOpen = true),
-			},
-		});
-	}
-
-	// Checkbox state for the dialog — recomputed when it opens and after every
-	// toggle so the checkboxes track the live grid.
-	const pickerVisibility = $derived.by(() => {
-		void columnPickerOpen;
-		void layoutVersion;
-		return columnPickerOpen ? currentVisibility() : {};
-	});
-
 	// ---------------------------------------------------------------------------
 	// URL-derived state
 	// ---------------------------------------------------------------------------
@@ -256,6 +156,14 @@
 	const filters = $derived(view.filters);
 	/** Which saved/default column set applies (columnLayouts.ts): Movie, or the general set. */
 	const columnView = $derived(columnViewFor(filters.type));
+	// The column chooser (libraryColumnChooser.svelte.ts): a commit on close saves the layout and bumps layoutVersion.
+	const chooser = createLibraryColumnChooser({
+		grid,
+		view: () => columnView,
+		defaults: () => defaultLayout(responsiveTier, columnView, soloTypeFilter(filters.type)),
+		isAdmin: () => meCtx.isAdmin,
+		charts: () => charts,
+	});
 	const personFilter = $derived(view.personFilter);
 
 	/** Filter to movies crediting this person (clicking a name in the Cast cell). */
@@ -300,17 +208,26 @@
 		),
 	);
 
-	// The content list for the current URL params: rows, counts, and the cursor stack for "All" mode.
-	const list = useLibraryList(() => view.params);
-	const rowData = $derived(list.rows);
-	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
-	// A deep-linked item (`?open=<id>`, e.g. from a "Go to" toast or a verse jump) is
-	// often not on the loaded page — fetch just that row so the modal can still open.
-	const detailsFallbackQuery = useContentDetails(
-		() => detailsModalContentId,
-		() => detailsModalRow === null && !list.isPending,
+	// rows, counts, the "All" cursor stack
+	const list = useLibraryList(
+		() => view.params,
+		() => chooser.layoutVersion,
 	);
-	const detailsModalContent = $derived(detailsModalRow ?? detailsFallbackQuery.data?.contentByID ?? null);
+	const rowData = $derived(list.rows);
+	// Library list timing (VITE_RUM_TIMINGS builds only). Created here so it marks the list mounted.
+	const libraryDrawn = __RUM_TIMING_LIBRARY_LIST__
+		? createLibraryDrawnReport({
+				key: () => list.timingKey,
+				cardMode: () => cardMode,
+				rows: () => rowData.length,
+				loading: () => list.loading,
+			})
+		: undefined;
+	const detailsModalRow = $derived(rowData.find((item) => String(item.id) === detailsModalContentId) ?? null);
+	// A list row holds only its columns' fields: the modal fetches the full row and merges it over the list row (a deep link `?open=<id>` may have none).
+	const detailsFallbackQuery = useContentDetails(() => detailsModalContentId);
+	const detailsModalContent = $derived(detailsSource(detailsFallbackQuery.data?.contentByID, detailsModalRow));
+	const rowPrefetch = createRowHoverPrefetch(usePrefetchContentDetails());
 
 	// Consume `?open=<id>`: open that item's details, then strip the param (replaceState)
 	// so a refresh or later grid URL update doesn't reopen it.
@@ -342,7 +259,6 @@
 		return `TMDB #${personFilter.id}`;
 	});
 	const chipFilterModel = $derived(view.chips(personChipLabel));
-	const hasActiveFilters = $derived(view.hasActiveFilters);
 
 	// ---------------------------------------------------------------------------
 	// Mode switch handler
@@ -380,9 +296,8 @@
 	// Column charts (numeric columns in the Movie view, "Loaded" mode, desktop grid).
 	const charts = createColumnCharts({
 		grid,
-		view: () => ({ mode, cardMode, typeFilter: filters.type, layoutVersion }),
+		view: () => ({ mode, cardMode, typeFilter: filters.type, layoutVersion: chooser.layoutVersion }),
 		container: () => gridContainer,
-		onFlagChange: () => layoutVersion++,
 	});
 
 	const columnDefs = buildLibraryColumnDefs({
@@ -436,8 +351,14 @@
 		domLayout: 'normal',
 		suppressCellFocus: true,
 		context: { perspectivesByContentId: new Map(), onOpenDetails: handleOpenDetails },
-		onCellMouseOver: handleCellMouseOver,
-		onCellMouseOut: () => hover.leave(),
+		onCellMouseOver: (e: CellMouseOverEvent<ContentItem>) => {
+			if (e.data) rowPrefetch.over(String(e.data.id));
+			handleCellMouseOver(e);
+		},
+		onCellMouseOut: () => {
+			rowPrefetch.out();
+			hover.leave();
+		},
 		onBodyScroll: () => hover.close(),
 		onCellClicked: (event: CellClickedEvent<ContentItem>) => {
 			if (!event.data) return;
@@ -455,19 +376,18 @@
 					event.event?.target instanceof HTMLElement
 						? event.event.target.getBoundingClientRect()
 						: { left: 0, bottom: 0, x: 0, y: 0 };
-				categoryPopoverContentId = parseInt(String(event.data.id), 10);
-				categoryPopoverCurrentCategory = event.data.primaryCategory
-					? {
-							label: event.data.primaryCategory.label,
-							wikidataQid: event.data.primaryCategory.wikidataQid,
-							wikipediaUrl: event.data.primaryCategory.wikipediaUrl,
-						}
-					: null;
-				categoryPopoverPosition = { x: rect.left ?? rect.x, y: (rect.bottom ?? rect.y) + 4 };
-				categoryPopoverOpen = true;
+				const category = event.data.primaryCategory;
+				categoryPopover.show(
+					parseInt(String(event.data.id), 10),
+					category
+						? { label: category.label, wikidataQid: category.wikidataQid, wikipediaUrl: category.wikipediaUrl }
+						: null,
+					{ x: rect.left ?? rect.x, y: (rect.bottom ?? rect.y) + 4 },
+				);
 			}
 		},
 		...grid.options({ onDetach: () => (displayedRowCount = null) }),
+		onFirstDataRendered: __RUM_TIMING_LIBRARY_LIST__ ? libraryDrawn?.onFirstDataRendered : undefined,
 		onSortChanged: (event: SortChangedEvent) => {
 			hover.close();
 			// Every sorted column in priority order (shift- or ctrl-click builds a multi-column sort).
@@ -500,7 +420,8 @@
 			// In "Loaded" mode, let AG Grid sort normally (default behavior)
 			if (mode === 'all') return;
 		},
-		overlayNoRowsTemplate: '<div class="py-12 text-center text-muted-foreground">No content yet</div>',
+		// LibraryEmptyState covers both cases (filtered and unfiltered), so AG Grid's overlay stays off.
+		suppressNoRowsOverlay: true,
 	};
 
 	// ---------------------------------------------------------------------------
@@ -559,15 +480,6 @@
 		}
 	});
 
-	// Update empty state message based on active filters
-	$effect(() => {
-		if (!gridApi) return;
-		const template = hasActiveFilters
-			? '<div class="py-12 text-center"><p class="text-muted-foreground mb-1">No results match your filters</p><p class="text-xs text-muted-foreground/70">Try adjusting or clearing your filters</p></div>'
-			: '<div class="py-12 text-center text-muted-foreground">No content yet</div>';
-		gridApi.setGridOption('overlayNoRowsTemplate', template);
-	});
-
 	// Drop the grid API on destroy to prevent $effect callbacks hitting a destroyed grid
 	$effect(() => {
 		return () => grid.detach();
@@ -597,7 +509,7 @@
 	// md (640-899): Perspectize, Item, Type, Category, Channel, Duration, Date
 	// lg (900+):    Perspectize, Item, Type, Category, Channel, Duration, Date, Views, Likes, Tags
 	// With the type filter exactly MOVIE, BOOK or CLAIM, that view's set applies instead (defaultColumnVisibility).
-	// A view with a saved setup (column picker) shows that instead of its defaults, which
+	// A view with a saved setup (column chooser) shows it over its defaults, which
 	// also re-applies it after a grid remount (cardMode toggle, error recovery).
 	// Switching view (e.g. to exactly MOVIE) shows a toast offering the previous columns back.
 	let lastColumnView: ColumnView | null = null; // plain, not $state: written by the effect it guards
@@ -607,7 +519,7 @@
 			lastColumnView = null;
 			return;
 		}
-		void layoutVersion;
+		void chooser.layoutVersion;
 		// Read synchronously, before the rAF, so this effect re-runs when they change.
 		const tier = responsiveTier;
 		const view = columnView;
@@ -616,7 +528,7 @@
 		const solo = soloTypeFilter(filters.type);
 		const prevView = lastColumnView;
 		lastColumnView = view;
-		const current = prevView !== null && prevView !== view ? currentVisibility() : {};
+		const current = prevView !== null && prevView !== view ? chooser.currentVisibility() : {};
 		const plan = planColumnSwitch({
 			prevView,
 			view,
@@ -627,7 +539,7 @@
 		// Not cancelled on re-run: a superseded run's toast offer must still show.
 		grid.afterFrame((api) => {
 			applyLayout(api, plan.apply);
-			if (plan.toast) showColumnSwitchToast(view, current);
+			if (plan.toast) chooser.showSwitchToast(view, current);
 		});
 	});
 
@@ -674,16 +586,24 @@
 		<ColumnRelevanceCallout
 			disabled={!gridReady}
 			onPickType={() => gridApi?.showColumnFilter('type')}
-			onChooseColumns={() => (columnPickerOpen = true)}
+			onChooseColumns={() => (chooser.open = true)}
 		/>
 	{/if}
 
+	<LibraryEmptyState
+		{loading}
+		isError={list.isError}
+		displayedCount={cardMode ? view.cardRows(rowData).length : loadedItemsCount}
+		hasActiveFilters={Object.keys(view.filters).length > 0}
+		hasSearch={view.params.q !== ''}
+		onClearFilters={() => view.clearFilters()}
+	/>
 	<!-- Error State -->
 	{#if list.isError}
 		<div class="flex-1 min-h-0 flex items-center justify-center">
 			<div class="text-center py-12 px-4">
 				<p class="text-muted-foreground mb-2">Failed to load content. Please try again.</p>
-				{#if hasActiveFilters}
+				{#if view.hasActiveFilters}
 					<p class="text-xs text-muted-foreground/70 mb-4">
 						Your active filters may be causing this issue. Try clearing them.
 					</p>
@@ -702,6 +622,7 @@
 				rowData={view.cardRows(rowData)}
 				{perspectiveContentIds}
 				onOpenDetails={handleOpenDetails}
+				onRowHover={rowPrefetch}
 				onAddPerspective={handleAddPerspectiveFromCard}
 				onAddToPlan={currentUserId !== null ? handleAddToPlanFromCard : undefined}
 			/>
@@ -738,7 +659,7 @@
 				<button
 					type="button"
 					aria-label="Choose columns"
-					onclick={() => (columnPickerOpen = true)}
+					onclick={() => (chooser.open = true)}
 					disabled={!gridReady}
 					class="inline-flex items-center gap-1.5 px-2 py-1 text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
 				>
@@ -854,21 +775,10 @@
 	<AddToPlanDialog content={planContent} userId={currentUserId} onClose={() => (planContent = null)} />
 {/if}
 
-<!-- Column picker — session-only show/hide, admin-gated internal columns.
-     Mounted only while open (matches PerspectivePopover) so bits-ui's body
-     scroll-lock never lingers. -->
-{#if columnPickerOpen}
-	<ColumnPickerDialog
-		bind:open={columnPickerOpen}
-		isAdmin={meCtx.isAdmin}
-		visibility={pickerVisibility}
-		{customLayout}
-		onToggle={handleColumnToggle}
-		onReset={handleColumnsReset}
-		chartColumns={charts.pickerColumns}
-		chartFlags={charts.pickerFlags}
-		onChartChange={charts.setFlag}
-	/>
+<!-- Column chooser: ticks are a draft, committed on close. Mounted only while open (matches
+     PerspectivePopover) so bits-ui's body scroll-lock never lingers. -->
+{#if chooser.open}
+	<ColumnPickerDialog bind:open={chooser.open} {...chooser.dialogProps} />
 {/if}
 
 <!-- Column chart popover — anchored to the clicked header cell -->
@@ -917,26 +827,22 @@
 {/if}
 
 <!-- Category typeahead popover — rendered outside the grid for correct portal positioning -->
-{#if categoryPopoverOpen}
+{#if categoryPopover.open}
 	<button
 		type="button"
 		class="fixed inset-0 z-40"
-		onclick={() => {
-			categoryPopoverOpen = false;
-		}}
+		onclick={() => categoryPopover.close()}
 		aria-label="Close category search"
 	></button>
 	<div
 		class="fixed z-50 rounded-md border bg-popover shadow-md"
-		style="left: {categoryPopoverPosition.x}px; top: {categoryPopoverPosition.y}px;"
+		style="left: {categoryPopover.position.x}px; top: {categoryPopover.position.y}px;"
 	>
 		<CategoryTypeahead
-			contentId={categoryPopoverContentId ?? 0}
-			currentCategory={categoryPopoverCurrentCategory}
-			onSelect={handleCategorySelect}
-			onClose={() => {
-				categoryPopoverOpen = false;
-			}}
+			contentId={categoryPopover.contentId ?? 0}
+			currentCategory={categoryPopover.current}
+			onSelect={(result) => categoryPopover.select(result)}
+			onClose={() => categoryPopover.close()}
 		/>
 	</div>
 {/if}

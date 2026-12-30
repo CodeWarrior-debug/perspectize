@@ -87,15 +87,19 @@ type Content struct {
 	LikeCount     *int                  `json:"likeCount,omitempty"`
 	CommentCount  *int                  `json:"commentCount,omitempty"`
 	ChannelTitle  *string               `json:"channelTitle,omitempty"`
-	PublishedAt   *string               `json:"publishedAt,omitempty"`
-	Tags          []string              `json:"tags,omitempty"`
-	Description   *string               `json:"description,omitempty"`
-	Response      map[string]any        `json:"response,omitempty"`
+	// YouTube channel ID of the video's channel; null for non-YouTube content and for rows stored before it was recorded (until refreshed).
+	ChannelID   *string        `json:"channelId,omitempty"`
+	PublishedAt *string        `json:"publishedAt,omitempty"`
+	Tags        []string       `json:"tags,omitempty"`
+	Description *string        `json:"description,omitempty"`
+	Response    map[string]any `json:"response,omitempty"`
+	// True when this row's source numbers (views, likes, comments) are past the retention window or were cleared. They read as null, never 0; refreshing the source data brings them back.
+	SourceDataExpired bool `json:"sourceDataExpired"`
 	// Movie-specific metadata (the shaped TMDB payload); null for other content types.
 	Movie map[string]any `json:"movie,omitempty"`
 	// Book-specific metadata (the shaped Open Library payload); null for other content types.
 	Book map[string]any `json:"book,omitempty"`
-	// Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); null for other content types.
+	// Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); a website has no publishedAt, author or roles; null for other content types.
 	WebPage map[string]any `json:"webPage,omitempty"`
 	// The WEBSITE row this page is filed under; null when it is not filed under one.
 	ParentContentID *int `json:"parentContentID,omitempty"`
@@ -164,6 +168,27 @@ type ContentFilter struct {
 	CreatedBefore         *string                     `json:"createdBefore,omitempty"`
 	UpdatedAfter          *string                     `json:"updatedAfter,omitempty"`
 	UpdatedBefore         *string                     `json:"updatedBefore,omitempty"`
+}
+
+type ContentMetricsPage struct {
+	Items      []*ContentMetricsRow       `json:"items"`
+	PageInfo   *PageInfo                  `json:"pageInfo"`
+	TotalCount *int                       `json:"totalCount,omitempty"`
+	Scope      domain.ContentMetricsScope `json:"scope"`
+}
+
+type ContentMetricsRow struct {
+	Content           *Content        `json:"content"`
+	Contributors      int             `json:"contributors"`
+	Cells             []*MetricCell   `json:"cells"`
+	MinePerspectiveID *string         `json:"minePerspectiveID,omitempty"`
+	MinePrivacy       *domain.Privacy `json:"minePrivacy,omitempty"`
+}
+
+type ContentMetricsSortInput struct {
+	Column       *MetricColumnInput    `json:"column,omitempty"`
+	ContentField *domain.ContentSortBy `json:"contentField,omitempty"`
+	Order        domain.SortOrder      `json:"order"`
 }
 
 type ContentSortInput struct {
@@ -317,6 +342,11 @@ type FeelingInput struct {
 	Label     *string `json:"label,omitempty"`
 	Intensity int     `json:"intensity"`
 	Note      *string `json:"note,omitempty"`
+}
+
+type FeelingKeyInput struct {
+	Emoji string  `json:"emoji"`
+	Label *string `json:"label,omitempty"`
 }
 
 type FeelingStats struct {
@@ -504,6 +534,45 @@ type MessagePosted struct {
 
 func (MessagePosted) IsThreadEvent() {}
 
+type MetricAggregates struct {
+	Count  int      `json:"count"`
+	Avg    *float64 `json:"avg,omitempty"`
+	Median *float64 `json:"median,omitempty"`
+	Min    *float64 `json:"min,omitempty"`
+	Max    *float64 `json:"max,omitempty"`
+	Stddev *float64 `json:"stddev,omitempty"`
+}
+
+type MetricCell struct {
+	Value     *float64          `json:"value,omitempty"`
+	N         int               `json:"n"`
+	LowSample bool              `json:"lowSample"`
+	Mine      *float64          `json:"mine,omitempty"`
+	All       *MetricAggregates `json:"all,omitempty"`
+}
+
+type MetricColumnInput struct {
+	Metric     *MetricRefInput         `json:"metric"`
+	Aggregator domain.MetricAggregator `json:"aggregator"`
+}
+
+type MetricColumnRangeInput struct {
+	Column *MetricColumnInput `json:"column"`
+	Min    *float64           `json:"min,omitempty"`
+	Max    *float64           `json:"max,omitempty"`
+}
+
+type MetricRangeInput struct {
+	Metric *MetricRefInput `json:"metric"`
+	Min    *float64        `json:"min,omitempty"`
+	Max    *float64        `json:"max,omitempty"`
+}
+
+type MetricRefInput struct {
+	Metric  domain.PerspectiveMetric `json:"metric"`
+	Feeling *FeelingKeyInput         `json:"feeling,omitempty"`
+}
+
 type MovieSearchPage struct {
 	Items        []*MovieSearchResult `json:"items"`
 	Page         int                  `json:"page"`
@@ -598,12 +667,22 @@ type Perspective struct {
 	Review                *string              `json:"review,omitempty"`
 	CreatedAt             string               `json:"createdAt"`
 	UpdatedAt             string               `json:"updatedAt"`
+	MetricValues          []*float64           `json:"metricValues"`
 }
 
 type PerspectiveFilter struct {
-	UserID    *int            `json:"userID,omitempty"`
-	ContentID *int            `json:"contentID,omitempty"`
-	Privacy   *domain.Privacy `json:"privacy,omitempty"`
+	UserID       *int                     `json:"userID,omitempty"`
+	ContentID    *int                     `json:"contentID,omitempty"`
+	Privacy      *domain.Privacy          `json:"privacy,omitempty"`
+	Scope        *domain.PerspectiveScope `json:"scope,omitempty"`
+	ContentTypes []domain.ContentType     `json:"contentTypes,omitempty"`
+	MetricRanges []*MetricRangeInput      `json:"metricRanges,omitempty"`
+	Search       *string                  `json:"search,omitempty"`
+}
+
+type PerspectiveMetricSortInput struct {
+	Metric *MetricRefInput  `json:"metric"`
+	Order  domain.SortOrder `json:"order"`
 }
 
 type PresenceChanged struct {
@@ -665,6 +744,11 @@ type SetPrimaryCategoryInput struct {
 	Label       string  `json:"label"`
 	Description *string `json:"description,omitempty"`
 	EntityType  *string `json:"entityType,omitempty"`
+}
+
+type SourceDataSweepResult struct {
+	RowsCleared int `json:"rowsCleared"`
+	MaxAgeDays  int `json:"maxAgeDays"`
 }
 
 type StageImportFromFileInput struct {

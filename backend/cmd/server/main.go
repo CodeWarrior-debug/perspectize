@@ -22,6 +22,7 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/web/handlers"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/assembly"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/config"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/services"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/server"
 	"github.com/CodeWarrior-debug/perspectize/backend/pkg/database"
@@ -30,6 +31,7 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/pkg/telemetry"
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/joho/godotenv"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	otelruntime "go.opentelemetry.io/contrib/instrumentation/runtime"
@@ -100,7 +102,8 @@ func main() {
 
 	dsn := cfg.Database.GetDSN()
 
-	// Mask credentials in log output
+	// Say which database is in use here. The DSN carries the password, so it is
+	// never logged, including by the failure messages below.
 	if os.Getenv("DATABASE_URL") != "" {
 		slog.Info("connecting to database using DATABASE_URL")
 	} else {
@@ -111,7 +114,12 @@ func main() {
 	poolCfg := database.PoolConfigFromEnv()
 	db, err := database.ConnectGORM(dsn, poolCfg)
 	if err != nil {
-		log.Fatalf("Failed to connect to database %s: %v", config.SanitizeDSN(dsn), err)
+		var parseErr *pgconn.ParseConfigError
+		if errors.As(err, &parseErr) {
+			log.Fatal("Failed to connect to database: invalid PostgreSQL connection configuration")
+		} else {
+			log.Fatalf("Failed to connect to database: %v", err)
+		}
 	}
 	sqlDB, _ := db.DB()
 	defer sqlDB.Close()
@@ -134,7 +142,7 @@ func main() {
 
 	// Test connection
 	if err := database.PingGORM(context.Background(), db); err != nil {
-		log.Fatalf("Database ping failed for %s: %v", config.SanitizeDSN(dsn), err)
+		log.Fatalf("Database ping failed: %v", err)
 	}
 
 	slog.Info("successfully connected to database")
@@ -185,6 +193,7 @@ func main() {
 	// they invalidate it (see cached.UserRepository).
 	userRepo := cached.NewUserRepository(postgres.NewGormUserRepository(db), cached.DefaultUserTTL)
 	perspectiveRepo := postgres.NewGormPerspectiveRepository(db)
+	perspectiveMetricsRepo := postgres.NewGormPerspectiveMetricsRepository(db)
 	todoRepo := postgres.NewGormUserTodoRepository(db)
 	todoListRepo := postgres.NewGormUserTodoListRepository(db)
 	// Cached: presets never change at runtime and every Plan row resolves its action.
@@ -205,6 +214,7 @@ func main() {
 	perspectiveService := services.NewPerspectiveService(perspectiveRepo, userRepo,
 		services.WithContentRepository(contentRepo),
 		services.WithLinkedPerspectiveReader(perspectiveRepo))
+	perspectiveMetricsService := services.NewPerspectiveMetricsService(perspectiveMetricsRepo)
 	categoryService := services.NewCategoryService(categoryRepo, contentRepo, ext.Wikidata)
 	userTodoService := services.NewUserTodoService(todoRepo, todoListRepo, todoActionRepo)
 	buildInfoService := services.NewBuildInfoService(buildInfoRepo)
@@ -264,6 +274,37 @@ func main() {
 			"interval_minutes", cfg.MessageRetentionSweepMinutes)
 	}
 
+	// Source-data retention: the window applies to every read; the daily sweep
+	// that deletes expired counts is opt-in (SOURCE_DATA_SWEEP_ENABLED=true).
+	// The admin runSourceDataSweep mutation runs the same sweep on demand.
+	domain.SetSourceDataMaxAgeDays(cfg.SourceDataMaxAgeDays)
+	if cfg.SourceDataMaxAgeDays > domain.DefaultSourceDataMaxAgeDays {
+		// An old SOURCE_DATA_MAX_AGE_DAYS=30 left in an environment overrides the
+		// default and keeps counts a day or two past the intended limit.
+		slog.Warn("SOURCE_DATA_MAX_AGE_DAYS is above the default; counts are kept longer than intended unless this is deliberate",
+			"max_age_days", cfg.SourceDataMaxAgeDays, "default_days", domain.DefaultSourceDataMaxAgeDays)
+	}
+	// A nil recorder (not a nil *SweepMetrics inside the interface) when the
+	// metrics could not be created: the sweep still runs, it is just not graphed.
+	var sweepRecorder services.SweepRecorder
+	if sm, err := telemetry.NewSweepMetrics(telemetry.Meter(),
+		string(services.SweepTriggerSchedule), string(services.SweepTriggerManual)); err != nil {
+		slog.Warn("source data sweep metrics not registered", "error", err)
+	} else {
+		sweepRecorder = sm
+	}
+	sourceDataRetention := services.NewSourceDataRetention(postgres.NewGormSourceDataRepository(db), sweepRecorder)
+	if cfg.SourceDataSweepEnabled {
+		go sourceDataRetention.RunSchedule(listenerCtx, wallClock{}, cfg.SourceDataSweepHourUTC)
+		slog.Info("source data sweep enabled",
+			"max_age_days", domain.SourceDataMaxAgeDays(),
+			"daily_at_hour_utc", cfg.SourceDataSweepHourUTC,
+			"next_run", services.NextDailyRun(time.Now(), cfg.SourceDataSweepHourUTC).Format(time.RFC3339))
+	} else {
+		slog.Info("source data sweep disabled; set SOURCE_DATA_SWEEP_ENABLED=true to run it daily",
+			"max_age_days", domain.SourceDataMaxAgeDays())
+	}
+
 	// Identity resolution: the one place a verified Clerk identity becomes a
 	// local user.
 	identity := services.NewIdentityResolver(userRepo, ext.ClerkDirectory)
@@ -272,21 +313,23 @@ func main() {
 	// token verifier is shared by HTTP middleware and the WebSocket InitFunc, so
 	// both transports resolve identities identically.
 	apiDeps := server.Deps{
-		ContentService:      contentService,
-		UserService:         userService,
-		PerspectiveService:  perspectiveService,
-		CategoryService:     categoryService,
-		UserTodoService:     userTodoService,
-		MessagingService:    messagingService,
-		ImportService:       importService,
-		Identity:            identity,
-		ThreadRepo:          threadRepo,
-		Hub:                 hub,
-		Presence:            presence,
-		TokenVerifier:       ext.TokenVerifier,
-		CORSOrigins:         secCfg.CORSOrigins,
-		RateLimitPerMin:     secCfg.RateLimitPerMin,
-		EnableIntrospection: !production,
+		ContentService:            contentService,
+		UserService:               userService,
+		PerspectiveService:        perspectiveService,
+		PerspectiveMetricsService: perspectiveMetricsService,
+		CategoryService:           categoryService,
+		UserTodoService:           userTodoService,
+		MessagingService:          messagingService,
+		ImportService:             importService,
+		SourceData:                sourceDataRetention,
+		Identity:                  identity,
+		ThreadRepo:                threadRepo,
+		Hub:                       hub,
+		Presence:                  presence,
+		TokenVerifier:             ext.TokenVerifier,
+		CORSOrigins:               secCfg.CORSOrigins,
+		RateLimitPerMin:           secCfg.RateLimitPerMin,
+		EnableIntrospection:       !production,
 	}
 	srv := server.NewGraphQLServer(apiDeps)
 

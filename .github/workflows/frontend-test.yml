@@ -64,6 +64,12 @@ jobs:
         working-directory: frontend
         run: node scripts/check-first-load.mjs
 
+      # The Library timing code must be absent from a build made without VITE_RUM_TIMINGS. The paired
+      # present check is local only (pnpm run check:rum-build), so CI does not build a second time.
+      - name: RUM build check
+        working-directory: frontend
+        run: node scripts/check-rum-build.mjs build --expect absent
+
   unit:
     name: Unit tests (coverage)
     runs-on: ubuntu-latest

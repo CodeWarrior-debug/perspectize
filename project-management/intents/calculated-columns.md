@@ -32,7 +32,7 @@ A signed-in user can define a named **calculated column** from a formula over a 
   - **Shared operands** that exist for every type: length, age since added, and perspective aggregates (count, average quality, spread).
   - **Type-specific operands** that each content type registers: movie revenue, budget and TMDB score; and whatever later types bring.
   - **No YouTube statistics.** Views, likes and comments are not operands: YouTube's API policy forbids deriving metrics from them.
-  - Adding a new content type includes registering its numeric operands in one place, so its fields become usable in formulas without touching the compiler or evaluator. That step belongs in the [Adding a Content Type](../../.claude/docs/ADDING_CONTENT_TYPE.md) guide.
+  - Adding a new content type includes registering its numeric operands in one place, so its fields become usable in formulas without touching the compiler or evaluator. That step belongs in the [Adding a Content Type](../../.claude/skills/add-content-type/SKILL.md) guide.
   - A formula can mix operands from different types. An operand that doesn't apply to a row evaluates to NULL unless the formula wraps it in `coalesce`.
 - **Definable without code.** A formula is built from catalogue operands, numeric weights and constants, and a small set of safe functions: `+ - * /`, `log10`, `sqrt`, `min`, `max`, `coalesce`, safe division. Examples:
   - Plan urgency: `priority / max(1, daysUntilDue)`
@@ -96,7 +96,7 @@ The end goal above covers every content type in the Activity grid. Delivery is s
   - `PlanTable.svelte` (colDefs, `onSortChanged` → `serverSortFor`, a client/server sort mode);
   - `plan-todo-helpers.ts`;
   - backend `UserTodoSortBy` / `UserTodoFilter` in `schema.graphql`, plus the user-todo repository, which need a way to name a metric.
-- **Content-type plumbing:** each type's numeric fields are registered as operands, in one catalogue shared by backend and frontend. The [Adding a Content Type](../../.claude/docs/ADDING_CONTENT_TYPE.md) guide gains a step for this.
+- **Content-type plumbing:** each type's numeric fields are registered as operands, in one catalogue shared by backend and frontend. The [Adding a Content Type](../../.claude/skills/add-content-type/SKILL.md) guide gains a step for this.
 - **Frontend:**
   - `library/columns.ts` (colDefs) and `ContentLibrary.svelte` (both data modes);
   - `grid-config.ts` (`COLUMNS` / `ColumnMeta`; dynamic entries join the static list);

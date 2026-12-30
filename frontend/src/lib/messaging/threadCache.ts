@@ -9,10 +9,6 @@ export interface ThreadMessagesCache {
 	hasMoreOlder: boolean;
 }
 
-export function emptyThreadMessagesCache(): ThreadMessagesCache {
-	return { items: [], oldestLoadedSeq: null, hasMoreOlder: false };
-}
-
 function sortAsc(items: Message[]): Message[] {
 	return [...items].sort((a, b) => a.seq - b.seq);
 }

@@ -424,9 +424,8 @@ func (r *mutationResolver) CreateClaim(ctx context.Context, input model.CreateCl
 		return nil, fmt.Errorf("access denied: cannot create content for another user")
 	}
 
-	content, err := r.ContentService.CreateClaim(ctx, portservices.CreateClaimInput{
+	content, err := r.ContentService.CreateClaim(ctx, authUser.ID, portservices.CreateClaimInput{
 		Text:            input.Text,
-		UserID:          authUser.ID,
 		ParentContentID: input.ParentContentID,
 		EffectiveDate:   input.EffectiveDate,
 		EvaluateBy:      input.EvaluateBy,
@@ -461,9 +460,8 @@ func (r *mutationResolver) DeleteClaim(ctx context.Context, id string, keepAnony
 		return false, fmt.Errorf("invalid content ID: %s", id)
 	}
 
-	err = r.ContentService.DeleteClaim(ctx, portservices.DeleteClaimInput{
+	err = r.ContentService.DeleteClaim(ctx, authUser.ID, portservices.DeleteClaimInput{
 		ContentID:     intID,
-		ActorUserID:   authUser.ID,
 		KeepAnonymous: keepAnonymous != nil && *keepAnonymous,
 	})
 	if err != nil {
@@ -497,9 +495,8 @@ func (r *mutationResolver) UpdateClaim(ctx context.Context, id string, input mod
 		return nil, fmt.Errorf("invalid content ID: %s", id)
 	}
 
-	content, err := r.ContentService.UpdateClaim(ctx, portservices.UpdateClaimInput{
+	content, err := r.ContentService.UpdateClaim(ctx, authUser.ID, portservices.UpdateClaimInput{
 		ContentID:     intID,
-		ActorUserID:   authUser.ID,
 		Text:          input.Text,
 		EffectiveDate: input.EffectiveDate,
 		EvaluateBy:    input.EvaluateBy,
@@ -613,52 +610,7 @@ func (r *queryResolver) Content(ctx context.Context, first *int, after *string, 
 	}
 
 	// Map filter
-	if filter != nil {
-		params.Filter = &domain.ContentFilter{}
-		if filter.ContentType != nil {
-			params.Filter.ContentType = filter.ContentType
-		}
-		params.Filter.ContentTypes = filter.ContentTypes
-		params.Filter.MinLengthSeconds = filter.MinLengthSeconds
-		params.Filter.MaxLengthSeconds = filter.MaxLengthSeconds
-		params.Filter.Search = filter.Search
-		params.Filter.SearchFields = filter.SearchFields
-		params.Filter.PersonID = filter.PersonID
-		params.Filter.PersonRole = filter.PersonRole
-		params.Filter.GenreContains = filter.GenreContains
-		params.Filter.CastContains = filter.CastContains
-		params.Filter.AgeRating = filter.AgeRating
-		params.Filter.ReleasedAfter = filter.ReleasedAfter
-		params.Filter.ReleasedBefore = filter.ReleasedBefore
-		params.Filter.MinBoxOffice = filter.MinBoxOffice
-		params.Filter.MaxBoxOffice = filter.MaxBoxOffice
-		params.Filter.MinTmdbScore = filter.MinTmdbScore
-		params.Filter.MaxTmdbScore = filter.MaxTmdbScore
-		params.Filter.AuthorContains = filter.AuthorContains
-		params.Filter.MinPublishYear = filter.MinPublishYear
-		params.Filter.MaxPublishYear = filter.MaxPublishYear
-		params.Filter.MinPages = filter.MinPages
-		params.Filter.MaxPages = filter.MaxPages
-		params.Filter.MinBookRating = filter.MinBookRating
-		params.Filter.MaxBookRating = filter.MaxBookRating
-		applyWebPageFilterInput(filter, params.Filter)
-		params.Filter.ParentContentID = filter.ParentContentID
-		params.Filter.MinViewCount = filter.MinViewCount
-		params.Filter.MaxViewCount = filter.MaxViewCount
-		params.Filter.MinLikeCount = filter.MinLikeCount
-		params.Filter.MaxLikeCount = filter.MaxLikeCount
-		params.Filter.PublishedAfter = filter.PublishedAfter
-		params.Filter.PublishedBefore = filter.PublishedBefore
-		params.Filter.ChannelTitle = filter.ChannelTitle
-		params.Filter.TagContains = filter.TagContains
-		params.Filter.DescriptionSearch = filter.DescriptionSearch
-		params.Filter.AddedByUsername = filter.AddedByUsername
-		params.Filter.MinPerspectiveCount = filter.MinPerspectiveCount
-		params.Filter.CreatedAfter = filter.CreatedAfter
-		params.Filter.CreatedBefore = filter.CreatedBefore
-		params.Filter.UpdatedAfter = filter.UpdatedAfter
-		params.Filter.UpdatedBefore = filter.UpdatedBefore
-	}
+	params.Filter = modelToContentFilter(filter)
 
 	if viewer, ok := auth.ForContext(ctx); ok {
 		id := viewer.ID

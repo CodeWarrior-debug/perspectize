@@ -28,8 +28,7 @@ vi.mock('svelte-clerk', () => ({
 	})),
 }));
 
-// SettingsDialog (rendered by Header, closed by default) uses useMe()/
-// useSetOnboardingDisplayNextSession(), both of which need a QueryClientContext
+// SettingsDialog (rendered by Header, closed by default) uses useMe(), which needs a QueryClientContext
 // that this test file doesn't otherwise provide — mock the primitives instead of
 // wrapping every render() call site in a QueryClientProvider.
 vi.mock('@tanstack/svelte-query', () => ({

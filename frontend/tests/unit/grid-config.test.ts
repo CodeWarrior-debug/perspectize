@@ -20,7 +20,6 @@ import {
 	COL_TO_SORT,
 	sortableColumnsFor,
 	defaultColumnVisibility,
-	NUMERIC_COL_IDS,
 } from '#lib/utils/libraryColumns/index.js';
 import { compareContentBySorts, filterContentRows } from '#lib/utils/libraryColumns/clientRows.js';
 import type { ContentItem } from '#lib/queries/content/index.js';
@@ -77,15 +76,17 @@ function row(overrides: Partial<ContentItem>): ContentItem {
 // ---------------------------------------------------------------------------
 // capitalizeContentType
 // ---------------------------------------------------------------------------
-describe('NUMERIC_COL_IDS (right-aligned columns)', () => {
+const numericColIds = new Set(LIBRARY_COLUMNS.filter((c) => c.numeric).map((c) => c.colId));
+
+describe('numeric columns (right-aligned)', () => {
 	it('names only real columns, so a rename cannot leave a stale id behind', () => {
 		const real = new Set(togglableColIds(true));
-		for (const id of NUMERIC_COL_IDS) expect(real.has(id), id).toBe(true);
+		for (const id of numericColIds) expect(real.has(id), id).toBe(true);
 	});
 
 	it('covers every count, money, score and duration column', () => {
 		for (const id of ['duration', 'views', 'likes', 'boxOffice', 'vsBudget', 'tmdbScore', 'budget', 'votes']) {
-			expect(NUMERIC_COL_IDS.has(id), id).toBe(true);
+			expect(numericColIds.has(id), id).toBe(true);
 		}
 	});
 
@@ -102,7 +103,7 @@ describe('NUMERIC_COL_IDS (right-aligned columns)', () => {
 			'tags',
 			'tmdbId',
 		]) {
-			expect(NUMERIC_COL_IDS.has(id), id).toBe(false);
+			expect(numericColIds.has(id), id).toBe(false);
 		}
 	});
 });

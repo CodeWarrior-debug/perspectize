@@ -57,7 +57,7 @@ describe('useUpdateClaim onSuccess', () => {
 
 	it('evicts the content lists (incl. the claim list) and the edited row, and nothing else', async () => {
 		const affected = [
-			queryKeys.content.list({ first: 50 }),
+			queryKeys.content.list({ fields: '', first: 50 }),
 			queryKeys.content.claimList(),
 			queryKeys.content.row('42'),
 		];

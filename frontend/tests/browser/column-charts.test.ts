@@ -272,7 +272,7 @@ describe('column charts on the activity grid', () => {
 			expect(popover()?.textContent).not.toContain('1:40:00');
 		});
 
-		it('closes an open chart when its switch is turned off in the picker', async () => {
+		it('closes an open chart when its switch is turned off in the picker and the picker closes', async () => {
 			flagsOn('boxOffice');
 			render(ContentLibraryHarness);
 			await expect.poll(() => chartButton()).not.toBeNull();
@@ -285,6 +285,10 @@ describe('column charts on the activity grid', () => {
 			await expect.poll(() => document.querySelector('[role="switch"][aria-label="Take chart"]')).not.toBeNull();
 			expect(document.querySelector('[data-testid="column-chart-popover"]')).not.toBeNull();
 			(document.querySelector('[role="switch"][aria-label="Take chart"]') as HTMLElement).click();
+			// The switch is a draft: the chart stays until the picker closes.
+			await new Promise((r) => setTimeout(r, 50));
+			expect(document.querySelector('[data-testid="column-chart-popover"]')).not.toBeNull();
+			[...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === 'Done')?.click();
 
 			await expect.poll(() => document.querySelector('[data-testid="column-chart-popover"]')).toBeNull();
 		});

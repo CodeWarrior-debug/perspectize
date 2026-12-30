@@ -42,6 +42,11 @@ type UserTodoService interface {
 	// GetTodoActionsByIDs fetches actions by id in a single batch (dataloader).
 	GetTodoActionsByIDs(ctx context.Context, ids []int) ([]*domain.TodoAction, error)
 
+	// ListOwnedByContentIDs returns every todo ownerID holds on the given content
+	// rows (dataloader batch), whatever their privacy. A non-positive ownerID
+	// (signed out) returns nothing.
+	ListOwnedByContentIDs(ctx context.Context, ownerID int, contentIDs []int) ([]*domain.UserTodo, error)
+
 	// ListUserTodoLists returns the lists owned by ownerUserID that viewerID may
 	// see: private lists only to their owner.
 	ListUserTodoLists(ctx context.Context, ownerUserID int, viewerID *int) ([]*domain.UserTodoList, error)

@@ -20,7 +20,7 @@ const params = (qs: string) => parseGridParams(new URLSearchParams(qs));
 
 describe('libraryListRequest: key parity with the request it describes', () => {
 	it('default (Loaded, first load): YouTube type filter, UPDATED_AT, first 10 in the key', () => {
-		const req = libraryListRequest(params(''), null);
+		const req = libraryListRequest(params(''), null, null);
 		const expected = queryKeys.content.list({
 			sortBy: 'UPDATED_AT',
 			sortOrder: 'DESC',
@@ -31,6 +31,7 @@ describe('libraryListRequest: key parity with the request it describes', () => {
 			after: null,
 			filter: { contentTypes: ['YOUTUBE_VIDEO'] },
 			mode: 'loaded',
+			fields: req.fieldSetKey,
 		});
 		expect(hashKey(req.queryKey)).toBe(hashKey(expected));
 		expect(req.variables).toEqual({
@@ -45,7 +46,7 @@ describe('libraryListRequest: key parity with the request it describes', () => {
 	});
 
 	it('"All" mode with a sort: the sort reaches both the key and the variables', () => {
-		const req = libraryListRequest(params(`mode=all&sort=views.desc`), null);
+		const req = libraryListRequest(params(`mode=all&sort=views.desc`), null, null);
 		const sorts = [{ field: COL_TO_SORT.views, order: 'DESC' as const }];
 		const expected = queryKeys.content.list({
 			sortBy: COL_TO_SORT.views,
@@ -57,6 +58,7 @@ describe('libraryListRequest: key parity with the request it describes', () => {
 			after: null,
 			filter: { contentTypes: ['YOUTUBE_VIDEO'] },
 			mode: 'all',
+			fields: req.fieldSetKey,
 		});
 		expect(hashKey(req.queryKey)).toBe(hashKey(expected));
 		expect(req.variables.sorts).toEqual(sorts);
@@ -64,7 +66,7 @@ describe('libraryListRequest: key parity with the request it describes', () => {
 	});
 
 	it('"All" mode with column filters: every filter reaches the key', () => {
-		const req = libraryListRequest(params('mode=all&f.type=movie&f.views=1000..5000'), null);
+		const req = libraryListRequest(params('mode=all&f.type=movie&f.views=1000..5000'), null, null);
 		const urlFilters = { type: 'movie', views: '1000..5000' };
 		const filter = urlParamsToGraphQLFilter(urlFilters, '', ALL_SEARCH_SCOPES);
 		const expected = queryKeys.content.list({
@@ -78,13 +80,14 @@ describe('libraryListRequest: key parity with the request it describes', () => {
 			after: null,
 			filter: filter as Record<string, unknown>,
 			mode: 'all',
+			fields: req.fieldSetKey,
 		});
 		expect(req.variables.filter).toEqual(filter);
 		expect(hashKey(req.queryKey)).toBe(hashKey(expected));
 	});
 
 	it('search text and scopes: the search is in the key and the variables', () => {
-		const req = libraryListRequest(params('q=matrix'), null);
+		const req = libraryListRequest(params('q=matrix'), null, null);
 		const filter = urlParamsToGraphQLFilter({ type: 'youtube_video' }, 'matrix', ALL_SEARCH_SCOPES);
 		const expected = queryKeys.content.list({
 			sortBy: 'UPDATED_AT',
@@ -96,13 +99,14 @@ describe('libraryListRequest: key parity with the request it describes', () => {
 			after: null,
 			filter: filter as Record<string, unknown>,
 			mode: 'loaded',
+			fields: req.fieldSetKey,
 		});
 		expect(hashKey(req.queryKey)).toBe(hashKey(expected));
 		expect(req.variables.filter).toEqual(filter);
 	});
 
 	it('"Loaded" mode ignores the sort and the cursor in the request, and keeps them out of the variables', () => {
-		const req = libraryListRequest(params('mode=loaded&sort=views.desc'), null);
+		const req = libraryListRequest(params('mode=loaded&sort=views.desc'), null, null);
 		expect(req.variables.sorts).toBeUndefined();
 		expect(req.variables.sortBy).toBe('UPDATED_AT');
 		expect(req.variables.after).toBeNull();
@@ -113,34 +117,34 @@ describe('libraryListRequest: key parity with the request it describes', () => {
 describe('libraryListRequest: filters that "Loaded" mode sends to the server', () => {
 	// These must search all content: applied only to the loaded rows, older matches never show.
 	it('sends the User filter (the "Mine" button) along with Type', () => {
-		const req = libraryListRequest(params('mode=loaded&f.type=movie&f.user=alice'), null);
+		const req = libraryListRequest(params('mode=loaded&f.type=movie&f.user=alice'), null, null);
 		expect(req.variables.filter).toEqual(urlParamsToGraphQLFilter({ type: 'movie', user: 'alice' }, ''));
 		expect(req.variables.filter?.addedByUsername).toBe('alice');
 	});
 
 	it('keys the User filter, so turning "Mine" on or off refetches', () => {
-		const all = libraryListRequest(params('mode=loaded'), null);
-		const mine = libraryListRequest(params('mode=loaded&f.user=alice'), null);
+		const all = libraryListRequest(params('mode=loaded'), null, null);
+		const mine = libraryListRequest(params('mode=loaded&f.user=alice'), null, null);
 		expect(hashKey(mine.queryKey)).not.toBe(hashKey(all.queryKey));
 	});
 
 	it('leaves other column filters to the client', () => {
-		const req = libraryListRequest(params('mode=loaded&f.views=1000..5000'), null);
+		const req = libraryListRequest(params('mode=loaded&f.views=1000..5000'), null, null);
 		expect(req.variables.filter).toBeUndefined();
 	});
 });
 
 describe('libraryListRequest: every variable the request sends is in the key', () => {
 	it('the cursor (after) changes the key in "All" mode', () => {
-		const first = libraryListRequest(params('mode=all'), null);
-		const second = libraryListRequest(params('mode=all'), 'cursor:10');
+		const first = libraryListRequest(params('mode=all'), null, null);
+		const second = libraryListRequest(params('mode=all'), 'cursor:10', null);
 		expect(hashKey(first.queryKey)).not.toBe(hashKey(second.queryKey));
 		expect(second.variables.after).toBe('cursor:10');
 	});
 
 	it('the page size changes the key and the "All" mode request', () => {
-		const a = libraryListRequest(params('mode=all&pageSize=10'), null);
-		const b = libraryListRequest(params('mode=all&pageSize=25'), null);
+		const a = libraryListRequest(params('mode=all&pageSize=10'), null, null);
+		const b = libraryListRequest(params('mode=all&pageSize=25'), null, null);
 		expect(hashKey(a.queryKey)).not.toBe(hashKey(b.queryKey));
 		expect(b.variables.first).toBe(25);
 	});

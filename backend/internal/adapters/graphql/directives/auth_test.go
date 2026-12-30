@@ -62,15 +62,15 @@ func (m *mockContentService) ListContent(ctx context.Context, params domain.Cont
 	return nil, nil
 }
 
-func (m *mockContentService) CreateClaim(ctx context.Context, input portservices.CreateClaimInput) (*domain.Content, error) {
+func (m *mockContentService) CreateClaim(ctx context.Context, actorUserID int, input portservices.CreateClaimInput) (*domain.Content, error) {
 	return nil, nil
 }
 
-func (m *mockContentService) DeleteClaim(ctx context.Context, input portservices.DeleteClaimInput) error {
+func (m *mockContentService) DeleteClaim(ctx context.Context, actorUserID int, input portservices.DeleteClaimInput) error {
 	return nil
 }
 
-func (m *mockContentService) UpdateClaim(ctx context.Context, input portservices.UpdateClaimInput) (*domain.Content, error) {
+func (m *mockContentService) UpdateClaim(ctx context.Context, actorUserID int, input portservices.UpdateClaimInput) (*domain.Content, error) {
 	return nil, nil
 }
 

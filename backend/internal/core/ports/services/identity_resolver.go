@@ -18,4 +18,10 @@ type IdentityResolver interface {
 	// an existing row is returned, never an error. It returns the row whatever
 	// its Active flag, so a redelivered webhook for a deactivated user succeeds.
 	Provision(ctx context.Context, profile domain.ClerkProfile) (*domain.User, error)
+
+	// SyncProfile copies the profile's username and email onto the local user,
+	// provisioning the user when none exists. A username held by another user
+	// is retried once with the disambiguated name. A conflict that cannot be
+	// resolved wraps domain.ErrAlreadyExists and leaves the row unchanged.
+	SyncProfile(ctx context.Context, profile domain.ClerkProfile) error
 }

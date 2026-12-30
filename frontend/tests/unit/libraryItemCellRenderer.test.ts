@@ -277,3 +277,28 @@ describe('libraryItemCellRenderer: BOOK rows', () => {
 		expect(onOpenDetails).toHaveBeenCalledWith('40');
 	});
 });
+
+describe('libraryItemCellRenderer: WEBSITE rows', () => {
+	const site = (webPage: { imageUrl: string | null; faviconUrl: string | null } | null) => {
+		const cell = libraryItemCellRenderer({
+			data: { id: '9', name: 'A site', url: 'https://example.com/', contentType: 'WEBSITE', webPage },
+		}) as HTMLElement;
+		return cell.querySelector('[data-testid="item-thumb"]') as HTMLElement;
+	};
+	const img = (tile: HTMLElement) => tile.querySelector('img');
+
+	it('steps down from image to favicon to the folder glyph as each fails to load', () => {
+		const tile = site({ imageUrl: 'https://example.com/og.png', faviconUrl: 'https://example.com/icon.png' });
+		expect(img(tile)?.getAttribute('src')).toBe('https://example.com/og.png');
+		img(tile)!.dispatchEvent(new Event('error'));
+		expect(img(tile)?.getAttribute('src')).toBe('https://example.com/icon.png');
+		expect(tile.querySelector('svg')).toBeNull();
+		img(tile)!.dispatchEvent(new Event('error'));
+		expect(img(tile)).toBeNull();
+		expect(tile.querySelector('svg')).not.toBeNull();
+	});
+
+	it('uses /favicon.ico on the origin when nothing is stored', () => {
+		expect(img(site(null))?.getAttribute('src')).toBe('https://example.com/favicon.ico');
+	});
+});

@@ -27,10 +27,6 @@ export function replayCoach(): void {
 	forceOpen = true;
 }
 
-export function resetQuietGraduateAttempt(): void {
-	quietGraduateAttempted = false;
-}
-
 export function getQuietGraduateAttempted(): boolean {
 	return quietGraduateAttempted;
 }

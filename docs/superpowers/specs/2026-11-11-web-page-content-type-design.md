@@ -4,6 +4,7 @@ Status: **proposal, not reviewed.** Request (2026-11-11): a very lightweight "we
 
 Preview: [tools/content-type-designer/previews/web-page-activity.html](../../../tools/content-type-designer/previews/web-page-activity.html) (built from [`web-page.spec.json`](../../../.claude/skills/content-type-preview/examples/web-page.spec.json); rebuild with the `content-type-preview` skill, never hand-edit the HTML).
 Plan: [2026-11-11-web-page-content-type-plan.md](../plans/2026-11-11-web-page-content-type-plan.md).
+Follow-up (planned, not yet implemented): [Website & Webpage Classification via IAB Content Taxonomy 3.2](2026-12-30-web-iab-content-taxonomy-design.md) ([intent](../../../project-management/intents/web-iab-content-taxonomy.md)) — adds IAB Content Taxonomy 3.2 Aboutness + Descriptive Vectors persistence and enriches default `WEB_PAGE` and `WEBSITE` columns.
 
 ## Scope
 

@@ -79,7 +79,7 @@ Keep non-public information out of the PR body; write `REDACTED`.
 Attach to the shared Chrome on `:9222` and follow [.docs/VERIFICATION.md](../../../.docs/VERIFICATION.md).
 - Scripted checks: `node .claude/scripts/sv-cdp-verify.cjs [scenario]` with `BASE_URL=http://localhost:<frontendPort>`.
 - Clips: the video-capture recorder.
-- Evidence goes to `~/Downloads/screenshots/` with the `sv-` prefix (only when the rule above calls for them: video for behaviour, screenshots for pure layout changes).
+- Evidence goes to `~/Downloads/screenshots/` with the `sv-` prefix. When the rule above calls for screenshots or video, follow [EVIDENCE.md](EVIDENCE.md) for format, capture and upload.
 - **Check you are signed in before anything else**, with a tab you opened yourself:
   load `http://localhost:<frontendPort>/plan` and wait for `.ag-row` (up to ~20 s). "Sign In" text
   alone proves nothing while the app is still loading, but the landing page with no grid after the wait

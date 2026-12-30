@@ -30,7 +30,7 @@ Env vars override `config/config.json` (local, gitignored; copy `config/config.e
 
 **Sevalla build:** Dockerfile builder, Docker context `backend`, Dockerfile path `backend/Dockerfile` (Sevalla requires the redundant `backend/` prefix).
 
-**CORS** is in the API middleware chain (`internal/server/api.go`, options from `server.CORSOptions()`); origins come from `CORS_ORIGINS` (`internal/config/security.go`, comma-separated), defaulting to `*`. CORS must stay **before** the rate limiter, or a 429 has no CORS headers and the browser reports it as a CORS error (#586). Set it to the frontend origin in every deployed environment. `AllowedHeaders` must list every custom header the frontend sends (`traceparent`, `tracestate`, `X-Client-Version`, `X-Client-Platform`) or browser preflight rejects the request.
+**CORS** is in the API middleware chain (`internal/server/api.go`, options from `server.CORSOptions()`); origins come from `CORS_ORIGINS` (`internal/config/security.go`, comma-separated), defaulting to `*`. CORS must stay **before** the rate limiter, or a 429 has no CORS headers and the browser reports it as a CORS error (#586). Set it to the frontend origin in every deployed environment. `AllowedHeaders` must list every custom header the frontend sends (`traceparent`, `tracestate`, `X-Client-Version`, `X-Client-Platform`) or browser preflight rejects the request. `TimingAllowOrigin` (`internal/server/timing_allow_origin.go`) sends `Timing-Allow-Origin` for the same origins, so the browser can report response sizes; it sits right after CORS, before the limiter, for the same reason.
 
 ## GraphQL
 
@@ -50,7 +50,7 @@ Schema-first in `schema.graphql`: edit schema → `make graphql-gen` → impleme
 - **Build-tagged harnesses rot.** `perf`-tagged code isn't compiled by `go build/test ./...`; CI runs `go vet -tags perf ./internal/perf/...`. Run it after changing `NewResolver` / `dataloader.Middleware` signatures.
 - **Env isolation:** tests that load config clear env vars with `t.Setenv("KEY", "")` (see `clearConfigEnvVars` in `test/config/config_test.go`).
 - **Adding a method to a port interface** breaks every mock implementing it; update the mocks under `test/`.
-- **Mutation testing:** always `make mutate` / `make mutate-diff`, never bare `gremlins`. They run `mutate-preflight` (unmutated suite in an isolated copy of `backend/`, must be green) and skip the tests in `MUTATE_SKIP`. A new test that reads outside `backend/` (`../../../data/…`) goes in `MUTATE_SKIP` or, better, becomes hermetic. Run on an idle machine: a flaky test failing mid-run counts as a catch (#518); the first baseline overstated catches by at least 17. `Killed: 0, Lived: 0, Skipped: N` means nothing was mutated: `mutate-diff` needs git's `diff.relative` (set in the Makefile).
+- **Mutation testing:** `make mutate-diff` (changed lines, same settings as CI) / `make mutate` (whole backend), never bare `gremlins`: the targets pin the version and keep `DATABASE_URL` and the local env file away from the tests. Never set `integration: true` in `.gremlins.yaml`; it turns off test selection and schemata. Run on an idle machine: a flaky test failing mid-run counts as a catch. `Killed: 0, Lived: 0` means nothing was mutated.
 - **Cloud sandbox:** `go: no such tool "covdata"` → `go build -o "$(go env GOROOT)/pkg/tool/linux_amd64/covdata" cmd/covdata`. Gremlins fills the Go build cache fast; `go clean -cache` before a long run if disk is tight.
 
 ## Query budget (REQUIRED for DB-touching changes)
@@ -120,7 +120,7 @@ Order: domain model (`core/domain/`) → repository port (`core/ports/repositori
 
 ## Migrations
 
-**Never run `make migrate-up` / `make migrate-down` (or `migrate ... up/down`) during dev or verification.** `DATABASE_URL` / the Makefile default is the **shared Neon database**. Nothing on Sevalla or in CI applies migrations (no runner in `cmd/server`, no CI step, no pre-deploy hook; the image's `/migrations` dir is never executed); they're applied **manually per environment** at rollout. The only safe local Postgres is the isolated demo stack (`make demo-up` from repo root, port 5434, own volume; start Docker Desktop with `open -a Docker`).
+**Never run `make migrate-up` / `make migrate-down` (or `migrate ... up/down`) during dev or verification.** `DATABASE_URL` / the Makefile default is the **shared Neon database**. Nothing on Sevalla or in CI applies migrations (no runner in `cmd/server`, no CI step, no pre-deploy hook; the image's `/migrations` dir is never executed); they're applied **manually per environment** at rollout. The only safe local Postgres is the isolated demo stack (`make demo-up` from repo root, port 5434, own volume; start Docker with `colima start`).
 
 - Migration work = write + review the SQL (`make migrate-create`). The PR states it needs a manual `migrate up` per environment; the `Migration labels` workflow tags it `migrations-unapplied`, swapped for `migrations-applied` by hand once applied everywhere (`.docs/PR_WORKFLOW.md` → Migration labels). Applying one (default `up 1`, snapshot first): [.docs/MIGRATION_ROLLOUT.md](../.docs/MIGRATION_ROLLOUT.md).
 - **Numbering:** find the next number with `ls migrations/ | tail -5` (plan-specified numbers may be stale). Numbers on open PRs are **provisional**: don't renumber around other in-flight branches; rename to the next free number on `main` as the last step before merging (golang-migrate won't run with two files sharing a version on `main`). `check-migration-number-before-apply` still on a PR means that rename is due.
@@ -144,6 +144,8 @@ Backend subagents: `go-backend`, `graphql-designer`, `db-migration`, `code-revie
 - **Baselined violations** are in `.arch-baseline.txt`; **files over 500 lines** have a ceiling in `.size-ceilings.txt` (tests exempt). Both may only shrink. Never add a line to either to make a check pass; fix the code.
 - **Off-limits:** don't add code to a file listed in `.size-ceilings.txt` or to one named in `.arch-baseline.txt`. Put new code in a new file in the same package (a new `_<topic>.go` beside it).
 - After fixing a baselined violation run `scripts/arch-check.sh --update` and commit the smaller baseline.
+- **Build `go-arch-lint` with the repo's Go** (`GOTOOLCHAIN=go1.27.2 go install github.com/fe3dback/go-arch-lint@v1.19.2`, as CI does). A plain `go install` in a cloud container switches to go1.26 and gives a binary that skips the `deepScan: true` check, so a local pass can fail in CI.
+- **The last baselined import violation (`retention.go` → gorm) is masking the deep scan.** go-arch-lint prints no deep-scan results while any import violation exists, so fixing it alone makes CI fail with 34 `deepscan` findings (composition-root wiring in `cmd/server/main.go`). Don't baseline them; settle the `deepScan` setting in `.go-arch-lint.yml` first.
 
 ## Self-Verification
 

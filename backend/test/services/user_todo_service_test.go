@@ -61,6 +61,10 @@ func (m *mockUserTodoRepo) GetByIDs(ctx context.Context, ids []int) ([]*domain.U
 	return []*domain.UserTodo{}, nil
 }
 
+func (m *mockUserTodoRepo) ListOwnedByContentIDs(ctx context.Context, ownerID int, contentIDs []int) ([]*domain.UserTodo, error) {
+	return []*domain.UserTodo{}, nil
+}
+
 func (m *mockUserTodoRepo) Create(ctx context.Context, todo *domain.UserTodo) (*domain.UserTodo, error) {
 	m.record("todos.create")
 	if m.createFn != nil {

@@ -34,6 +34,10 @@ func (f *fakeResolver) Provision(context.Context, domain.ClerkProfile) (*domain.
 	return nil, errors.New("Provision is not used by the middleware")
 }
 
+func (f *fakeResolver) SyncProfile(context.Context, domain.ClerkProfile) error {
+	return errors.New("SyncProfile is not used by the middleware")
+}
+
 // setClerkAPIResponse points the package-level Clerk backend at a canned HTTP
 // response so clerkuser.Get can be driven without network access. The previous
 // backend is restored on test cleanup. Tests using this must not run in

@@ -79,3 +79,6 @@ The convention is new. Start an intent by copying [`intents/_template.md`](inten
 | [Calculated columns (user-defined custom metrics)](intents/calculated-columns.md) | draft |
 | [Per-user rate limiting (and the missing chat button)](intents/per-user-rate-limiting.md) | draft |
 | [Flow-based navigation (Retrieve · Review · Respond)](intents/flow-based-navigation.md) | draft |
+| [Editing judge](intents/editing-judge.md) | draft |
+| [Website and webpage classification with IAB Content Taxonomy 3.2](intents/web-iab-content-taxonomy.md) | draft |
+| [Website section content type](intents/website-section-content-type.md) | draft |

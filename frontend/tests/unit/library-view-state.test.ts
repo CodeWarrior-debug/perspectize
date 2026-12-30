@@ -244,7 +244,7 @@ describe('card list rows', () => {
 
 describe('list request variables', () => {
 	const request = (view: { params: Parameters<typeof libraryListRequest>[0] }) =>
-		libraryListRequest(view.params, null).variables;
+		libraryListRequest(view.params, null, null).variables;
 
 	it('Loaded fetches 50 rows, All fetches the page size', () => {
 		const { view } = setup('f.type=youtube_video');

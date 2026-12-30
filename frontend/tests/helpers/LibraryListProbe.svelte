@@ -4,13 +4,21 @@
 
 	/**
 	 * Mounts useLibraryList so a test can run its query and cursor $effect (which the hook needs a
-	 * component for). `qs` is the URL query string the Library would parse; `onList` hands the
+	 * component for). `qs` is the URL query string the Library would parse; bump `layoutVersion` after
+	 * a saved column layout changes, as ContentLibrary does; `onList` hands the
 	 * hook back so the test can call resetCursors() and read rows. Test-only.
 	 */
-	let { qs, onList }: { qs: string; onList?: (list: ReturnType<typeof useLibraryList>) => void } = $props();
+	let {
+		qs,
+		layoutVersion = 0,
+		onList,
+	}: { qs: string; layoutVersion?: number; onList?: (list: ReturnType<typeof useLibraryList>) => void } = $props();
 
 	const params = $derived(parseGridParams(new URLSearchParams(qs)));
-	const list = useLibraryList(() => params);
+	const list = useLibraryList(
+		() => params,
+		() => layoutVersion,
+	);
 	// svelte-ignore state_referenced_locally
 	onList?.(list);
 </script>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useAuthState } from '#lib/auth/useAuthState.js';
 	import { queryClient } from '#lib/queries/client.js';
+	import { evictAllExceptViewerIndependentQueries } from '#lib/queries/account/index.js';
 	import { useMe } from '#lib/queries/users/useMe.svelte.js';
 	import { setSelectedUserId, clearUserSelection } from '#lib/stores/userSelection.svelte.js';
 
@@ -21,13 +22,12 @@
 
 		const isInitialResolution = lastSyncedClerkUserId === undefined;
 		lastSyncedClerkUserId = currentId;
-		// content.lists(), perspectives.listByUser(), etc. are all user-scoped —
-		// clear everything, not just the me query, so nothing leaks across
-		// accounts on a shared device. The first resolution isn't an account
-		// change and nothing user-scoped is cached yet; clearing then would
-		// detach queries siblings already started (demo mode has auth loaded at
-		// mount, so they'd never recover).
-		if (!isInitialResolution) queryClient.clear();
+		// Evict every query except the viewer-independent allowlist, not just the me
+		// query, so nothing leaks across accounts on a shared device. The first
+		// resolution isn't an account change and nothing user-scoped is cached yet;
+		// evicting then would detach queries siblings already started (demo mode has
+		// auth loaded at mount, so they'd never recover).
+		if (!isInitialResolution) evictAllExceptViewerIndependentQueries(queryClient);
 
 		if (currentId === null) {
 			clearUserSelection();

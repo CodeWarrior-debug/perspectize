@@ -106,9 +106,13 @@ const (
 
 // PerspectiveFilter contains filter criteria for perspective queries
 type PerspectiveFilter struct {
-	UserID    *int
-	ContentID *int
-	Privacy   *Privacy
+	UserID       *int
+	ContentID    *int
+	Privacy      *Privacy
+	Scope        *PerspectiveScope
+	ContentTypes []ContentType
+	MetricRanges []MetricRange
+	Search       *string
 }
 
 // PerspectiveListParams contains parameters for paginated perspective queries
@@ -121,6 +125,7 @@ type PerspectiveListParams struct {
 	SortOrder         SortOrder
 	IncludeTotalCount bool
 	Filter            *PerspectiveFilter
+	MetricSort        *PerspectiveMetricSort
 
 	// ViewerID is the authenticated caller's local user id, or nil when the
 	// request is anonymous. Set by the resolver from auth.ForContext.

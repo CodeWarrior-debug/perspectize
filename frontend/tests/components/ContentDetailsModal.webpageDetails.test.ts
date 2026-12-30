@@ -28,7 +28,7 @@ vi.mock('#lib/auth/useAuthState.js', () => ({
 const FETCHED_AT = '2026-11-10T12:30:00Z';
 const request = vi.mocked(graphqlRequest);
 
-/** A list row: the shaped payload, no `response` (LIST_CONTENT never selects it). */
+/** A list row: the shaped payload, no `response` (the Library list never selects it). */
 function listRow(overrides: Record<string, unknown> = {}) {
 	return {
 		id: '77',

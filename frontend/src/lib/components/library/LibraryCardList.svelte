@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WebsiteImage from '#lib/components/webpage/WebsiteImage.svelte';
 	import type { LengthDisplay, WebPageListMeta } from '#lib/queries/content/index.js';
 	import {
 		webPageAuthor,
@@ -34,8 +35,6 @@
 	import BiblePassageIcon from '#lib/components/BiblePassageIcon.svelte';
 	import CardFacts, { type CardFact } from '#lib/components/CardFacts.svelte';
 	import AddToPlanButton from '#lib/components/plan/AddToPlanButton.svelte';
-	import TypeGlyph from '#lib/components/contentTypes/TypeGlyph.svelte';
-	import { descriptorFor } from '#lib/contentTypes/registry.js';
 
 	interface CardRow {
 		id: string | number;
@@ -58,7 +57,7 @@
 		// BOOK rows carry Open Library data in `book` (or `response`); see bookFormatting.ts.
 		book?: unknown;
 		response?: unknown;
-		// WEB_PAGE rows carry their shaped metadata in `webPage` (site, published date, roles, og image).
+		// WEB_PAGE and WEBSITE rows carry their shaped metadata in `webPage`; a website has images and site name only.
 		webPage?: WebPageListMeta | null;
 		displayTitle?: string | null;
 		verseStartID?: number | null;
@@ -71,6 +70,7 @@
 		onAddPerspective = () => {},
 		perspectiveContentIds = new Set<string>(),
 		onAddToPlan,
+		onRowHover,
 	}: {
 		rowData: CardRow[];
 		onOpenDetails: (contentId: string) => void;
@@ -80,6 +80,8 @@
 		onAddPerspective?: (contentId: string) => void;
 		/** Content ids the current user already has a perspective on — drives the glasses vs "+" affordance. */
 		perspectiveContentIds?: Set<string>;
+		/** Told when the pointer enters and leaves a card's details button (prefetches its details). */
+		onRowHover?: { over: (contentId: string) => void; out: () => void };
 	} = $props();
 
 	function handleAddPerspective(row: CardRow, e: MouseEvent) {
@@ -195,10 +197,7 @@
 						<MessageSquareTextIcon data-icon="claim" class="size-8" />
 					</div>
 				{:else if isWebsite(row)}
-					<!-- A website has no image of its own, so its type icon fills the slot. -->
-					<div class="flex h-full w-full items-center justify-center text-primary">
-						<TypeGlyph icon={descriptorFor(row.contentType).icon} class="size-8" />
-					</div>
+					<WebsiteImage {row} />
 				{:else}
 					{@const thumb = thumbSrc(row)}
 					{#if thumb}
@@ -225,6 +224,8 @@
 				title="View content data + details"
 				class="min-w-0 flex-1 text-left"
 				onclick={() => onOpenDetails(String(row.id))}
+				onpointerenter={() => onRowHover?.over(String(row.id))}
+				onpointerleave={() => onRowHover?.out()}
 			>
 				<div
 					class="line-clamp-2 font-slot-cell font-[family-name:var(--font-family-serif)] text-sm leading-tight font-semibold text-foreground"

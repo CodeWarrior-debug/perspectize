@@ -54,6 +54,6 @@ describe('◎ and Category click handlers are not gated on content type', () => 
 
 	it('Category still opens the Wikidata popover for every row', () => {
 		expect(clickHandler).toMatch(/colId === 'category'\) \{/);
-		expect(clickHandler).toMatch(/categoryPopoverOpen = true/);
+		expect(clickHandler).toMatch(/categoryPopover\.show\(/);
 	});
 });

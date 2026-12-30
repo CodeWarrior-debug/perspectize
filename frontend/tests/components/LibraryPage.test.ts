@@ -15,6 +15,11 @@ vi.mock('#lib/components/library/ContentLibrary.svelte', () => ({
 	default: vi.fn(() => ({ $$: {}, $set: vi.fn(), $on: vi.fn(), $destroy: vi.fn() })),
 }));
 
+// The perspective deep link needs a QueryClient; its own test is LibraryPerspectiveDeepLink.test.ts.
+vi.mock('#lib/components/library/LibraryPerspectiveDeepLink.svelte', () => ({
+	default: vi.fn(() => ({ $$: {}, $set: vi.fn(), $on: vi.fn(), $destroy: vi.fn() })),
+}));
+
 // The "Mine" toggle reads the signed-in user through useMe, which needs Clerk + a
 // QueryClient — stub it with a mutable `me` so each test can sign in or out.
 const meState = vi.hoisted(() => ({ me: null as { id: string; username: string } | null }));

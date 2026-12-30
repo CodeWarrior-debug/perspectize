@@ -64,10 +64,13 @@ setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult
 - Keyed by source, because `externalId` is unique per source.
 - The whole request is validated first; one bad entry refuses it all.
 - It sets labels on the matching staged rows, and on webpage content whose URL is one of those rows' URLs. Nothing else is written.
-- Unknown IDs are reported, not an error.
+- Unknown IDs are reported, not an error. An unknown source is.
+- A closed import is read-only: the request is refused. The check is part of the write, with the import's row share-locked.
+- Rows that stage the same page must ask for the same labels, or the request is refused, naming them. Only rows in the request are compared.
 - A constant number of statements, whatever the item count.
+- Not covered: a row already queued for import is read before its page is created, so labels set in between reach the staged row but not that page. Run it with nothing queued; running it again afterwards corrects the page.
 
-**Running it.** An admin button on the import page, "Set labels from file", takes a JSON file `[{"externalId": "…", "labels": ["…"]}]`, sends it for the import's file source, and reports the three counts. It appears only for admins on an import with a file source.
+**Running it.** An admin button on the import page, "Set labels from file", takes a JSON file `[{"externalId": "…", "labels": ["…"]}]`, sends it for the import's file source, and reports the three counts. It appears only for admins on an import with a file source. The button is for a one-time backfill and will be removed once that has run; the mutation stays.
 
 **Showing and filtering.**
 

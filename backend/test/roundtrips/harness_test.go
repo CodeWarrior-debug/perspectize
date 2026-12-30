@@ -141,12 +141,13 @@ func newHarnessWithPool(t *testing.T, pool database.PoolConfig) *harness {
 	// Same wiring as cmd/server/main.go.
 	userRepo := cached.NewUserRepository(h.userRepo, cached.DefaultUserTTL)
 	perspectiveRepo := postgres.NewGormPerspectiveRepository(db)
+	perspectiveMetricsRepo := postgres.NewGormPerspectiveMetricsRepository(db)
 	// Cached: the content grid resolves every row's primaryCategory through it.
 	categoryRepo := cached.NewCategoryRepository(postgres.NewGormCategoryRepository(db), cached.DefaultCategoryTTL)
 	threadRepo := postgres.NewGormMessageThreadRepository(db)
 	messageRepo := postgres.NewGormMessageRepository(db)
 	bibleReferenceRepo := postgres.NewGormBibleReferenceRepository(db)
-	content := services.NewContentService(h.contentRepo, assembly.NewFixtureYouTubeClient(), tmdb.NewFixtureClient(), services.WithBibleReference(bibleReferenceRepo), services.WithMovieSearch(tmdb.NewFixtureClient()), services.WithMovieTrending(tmdb.NewFixtureClient()), services.WithWebPageClient(stubWebPages{}))
+	content := services.NewContentService(h.contentRepo, assembly.NewFixtureYouTubeClient(), tmdb.FixtureClient{}, services.WithBibleReference(bibleReferenceRepo), services.WithMovieSearch(tmdb.FixtureClient{}), services.WithMovieTrending(tmdb.FixtureClient{}), services.WithWebPageClient(stubWebPages{}))
 	h.contentService = func() *services.ContentService { return content }
 
 	notifier, err := realtime.NewPgNotifier(context.Background(), dsn, counter)
@@ -167,20 +168,21 @@ func newHarnessWithPool(t *testing.T, pool database.PoolConfig) *harness {
 	h.importService = importService
 
 	deps := server.Deps{
-		ContentService:     h.contentService(),
-		UserService:        services.NewUserService(userRepo, h.contentRepo, perspectiveRepo, todoRepo, todoListRepo, todoActionRepo),
-		PerspectiveService: services.NewPerspectiveService(perspectiveRepo, userRepo, services.WithContentRepository(h.contentRepo)),
-		CategoryService:    services.NewCategoryService(categoryRepo, h.contentRepo, noWikidata{}),
-		UserTodoService:    services.NewUserTodoService(todoRepo, todoListRepo, todoActionRepo),
-		MessagingService:   services.NewMessagingService(threadRepo, messageRepo, hub, services.NewSlidingWindowLimiter(1000, time.Second)),
-		ImportService:      importService,
-		Identity:           services.NewIdentityResolver(userRepo, noClerkDirectory{}),
-		ThreadRepo:         threadRepo,
-		Hub:                hub,
-		Presence:           realtime.NewPresenceTracker(),
-		TokenVerifier:      tokenVerifier{},
-		CORSOrigins:        []string{"*"},
-		RateLimitPerMin:    100000,
+		ContentService:            h.contentService(),
+		UserService:               services.NewUserService(userRepo, h.contentRepo, perspectiveRepo, todoRepo, todoListRepo, todoActionRepo),
+		PerspectiveService:        services.NewPerspectiveService(perspectiveRepo, userRepo, services.WithContentRepository(h.contentRepo)),
+		PerspectiveMetricsService: services.NewPerspectiveMetricsService(perspectiveMetricsRepo),
+		CategoryService:           services.NewCategoryService(categoryRepo, h.contentRepo, noWikidata{}),
+		UserTodoService:           services.NewUserTodoService(todoRepo, todoListRepo, todoActionRepo),
+		MessagingService:          services.NewMessagingService(threadRepo, messageRepo, hub, services.NewSlidingWindowLimiter(1000, time.Second)),
+		ImportService:             importService,
+		Identity:                  services.NewIdentityResolver(userRepo, noClerkDirectory{}),
+		ThreadRepo:                threadRepo,
+		Hub:                       hub,
+		Presence:                  realtime.NewPresenceTracker(),
+		TokenVerifier:             tokenVerifier{},
+		CORSOrigins:               []string{"*"},
+		RateLimitPerMin:           100000,
 	}
 	r := chi.NewRouter()
 	for _, mw := range server.Middleware(deps) {

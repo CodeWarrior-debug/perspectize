@@ -19,6 +19,8 @@ export const queryKeys = {
 			after?: string | null;
 			filter?: Record<string, unknown>;
 			mode?: string;
+			/** The list query's field set (BuiltTableQuery.fieldSetKey). Never sent as a variable. */
+			fields: string;
 		}) => [...queryKeys.content.lists(), filters] as const,
 		details: () => [...queryKeys.content.all(), 'detail'] as const,
 		detail: (id: string) => [...queryKeys.content.details(), id] as const,
@@ -40,24 +42,31 @@ export const queryKeys = {
 		// ListComparableContent (ComparePicker.svelte) — a distinct shape/query
 		// from `list` above (adds perspectiveCount, no pagination), keyed by
 		// the debounced search term.
-		comparePicker: (search: string) => [...queryKeys.content.lists(), 'compare-picker', search] as const,
+		comparePickers: () => [...queryKeys.content.lists(), 'compare-picker'] as const,
+		comparePicker: (search: string) => [...queryKeys.content.comparePickers(), search] as const,
 		// ListContentPicker (plan/ItemPicker.svelte): keyed by the debounced search
 		// and the pressed type chips (ContentType enum values, sorted).
 		itemPicker: (search: string, types: readonly string[]) =>
 			[...queryKeys.content.lists(), 'item-picker', search, types] as const,
 		// PreviewWebPage (the Add dialog's import preview): one entry per url. Deliberately not under
 		// `lists()`, so a list invalidation after a create does not refetch the preview.
-		webPagePreview: (url: string) => [...queryKeys.content.all(), 'web-page-preview', url] as const,
+		webPagePreviews: () => [...queryKeys.content.all(), 'web-page-preview'] as const,
+		webPagePreview: (url: string) => [...queryKeys.content.webPagePreviews(), url] as const,
 		// The viewer's own claims (Declare page). Under lists() so any content-list
 		// invalidation (create/update of a claim) also marks it stale.
 		claimList: () => [...queryKeys.content.lists(), 'claims'] as const,
+		// The Discover page's URL → library row map (useDiscoverLibrary). Under lists() so adding
+		// content marks it stale; the string segment keeps it out of isLibraryListKey, so a new
+		// row is never prepended to its narrower rows.
+		discoverLibrary: () => [...queryKeys.content.lists(), 'discover-library'] as const,
 		// How many rows one user added (useOwnedContentCount). Under lists() so adding
 		// content marks it stale.
-		ownedCount: (userId: number, username: string) =>
-			[...queryKeys.content.lists(), 'owned-count', userId, username] as const,
+		ownedCounts: () => [...queryKeys.content.lists(), 'owned-count'] as const,
+		ownedCount: (userId: number, username: string) => [...queryKeys.content.ownedCounts(), userId, username] as const,
 		// The onboarding coach's small library read (OnboardingCoach.svelte). Under lists() so
 		// adding content marks it stale.
-		onboardingCoach: (userId: number) => [...queryKeys.content.lists(), 'onboarding-coach', userId] as const,
+		onboardingCoaches: () => [...queryKeys.content.lists(), 'onboarding-coach'] as const,
+		onboardingCoach: (userId: number) => [...queryKeys.content.onboardingCoaches(), userId] as const,
 	},
 
 	// The signed-in user (ME). Top-level, not under `all`, so the key stays `['me', clerkUserId]`;
@@ -69,10 +78,12 @@ export const queryKeys = {
 
 	bible: {
 		all: () => [...queryKeys.all, 'bible'] as const,
+		passages: () => [...queryKeys.bible.all(), 'passage'] as const,
 		passageText: (startVerseId: number, endVerseId: number) =>
-			[...queryKeys.bible.all(), 'passage', startVerseId, endVerseId] as const,
+			[...queryKeys.bible.passages(), startVerseId, endVerseId] as const,
+		interlinears: () => [...queryKeys.bible.all(), 'interlinear'] as const,
 		passageInterlinear: (startVerseId: number, endVerseId: number) =>
-			[...queryKeys.bible.all(), 'interlinear', startVerseId, endVerseId] as const,
+			[...queryKeys.bible.interlinears(), startVerseId, endVerseId] as const,
 	},
 
 	users: {
@@ -85,7 +96,8 @@ export const queryKeys = {
 
 	categories: {
 		all: () => [...queryKeys.all, 'categories'] as const,
-		search: (query: string) => [...queryKeys.categories.all(), 'search', query] as const,
+		searches: () => [...queryKeys.categories.all(), 'search'] as const,
+		search: (query: string) => [...queryKeys.categories.searches(), query] as const,
 	},
 
 	perspectives: {
@@ -109,12 +121,20 @@ export const queryKeys = {
 	},
 
 	// User todos ("Plan"). `list(filters)` takes the exact variables useUserTodos
-	// sends, so every variable changes the key. `todoLists(userId)` is one
-	// owner's todo lists; `todoListsAll()` is the prefix over every owner.
+	// sends plus the list's field set, so every variable and column set changes the
+	// key. `lookup(args)` is the perspective-save lookup (full todo shape); it sits
+	// under `lists()` so every list invalidation evicts it too. `todoLists(userId)`
+	// is one owner's todo lists; `todoListsAll()` is the prefix over every owner.
 	userTodos: {
 		all: () => [...queryKeys.all, 'userTodos'] as const,
 		lists: () => [...queryKeys.userTodos.all(), 'list'] as const,
-		list: (filters: UserTodosArgs) => [...queryKeys.userTodos.lists(), filters] as const,
+		list: (
+			filters: UserTodosArgs & {
+				/** The list query's field set (BuiltTableQuery.fieldSetKey). Never sent as a variable. */
+				fields: string;
+			},
+		) => [...queryKeys.userTodos.lists(), filters] as const,
+		lookup: (args: UserTodosArgs) => [...queryKeys.userTodos.lists(), 'lookup', args] as const,
 		details: () => [...queryKeys.userTodos.all(), 'detail'] as const,
 		detail: (id: string) => [...queryKeys.userTodos.details(), id] as const,
 		actions: () => [...queryKeys.userTodos.all(), 'actions'] as const,

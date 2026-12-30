@@ -91,7 +91,7 @@ Clerk loading, Plan, Compare and the compare picker use text-only placeholders; 
 ## Discover
 
 ### 10. "Already in library" stops at 100 — M / M
-`discover/+page.svelte` builds `libraryUrls` from `LIST_CONTENT(first: 100)` (its own comment calls this an MVP tradeoff). Past 100 items, trending cards for videos you already added show an active **Add** button; clicking yields the duplicate warning. Replace with a server lookup by URL/video id for the visible cards.
+`discover/+page.svelte` builds `libraryUrls` from `DISCOVER_LIBRARY` (`content(first: 100)`) (its own comment calls this an MVP tradeoff). Past 100 items, trending cards for videos you already added show an active **Add** button; clicking yields the duplicate warning. Replace with a server lookup by URL/video id for the visible cards.
 
 ### 11. "In Library" cards are dead ends — M / S
 The disabled state (`VideoCard.svelte`, `isInLibrary` branch) shows a label and nothing else, because only this-session adds have the metadata. Make it a link to `libraryContentHref(...)`, resolved by URL on click, so the user can jump to their copy.

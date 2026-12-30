@@ -21,8 +21,8 @@ type GormCategoryRepository struct {
 // Compile-time interface check
 var _ repositories.CategoryRepository = (*GormCategoryRepository)(nil)
 
-// NewGormCategoryRepository creates a new GORM category repository. WithStoreClock
-// overrides the wall clock that stamps updated_at.
+// NewGormCategoryRepository creates a new GORM category repository. Options
+// (StoreOption) override the wall clock that stamps updated_at.
 func NewGormCategoryRepository(db *gorm.DB, opts ...StoreOption) *GormCategoryRepository {
 	return &GormCategoryRepository{db: db, now: storeClock(opts)}
 }

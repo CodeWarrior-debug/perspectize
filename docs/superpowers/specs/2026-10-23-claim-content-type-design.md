@@ -374,3 +374,10 @@ Owner pointers after review are added here, dated, each naming the section it ch
 - **Visibility is the normal content rule.** A public claim is readable by everyone and can take perspectives and plan items from other users. A private claim is owner-only, and "not visible" still answers as "does not exist".
 - **Delete (see the delete commit).** The owner can delete a claim only while no other user has a perspective or plan item on it. Otherwise "keep as anonymous" reassigns it to `[deleted]` and keeps its privacy as it is.
 - **Existing rows keep their stored privacy.** Claims created before this change are `private` in the database. Owners can change them from Declare; nothing is rewritten in bulk.
+
+**2026-11-29, owner decisions: claim fields and edit lock.** Detail in [2026-11-29-claim-fields-and-edit-lock-design.md](2026-11-29-claim-fields-and-edit-lock-design.md) (draft).
+
+- **No dates.** Effective date and evaluate-by are no longer entered, defaulted or shown. Stored values are kept.
+- **Context and related items.** Related items may be content of any type, widening the related-claims array.
+- **Edit lock.** While another user depends on a claim, nothing about it can be changed, including public or private. This supersedes "switch either way, at any time".
+- **Plain text for now.** Claim text carries no links yet; the HTML word links of the second-pass amendment are deferred. The HTML copy of the text is still stored, so links can be added later.

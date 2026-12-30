@@ -1,7 +1,13 @@
 <script lang="ts">
 	import AgGridSvelte5Component from 'ag-grid-svelte5';
 	import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model';
-	import type { CellClickedEvent, GridOptions, RowDragEndEvent, SortChangedEvent } from '@ag-grid-community/core';
+	import type {
+		CellClickedEvent,
+		CellMouseOverEvent,
+		GridOptions,
+		RowDragEndEvent,
+		SortChangedEvent,
+	} from '@ag-grid-community/core';
 	import type { UserTodoItem, UserTodoSortBy } from '#lib/queries/userTodos/index.js';
 	import { PLAN_GRID_THEME } from '#lib/utils/grid-theme.js';
 	import { emptyCellClassRules } from '#lib/utils/grid-empty.js';
@@ -12,13 +18,14 @@
 		buildPlanColumnDefs,
 		editFieldFor,
 		PLAN_COL_IDS,
-		planColumnsForTier,
 		planContentLabel,
 		planListLabel,
 		planPercentLabel,
 		planStatusLabel,
 		planTypeLabel,
+		planVisibleColIds,
 		serverSortFromColumnState,
+		type PlanColId,
 	} from '#lib/utils/plan-grid-config.js';
 	import { addPerspectiveDisabledReason, type TodoFocusField } from '#lib/utils/plan-todo-helpers.js';
 
@@ -29,13 +36,17 @@
 	 */
 	let {
 		rows,
+		chosen,
 		listMode = false,
 		onOpen,
 		onAddPerspective,
 		onSortChange,
 		onReorder,
+		onHoverTodo,
 	}: {
 		rows: UserTodoItem[];
+		/** The columns the user's layout shows (planChosenColIds); the tier may still hide some. */
+		chosen: readonly PlanColId[];
 		/** True when one list is selected: rows are in list order and can be dragged. */
 		listMode?: boolean;
 		/** `field`: the clicked cell's form field, for the dialog to focus (none from the card list). */
@@ -45,6 +56,8 @@
 		onSortChange: (sort: { sortBy: UserTodoSortBy; sortOrder: 'ASC' | 'DESC' } | null) => void;
 		/** New order (todo ids, top to bottom) after a drag in list mode. */
 		onReorder: (todoIds: number[]) => void;
+		/** The todo under the pointer (grid row or card), or null when the pointer leaves it. */
+		onHoverTodo?: (todoId: string | null) => void;
 	} = $props();
 
 	const grid = createGridHandle<UserTodoItem>();
@@ -70,6 +83,10 @@
 			onSortChanged: (event: SortChangedEvent<UserTodoItem>) => {
 				onSortChange(serverSortFromColumnState(event.api.getColumnState()));
 			},
+			onCellMouseOver: (event: CellMouseOverEvent<UserTodoItem>) => {
+				if (event.data) onHoverTodo?.(event.data.id);
+			},
+			onCellMouseOut: () => onHoverTodo?.(null),
 			onCellClicked: (event: CellClickedEvent<UserTodoItem>) => {
 				const todo = event.data;
 				if (!todo) return;
@@ -99,13 +116,20 @@
 		if (cardMode) grid.detach();
 	});
 
-	// Column visibility follows the responsive tier. Re-applied on every grid ready,
-	// since a remounted grid starts from the column defs' own hide flags.
+	// Column visibility: the responsive tier's columns that the layout also chooses. Re-applied on
+	// every grid ready, since a remounted grid starts from the column defs' own hide flags.
 	$effect(() => {
-		const shown = new Set(planColumnsForTier(tier));
+		const shown = new Set(planVisibleColIds(tier, chosen));
 		if (!grid.ready) return;
 		// A frame later: column APIs throw when called straight from grid ready (see gridHandle).
 		return grid.afterFrame((api) => {
+			// Client sorts on these columns need fields that can be omitted from the list query.
+			const hiddenClientSorts = api.getColumnState().flatMap(({ colId, sort }) =>
+				sort && (colId === 'comments' || colId === 'startDate' || colId === 'endDate') && !shown.has(colId)
+					? [{ colId, sort: null }]
+					: [],
+			);
+			if (hiddenClientSorts.length) api.applyColumnState({ state: hiddenClientSorts });
 			api.setColumnsVisible(
 				PLAN_COL_IDS.filter((id) => shown.has(id)),
 				true,
@@ -122,7 +146,11 @@
 	<ul class="flex flex-col gap-2" data-testid="plan-card-list">
 		{#each rows as todo (todo.id)}
 			{@const reason = addPerspectiveDisabledReason(todo)}
-			<li class="border-border bg-card text-card-foreground flex flex-col gap-2 rounded-lg border p-3">
+			<li
+				class="border-border bg-card text-card-foreground flex flex-col gap-2 rounded-lg border p-3"
+				onpointerenter={() => onHoverTodo?.(todo.id)}
+				onpointerleave={() => onHoverTodo?.(null)}
+			>
 				<button type="button" class="flex flex-col gap-1 text-left" onclick={() => onOpen(todo)}>
 					<span class="font-medium">{planContentLabel(todo)}</span>
 					{#if todo.content}
@@ -134,9 +162,9 @@
 						/>
 					</span>
 					{#if todo.list}
-						<span class="text-muted-foreground text-xs"
-							><EmptyAware text={planListLabel(todo.list, todo.listPosition)} /></span
-						>
+						<span class="text-muted-foreground text-xs">
+							<EmptyAware text={planListLabel(todo.list, todo.listPosition)} />
+						</span>
 					{/if}
 				</button>
 				<button

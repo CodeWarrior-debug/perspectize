@@ -65,6 +65,23 @@ func (r *IdentityResolver) Provision(ctx context.Context, profile domain.ClerkPr
 	return r.create(ctx, profile)
 }
 
+// SyncProfile updates the user's username and email from the profile. A
+// username clash gets one retry with the disambiguated name, the same rule
+// create uses; an email clash is returned as is, since dropping the email on an
+// update would clear the address the row already has.
+func (r *IdentityResolver) SyncProfile(ctx context.Context, profile domain.ClerkProfile) error {
+	email := profile.PrimaryEmail()
+	err := r.users.UpdateByClerkID(ctx, profile.ClerkID, profile.LocalUsername(), email)
+	if errors.Is(err, domain.ErrUsernameTaken) {
+		slog.Info("username taken on profile sync, retrying with disambiguated name")
+		err = r.users.UpdateByClerkID(ctx, profile.ClerkID, profile.DisambiguatedUsername(), email)
+	}
+	if errors.Is(err, domain.ErrNotFound) {
+		_, err = r.Provision(ctx, profile)
+	}
+	return err
+}
+
 // create inserts the profile's row. Each conflict has one response: a Clerk ID
 // conflict is the idempotent success case, a username conflict retries with a
 // disambiguated name, and an email conflict links the existing row when the

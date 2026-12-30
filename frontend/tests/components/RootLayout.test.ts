@@ -14,12 +14,21 @@ vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
 vi.mock('#lib/auth/index.js', () => ({ DEMO_MODE: true, demoSession: mocks.session }));
 vi.mock('svelte-clerk', () => ({ ClerkProvider: {}, ClerkLoaded: {}, ClerkLoading: {}, Show: {} }));
 // Everything around the gate is out of scope here.
-vi.mock('#lib/components/Header.svelte', () => ({ default: () => {} }));
+// Header and the chat bubble render text so the tests can see whether the layout shows them.
+vi.mock('#lib/components/Header.svelte', async () => {
+	const { createRawSnippet } = await import('svelte');
+	const stub = createRawSnippet(() => ({ render: () => '<p>app header</p>' }));
+	return { default: (anchor: unknown) => (stub as (a: unknown) => void)(anchor) };
+});
 vi.mock('#lib/components/AuthUserSync.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/components/auth/DemoBanner.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/components/auth/DemoPersonaDialog.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/components/messaging/InboxStreamMount.svelte', () => ({ default: () => {} }));
-vi.mock('#lib/components/messaging/MessagingWidget.svelte', () => ({ default: () => {} }));
+vi.mock('#lib/components/messaging/MessagingWidget.svelte', async () => {
+	const { createRawSnippet } = await import('svelte');
+	const stub = createRawSnippet(() => ({ render: () => '<p>chat bubble</p>' }));
+	return { default: (anchor: unknown) => (stub as (a: unknown) => void)(anchor) };
+});
 vi.mock('#lib/components/onboarding/OnboardingShell.svelte', () => ({ default: () => {} }));
 vi.mock('#lib/components/onboarding/GuestLanding.svelte', async () => {
 	const { createRawSnippet } = await import('svelte');
@@ -59,5 +68,33 @@ describe('root layout signed-out gate', () => {
 		open(routeId, true);
 		expect(screen.getAllByText('route page')).toHaveLength(1);
 		expect(screen.queryByText('guest landing')).not.toBeInTheDocument();
+	});
+});
+
+describe('root layout app chrome', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it('signed out on /add shows neither the header nor the chat bubble', () => {
+		open('/add', false);
+		expect(screen.queryByText('app header')).not.toBeInTheDocument();
+		expect(screen.queryByText('chat bubble')).not.toBeInTheDocument();
+	});
+
+	it('signed in on /add shows neither the header nor the chat bubble', () => {
+		open('/add', true);
+		expect(screen.queryByText('app header')).not.toBeInTheDocument();
+		expect(screen.queryByText('chat bubble')).not.toBeInTheDocument();
+		expect(screen.getByText('route page')).toBeInTheDocument();
+	});
+
+	it('signed in on another route shows both the header and the chat bubble', () => {
+		open('/content-library', true);
+		expect(screen.getByText('app header')).toBeInTheDocument();
+		expect(screen.getByText('chat bubble')).toBeInTheDocument();
+	});
+
+	it('signed out on another route still shows the header', () => {
+		open('/content-library', false);
+		expect(screen.getByText('app header')).toBeInTheDocument();
 	});
 });

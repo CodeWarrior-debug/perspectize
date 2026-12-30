@@ -30,6 +30,20 @@ type User {
   updatedAt: String!
 }
 
+# Kinds of stored source-API data a purge can clear.
+enum SourceDataTarget {
+  # View, like and comment counts stored for YouTube videos.
+  YOUTUBE_STATISTICS
+}
+
+# What one run of the source-data sweep did.
+type SourceDataSweepResult {
+  # Rows that lost their stored counts in this run.
+  rowsCleared: Int!
+  # The retention window, in days, the run applied.
+  maxAgeDays: Int!
+}
+
 # Perspective enums
 enum Privacy {
   PUBLIC
@@ -39,6 +53,41 @@ enum Privacy {
 enum PerspectiveSortBy {
   CREATED_AT
   UPDATED_AT
+}
+
+enum PerspectiveMetric {
+  QUALITY
+  AGREEMENT
+  IMPORTANCE
+  CONFIDENCE
+  ORIGINALITY
+  CLARITY
+  DEPTH
+  ENTERTAINMENT
+  RIGOR
+  RELEVANCE
+  BIAS
+  ACTIONABILITY
+  FEELING
+}
+
+enum MetricAggregator {
+  COUNT
+  AVG
+  MEDIAN
+  MIN
+  MAX
+  STDDEV
+}
+
+enum ContentMetricsScope {
+  EVERYONE
+  MINE
+}
+
+enum PerspectiveScope {
+  MINE
+  PUBLIC
 }
 
 # Perspective type
@@ -79,6 +128,7 @@ type Perspective {
   review: String
   createdAt: String!
   updatedAt: String!
+  metricValues(metrics: [MetricRefInput!]!): [Float]!
 }
 
 type PaginatedPerspectives {
@@ -219,15 +269,19 @@ type Content {
   likeCount: Int
   commentCount: Int
   channelTitle: String
+  "YouTube channel ID of the video's channel; null for non-YouTube content and for rows stored before it was recorded (until refreshed)."
+  channelId: String
   publishedAt: String
   tags: [String!]
   description: String
   response: JSON
+  "True when this row's source numbers (views, likes, comments) are past the retention window or were cleared. They read as null, never 0; refreshing the source data brings them back."
+  sourceDataExpired: Boolean!
   "Movie-specific metadata (the shaped TMDB payload); null for other content types."
   movie: JSON
   "Book-specific metadata (the shaped Open Library payload); null for other content types."
   book: JSON
-  "Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); null for other content types."
+  "Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); a website has no publishedAt, author or roles; null for other content types."
   webPage: JSON
   "The WEBSITE row this page is filed under; null when it is not filed under one."
   parentContentID: Int
@@ -642,6 +696,80 @@ input PerspectiveFilter {
   userID: IntID
   contentID: IntID
   privacy: Privacy
+  scope: PerspectiveScope
+  contentTypes: [ContentType!]
+  metricRanges: [MetricRangeInput!]
+  search: String
+}
+
+input FeelingKeyInput {
+  emoji: String!
+  label: String
+}
+
+input MetricRefInput {
+  metric: PerspectiveMetric!
+  feeling: FeelingKeyInput
+}
+
+input MetricRangeInput {
+  metric: MetricRefInput!
+  min: Float
+  max: Float
+}
+
+input MetricColumnInput {
+  metric: MetricRefInput!
+  aggregator: MetricAggregator!
+}
+
+input MetricColumnRangeInput {
+  column: MetricColumnInput!
+  min: Float
+  max: Float
+}
+
+input ContentMetricsSortInput {
+  column: MetricColumnInput
+  contentField: ContentSortBy
+  order: SortOrder!
+}
+
+input PerspectiveMetricSortInput {
+  metric: MetricRefInput!
+  order: SortOrder!
+}
+
+type MetricAggregates {
+  count: Int!
+  avg: Float
+  median: Float
+  min: Float
+  max: Float
+  stddev: Float
+}
+
+type MetricCell {
+  value: Float
+  n: Int!
+  lowSample: Boolean!
+  mine: Float
+  all: MetricAggregates
+}
+
+type ContentMetricsRow {
+  content: Content!
+  contributors: Int!
+  cells: [MetricCell!]!
+  minePerspectiveID: ID
+  minePrivacy: Privacy
+}
+
+type ContentMetricsPage {
+  items: [ContentMetricsRow!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+  scope: ContentMetricsScope!
 }
 
 input SetPrimaryCategoryInput {
@@ -959,6 +1087,13 @@ type Mutation {
   createContent(input: CreateContentInput!): CreateContentResult! @auth
   createContentFromYouTube(input: CreateContentFromYouTubeInput!): CreateContentResult! @auth @deprecated(reason: "Use createContent")
   updateContentSourceData(contentId: IntID!): Content! @auth
+  # Admin only. Deletes stored source counts of the given kind that were fetched
+  # more than olderThanDays days ago (at least 1), keeping the rows themselves.
+  # Returns how many rows were cleared. The scheduled sweep runs the same code.
+  purgeSourceData(target: SourceDataTarget!, olderThanDays: Int!): Int! @auth
+  # Admin only. Runs exactly the sweep the daily schedule runs, now, at the
+  # configured retention window (no arguments). Safe to repeat.
+  runSourceDataSweep: SourceDataSweepResult! @auth
 
   # Movie mutations
   # Returns the row without saying whether it already existed.
@@ -1045,7 +1180,9 @@ type Mutation {
   # Admin only: stage a file of candidates as an approved import with one READY
   # source. The whole file is checked first; one bad row refuses it, naming the row.
   stageImportFromFile(input: StageImportFromFileInput!): ImportJob! @auth
-  # Admin only. Sets labels on staged rows and on the pages imported from them.
+  # Admin only. Sets labels on staged rows and on every webpage whose URL is one
+  # of those rows' URLs, however it was added. Refused for a closed import, and
+  # when rows with one URL ask for different labels.
   setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult! @auth
   # Queues the picked rows and imports them in the background as the caller.
   importItems(input: ImportItemsInput!): ImportItemsResult! @auth
@@ -1057,6 +1194,13 @@ type Query {
 
   # Get single content by ID
   contentByID(id: ID!): Content
+
+  # The signed-in viewer's own plan todos on the given content rows, in every
+  # status and privacy, flat across rows (group by UserTodo.content.id). Signed
+  # out returns []. The owner is always the authenticated caller: there is no
+  # user argument. Duplicate and non-positive ids are dropped; more than 200
+  # ids is rejected with an error, never truncated.
+  myTodosByContent(contentIds: [IntID!]!): [UserTodo!]!
 
   # Paginated content list with optional filtering
   content(
@@ -1122,7 +1266,23 @@ type Query {
     sortOrder: SortOrder = DESC
     includeTotalCount: Boolean = false
     filter: PerspectiveFilter
+    metricSort: PerspectiveMetricSortInput
   ): PaginatedPerspectives!
+
+  contentMetrics(
+    columns: [MetricColumnInput!]!
+    filter: ContentFilter
+    columnRanges: [MetricColumnRangeInput!]
+    minContributors: Int = 0
+    sort: ContentMetricsSortInput
+    first: Int = 25
+    after: String
+    last: Int
+    before: String
+    includeTotalCount: Boolean = false
+    scope: ContentMetricsScope = EVERYONE
+    gatherAll: Boolean = false
+  ): ContentMetricsPage!
 
   # How many perspectives carry a given feeling (matched by exact emoji
   # grapheme, e.g. "🥰" for Love; label narrows further, case-insensitively,

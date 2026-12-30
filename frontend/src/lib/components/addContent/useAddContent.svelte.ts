@@ -4,17 +4,18 @@ import { useAddBook } from '#lib/queries/content/useAddBook.js';
 import { useAddVideo } from '#lib/queries/content/useAddVideo.js';
 import { useAddPassage } from '#lib/queries/content/useAddPassage.js';
 import { useCreateWebPage } from '#lib/queries/content/useCreateWebPage.js';
+import { useCreateWebsite } from '#lib/queries/content/useCreateWebsite.js';
 import { useWebPagePreview } from '#lib/queries/content/useWebPagePreview.js';
 import type { WebPageRole } from '#lib/queries/content/index.js';
 import { validateYouTubeUrl } from '#lib/utils/youtube.js';
 import { contentNotAllowedMessage, validateMovieInput } from '#lib/utils/movie.js';
 import { validateBookInput } from '#lib/utils/book.js';
-import { detectContentType } from '#lib/utils/detectContentType.js';
+import { detectContentType, isWebsiteRootInput, websiteRootUrl } from '#lib/utils/detectContentType.js';
 import { ADDABLE_CONTENT_TYPES, descriptorFor } from '#lib/contentTypes/registry.js';
 import type { PassageRange } from '#lib/utils/bible.js';
 import { defaultRange, isRangeInBounds, isRangeOrdered } from '#lib/utils/passageRange.js';
 
-export type ChosenType = 'YOUTUBE_VIDEO' | 'BIBLE_PASSAGE' | 'MOVIE' | 'BOOK' | 'WEB_PAGE';
+export type ChosenType = 'YOUTUBE_VIDEO' | 'BIBLE_PASSAGE' | 'MOVIE' | 'BOOK' | 'WEB_PAGE' | 'WEBSITE';
 // The registry's addable types; tests/unit/contentTypes/registry.test.ts pins their order and membership to ChosenType.
 const CHOSEN_TYPES = ADDABLE_CONTENT_TYPES as readonly ChosenType[];
 export const isChosenType = (value: string | null): value is ChosenType => CHOSEN_TYPES.includes(value as ChosenType);
@@ -28,7 +29,7 @@ export interface AddContentOptions {
 }
 
 /**
- * The add-content form's model: input, detected type, overrides, the import preview and the five
+ * The add-content form's model: input, detected type, overrides, the import preview and the six
  * add mutations. Hosts (the header popover, the /add page) render it and decide what a save means.
  * Call during component initialisation, since it creates mutations and effects.
  */
@@ -39,6 +40,7 @@ export function useAddContent(options: AddContentOptions = {}) {
 	const movieMutation = useAddMovie({ quiet });
 	const bookMutation = useAddBook({ quiet });
 	const webPageMutation = useCreateWebPage({ quiet });
+	const websiteMutation = useCreateWebsite({ quiet });
 
 	let input = $state('');
 	let error = $state('');
@@ -61,12 +63,18 @@ export function useAddContent(options: AddContentOptions = {}) {
 	);
 	const rangeValid = $derived(isRangeOrdered(range) && isRangeInBounds(range));
 
-	// The link the import preview is for: only when the type is a webpage and there is text.
-	const webPageUrl = $derived(effectiveType === 'WEB_PAGE' && input.trim() ? input.trim() : null);
+	// The link the import preview is for: the pasted URL for a webpage, or the site root for a website.
+	const webPageUrl = $derived.by(() => {
+		const trimmed = input.trim();
+		if (!trimmed) return null;
+		if (effectiveType === 'WEB_PAGE') return trimmed;
+		if (effectiveType === 'WEBSITE') return websiteRootUrl(trimmed);
+		return null;
+	});
 	// Reads the url synchronously before its timer, so the timer is the only thing the effect depends on
 	// beyond the input. Each keystroke cancels the last timer, so only a settled link is requested.
 	$effect(() => {
-		const candidate = effectiveType === 'WEB_PAGE' && input.trim() ? input.trim() : null;
+		const candidate = webPageUrl;
 		const timer = setTimeout(() => {
 			debouncedWebPageUrl = candidate;
 		}, WEB_PAGE_PREVIEW_DEBOUNCE_MS);
@@ -90,18 +98,20 @@ export function useAddContent(options: AddContentOptions = {}) {
 			passageMutation.isPending ||
 			movieMutation.isPending ||
 			bookMutation.isPending ||
-			webPageMutation.isPending,
+			webPageMutation.isPending ||
+			websiteMutation.isPending,
 	);
 	const isSuccess = $derived(
 		videoMutation.isSuccess ||
 			passageMutation.isSuccess ||
 			movieMutation.isSuccess ||
 			bookMutation.isSuccess ||
-			webPageMutation.isSuccess,
+			webPageMutation.isSuccess ||
+			websiteMutation.isSuccess,
 	);
 
 	// The saved row and whether the save found it already stored, read from whichever mutation succeeded.
-	// Only YouTube and webpages report "already existed"; the other types always read as new.
+	// YouTube, webpages and websites report "already existed"; the other types always read as new.
 	const saved = $derived.by((): { id: string | number | null; alreadyExisted: boolean } => {
 		if (videoMutation.isSuccess) {
 			const r = videoMutation.data?.createContentFromYouTube;
@@ -109,6 +119,10 @@ export function useAddContent(options: AddContentOptions = {}) {
 		}
 		if (webPageMutation.isSuccess) {
 			const r = webPageMutation.data?.createContentFromWebPage;
+			return { id: r?.content?.id ?? null, alreadyExisted: r?.alreadyExisted === true };
+		}
+		if (websiteMutation.isSuccess) {
+			const r = websiteMutation.data?.createContent;
 			return { id: r?.content?.id ?? null, alreadyExisted: r?.alreadyExisted === true };
 		}
 		if (movieMutation.isSuccess)
@@ -130,10 +144,13 @@ export function useAddContent(options: AddContentOptions = {}) {
 		return manualType ? `Type: ${name}` : `Detected: ${name}`;
 	});
 
+	// Text is entered but no type claims it: a playlist, a bare video ID or free text.
+	const unrecognizedInput = $derived(input.trim() !== '' && !effectiveType);
+
 	const isSubmitDisabled = $derived.by(() => {
 		if (effectiveType === 'YOUTUBE_VIDEO' || effectiveType === 'MOVIE' || effectiveType === 'BOOK')
 			return !input.trim();
-		if (effectiveType === 'WEB_PAGE') return !input.trim() || webPageAlreadySaved;
+		if (effectiveType === 'WEB_PAGE' || effectiveType === 'WEBSITE') return !input.trim() || webPageAlreadySaved;
 		if (effectiveType === 'BIBLE_PASSAGE') return !rangeValid;
 		return true;
 	});
@@ -161,6 +178,7 @@ export function useAddContent(options: AddContentOptions = {}) {
 			movieMutation.reset();
 			bookMutation.reset();
 			webPageMutation.reset();
+			websiteMutation.reset();
 		});
 	}
 
@@ -224,9 +242,22 @@ export function useAddContent(options: AddContentOptions = {}) {
 			const url = input.trim();
 			// A saved page keeps its stored roles, so there is nothing to add from here.
 			if (!url || webPageAlreadySaved) return;
+			if (isWebsiteRootInput(url)) {
+				error = 'That link is a whole website — select Website instead.';
+				return;
+			}
 			error = '';
 			// `webPageRoles` is left out entirely when none are picked: nothing is sent for roles.
 			webPageMutation.mutate(webPageRoles.length ? { url, webPageRoles: [...webPageRoles] } : { url });
+		} else if (effectiveType === 'WEBSITE') {
+			const url = input.trim();
+			if (!url || webPageAlreadySaved) return;
+			if (!websiteRootUrl(url)) {
+				error = 'Please enter a valid website URL';
+				return;
+			}
+			error = '';
+			websiteMutation.mutate(url);
 		} else if (effectiveType === 'BIBLE_PASSAGE') {
 			if (!rangeValid) return;
 			error = '';
@@ -285,11 +316,17 @@ export function useAddContent(options: AddContentOptions = {}) {
 		get isSubmitDisabled() {
 			return isSubmitDisabled;
 		},
+		get unrecognizedInput() {
+			return unrecognizedInput;
+		},
 		get submitLabel() {
 			return webPageAlreadySaved ? 'Already saved' : 'Add';
 		},
 		get webPageAlreadySaved() {
 			return webPageAlreadySaved;
+		},
+		get webPreviewUrl() {
+			return webPageUrl;
 		},
 		get webPagePreview() {
 			return webPagePreview;

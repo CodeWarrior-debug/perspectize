@@ -33,7 +33,7 @@ Exit `0` built, `1` spec invalid (each error listed), `2` usage or IO error. War
 - **`columns`**: at most **10**, the designer's crowding threshold. Put the rest in the column picker or the details view, and say so in `meta.note`.
   - Each column has an `id`, a `kind` (`perspectize item pill text num tags date`) and a `status` (`shipped planned proposed`).
   - `header.body` is the header tooltip and `header.src` is where the value comes from.
-  - `cell.whenEmpty` says what a blank cell means. Missing is not zero ([ADDING_CONTENT_TYPE.md, Decision 8](../../docs/ADDING_CONTENT_TYPE.md#decision-8-import-preview--enough-for-an-informed-decision)).
+  - `cell.whenEmpty` says what a blank cell means. Missing is not zero ([add-content-type, Decision 8](../add-content-type/DECISIONS.md#decision-8-import-preview--enough-for-an-informed-decision)).
 - **`rows`**: real records where you can get them, and at least one `"fill": "sparse"` row so empty states are visible.
   - Cell values are either plain values or `{value, tip:{v,src,extra,empty}, flag, suffix}`. A `text` cell ignores `suffix`, so put the unit in the value.
   - The item cell is `{title, sub, thumb, thumbShape: poster|contain}`.

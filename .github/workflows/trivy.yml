@@ -13,6 +13,12 @@ on:
       - "backend/go.sum"
       - ".github/workflows/trivy.yml"
 
+# A newer push to the same PR makes the older run pointless: cancel it. Any other event
+# gets its own group (github.run_id), so a main run is never cancelled.
+concurrency:
+  group: trivy-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   security-events: write

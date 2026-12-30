@@ -112,7 +112,7 @@ func TestUnconfiguredClient_TrendingNotConfigured(t *testing.T) {
 }
 
 func TestFixtureClient_TrendingMovies(t *testing.T) {
-	page, err := NewFixtureClient().TrendingMovies(context.Background(), domain.TrendingWindowDay, 2)
+	page, err := FixtureClient{}.TrendingMovies(context.Background(), domain.TrendingWindowDay, 2)
 	require.NoError(t, err)
 	assert.Equal(t, 2, page.Page)
 	assert.Equal(t, 1, page.TotalPages)

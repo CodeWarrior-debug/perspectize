@@ -1,0 +1,896 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Speed of the main user-facing operations. Total = the whole GraphQL operation on the backend, including database time. Built on logs and traces (14-day retention) because Prometheus increase()/rate() lose most calls at low traffic. Source: ops/grafana/dashboards/perspectize-hot-paths.json.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Perspectize API",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/perspectize-api/perspectize-api"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "description": "One row per operation that ran in the selected time range. Operations with no calls do not appear. Exact values from the backend's per-request log line. Green < 300 ms, yellow < 1 s, red ≥ 1 s.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "color-text"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              },
+              {
+                "color": "yellow",
+                "value": 300
+              },
+              {
+                "color": "red",
+                "value": 1000
+              }
+            ]
+          },
+          "unit": "ms"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Calls"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Operation"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "options": {
+                      "CreateClaim": {
+                        "index": 12,
+                        "text": "Add claim"
+                      },
+                      "CreateContentFromBook": {
+                        "index": 9,
+                        "text": "Add book"
+                      },
+                      "CreateContentFromMovie": {
+                        "index": 8,
+                        "text": "Add movie"
+                      },
+                      "CreateContentFromPassage": {
+                        "index": 11,
+                        "text": "Add Bible passage"
+                      },
+                      "CreateContentFromWebPage": {
+                        "index": 10,
+                        "text": "Add web page"
+                      },
+                      "CreateContentFromWebsite": {
+                        "index": 13,
+                        "text": "Add website"
+                      },
+                      "CreateContentFromYouTube": {
+                        "index": 7,
+                        "text": "Add YouTube video"
+                      },
+                      "CreatePerspective": {
+                        "index": 4,
+                        "text": "Add perspective"
+                      },
+                      "GetContentDetails": {
+                        "index": 1,
+                        "text": "Content details"
+                      },
+                      "ListContent": {
+                        "index": 0,
+                        "text": "Library list"
+                      },
+                      "ListPerspectivesByContent": {
+                        "index": 3,
+                        "text": "Perspectives on a content item"
+                      },
+                      "ListPerspectivesByUser": {
+                        "index": 2,
+                        "text": "My perspectives"
+                      },
+                      "SetPrimaryCategory": {
+                        "index": 6,
+                        "text": "Update category"
+                      },
+                      "UpdatePerspective": {
+                        "index": 5,
+                        "text": "Update perspective"
+                      }
+                    },
+                    "type": "value"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "p95"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "sum by (operation) (count_over_time({service_name=\"perspectize-backend\"} | operation=~\"${views:pipe}|${persp:pipe}|${adds:pipe}\" [$__range]))",
+          "queryType": "instant",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "quantile_over_time(0.5, {service_name=\"perspectize-backend\"} | operation=~\"${views:pipe}|${persp:pipe}|${adds:pipe}\" | unwrap duration_ms | __error__=\"\" [$__range]) by (operation)",
+          "queryType": "instant",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "quantile_over_time(0.95, {service_name=\"perspectize-backend\"} | operation=~\"${views:pipe}|${persp:pipe}|${adds:pipe}\" | unwrap duration_ms | __error__=\"\" [$__range]) by (operation)",
+          "queryType": "instant",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "max_over_time({service_name=\"perspectize-backend\"} | operation=~\"${views:pipe}|${persp:pipe}|${adds:pipe}\" | unwrap duration_ms | __error__=\"\" [$__range]) by (operation)",
+          "queryType": "instant",
+          "refId": "D"
+        }
+      ],
+      "title": "Hot paths at a glance: total backend + database time",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4,
+              "operation": 0
+            },
+            "renameByName": {
+              "Value #A": "Calls",
+              "Value #B": "Median",
+              "Value #C": "p95",
+              "Value #D": "Slowest",
+              "operation": "Operation"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "id": 10,
+      "panels": [],
+      "title": "Content views",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Mixed --"
+      },
+      "description": "Average per call in each 5-minute window; a new call can take a few minutes to appear. Total = whole backend operation including database. Database = sum of its SQL spans; if queries run in parallel it can exceed the total.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "pointSize": 9,
+            "showPoints": "always",
+            "spanNulls": false
+          },
+          "min": 0,
+          "noValue": "No calls in this time range",
+          "unit": "s"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "Total"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Total"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "Database"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Database"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 10
+      },
+      "id": 11,
+      "maxPerRow": 3,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "repeat": "views",
+      "repeatDirection": "h",
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "metricsQueryType": "range",
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=\"$views\" } | avg_over_time(span:duration) by (resource.service.name) with(exemplars=false)",
+          "queryType": "traceql",
+          "refId": "Total",
+          "step": "5m"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "hide": true,
+          "metricsQueryType": "range",
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=\"$views\" } >> { span.db.system.name=\"postgresql\" } | sum_over_time(span:duration) by (resource.service.name) with(exemplars=false)",
+          "queryType": "traceql",
+          "refId": "S",
+          "step": "5m"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "hide": true,
+          "metricsQueryType": "range",
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=\"$views\" } | count_over_time() by (resource.service.name) with(exemplars=false)",
+          "queryType": "traceql",
+          "refId": "N",
+          "step": "5m"
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "expression": "$S / $N",
+          "refId": "Database",
+          "type": "math"
+        }
+      ],
+      "title": "${views:text}",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      },
+      "id": 20,
+      "panels": [],
+      "title": "Perspectives & categories",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Mixed --"
+      },
+      "description": "Average per call in each 5-minute window; a new call can take a few minutes to appear. Total = whole backend operation including database. Database = sum of its SQL spans; if queries run in parallel it can exceed the total.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "pointSize": 9,
+            "showPoints": "always",
+            "spanNulls": false
+          },
+          "min": 0,
+          "noValue": "No calls in this time range",
+          "unit": "s"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "Total"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Total"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "Database"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Database"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 19
+      },
+      "id": 21,
+      "maxPerRow": 3,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "repeat": "persp",
+      "repeatDirection": "h",
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "metricsQueryType": "range",
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=\"$persp\" } | avg_over_time(span:duration) by (resource.service.name) with(exemplars=false)",
+          "queryType": "traceql",
+          "refId": "Total",
+          "step": "5m"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "hide": true,
+          "metricsQueryType": "range",
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=\"$persp\" } >> { span.db.system.name=\"postgresql\" } | sum_over_time(span:duration) by (resource.service.name) with(exemplars=false)",
+          "queryType": "traceql",
+          "refId": "S",
+          "step": "5m"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "hide": true,
+          "metricsQueryType": "range",
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=\"$persp\" } | count_over_time() by (resource.service.name) with(exemplars=false)",
+          "queryType": "traceql",
+          "refId": "N",
+          "step": "5m"
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "expression": "$S / $N",
+          "refId": "Database",
+          "type": "math"
+        }
+      ],
+      "title": "${persp:text}",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      },
+      "id": 30,
+      "panels": [],
+      "title": "Add content, by type",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Mixed --"
+      },
+      "description": "Average per call in each 5-minute window; a new call can take a few minutes to appear. Total = whole backend operation including database and calls to outside services (YouTube, TMDB, Open Library, the web page itself). Database = sum of its SQL spans. A large gap between the two is usually the outside service.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "pointSize": 9,
+            "showPoints": "always",
+            "spanNulls": false
+          },
+          "min": 0,
+          "noValue": "No calls in this time range",
+          "unit": "s"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "Total"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Total"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "Database"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Database"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 36
+      },
+      "id": 31,
+      "maxPerRow": 3,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "repeat": "adds",
+      "repeatDirection": "h",
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "metricsQueryType": "range",
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=\"$adds\" } | avg_over_time(span:duration) by (resource.service.name) with(exemplars=false)",
+          "queryType": "traceql",
+          "refId": "Total",
+          "step": "5m"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "hide": true,
+          "metricsQueryType": "range",
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=\"$adds\" } >> { span.db.system.name=\"postgresql\" } | sum_over_time(span:duration) by (resource.service.name) with(exemplars=false)",
+          "queryType": "traceql",
+          "refId": "S",
+          "step": "5m"
+        },
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "hide": true,
+          "metricsQueryType": "range",
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=\"$adds\" } | count_over_time() by (resource.service.name) with(exemplars=false)",
+          "queryType": "traceql",
+          "refId": "N",
+          "step": "5m"
+        },
+        {
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "expression": "$S / $N",
+          "refId": "Database",
+          "type": "math"
+        }
+      ],
+      "title": "${adds:text}",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 52
+      },
+      "id": 40,
+      "panels": [],
+      "title": "Slow requests",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "tempo",
+        "uid": "${tempo}"
+      },
+      "description": "Up to 200 matching requests, sorted by duration. Click a span ID to open the trace with every SQL statement and its duration.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/traceIdHidden|Trace Service|Trace Name|service\\.name/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": true
+                }
+              },
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 53
+      },
+      "id": 41,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Duration"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "${tempo}"
+          },
+          "limit": 200,
+          "query": "{ resource.service.name=\"perspectize-backend\" && name=~\"${views:pipe}|${persp:pipe}|${adds:pipe}\" && span:duration > 250ms }",
+          "queryType": "traceql",
+          "refId": "A",
+          "spss": 3,
+          "tableType": "spans"
+        }
+      ],
+      "title": "Hot-path requests over 250 ms",
+      "type": "table"
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 42,
+  "tags": [
+    "perspectize",
+    "backend",
+    "performance"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "includeAll": true,
+        "label": "Content views",
+        "multi": true,
+        "name": "views",
+        "options": [],
+        "query": "Library list : ListContent,Content details : GetContentDetails",
+        "type": "custom"
+      },
+      {
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "includeAll": true,
+        "label": "Perspectives & categories",
+        "multi": true,
+        "name": "persp",
+        "options": [],
+        "query": "My perspectives : ListPerspectivesByUser,Perspectives on a content item : ListPerspectivesByContent,Add perspective : CreatePerspective,Update perspective : UpdatePerspective,Update category : SetPrimaryCategory",
+        "type": "custom"
+      },
+      {
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "includeAll": true,
+        "label": "Add content",
+        "multi": true,
+        "name": "adds",
+        "options": [],
+        "query": "Add YouTube video : CreateContentFromYouTube,Add movie : CreateContentFromMovie,Add book : CreateContentFromBook,Add web page : CreateContentFromWebPage,Add website : CreateContentFromWebsite,Add Bible passage : CreateContentFromPassage,Add claim : CreateClaim",
+        "type": "custom"
+      },
+      {
+        "current": {
+          "text": "grafanacloud-logs",
+          "value": "grafanacloud-logs"
+        },
+        "hide": 0,
+        "includeAll": false,
+        "label": "Loki",
+        "multi": false,
+        "name": "loki",
+        "options": [],
+        "query": "loki",
+        "refresh": 1,
+        "regex": "/^(?!.*(alert-state-history|usage-insights)).*$/",
+        "type": "datasource"
+      },
+      {
+        "current": {
+          "text": "grafanacloud-traces",
+          "value": "grafanacloud-traces"
+        },
+        "hide": 0,
+        "includeAll": false,
+        "label": "Tempo",
+        "multi": false,
+        "name": "tempo",
+        "options": [],
+        "query": "tempo",
+        "refresh": 1,
+        "regex": "",
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-14d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "",
+  "title": "Perspectize Hot Paths",
+  "uid": "perspectize-hot-paths",
+  "version": 6,
+  "weekStart": ""
+}

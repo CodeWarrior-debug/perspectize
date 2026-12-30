@@ -57,18 +57,6 @@ func privacyFromDBValue(s string) domain.Privacy {
 	return domain.Privacy(strings.ToUpper(s))
 }
 
-// intSliceToInt64Array converts []int to Int64Array for database storage
-func intSliceToInt64Array(ints []int) Int64Array {
-	if ints == nil {
-		return nil
-	}
-	result := make(Int64Array, len(ints))
-	for i, v := range ints {
-		result[i] = int64(v)
-	}
-	return result
-}
-
 // addedBySortExpr is the ADDED_BY sort key: the adder's lowercased username, as a
 // correlated scalar subquery rather than a JOIN (the paginator splices it into ORDER BY
 // and the cursor WHERE, and the list query stays single-table). It is listed in

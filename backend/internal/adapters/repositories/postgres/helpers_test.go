@@ -79,16 +79,6 @@ func TestPrivacyDBValueConversion(t *testing.T) {
 	assert.Equal(t, domain.Privacy(""), privacyFromDBValue(""))
 }
 
-func TestIntSliceToInt64Array(t *testing.T) {
-	assert.Nil(t, intSliceToInt64Array(nil))
-
-	empty := intSliceToInt64Array([]int{})
-	require.NotNil(t, empty)
-	assert.Len(t, empty, 0)
-
-	assert.Equal(t, Int64Array{1, -2, 3}, intSliceToInt64Array([]int{1, -2, 3}))
-}
-
 // Literal SQL for the guarded statistics counts, spelled out rather than built with
 // statCountExpr so a change to the helper's output is caught here.
 const (

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import RatingInput from '#lib/components/RatingInput.svelte';
-import { RATING_DEFAULT_DISPLAY } from '#lib/utils/ratings.js';
 
 function renderRatingInput(props?: { label?: string; value?: number | null; name?: string }) {
 	const defaultProps = {
@@ -41,19 +40,79 @@ describe('RatingInput component', () => {
 		});
 	});
 
-	describe('default display value', () => {
-		it('shows default display value "5.000" when value is null', () => {
+	describe('unset state (no stored value)', () => {
+		it('shows an empty box with an em dash placeholder, not a number', () => {
 			renderRatingInput({ value: null });
-			const input = screen.getByDisplayValue('5.000') as HTMLInputElement;
-			expect(input).toBeInTheDocument();
+			const input = screen.getByRole('spinbutton') as HTMLInputElement;
+			expect(input.value).toBe('');
+			expect(input.placeholder).toBe('—');
 		});
 
-		it('shows default value when value is undefined', () => {
+		it('treats an undefined value the same as null', () => {
 			renderRatingInput({ value: undefined });
-			const input = screen.getByDisplayValue('5.000') as HTMLInputElement;
-			expect(input).toBeInTheDocument();
+			const input = screen.getByRole('spinbutton') as HTMLInputElement;
+			expect(input.value).toBe('');
+			expect(input.placeholder).toBe('—');
 		});
 
+		it('renders the placeholder in muted text, with the number colour muted too', () => {
+			renderRatingInput({ value: null });
+			const input = screen.getByRole('spinbutton') as HTMLInputElement;
+			expect(input.style.color).toContain('--color-muted-foreground');
+			expect(input.style.color).not.toContain('--color-primary');
+			expect(input.className).toContain('placeholder:text-muted-foreground');
+		});
+
+		it('shows no clear button', () => {
+			renderRatingInput({ value: null });
+			expect(screen.queryByLabelText(/Clear/)).not.toBeInTheDocument();
+		});
+
+		it('does not become set on focus alone', async () => {
+			renderRatingInput({ value: null });
+			const input = screen.getByRole('spinbutton') as HTMLInputElement;
+			await fireEvent.focus(input);
+			expect(input.value).toBe('');
+			expect(input.style.color).toContain('--color-muted-foreground');
+			expect(screen.queryByLabelText(/Clear/)).not.toBeInTheDocument();
+		});
+
+		it('first increase press lands on 5.000 and sets the rating', async () => {
+			renderRatingInput({ value: null });
+			const increaseBtn = screen.getByLabelText('Increase Test Rating');
+			await fireEvent.mouseDown(increaseBtn);
+			await fireEvent.mouseUp(increaseBtn);
+			const input = screen.getByRole('spinbutton') as HTMLInputElement;
+			expect(input.value).toBe('5.000');
+			expect(input.style.color).toContain('--color-primary');
+		});
+
+		it('first decrease press also lands on 5.000 rather than 4.750', async () => {
+			renderRatingInput({ value: null });
+			const decreaseBtn = screen.getByLabelText('Decrease Test Rating');
+			await fireEvent.mouseDown(decreaseBtn);
+			await fireEvent.mouseUp(decreaseBtn);
+			expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('5.000');
+		});
+
+		it('ArrowUp from unset starts at 5.000 instead of the native 1.000', async () => {
+			renderRatingInput({ value: null });
+			const input = screen.getByRole('spinbutton') as HTMLInputElement;
+			const event = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+			input.dispatchEvent(event);
+			expect(event.defaultPrevented).toBe(true);
+			await vi.waitFor(() => expect(input.value).toBe('5.000'));
+		});
+
+		it('ArrowDown from unset also starts at 5.000', async () => {
+			renderRatingInput({ value: null });
+			const input = screen.getByRole('spinbutton') as HTMLInputElement;
+			input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+			await vi.waitFor(() => expect(input.value).toBe('5.000'));
+		});
+	});
+
+	describe('set state (stored value)', () => {
 		it('displays initial non-null value correctly', () => {
 			// value in storage units (0-10000), displays as 0-10 with 3 decimals
 			renderRatingInput({ value: 7500 }); // 7.500
@@ -71,6 +130,22 @@ describe('RatingInput component', () => {
 			renderRatingInput({ value: 10000 }); // 10.000
 			const input = screen.getByDisplayValue('10.000') as HTMLInputElement;
 			expect(input).toBeInTheDocument();
+		});
+
+		it('renders the value in primary colour', () => {
+			renderRatingInput({ value: 5000 });
+			const input = screen.getByRole('spinbutton') as HTMLInputElement;
+			expect(input.style.color).toContain('--color-primary');
+		});
+
+		it('shows the clear button', () => {
+			renderRatingInput({ value: 5000 });
+			expect(screen.getByLabelText('Clear Test Rating rating')).toBeInTheDocument();
+		});
+
+		it('shows the clear button for zero value', () => {
+			renderRatingInput({ value: 0 });
+			expect(screen.getByLabelText(/Clear/)).toBeInTheDocument();
 		});
 	});
 
@@ -126,33 +201,6 @@ describe('RatingInput component', () => {
 		});
 	});
 
-	describe('clear button', () => {
-		it('does NOT show clear button when value is null', () => {
-			renderRatingInput({ value: null });
-			expect(screen.queryByLabelText(/Clear/)).not.toBeInTheDocument();
-		});
-
-		it('shows clear button when value is not null', () => {
-			renderRatingInput({ value: 5000 });
-			expect(screen.getByLabelText('Clear Test Rating rating')).toBeInTheDocument();
-		});
-
-		it('shows clear button for zero value', () => {
-			renderRatingInput({ value: 0 });
-			expect(screen.getByLabelText(/Clear/)).toBeInTheDocument();
-		});
-
-		it('clear button has correct aria-label', () => {
-			renderRatingInput({ label: 'Quality', value: 7500 });
-			expect(screen.getByLabelText('Clear Quality rating')).toBeInTheDocument();
-		});
-
-		it('clear button aria-label uses correct label name', () => {
-			renderRatingInput({ label: 'Agreement', value: 3000 });
-			expect(screen.getByLabelText('Clear Agreement rating')).toBeInTheDocument();
-		});
-	});
-
 	describe('user interaction', () => {
 		it('shows clear button after user clicks increase button', async () => {
 			renderRatingInput({ value: null });
@@ -174,13 +222,6 @@ describe('RatingInput component', () => {
 			renderRatingInput({ value: null });
 			const input = screen.getByRole('spinbutton') as HTMLInputElement;
 			await fireEvent.change(input, { target: { value: '5' } });
-			expect(screen.queryByLabelText(/Clear/)).toBeInTheDocument();
-		});
-
-		it('shows clear button after user focuses on input', async () => {
-			renderRatingInput({ value: null });
-			const input = screen.getByRole('spinbutton');
-			await fireEvent.focus(input);
 			expect(screen.queryByLabelText(/Clear/)).toBeInTheDocument();
 		});
 	});
@@ -217,12 +258,14 @@ describe('RatingInput component', () => {
 	});
 
 	describe('clear rating', () => {
-		it('clear button resets to default display', async () => {
+		it('clear button returns to the unset placeholder', async () => {
 			renderRatingInput({ value: 7500 });
 			const clearBtn = screen.getByLabelText('Clear Test Rating rating');
 			await fireEvent.click(clearBtn);
 			const input = screen.getByRole('spinbutton') as HTMLInputElement;
-			expect(input.value).toBe('5.000');
+			expect(input.value).toBe('');
+			expect(input.placeholder).toBe('—');
+			expect(input.style.color).toContain('--color-muted-foreground');
 		});
 
 		it('clear button hides itself after clearing', async () => {

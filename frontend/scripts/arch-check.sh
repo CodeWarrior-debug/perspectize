@@ -42,16 +42,21 @@ size_fail="$(sizes | while read -r f n; do
 done)"
 if [ -n "$size_fail" ]; then echo "FAIL file size:"; echo "$size_fail"; status=1; else echo "ok   file sizes within ceilings"; fi
 
-# Baselines may only shrink.
+# Baselines may only shrink. A baseline that is already empty on origin/main counts as 0, so adding an
+# entry to it fails too; a baseline file that origin/main does not have yet is skipped.
 if git rev-parse --verify -q origin/main >/dev/null; then
 	grew=""
-	count_json() { grep -o '"count": *[0-9]*' | grep -o '[0-9]*' | paste -sd+ - | bc 2>/dev/null || echo 0; }
-	now="$(count_json <eslint-suppressions.json)"
-	before="$(git show origin/main:frontend/eslint-suppressions.json 2>/dev/null | count_json)"
-	if [ -n "$before" ] && [ "$before" != 0 ] && [ "$now" -gt "$before" ]; then grew="$grew eslint-suppressions.json ($before -> $now)"; fi
-	nowc="$(grep -c '"type"' .dependency-cruiser-known-violations.json)"
-	beforec="$(git show origin/main:frontend/.dependency-cruiser-known-violations.json 2>/dev/null | grep -c '"type"')"
-	if [ "$beforec" -gt 0 ] && [ "$nowc" -gt "$beforec" ]; then grew="$grew cycles ($beforec -> $nowc)"; fi
+	count_json() { grep -o '"count": *[0-9]*' | grep -o '[0-9]*' | awk '{ s += $1 } END { print s + 0 }'; }
+	if git cat-file -e origin/main:frontend/eslint-suppressions.json 2>/dev/null; then
+		now="$(count_json <eslint-suppressions.json)"
+		before="$(git show origin/main:frontend/eslint-suppressions.json | count_json)"
+		if [ "$now" -gt "$before" ]; then grew="$grew eslint-suppressions.json ($before -> $now)"; fi
+	fi
+	if git cat-file -e origin/main:frontend/.dependency-cruiser-known-violations.json 2>/dev/null; then
+		nowc="$(grep -c '"type"' .dependency-cruiser-known-violations.json)"
+		beforec="$(git show origin/main:frontend/.dependency-cruiser-known-violations.json | grep -c '"type"')"
+		if [ "$nowc" -gt "$beforec" ]; then grew="$grew cycles ($beforec -> $nowc)"; fi
+	fi
 	if [ -n "$grew" ]; then echo "FAIL baseline grew:$grew. Fix the violation instead of baselining it."; status=1; fi
 fi
 exit "$status"

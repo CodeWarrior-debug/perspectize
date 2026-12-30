@@ -180,7 +180,7 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 		assert.Equal(t, "alice@example.com", gotEmail)
 	})
 
-	t.Run("derives the username from the email prefix when Clerk sends none", func(t *testing.T) {
+	t.Run("gives a neutral username, never the email prefix, when Clerk sends none", func(t *testing.T) {
 		body := `{
 			"type": "user.created",
 			"data": {
@@ -200,7 +200,7 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, body))
 		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, "bob", gotUsername)
+		assert.Equal(t, "user-er_abc", gotUsername)
 	})
 
 	t.Run("repository failure yields 500", func(t *testing.T) {
@@ -213,6 +213,19 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, createdEventBody))
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.Contains(t, rec.Body.String(), "failed to create user")
+	})
+
+	t.Run("an acknowledged conflict returns 200 without logging a creation", func(t *testing.T) {
+		logs := captureSlog(t)
+		repo := &stubUserRepo{
+			createFromClerkFn: func(ctx context.Context, clerkID, username, email string) (*domain.User, error) {
+				return nil, domain.ErrUsernameTaken
+			},
+		}
+
+		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, createdEventBody))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, logs.String(), "webhook: user created", "an acknowledged conflict is not a successful creation")
 	})
 }
 
@@ -286,6 +299,39 @@ func TestWebhookHandler_UserUpdated(t *testing.T) {
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.Contains(t, rec.Body.String(), "failed to update user")
+	})
+
+	t.Run("a username collision retries with the suffixed name and returns 200", func(t *testing.T) {
+		var got []string
+		repo := &stubUserRepo{
+			updateByClerkIDFn: func(ctx context.Context, clerkID, username, email string) error {
+				got = append(got, username)
+				if username == "alice2" {
+					return domain.ErrUsernameTaken
+				}
+				return nil
+			},
+		}
+
+		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		require.Len(t, got, 2)
+		assert.Equal(t, "alice2-9cfc09aa76ff", got[1])
+	})
+
+	t.Run("a conflict that cannot be resolved is acknowledged so Svix stops redelivering", func(t *testing.T) {
+		for _, conflict := range []error{domain.ErrUsernameTaken, domain.ErrEmailTaken} {
+			logs := captureSlog(t)
+			repo := &stubUserRepo{
+				updateByClerkIDFn: func(ctx context.Context, clerkID, username, email string) error {
+					return conflict
+				},
+			}
+
+			rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
+			assert.Equal(t, http.StatusOK, rec.Code, "conflict %v", conflict)
+			assert.NotContains(t, logs.String(), "webhook: user updated", "an acknowledged conflict is not a successful update")
+		}
 	})
 
 	t.Run("a wrapped ErrNotFound still falls back to creating the user and returns 200", func(t *testing.T) {

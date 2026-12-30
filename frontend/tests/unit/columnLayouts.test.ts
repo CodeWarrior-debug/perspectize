@@ -195,8 +195,25 @@ describe('planColumnSwitch', () => {
 			view: 'movie',
 			current: {},
 			saved: { cast: false },
-			defaults: movieDefaults,
+			defaults: { cast: true, budget: false },
 		});
 		expect(plan.toast).toBe(false);
+	});
+
+	it('a saved layout with no entry for a default-visible column shows that column', () => {
+		// Saved before `likes` was a column (or before it was a default): no entry for it.
+		const olderSaved: Record<string, boolean> = { ...generalDefaults, views: false };
+		delete olderSaved.likes;
+		expect(generalDefaults.likes).toBe(true);
+		const plan = planColumnSwitch({
+			prevView: null,
+			view: 'general',
+			current: {},
+			saved: olderSaved,
+			defaults: generalDefaults,
+		});
+		expect(plan.apply.likes).toBe(true);
+		expect(plan.apply.views).toBe(false);
+		expect(plan.apply).toEqual({ ...generalDefaults, views: false });
 	});
 });
