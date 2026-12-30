@@ -64,14 +64,11 @@ jobs:
       # mutant and inflate the score. The DB tests skip cleanly without DATABASE_URL,
       # so repositories are measured through their sqlmock tests only.
       #
-      # --integration=false --cross-package overrides .gremlins.yaml: integration mode runs the
-      # whole suite per mutant and ignores the test map, so there would be nothing to cache.
-      # Cross-package mode still runs the external tests in backend/test/, but only those that
-      # execute the mutated line. --schemata builds each mutated package once with every mutant
-      # behind a switch, instead of rebuilding per mutant; it is also ignored in integration mode.
+      # The mode (cross-package, schemata) comes from backend/.gremlins.yaml, shared with
+      # `make mutate-diff`. Keep the version in step with backend/Makefile.
       #
-      # `cache` keeps that test map between pushes to the same PR. Nothing warms it on main: a
-      # source change invalidates the map of every package that depends on it, and those are
+      # `cache` keeps the map of which tests run which lines between pushes to the same PR.
+      # Nothing warms it on main: a source change invalidates the map of every package that depends on it, and those are
       # the only packages a --diff run maps, so a PR would reuse almost none of main's map.
       #
       # Gremlins runs the unmutated suite first and exits 1 if it is red. A diff with no mutants
@@ -84,7 +81,6 @@ jobs:
           workdir: backend
           cache: true
           args: >-
-            --integration=false --cross-package --schemata
             --diff "origin/${{ github.base_ref }}"
             --output "${{ runner.temp }}/gremlins.json"
 
