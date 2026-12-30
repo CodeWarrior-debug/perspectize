@@ -399,6 +399,29 @@ export interface CreateContentFromWebPageResponse {
 	};
 }
 
+// Generic createContent mutation for WEBSITE rows. The server canonicalises any link on the site
+// to its root URL (https://host/), fetches the root once, and reports alreadyExisted when stored.
+export const CREATE_CONTENT_FROM_WEBSITE = gql`
+	mutation CreateContentFromWebsite($input: CreateContentInput!) {
+		createContent(input: $input) {
+			content {
+				id
+				name
+				url
+				contentType
+			}
+			alreadyExisted
+		}
+	}
+`;
+
+export interface CreateContentFromWebsiteResponse {
+	createContent: {
+		content: { id: string; name: string; url: string | null; contentType: string };
+		alreadyExisted: boolean;
+	};
+}
+
 // Read-only: runs the same fetch and parse as the create, and writes nothing. Shown in the add dialog
 // before Save. Never cached for long: `useWebPagePreview` sets its staleTime.
 export const PREVIEW_WEB_PAGE = gql`

@@ -14,6 +14,14 @@ const mocks = vi.hoisted(() => ({
 		isError: false,
 		error: null as unknown,
 	},
+	website: {
+		mutate: vi.fn(),
+		reset: vi.fn(),
+		isPending: false,
+		isSuccess: false,
+		isError: false,
+		error: null as unknown,
+	},
 	preview: { data: null as unknown, isPending: false, isError: false },
 	// The popover passes its debounced url getter here, so a test can read what the query would fetch.
 	previewUrl: { get: (): string | null => null },
@@ -31,6 +39,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('#lib/queries/content/useCreateWebPage.js', () => ({ useCreateWebPage: () => mocks.webPage }));
+vi.mock('#lib/queries/content/useCreateWebsite.js', () => ({ useCreateWebsite: () => mocks.website }));
 vi.mock('#lib/queries/content/useWebPagePreview.js', () => ({
 	useWebPagePreview: (getUrl: () => string | null) => {
 		mocks.previewUrl.get = getUrl;
@@ -110,6 +119,9 @@ beforeEach(() => {
 	mocks.webPage.isPending = false;
 	mocks.webPage.isSuccess = false;
 	mocks.webPage.isError = false;
+	mocks.website.isPending = false;
+	mocks.website.isSuccess = false;
+	mocks.website.isError = false;
 });
 
 // Pay the component's first-render cost before any test, not inside the first
@@ -214,5 +226,43 @@ describe('AddContentPopover: webpage preview debounce', () => {
 		await openWith('John 3:16');
 		await settle();
 		expect(mocks.previewUrl.get()).toBeNull();
+	});
+});
+
+describe('AddContentPopover: website add and preview', () => {
+	it('a root domain URL detects Website, previews the root without roles, and submits to useCreateWebsite', async () => {
+		mocks.preview.data = okPreview({ finalUrl: 'https://example.org/', domain: 'example.org', title: 'Example' });
+		await openWith('https://example.org');
+		await settle();
+		expect(mocks.previewUrl.get()).toBe('https://example.org/');
+		expect(pickerButton()).toBeNull();
+		await fireEvent.click(submit());
+		expect(mocks.website.mutate).toHaveBeenCalledWith('https://example.org');
+		expect(mocks.webPage.mutate).not.toHaveBeenCalled();
+	});
+
+	it('overriding a subpage URL to Website previews the site root and submits via useCreateWebsite', async () => {
+		await openWith(ARXIV);
+		await fireEvent.change(screen.getByLabelText(/change type/i), { target: { value: 'WEBSITE' } });
+		await tick();
+		await settle();
+		expect(mocks.previewUrl.get()).toBe('https://arxiv.org/');
+		expect(pickerButton()).toBeNull();
+		await fireEvent.click(submit());
+		expect(mocks.website.mutate).toHaveBeenCalledWith(ARXIV);
+		expect(mocks.webPage.mutate).not.toHaveBeenCalled();
+	});
+
+	it('already saved website disables Add with Already saved label', async () => {
+		mocks.preview.data = okPreview({
+			finalUrl: 'https://example.org/',
+			domain: 'example.org',
+			alreadyExistsContentId: '12',
+		});
+		await openWith('https://example.org');
+		await settle();
+		expect(document.querySelector('a[href="/content-library?open=12"]')).toHaveTextContent('open it');
+		expect(submit()).toHaveTextContent('Already saved');
+		expect(submit()).toBeDisabled();
 	});
 });

@@ -31,6 +31,7 @@ preloadLazy(
 	() => import('#lib/queries/content/useAddBook.js'),
 	() => import('#lib/queries/content/useAddPassage.js'),
 	() => import('#lib/queries/content/useCreateWebPage.js'),
+	() => import('#lib/queries/content/useCreateWebsite.js'),
 );
 
 const CASES = [
@@ -59,6 +60,11 @@ const CASES = [
 		load: () => import('#lib/queries/content/useCreateWebPage.js').then((m) => m.useCreateWebPage),
 		data: { createContentFromWebPage: { alreadyExisted: false, content: { id: '9', name: 'w' } } },
 	},
+	{
+		name: 'useCreateWebsite',
+		load: () => import('#lib/queries/content/useCreateWebsite.js').then((m) => m.useCreateWebsite),
+		data: { createContent: { alreadyExisted: false, content: { id: '9', name: 's' } } },
+	},
 ] as const;
 
 describe.each(CASES)('$name quiet option', ({ load, data }) => {
@@ -73,9 +79,7 @@ describe.each(CASES)('$name quiet option', ({ load, data }) => {
 		hook();
 		capturedMutationOptions.onSuccess(data);
 		capturedMutationOptions.onError(new Error('boom'));
-		expect(
-			mockToast.success.mock.calls.length + mockToast.warning.mock.calls.length,
-		).toBeGreaterThan(0);
+		expect(mockToast.success.mock.calls.length + mockToast.warning.mock.calls.length).toBeGreaterThan(0);
 		expect(mockToast.error).toHaveBeenCalled();
 	});
 
