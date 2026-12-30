@@ -73,13 +73,14 @@ describe('useCreateWebsite hook', () => {
 		expect(mockToastSuccess).toHaveBeenCalledWith('Already saved: Example', expect.any(Object));
 	});
 
-	it('refetches content lists on success', async () => {
+	it('refetches content and metrics lists on success', async () => {
 		const { queryKeys } = await import('#lib/queries/keys.js');
 		capturedMutationOptions.onSuccess({
 			createContent: { content: { id: '1', name: 'Example' }, alreadyExisted: false },
 		});
-		expect(mockInvalidateQueries).toHaveBeenCalledTimes(1);
+		expect(mockInvalidateQueries).toHaveBeenCalledTimes(2);
 		expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.content.lists() });
+		expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.metrics.lists() });
 	});
 
 	it('network errors say the server could not be reached', () => {
