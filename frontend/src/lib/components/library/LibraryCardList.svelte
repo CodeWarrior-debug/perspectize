@@ -57,7 +57,7 @@
 		// BOOK rows carry Open Library data in `book` (or `response`); see bookFormatting.ts.
 		book?: unknown;
 		response?: unknown;
-		// WEB_PAGE rows carry their shaped metadata in `webPage` (site, published date, roles, og image).
+		// WEB_PAGE and WEBSITE rows carry their shaped metadata in `webPage`; a website has images and site name only.
 		webPage?: WebPageListMeta | null;
 		displayTitle?: string | null;
 		verseStartID?: number | null;

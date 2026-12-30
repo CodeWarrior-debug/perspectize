@@ -67,7 +67,7 @@
 		movie?: unknown;
 		// BOOK rows only: the shaped Open Library payload selected by the Library list / GET_CONTENT_DETAILS.
 		book?: unknown;
-		// WEB_PAGE rows: the shaped list payload (site, published, roles, og image).
+		// WEB_PAGE and WEBSITE rows: the shaped list payload (site and images; pages add published and roles).
 		webPage?: WebPageListMeta | null;
 		// The WEBSITE a page is filed under; set by the details query (absent on list rows).
 		parentContent?: { id: string; name: string; url: string | null } | null;
