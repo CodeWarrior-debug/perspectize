@@ -83,7 +83,7 @@ func (p *Perspective) feelingMetricValue(key *FeelingKey) *float64 {
 		if f.Emoji != key.Emoji {
 			continue
 		}
-		if key.Label != nil && !strings.EqualFold(f.Label, *key.Label) {
+		if key.Label != nil && (f.Label == "" || !strings.EqualFold(f.Label, *key.Label)) {
 			continue
 		}
 		val := float64(f.Intensity)

@@ -25,13 +25,39 @@ func TestPerspectiveService_ListPerspectives_ScopeAndMetrics(t *testing.T) {
 		scope := domain.PerspectiveScopeMine
 
 		page, err := svc.ListPerspectives(ctx, domain.PerspectiveListParams{
-			ViewerID: nil,
-			Filter:   &domain.PerspectiveFilter{Scope: &scope},
+			ViewerID:          nil,
+			IncludeTotalCount: false,
+			Filter:            &domain.PerspectiveFilter{Scope: &scope},
 		})
 
 		require.NoError(t, err)
 		assert.Equal(t, 0, calls)
 		assert.Empty(t, page.Items)
+		assert.Nil(t, page.TotalCount)
+	})
+
+	t.Run("scope MINE without viewer and IncludeTotalCount returns zero and issues 0 repo calls", func(t *testing.T) {
+		calls := 0
+		repo := &mockPerspectiveRepository{
+			listFn: func(context.Context, domain.PerspectiveListParams) (*domain.PaginatedPerspectives, error) {
+				calls++
+				return &domain.PaginatedPerspectives{}, nil
+			},
+		}
+		svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{})
+		scope := domain.PerspectiveScopeMine
+
+		page, err := svc.ListPerspectives(ctx, domain.PerspectiveListParams{
+			ViewerID:          nil,
+			IncludeTotalCount: true,
+			Filter:            &domain.PerspectiveFilter{Scope: &scope},
+		})
+
+		require.NoError(t, err)
+		assert.Equal(t, 0, calls)
+		assert.Empty(t, page.Items)
+		require.NotNil(t, page.TotalCount)
+		assert.Equal(t, 0, *page.TotalCount)
 	})
 
 	t.Run("scope MINE with viewer clears client userID without mutating caller filter", func(t *testing.T) {

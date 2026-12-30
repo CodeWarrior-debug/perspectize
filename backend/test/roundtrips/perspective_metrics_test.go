@@ -76,6 +76,7 @@ const contentMetricsQuery = `query ContentMetrics(
 const perspectivesMetricsQuery = `query PerspectivesMetrics(
   $first: Int
   $after: String
+  $includeTotalCount: Boolean
   $filter: PerspectiveFilter
   $metricSort: PerspectiveMetricSortInput
   $metrics: [MetricRefInput!]!
@@ -83,9 +84,11 @@ const perspectivesMetricsQuery = `query PerspectivesMetrics(
   perspectives(
     first: $first
     after: $after
+    includeTotalCount: $includeTotalCount
     filter: $filter
     metricSort: $metricSort
   ) {
+    totalCount
     pageInfo {
       hasNextPage
       hasPreviousPage
@@ -151,8 +154,9 @@ type contentMetricsPagePayload struct {
 }
 
 type perspectivesMetricsPagePayload struct {
-	PageInfo pageInfoPayload `json:"pageInfo"`
-	Items    []struct {
+	TotalCount *int            `json:"totalCount"`
+	PageInfo   pageInfoPayload `json:"pageInfo"`
+	Items      []struct {
 		ID      string `json:"id"`
 		UserID  string `json:"userID"`
 		Privacy string `json:"privacy"`
@@ -572,6 +576,22 @@ func TestContentMetricsScopeMine(t *testing.T) {
 	anonPage := decode[contentMetricsPagePayload](t, anonData, "contentMetrics")
 	require.Equal(t, "MINE", anonPage.Scope)
 	require.Empty(t, anonPage.Items)
+	require.Nil(t, anonPage.TotalCount)
+
+	// Anonymous scope: MINE with includeTotalCount returns totalCount == 0 in 0 round trips.
+	anonCountVars := map[string]any{
+		"columns":           []map[string]any{metricCol("QUALITY", "AVG")},
+		"filter":            map[string]any{"search": tag},
+		"minContributors":   1,
+		"scope":             "MINE",
+		"includeTotalCount": true,
+	}
+	anonCountData := h.roundTrips(0, "", contentMetricsQuery, anonCountVars)
+	anonCountPage := decode[contentMetricsPagePayload](t, anonCountData, "contentMetrics")
+	require.Equal(t, "MINE", anonCountPage.Scope)
+	require.Empty(t, anonCountPage.Items)
+	require.NotNil(t, anonCountPage.TotalCount)
+	require.Equal(t, 0, *anonCountPage.TotalCount)
 }
 
 func TestContentMetricsSortByStddevAndAddedByAcrossCursor(t *testing.T) {
@@ -779,6 +799,36 @@ func TestContentMetricsBadCustomFieldAndDuplicateFeeling(t *testing.T) {
 	// Duplicate emoji in tok3 counts once and takes MAX (9000).
 	require.Equal(t, 1, row.Cells[1].N)
 	requireFloatPtr(t, row.Cells[1].Value, 9000)
+
+	t.Run("subnormal custom field number rounds safely", func(t *testing.T) {
+		subTag := fmt.Sprintf("cfsub-%d", time.Now().UnixNano())
+		subCID := h.content(u1, subTag)
+		createPerspectiveWith(h, tok1, map[string]any{
+			"contentID":    subCID,
+			"customFields": map[string]any{"clarity": 7000},
+		})
+		pSubnormal := createPerspectiveWith(h, tok2, map[string]any{
+			"contentID":    subCID,
+			"customFields": map[string]any{"clarity": 1000},
+		})
+		subID, err := strconv.Atoi(pSubnormal.ID)
+		require.NoError(t, err)
+		require.NoError(t, h.db.Exec(
+			`UPDATE perspectives SET custom_fields = '{"clarity": 1e-1000}'::jsonb WHERE id = ?`,
+			subID,
+		).Error)
+
+		subData := h.roundTrips(1, tok1, contentMetricsQuery, map[string]any{
+			"columns": []map[string]any{metricCol("CLARITY", "AVG")},
+			"filter":  map[string]any{"search": subTag},
+		})
+		subPage := decode[contentMetricsPagePayload](t, subData, "contentMetrics")
+		require.Len(t, subPage.Items, 1)
+		subRow := subPage.Items[0]
+		require.Equal(t, 2, subRow.Contributors)
+		require.Equal(t, 2, subRow.Cells[0].N)
+		requireFloatPtr(t, subRow.Cells[0].Value, 3500)
+	})
 }
 
 func TestContentMetricsColumnRangesOneSidedAndCount(t *testing.T) {
@@ -926,6 +976,17 @@ func TestPerspectivesMetricSortScopeAndMetricValues(t *testing.T) {
 	})
 	anonPage := decode[perspectivesMetricsPagePayload](t, anonData, "perspectives")
 	require.Empty(t, anonPage.Items)
+	require.Nil(t, anonPage.TotalCount)
+
+	anonCountData := h.roundTrips(0, "", perspectivesMetricsQuery, map[string]any{
+		"includeTotalCount": true,
+		"filter":            map[string]any{"scope": "MINE", "search": tag},
+		"metrics":           metrics,
+	})
+	anonCountPage := decode[perspectivesMetricsPagePayload](t, anonCountData, "perspectives")
+	require.Empty(t, anonCountPage.Items)
+	require.NotNil(t, anonCountPage.TotalCount)
+	require.Equal(t, 0, *anonCountPage.TotalCount)
 
 	// 2. scope: MINE with contentTypes, one-sided min metricRange, search, metricSort DESC across cursor.
 	mineVars := map[string]any{

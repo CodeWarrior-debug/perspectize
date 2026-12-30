@@ -114,7 +114,7 @@ func TestPerspectiveMetricsSQL_EveryMetricAndAggregator(t *testing.T) {
 				case domain.MetricKindOptional:
 					assert.Contains(t, expr.SQL, "jsonb_typeof(v.custom_fields -> '"+def.CustomFieldKey+"') = 'number'")
 					assert.Contains(t, expr.SQL, "(v.custom_fields ->> '"+def.CustomFieldKey+"')::numeric BETWEEN 0 AND 10000")
-					assert.Contains(t, expr.SQL, "(v.custom_fields ->> '"+def.CustomFieldKey+"')::float8")
+					assert.Contains(t, expr.SQL, "ROUND((v.custom_fields ->> '"+def.CustomFieldKey+"')::numeric, 6)::float8")
 				case domain.MetricKindFeeling:
 					assert.Contains(t, expr.SQL, "CROSS JOIN LATERAL")
 					assert.Contains(t, expr.SQL, "f->>'emoji' = ?")
@@ -157,7 +157,7 @@ func TestPerspectiveMetricsSQL_EveryMetricAndAggregator(t *testing.T) {
 func TestPerspectiveMetricsSQL_FeelingDeduplicationAndMedianGate(t *testing.T) {
 	db, _ := newMockDB(t)
 	lblUpper := "Joy"
-	lblLower := " joy "
+	lblLower := "joy"
 	params := domain.ContentMetricsParams{
 		Columns: []domain.MetricColumn{
 			{Ref: domain.MetricRef{Metric: domain.PerspectiveMetricFeeling, Feeling: &domain.FeelingKey{Emoji: "😊", Label: &lblUpper}}, Aggregator: domain.MetricAggregatorAvg},
@@ -180,6 +180,29 @@ func TestPerspectiveMetricsSQL_FeelingDeduplicationAndMedianGate(t *testing.T) {
 	assert.Contains(t, expr.SQL, "f0 AS (")
 	assert.NotContains(t, expr.SQL, "f1 AS (")
 	assert.NotContains(t, expr.SQL, "percentile_cont", "median_v must be omitted when MEDIAN is not requested")
+}
+
+func TestPerspectiveMetricsSQL_FeelingDistinctLabelsNotMerged(t *testing.T) {
+	db, _ := newMockDB(t)
+	params := domain.ContentMetricsParams{
+		Columns: []domain.MetricColumn{
+			{Ref: domain.MetricRef{Metric: domain.PerspectiveMetricFeeling, Feeling: &domain.FeelingKey{Emoji: "😊", Label: nil}}, Aggregator: domain.MetricAggregatorAvg},
+			{Ref: domain.MetricRef{Metric: domain.PerspectiveMetricFeeling, Feeling: &domain.FeelingKey{Emoji: "😊", Label: pmStr("")}}, Aggregator: domain.MetricAggregatorAvg},
+			{Ref: domain.MetricRef{Metric: domain.PerspectiveMetricFeeling, Feeling: &domain.FeelingKey{Emoji: "😊", Label: pmStr("Joy")}}, Aggregator: domain.MetricAggregatorAvg},
+			{Ref: domain.MetricRef{Metric: domain.PerspectiveMetricFeeling, Feeling: &domain.FeelingKey{Emoji: "😊", Label: pmStr(" joy ")}}, Aggregator: domain.MetricAggregatorAvg},
+		},
+	}
+
+	plan, err := buildContentMetricsPlan(params)
+	require.NoError(t, err)
+	assert.Len(t, plan.feelings, 4, "nil, empty, exact, and whitespace-padded labels must stay distinct CTEs")
+
+	expr, err := buildContentMetricsInnerQuery(db, params, plan)
+	require.NoError(t, err)
+	assert.Contains(t, expr.SQL, "f0 AS (")
+	assert.Contains(t, expr.SQL, "f1 AS (")
+	assert.Contains(t, expr.SQL, "f2 AS (")
+	assert.Contains(t, expr.SQL, "f3 AS (")
 }
 
 func TestPerspectiveMetricsSQL_SortRulesAndOneSidedRanges(t *testing.T) {

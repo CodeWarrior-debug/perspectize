@@ -41,8 +41,9 @@ func optionalMetricCFKey(m domain.PerspectiveMetric) (string, bool) {
 
 // cfNumExpr reads a numeric optional metric from alias.custom_fields -> key.
 // The nested CASE guarantees jsonb_typeof(...) = 'number' is evaluated before
-// casting to ::numeric, and the 0..10000 bounds check guards ::float8 against
-// out-of-range JSON numbers.
+// casting to ::numeric, and the 0..10000 bounds check plus ROUND(..., 6) keeps
+// the subsequent ::float8 conversion safe against both overflow (e.g. 1e500)
+// and subnormal underflow (e.g. 1e-1000).
 func cfNumExpr(alias, key string) string {
 	if _, ok := allowedCustomFieldKeys[key]; !ok {
 		panic(fmt.Sprintf("cfNumExpr: key %q is not in domain.MetricRegistry", key))
@@ -50,7 +51,7 @@ func cfNumExpr(alias, key string) string {
 	return fmt.Sprintf(
 		"(CASE WHEN jsonb_typeof(%s.custom_fields -> '%s') = 'number' THEN "+
 			"CASE WHEN (%s.custom_fields ->> '%s')::numeric BETWEEN 0 AND 10000 "+
-			"THEN (%s.custom_fields ->> '%s')::float8 END END)",
+			"THEN ROUND((%s.custom_fields ->> '%s')::numeric, 6)::float8 END END)",
 		alias, key, alias, key, alias, key,
 	)
 }

@@ -387,7 +387,15 @@ func (s *PerspectiveService) ListPerspectives(ctx context.Context, params domain
 		switch *params.Filter.Scope {
 		case domain.PerspectiveScopeMine:
 			if params.ViewerID == nil {
-				return &domain.PaginatedPerspectives{Items: []*domain.Perspective{}}, nil
+				var total *int
+				if params.IncludeTotalCount {
+					zero := 0
+					total = &zero
+				}
+				return &domain.PaginatedPerspectives{
+					Items:      []*domain.Perspective{},
+					TotalCount: total,
+				}, nil
 			}
 			f := *params.Filter
 			f.UserID = nil

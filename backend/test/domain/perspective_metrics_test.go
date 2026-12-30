@@ -88,16 +88,20 @@ func TestFeelingKey_NormalizedKey(t *testing.T) {
 	kNil := domain.FeelingKey{Emoji: "🔥", Label: nil}
 	kEmpty := domain.FeelingKey{Emoji: "🔥", Label: pmStr("")}
 	kSpaces := domain.FeelingKey{Emoji: "🔥", Label: pmStr("   ")}
-	assert.Equal(t, "🔥\x00", kNil.NormalizedKey())
-	assert.Equal(t, kNil.NormalizedKey(), kEmpty.NormalizedKey())
-	assert.Equal(t, kNil.NormalizedKey(), kSpaces.NormalizedKey())
+	assert.Equal(t, "🔥\x00*", kNil.NormalizedKey())
+	assert.Equal(t, "🔥\x00=", kEmpty.NormalizedKey())
+	assert.NotEqual(t, kNil.NormalizedKey(), kEmpty.NormalizedKey())
+	assert.NotEqual(t, kNil.NormalizedKey(), kSpaces.NormalizedKey())
+	assert.NotEqual(t, kEmpty.NormalizedKey(), kSpaces.NormalizedKey())
 
-	kUpper := domain.FeelingKey{Emoji: "🔥", Label: pmStr("  Excited ")}
-	kLower := domain.FeelingKey{Emoji: "🔥", Label: pmStr("excited")}
-	assert.Equal(t, "🔥\x00excited", kUpper.NormalizedKey())
+	kUpper := domain.FeelingKey{Emoji: "🔥", Label: pmStr("Joy")}
+	kLower := domain.FeelingKey{Emoji: "🔥", Label: pmStr("joy")}
+	kSpaced := domain.FeelingKey{Emoji: "🔥", Label: pmStr(" joy ")}
+	assert.Equal(t, "🔥\x00=joy", kUpper.NormalizedKey())
 	assert.Equal(t, kUpper.NormalizedKey(), kLower.NormalizedKey())
+	assert.NotEqual(t, kUpper.NormalizedKey(), kSpaced.NormalizedKey())
 
-	kOtherEmoji := domain.FeelingKey{Emoji: "🥰", Label: pmStr("excited")}
+	kOtherEmoji := domain.FeelingKey{Emoji: "🥰", Label: pmStr("joy")}
 	assert.NotEqual(t, kLower.NormalizedKey(), kOtherEmoji.NormalizedKey())
 }
 
@@ -264,7 +268,7 @@ func TestContentMetricsParams_Validate(t *testing.T) {
 		params := domain.ContentMetricsParams{
 			Columns: []domain.MetricColumn{
 				feelingCol("🔥", pmStr("Hype")),
-				feelingCol("🔥", pmStr("  hype ")), // duplicate after normalization
+				feelingCol("🔥", pmStr("hype")), // duplicate after case-folding normalization
 				feelingCol("🥰", nil),
 			},
 			ColumnRanges: []domain.MetricColumnRange{
@@ -335,6 +339,7 @@ func TestPerspective_ValueOf(t *testing.T) {
 			{Emoji: "🔥", Label: "excited", Intensity: 8200},
 			{Emoji: "🔥", Label: "Calm", Intensity: 9500},
 			{Emoji: "🥰", Label: "Warm", Intensity: 6000},
+			{Emoji: "✨", Label: "", Intensity: 5500},
 		},
 	}
 
@@ -384,6 +389,18 @@ func TestPerspective_ValueOf(t *testing.T) {
 	})
 	require.NotNil(t, fireExcited)
 	assert.Equal(t, 8200.0, *fireExcited)
+
+	// Feeling: unlabeled feeling matches wildcard nil label, not explicit empty string
+	sparkleWildcard := p.ValueOf(domain.MetricRef{
+		Metric:  domain.PerspectiveMetricFeeling,
+		Feeling: &domain.FeelingKey{Emoji: "✨", Label: nil},
+	})
+	require.NotNil(t, sparkleWildcard)
+	assert.Equal(t, 5500.0, *sparkleWildcard)
+	assert.Nil(t, p.ValueOf(domain.MetricRef{
+		Metric:  domain.PerspectiveMetricFeeling,
+		Feeling: &domain.FeelingKey{Emoji: "✨", Label: pmStr("")},
+	}))
 
 	// Feeling: missing match returns nil
 	assert.Nil(t, p.ValueOf(domain.MetricRef{

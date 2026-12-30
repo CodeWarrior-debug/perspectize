@@ -83,13 +83,36 @@ func TestPerspectiveMetricsService_ScopeMine(t *testing.T) {
 			Columns: []domain.MetricColumn{
 				{Ref: domain.MetricRef{Metric: domain.PerspectiveMetricQuality}, Aggregator: domain.MetricAggregatorAvg},
 			},
-			Scope:    domain.ContentMetricsScopeMine,
-			ViewerID: nil,
+			Scope:             domain.ContentMetricsScopeMine,
+			ViewerID:          nil,
+			IncludeTotalCount: false,
 		})
 
 		require.NoError(t, err)
 		assert.Equal(t, 0, repo.calls)
 		assert.Empty(t, page.Items)
+		assert.Nil(t, page.TotalCount)
+		assert.Equal(t, domain.ContentMetricsScopeMine, page.Scope)
+	})
+
+	t.Run("anonymous MINE with IncludeTotalCount returns zero without calling repo", func(t *testing.T) {
+		repo := &mockPerspectiveMetricsRepo{}
+		svc := services.NewPerspectiveMetricsService(repo)
+
+		page, err := svc.ContentMetrics(context.Background(), domain.ContentMetricsParams{
+			Columns: []domain.MetricColumn{
+				{Ref: domain.MetricRef{Metric: domain.PerspectiveMetricQuality}, Aggregator: domain.MetricAggregatorAvg},
+			},
+			Scope:             domain.ContentMetricsScopeMine,
+			ViewerID:          nil,
+			IncludeTotalCount: true,
+		})
+
+		require.NoError(t, err)
+		assert.Equal(t, 0, repo.calls)
+		assert.Empty(t, page.Items)
+		require.NotNil(t, page.TotalCount)
+		assert.Equal(t, 0, *page.TotalCount)
 		assert.Equal(t, domain.ContentMetricsScopeMine, page.Scope)
 	})
 

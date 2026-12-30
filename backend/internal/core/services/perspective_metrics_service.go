@@ -38,9 +38,15 @@ func (s *PerspectiveMetricsService) ContentMetrics(ctx context.Context, params d
 	params.LowSampleBelow = domain.LowSampleThreshold
 
 	if params.Scope == domain.ContentMetricsScopeMine && params.ViewerID == nil {
+		var total *int
+		if params.IncludeTotalCount {
+			zero := 0
+			total = &zero
+		}
 		return &domain.ContentMetricsPage{
-			Items: []*domain.ContentMetricsRow{},
-			Scope: params.Scope,
+			Items:      []*domain.ContentMetricsRow{},
+			TotalCount: total,
+			Scope:      params.Scope,
 		}, nil
 	}
 

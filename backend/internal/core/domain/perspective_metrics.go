@@ -151,13 +151,14 @@ type FeelingKey struct {
 }
 
 // NormalizedKey returns a canonical key for deduplicating feeling metrics
-// across columns, ranges, and sorts (emoji + NUL + lowercased trimmed label).
+// across columns, ranges, and sorts. It distinguishes an omitted wildcard label
+// from an explicit label and preserves whitespace to match SQL's lower(label)
+// equality semantics.
 func (k FeelingKey) NormalizedKey() string {
-	label := ""
-	if k.Label != nil {
-		label = strings.ToLower(strings.TrimSpace(*k.Label))
+	if k.Label == nil {
+		return k.Emoji + "\x00*"
 	}
-	return k.Emoji + "\x00" + label
+	return k.Emoji + "\x00=" + strings.ToLower(*k.Label)
 }
 
 // MetricRef selects one metric, plus a FeelingKey when Metric is FEELING.
