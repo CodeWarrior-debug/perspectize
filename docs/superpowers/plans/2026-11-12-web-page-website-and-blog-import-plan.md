@@ -10,6 +10,8 @@
 
 **Spec:** [2026-11-12-web-page-website-and-blog-import-design.md](../specs/2026-11-12-web-page-website-and-blog-import-design.md). Builds on the [webpage design](../specs/2026-11-11-web-page-content-type-design.md) and [plan](2026-11-11-web-page-content-type-plan.md): **PR 1 of that plan (its Tasks 1–8) must be merged first.** Names used below (`WebPageMeta`, `FetchStatus`, `webpage.Canonicalize`, `ContentService.CreateFromWebPage`) come from it; this plan changes the `CreateFromWebPage` signature as stated in Task 4.
 
+**Follow-up (planned, not implemented here):** Standardized IAB Content Taxonomy 3.2 classification, long-term persistence, and default `WEBSITE`/`WEB_PAGE` Library columns are scoped in [intent](../../../project-management/intents/web-iab-content-taxonomy.md) and [2026-12-30-web-iab-content-taxonomy-design.md](../specs/2026-12-30-web-iab-content-taxonomy-design.md).
+
 ## Global Constraints
 
 - No chained bash commands; one command per Bash call (repo hard rule).
