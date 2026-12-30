@@ -22,6 +22,7 @@
 
 	const navLinks = [
 		{ href: LIBRARY_PATH, label: 'Library' },
+		{ href: '/perspectives', label: 'Perspectives' },
 		{ href: '/discover', label: 'Discover' },
 		{ href: '/compare', label: 'Compare' },
 		{ href: '/plan', label: 'Plan' },

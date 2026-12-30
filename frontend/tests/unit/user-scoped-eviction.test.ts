@@ -71,8 +71,14 @@ const SCOPE: Record<string, Scope> = {
 	'perspectives.listByUser': 'scoped',
 	'perspectives.byContentLists': 'scoped',
 	'perspectives.listByContent': 'scoped',
+	'perspectives.byQueryLists': 'scoped',
+	'perspectives.listByQuery': 'scoped',
 	'perspectives.details': 'scoped',
 	'perspectives.detail': 'scoped',
+
+	'metrics.all': 'scoped',
+	'metrics.lists': 'scoped',
+	'metrics.list': 'scoped',
 
 	'userTodos.all': 'scoped',
 	'userTodos.lists': 'scoped',
@@ -140,6 +146,8 @@ describe('evictAllExceptViewerIndependentQueries on a real QueryClient', () => {
 			...SAMPLES.filter(([p]) => SCOPE[p] !== 'shared').map(([, k]) => k),
 			queryKeys.me.current('clerk_user_a'),
 			queryKeys.perspectives.listByUser(7),
+			queryKeys.perspectives.listByQuery({ first: 25, viewerId: 'anonymous' }),
+			queryKeys.metrics.list({ columns: [{ metric: { metric: 'QUALITY' }, aggregator: 'AVG' }], viewerId: 'anonymous' }),
 			queryKeys.content.list({ fields: '', sortBy: 'UPDATED_AT', first: 50 }),
 			queryKeys.userTodos.list({ fields: 'PlanCol_priority', first: 100, filter: { userId: 7 } }),
 			queryKeys.userTodos.lookup({ first: 50, filter: { userId: 7, contentId: 3 } }),

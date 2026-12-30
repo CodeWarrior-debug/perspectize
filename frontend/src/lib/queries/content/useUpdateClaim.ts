@@ -22,6 +22,7 @@ export function useUpdateClaim() {
 			// Aggregates and perspective caches are unaffected by claim text or dates.
 			queryClient.invalidateQueries({ queryKey: queryKeys.content.lists() });
 			queryClient.invalidateQueries({ queryKey: queryKeys.content.row(id) });
+			queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 		},
 		onError: (err: Error) => {
 			const message = err.message.toLowerCase();
