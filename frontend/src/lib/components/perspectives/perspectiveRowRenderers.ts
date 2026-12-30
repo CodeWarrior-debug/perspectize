@@ -14,23 +14,24 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
  */
 export function stripHtmlToText(html: string | null | undefined): string {
 	if (!html) return '';
-	let text = html
-		.replace(/<\s*br\s*\/?>/gi, ' ')
-		.replace(/<\/(?:p|div|li|h[1-6]|blockquote|tr|td|th)>/gi, ' ');
+	let text = html.replace(/<\s*br\s*\/?>/gi, ' ').replace(/<\/(?:p|div|li|h[1-6]|blockquote|tr|td|th)>/gi, ' ');
 	let prev: string;
 	do {
 		prev = text;
 		text = text.replace(/<[^>]*>/g, '');
 	} while (text !== prev);
-	return text
-		.replace(/&nbsp;/gi, ' ')
-		.replace(/&amp;/gi, '&')
-		.replace(/&lt;/gi, '<')
-		.replace(/&gt;/gi, '>')
-		.replace(/&quot;/gi, '"')
-		.replace(/&#39;/gi, "'")
-		.replace(/\s+/g, ' ')
-		.trim();
+	return (
+		text
+			.replace(/&nbsp;/gi, ' ')
+			.replace(/&lt;/gi, '<')
+			.replace(/&gt;/gi, '>')
+			.replace(/&quot;/gi, '"')
+			.replace(/&#39;/gi, "'")
+			// Last, so an escaped entity such as "&amp;lt;" is decoded only once.
+			.replace(/&amp;/gi, '&')
+			.replace(/\s+/g, ' ')
+			.trim()
+	);
 }
 
 /** Extracts display title, type label, and creator/type subline for a perspective's content ref. */
@@ -214,7 +215,8 @@ export function createReviewCellRenderer() {
 			return wrap;
 		}
 		const excerpt = document.createElement('p');
-		excerpt.className = 'font-serif font-slot-cell text-xs leading-[1.4] text-foreground line-clamp-2 whitespace-normal';
+		excerpt.className =
+			'font-serif font-slot-cell text-xs leading-[1.4] text-foreground line-clamp-2 whitespace-normal';
 		excerpt.textContent = text;
 		wrap.appendChild(excerpt);
 		return wrap;

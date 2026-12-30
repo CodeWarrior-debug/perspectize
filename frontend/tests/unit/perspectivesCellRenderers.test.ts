@@ -13,15 +13,8 @@ import {
 	getRowMetricValue,
 	stripHtmlToText,
 } from '#lib/components/perspectives/perspectiveRowRenderers.js';
-import type {
-	ContentMetricsRow,
-	MetricCell,
-	PerspectivesPageRow,
-} from '#lib/queries/metrics/index.js';
-import {
-	DEFAULT_PERSPECTIVES_URL_STATE,
-	type PerspectivesUrlState,
-} from '#lib/utils/perspectivesMetrics/urlState.js';
+import type { ContentMetricsRow, MetricCell, PerspectivesPageRow } from '#lib/queries/metrics/index.js';
+import { DEFAULT_PERSPECTIVES_URL_STATE, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
 
 function makeRect(): DOMRect {
 	return {
@@ -357,11 +350,7 @@ describe('buildContentMetricsArgs & buildContentFilterChips', () => {
 		expect(ratedOnly.first).toBe(25);
 		expect(ratedOnly.after).toBe('c1');
 
-		const withUnrated = buildContentMetricsArgs(
-			{ ...baseState, unrated: true },
-			{ after: null, before: 'c0' },
-			25,
-		);
+		const withUnrated = buildContentMetricsArgs({ ...baseState, unrated: true }, { after: null, before: 'c0' }, 25);
 		expect(withUnrated.minContributors).toBe(0);
 		expect(withUnrated.last).toBe(25);
 		expect(withUnrated.before).toBe('c0');
@@ -410,8 +399,14 @@ describe('perspectiveRowRenderers', () => {
 		expect(stripHtmlToText(null)).toBe('');
 		expect(stripHtmlToText(undefined)).toBe('');
 		expect(
-			stripHtmlToText('<p>First&nbsp;line<br/>Second &amp; &lt;third&gt; &quot;quoted&quot; &#39;ok&#39;</p><p>Next</p>'),
+			stripHtmlToText(
+				'<p>First&nbsp;line<br/>Second &amp; &lt;third&gt; &quot;quoted&quot; &#39;ok&#39;</p><p>Next</p>',
+			),
 		).toBe('First line Second & <third> "quoted" \'ok\' Next');
+	});
+
+	it('stripHtmlToText decodes each entity once, so escaped entities stay literal', () => {
+		expect(stripHtmlToText('<p>&amp;lt;b&amp;gt; &amp;amp;</p>')).toBe('&lt;b&gt; &amp;');
 	});
 
 	it('getRowMetricValue reads standard fields and optional metricValues by index', () => {
