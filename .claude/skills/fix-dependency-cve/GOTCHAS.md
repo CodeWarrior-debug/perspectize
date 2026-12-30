@@ -1,53 +1,32 @@
-# Dependency Security & Vulnerability Scanning
+# Dependency scanning: setup and gotchas
 
-How Perspectize scans dependencies for known vulnerabilities, how to remediate
-findings, and the non-obvious gotchas that make a "security updates" PR take
-longer than expected.
+Reference for the [fix-dependency-cve skill](SKILL.md), which holds the remediation steps.
 
 > Scope: dependency CVE scanning (Trivy + `pnpm audit` + `govulncheck`).
-> For secret management, auth layers, and rotation, see [SECURITY.md](SECURITY.md).
+> For secret management, auth layers, and rotation, see [SECURITY.md](../../../.docs/SECURITY.md).
 
 ## The scanner setup
 
 | Scanner | Scope | Where it runs |
 |---------|-------|---------------|
-| **Trivy** (`.github/workflows/trivy.yml`) | `backend/go.mod` + `frontend/pnpm-lock.yaml`, **production deps only** (dev deps suppressed) | CI gate on PRs touching lockfiles |
+| **Trivy** ([trivy.yml](../../../.github/workflows/trivy.yml)) | The whole repo (`scan-ref: .`): `backend/go.mod` and `frontend/pnpm-lock.yaml` (`extension/` has only dev deps). Dev deps suppressed | CI gate on PRs and pushes to `main` |
 | **`pnpm audit --prod`** | Frontend production dependency tree | Local, before pushing lockfile changes |
-| **`govulncheck`** | Go modules, **call-graph aware** (only reports vulns you actually reach) | Local, optional deeper check |
-| **Dependabot** | Opens PRs for outdated/vulnerable deps (`gomod`, `npm`, `github-actions`, `gradle`, `docker`) | Automated |
+| **`govulncheck`** | Go modules, **call-graph aware** (only reports vulns you actually reach) | Local, optional deeper check: `go -C backend run golang.org/x/vuln/cmd/govulncheck@latest ./...` |
+| **Dependabot** ([dependabot.yml](../../../.github/dependabot.yml)) | Opens PRs for outdated/vulnerable deps (`gomod` in `backend/`, `npm` in `frontend/`, `github-actions`, `docker`) | Automated |
 
 The Trivy workflow is the **CI gate**. It triggers only when
 `frontend/pnpm-lock.yaml`, `backend/go.sum`, or the workflow file itself
-changes, and fails the build on `HIGH,CRITICAL` findings.
+changes, and fails the build on `HIGH,CRITICAL` findings that have a released
+fix (`ignore-unfixed: true`). If `extension/` gains a production dependency,
+scan its lockfile too and add it to the workflow's `paths:`.
 
-## Remediation workflow
-
-When the security scan is red (or before opening a deps PR):
+To install Trivy locally, use the version in the workflow's `version:` input, so
+local results match CI:
 
 ```bash
-# 1. Frontend — see what Trivy will see (production tree, not just direct deps)
-pnpm --dir frontend audit --prod
-
-# 2. Backend — reproduce Trivy's Go findings locally with the real tool
-#    (install once: see below). govulncheck is call-graph aware and may report
-#    fewer; Trivy matches the dependency graph and is what CI uses.
-curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-  | sh -s -- -b /tmp/trivy-bin v0.71.0
-/tmp/trivy-bin/trivy fs . --severity HIGH,CRITICAL --exit-code 1 --format table
-
-# 3. Bump the offending package to its patched version
-#    Frontend: edit package.json, then:
-pnpm install --dir frontend
-#    Backend:
-cd backend && go get <module>@<patched-version> && go mod tidy
-
-# 4. Re-run the local scan until it reports 0 / 0, then verify nothing broke
-cd backend && go build ./... && go test ./...
-pnpm --dir frontend run test:run
+curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh -o /tmp/trivy-install.sh
+sh /tmp/trivy-install.sh -b /tmp/trivy-bin <version>
 ```
-
-Always run the local Trivy `--format table` scan before pushing — it's the
-exact gate CI uses and prints a readable findings table.
 
 ## Gotchas (learned the hard way)
 
@@ -59,37 +38,17 @@ severities"** regardless of the `severity:` input, and then evaluates
 finding fails the build even when there are **zero** HIGH/CRITICAL.
 
 **Fix:** gate on a `table`-format step (which *does* respect `severity:`), and
-make the SARIF step upload-only:
-
-```yaml
-# Gating step — respects severity filter, prints findings to the log
-- uses: aquasecurity/trivy-action@master
-  with:
-    scan-type: fs
-    scan-ref: .
-    severity: HIGH,CRITICAL
-    exit-code: 1
-    format: table
-
-# Upload-only — never fails the build; feeds the GitHub Security tab
-- uses: aquasecurity/trivy-action@master
-  if: always()
-  with:
-    scan-type: fs
-    scan-ref: .
-    severity: HIGH,CRITICAL
-    limit-severities-for-sarif: true   # keep the tab scoped too
-    exit-code: 0
-    format: sarif
-    output: trivy-results.sarif
-```
+make the SARIF step upload-only (`exit-code: 0`,
+`limit-severities-for-sarif: true`, `if: always()`).
+[trivy.yml](../../../.github/workflows/trivy.yml) does both; keep that split.
 
 ### 2. `format: sarif` hides findings from the GHA log
 
 SARIF output goes to a file (uploaded to the Security tab), so a failing run
 shows only `Process completed with exit code 1` with no detail. Always have the
 **gating** step use `format: table` so findings are visible inline in the run
-log. Don't debug Trivy failures from the log alone — reproduce locally.
+log. Don't debug Trivy failures from the log alone — reproduce locally
+([skill step 3](SKILL.md#3-reproduce-locally)).
 
 ### 3. `pnpm audit` ≠ what Trivy sees — use `--prod`
 
@@ -98,7 +57,7 @@ in through peer dependencies. Plain `pnpm audit` (all deps) can both over-report
 (dev-only noise) and miss the framing CI cares about. Use `pnpm audit --prod`.
 
 Real example: `svelte-clerk` peer-depends on `@sveltejs/kit`, which dragged in
-vulnerable `vite`, `devalue`, and `cookie`. None were direct dependencies —
+vulnerable `vite`, `devalue`, and `cookie`. None were direct production dependencies —
 they only surfaced under `--prod`, the same view Trivy uses.
 
 ### 4. Different scanners use different databases
@@ -134,14 +93,14 @@ changes. `^x` pins to the current major while still taking the security patch.
 ```yaml
 # frontend/pnpm-workspace.yaml
 overrides:
-  cookie: ^0.7.0          # good: patched, but won't jump to 1.x
+  cookie: ^0.7.2          # good: patched, but won't jump to 1.x
   picomatch: ^4.0.4
-  # avoid: cookie: ">=0.7.0"
+  # avoid: cookie: ">=0.7.2"
 ```
 
 When overriding a package only on a specific path, scope it:
-`'tinyglobby>picomatch': ^4.0.4`. (Note: an override version must actually
-exist — e.g. there is no `picomatch@2.3.2`; the v2 line tops out at `2.3.1`.)
+`'vitest>picomatch': ^4.0.5`. (An override version must actually exist: check
+with `npm view <pkg> versions --json`.)
 
 **Exception — pin exact when a specific version must be excluded.** Caret only
 bounds the *major* (or, below `1.0.0`, the *minor*) — it doesn't exclude a
@@ -191,11 +150,11 @@ within a rolling age window, as a supply-chain guard against just-published
 check — and it fires on transitive deps you never touched directly.
 
 **Where it's enforced:** Sevalla's frontend build enforces a 24h window. pnpm
-10.33 (local + CI) has **no** window by default, so `frontend/pnpm-workspace.yaml`
+10 (local + CI) has **no** window by default, so `frontend/pnpm-workspace.yaml`
 sets `minimumReleaseAge: 1440` (24h) to match. Before that line existed, a
 `pnpm install` that re-resolved the lockfile (e.g. after a `--theirs` merge
 resolution) could pick a release hours old, pass CI, and then fail only the
-Sevalla deploy (PR #463: `@opentelemetry/*@2.12.0`). On 10.33 the setting
+Sevalla deploy (PR #463: `@opentelemetry/*@2.12.0`). On pnpm 10 the setting
 applies when pnpm **resolves** versions (`install` after a lockfile change,
 `add`, `update`); `install --frozen-lockfile` does not re-check entries already
 in the lockfile, so CI can't catch a too-new entry that's already committed.
@@ -213,8 +172,8 @@ published within the minimumReleaseAge cutoff
 
 `prosemirror-transform@1.12.1` came in transitively via `@tiptap/*` (no
 direct pin) and got resolved to the newest release, which happened to be
-hours old. Same failure mode as `8939867` (`@sveltejs/kit` pinned to `~2.63.1`
-for this exact reason).
+hours old. Same failure mode as `8939867`, which held `@sveltejs/kit` back for
+this exact reason.
 
 **Fix:** first try re-resolving: restore the lockfile from `origin/main` and
 run `pnpm install` in `frontend/` (the workspace setting keeps new resolutions
@@ -229,45 +188,21 @@ now-aged release exists and there's a reason to move off the pinned version.
 
 `trivy fs .` from the repo root walks every checked-out worktree under `.claude/worktrees/` (gitignored, so CI never sees them). Those copies are often stale and report HIGH/CRITICAL findings that CI doesn't gate on. Checked 2026-10-23: the root scan reported findings for dozens of worktree copies, while the real `backend/go.mod` was clean.
 
-Scan the two gated files directly instead:
-
-```bash
-trivy fs backend/go.mod --severity HIGH,CRITICAL --scanners vuln
-trivy fs frontend/pnpm-lock.yaml --severity HIGH,CRITICAL --scanners vuln
-```
+Scan the lockfiles directly instead, as [skill step 3](SKILL.md#3-reproduce-locally) does.
 
 Also compare against `origin/main`, not your checkout. The root checkout can be on an older branch whose lockfile differs from `main` by hundreds of lines, and a finding there may already be fixed on `main`.
 
 ### 9. Every Dependabot PR red on "Trivy vulnerability scan" = a CVE already on `main`
 
-Trivy only runs on lockfile-touching PRs, so a CVE published after the last dependency PR stays invisible until Dependabot's next batch, then fails all of them at once even though every other check is green. Don't fix the PRs one by one: bump the package on `main` (a `chore(deps)` PR), then comment `@dependabot rebase` on each open PR. Example: `golang.org/x/net` v0.61.0 → v0.62.0 (CVE-2026-78661, 2026-11).
+The Trivy workflow is path-filtered to lockfile changes, so a CVE published after the last dependency PR stays invisible until Dependabot's next batch, then fails all of them at once even though every other check is green. Don't fix the PRs one by one: fix `main` once ([skill step 1](SKILL.md#1-work-out-which-case-this-is)). Example: `golang.org/x/net` v0.61.0 → v0.62.0 (CVE-2026-78661, 2026-11).
 
 Reading the failure through the GitHub MCP: `get_job_logs` with `return_content: true` needs `tail_lines` of about 400. A small tail returns only post-job cleanup. Look for the `Total: N (HIGH: …)` table in the first Trivy step (the `format: table` gate).
 
 ## Known unfixable findings
 
-Some advisories have no patched release yet. Document them rather than
-suppressing silently, and re-check when upstream ships a fix:
+Some advisories have no patched release yet. Document them here rather than
+suppressing silently, and re-check when upstream ships a fix. They do not fail
+the gating step (`ignore-unfixed: true`), but the SARIF step lacks that flag, so
+they can still show in the GitHub Security tab.
 
-- **`lodash ≤4.17.23`** (code injection via `_.template`) reached us only
-  through `workbox-build`, a build-time dev dependency of the PWA plugin that
-  has since been removed. If it reappears in the tree, the fix must come from
-  upstream `workbox-build`: there is no `lodash@4.18.0`.
-  Trivy suppresses dev deps, so this does not gate CI.
-
-## Quick reference
-
-```bash
-# Frontend production audit (matches Trivy's view)
-pnpm --dir frontend audit --prod
-
-# Local Trivy gate (exactly what CI runs)
-/tmp/trivy-bin/trivy fs . --severity HIGH,CRITICAL --exit-code 1 --format table
-
-# Backend deep check (call-graph aware)
-cd backend && go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-
-# Bump + tidy
-cd backend && go get <module>@<version> && go mod tidy
-pnpm install --dir frontend
-```
+None recorded.

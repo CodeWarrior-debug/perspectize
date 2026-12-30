@@ -14,7 +14,6 @@ Small interface, lots of work hidden behind it (Ousterhout). The frontend isn't 
 ## Docs
 
 - [Design Spec](docs/DESIGN_SPEC.md) — Figma design system, color tokens, typography, component specs
-- [Adding an AG Grid Column](../.claude/docs/ADDING_AG_GRID_COLUMN.md) — decision checklist for ContentLibrary columns
 - [AG Grid setup](docs/AG_GRID.md)
 - Figma: see [Figma Design Workflow](#figma-design-workflow) below
 - [Frontend deployment](../.docs/FRONTEND_DEPLOYMENT.md) — read before editing `static/_headers`, `static/_redirects`, stale-chunk recovery (`app.html`, `versionWatch.ts`, `kit.version`) or the web manifest (`static/manifest.webmanifest`), or when a deployed page fails to load a JS chunk
@@ -118,7 +117,7 @@ Tokens live in `src/app.css` under `@theme` (no external pipeline), consumed via
 
 Uses `ag-grid-svelte5` (bundles AG Grid v32.x). **Do NOT install `ag-grid-community` separately.** Import from `@ag-grid-community/*`, use `AgGridSvelte5Component`, style via `withParams()` on a base theme (Activity and Plan: `themeBalham`). Setup: [docs/AG_GRID.md](docs/AG_GRID.md).
 
-**Column visibility gotcha:** visibility is set in TWO places; update BOTH: `hide: true` in the colDef (`library/columns.ts`, initial default) and the `$effect` with `setColumnsVisible()` in `ContentLibrary.svelte` (responsive override, runs on gridReady, always wins). Tiers: xs (<445px), sm (445-639px), md (640-899px), lg (900px+); choose which show the new column. See [ADDING_AG_GRID_COLUMN.md](../.claude/docs/ADDING_AG_GRID_COLUMN.md) Decision 7.
+**Column visibility:** set it only through `views` on the column's `LIBRARY_COLUMNS` entry (`#lib/utils/libraryColumns/`): the tier each view first shows it at. Tiers: xs (<445px), sm (445-639px), md (640-899px), lg (900px+). `defaultColumnVisibility` derives the layout and `ContentLibrary.svelte` applies it, with a saved layout on top. See [add-grid-column](../.claude/skills/add-grid-column/REFERENCE.md#decision-8-visibility-the-column-picker) Decision 8.
 
 **Column metadata lives in one place:** `LIBRARY_COLUMNS` (`src/lib/utils/libraryColumns/index.ts`, one `LibraryColumn` per column in the `columns*.ts` files beside it) derives the column picker, sort picker, server/client sort maps, URL filter keys and filter-chip labels. Add a column as one `LibraryColumn` entry; never edit `DATA_COLUMNS`/`SORTABLE_COLUMNS`/`COL_TO_SORT`/`COL_TO_FILTER_KEY`/`COLUMN_LABELS` individually. Each column declares the GraphQL fields it reads beyond `LIBRARY_BASE` as its `data` fragment (`columnFragment`); the list query is built from the fragments of the columns in use (see "Field selection" under TanStack Query + GraphQL).
 
@@ -130,7 +129,7 @@ Uses `ag-grid-svelte5` (bundles AG Grid v32.x). **Do NOT install `ag-grid-commun
 
 **AG Grid paints row hover on `.ag-row-hover::before`**, above the row background and below cell content. So an opaque hover colour is safe and keeps hover identical on odd and even rows (an alpha hover composites differently over the zebra). The left hover bar is an `inset` box-shadow on that same `::before` (`app.css`).
 
-**Column minimum widths must fit the page container.** The Library page (`/content-library`) is capped at `max-w-screen-xl` (1280px), leaving a 1212px grid, and each default lg set's minimums must sum to at most that (`movieColumns.test.ts`). Every column's floor is `headerMinWidth` (`lib/utils/grid-header-width.ts`): the label measured from Geist's own glyph widths (`grid-header-metrics.ts`, regenerate with `scripts/gen-header-metrics.py`) plus padding, sort arrow and funnel read from the theme (`headerChrome`), so a heading never truncates or runs into its funnel. An explicit colDef `minWidth` only raises that floor (for cell content). Changing the header layout in `app.css` means changing `headerChrome` too, and the Activity label's uppercase and letter-spacing (`.activity-grid .ag-header-cell-text`) are mirrored in `LIBRARY_HEADER_TEXT_CASE` (a test checks they agree). The `?f.type=youtube` URL filter goes through the grid's filter model, so the mobile card list (grid unmounted) ignores it.
+**Column minimum widths must fit the page container.** The Library page (`/content-library`) is capped at `max-w-screen-xl` (1280px), leaving a 1212px grid, and each default lg set's minimums must sum to at most that (`library-columns.test.ts`). Every column's floor is `headerMinWidth` (`lib/utils/grid-header-width.ts`): the label measured from Geist's own glyph widths (`grid-header-metrics.ts`, regenerate with `scripts/gen-header-metrics.py`) plus padding, sort arrow and funnel read from the theme (`headerChrome`), so a heading never truncates or runs into its funnel. An explicit colDef `minWidth` only raises that floor (for cell content). Changing the header layout in `app.css` means changing `headerChrome` too, and the Activity label's uppercase and letter-spacing (`.activity-grid .ag-header-cell-text`) are mirrored in `LIBRARY_HEADER_TEXT_CASE` (a test checks they agree). The `?f.type=youtube` URL filter goes through the grid's filter model, so the mobile card list (grid unmounted) ignores it.
 
 ## Figma Design Workflow
 
@@ -149,7 +148,7 @@ Uses `ag-grid-svelte5` (bundles AG Grid v32.x). **Do NOT install `ag-grid-commun
 ESLint (`eslint.config.js`, architecture rules only) and dependency-cruiser (`.dependency-cruiser.cjs`) enforce: F1 components use `useX` hooks, not `createQuery`/`useQueryClient`; F2 components never call `graphqlRequest`/`graphqlClient`; F3 `isPending`, not `isLoading`; F4 no raw hex/rgb colours in UI; F5 `svelte-clerk` only in `src/lib/auth`; F6 query keys from `queryKeys`, never clear the cache; F7 no import cycles; F8 `lib` never imports `routes`, non-component `lib` never imports components.
 
 - **Known violations** are in `eslint-suppressions.json` and `.dependency-cruiser-known-violations.json`; **files over 500 lines** have a ceiling in `.size-ceilings.txt` (tests exempt). All three may only shrink. Never add to them or suppress a rule to get green; fix the code.
-- **Off-limits:** don't add lines to a file listed in `.size-ceilings.txt` (e.g. `ActivityTable.svelte`, `gridUrlState.ts`, `grid-config.ts`) or to a file with an entry in `eslint-suppressions.json`. Put new code in a new file beside it and import it.
+- **Off-limits:** don't add lines to a file listed in `.size-ceilings.txt` (e.g. `ContentLibrary.svelte`, `formatting.ts`) or to a file with an entry in `eslint-suppressions.json`. Put new code in a new file beside it and import it.
 - After fixing a baselined violation run `scripts/arch-check.sh --update` and commit the smaller baselines.
 
 ## Self-Verification (Chrome DevTools MCP)
@@ -170,11 +169,11 @@ ESLint (`eslint.config.js`, architecture rules only) and dependency-cruiser (`.d
 
 **Date formatting timezone:** `formatDate`/`formatDateCompact` use local time (`toLocaleDateString`). Test with midday UTC (`T12:00:00Z`), not midnight, or dates shift a day in US timezones.
 
-**AG Grid doesn't render in jsdom** (no lifecycle, Grid API or cells). Extract grid logic into pure functions in `#lib/utils/grid-config.ts` (sort mapping, pagination bounds, responsive tiers, comparators, column metadata) and renderers/formatters into `#lib/utils/formatting.ts`, and unit-test those. Test grid integration (filter UI, sort clicks, responsive `$effect`s) with Playwright E2E or Vitest Browser Mode. See [ADDING_AG_GRID_COLUMN.md](../.claude/docs/ADDING_AG_GRID_COLUMN.md) testing section.
+**AG Grid doesn't render in jsdom** (no lifecycle, Grid API or cells). Extract grid logic into pure functions in `#lib/utils/grid-config.ts` (pagination bounds, responsive tiers, comparators) or `#lib/utils/libraryColumns/` (column metadata, sort and filter rules) and renderers/formatters into `#lib/utils/formatting.ts`, and unit-test those. Test grid integration (filter UI, sort clicks, responsive `$effect`s) with Playwright E2E or Vitest Browser Mode. See [add-grid-column](../.claude/skills/add-grid-column/REFERENCE.md#testing) testing section.
 
 **Custom AG Grid filter/cell components (vanilla `IFilterComp` classes) _are_ jsdom-testable:** instantiate, call `init()` with a stub `filterChangedCallback`, assert on `getGui()`. Mount the GUI first (`document.body.replaceChildren(filter.getGui())`): `.click()` on a detached checkbox fires no `change` event (see `tests/unit/contentTypeFilter.test.ts`).
 
-**No Set Filter in AG Grid Community.** For a small fixed value set, use a custom checkbox filter like `ContentTypeFilter` (`#lib/utils/contentTypeFilter.ts`, `{ filterType: 'set', values }` model) plus `filterSet: true` on its `ColumnMeta` (ADDING_AG_GRID_COLUMN.md Decision 6).
+**No Set Filter in AG Grid Community.** For a small fixed value set, use a custom checkbox filter like `ContentTypeFilter` (`#lib/utils/contentTypeFilter.ts`, `{ filterType: 'set', values }` model) plus `kind: 'set'` in the column's `filter` rule (add-grid-column skill, Decision 6).
 
 **Tests that pass alone but fail in the full run hit a cold cost under load, not a logic bug.** Pay it in `beforeAll` with `tests/helpers/warmUp.ts`: `preloadLazy(() => import(...))` for a component's `{#await import()}` target and for real modules a test body imports, and `warmUpRender(Comp, props)` for a heavy first render. Never skip the test, add retries or raise a global timeout. Only a test whose heavy work repeats on every run gets its own timeout, with a comment saying why (e.g. `SettingsDialog.test.ts` theme section, 28 presets): `it(name, fn, 15000)`. Rules, red/green probe, finding them: [../.docs/CI_STABLE_TESTS.md](../.docs/CI_STABLE_TESTS.md).
 

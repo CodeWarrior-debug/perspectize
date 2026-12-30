@@ -69,7 +69,7 @@
 - **Content facts:** `domain/content_facts.go` and `postgres/content_facts.go` give sort and filter one SQL expression per fact.
 - **Perspective validation:** `domain.ValidatePerspective` serves create and update.
 - **Service options:** `NewContentService`, `NewImportService`, `NewPerspectiveService` take `With...` options.
-- **Content type descriptor:** `frontend/src/lib/contentTypes/descriptor.ts`; see `.claude/docs/ADDING_CONTENT_TYPE.md`.
+- **Content type descriptor:** `frontend/src/lib/contentTypes/descriptor.ts`; see `.claude/skills/add-content-type/SKILL.md`.
 - **Library column:** `frontend/src/lib/utils/libraryColumns/definition.ts`.
 
 ## Entry Points
