@@ -2,7 +2,7 @@
 
 **Temporary file.** It tracks the trial of [Worktrunk](https://worktrunk.dev) (`wt`), which would replace the numbered worktree slots with one worktree per task. Delete it when the trial ends either way: see [Ending the trial](#ending-the-trial).
 
-**Overall status:** config ready, trial not started. **Last updated:** 2026-12-29.
+**Overall status:** Mac setup complete, trial underway. **Last updated:** 2026-12-30.
 
 ## Worktrunk migration status table
 
@@ -10,12 +10,12 @@ Status values: `Done`, `Ready` (built, unproven in real use), `To do`, `Blocked`
 
 | Item | Today | With Worktrunk | Status | Done when |
 |---|---|---|---|---|
-| Project config | none | `.config/wt.toml` | Ready | Merged to `main` and approved on the Mac |
-| Mac setup | none | `wt`, user config, approvals | To do | [Setup](#setup-once-per-mac) finished |
+| Project config | none | `.config/wt.toml` | Done | Merged to `main` and approved on the Mac |
+| Mac setup | none | `wt`, user config, approvals | Done | [Setup](#setup-once-per-mac) finished |
 | Start a task | Pick a free slot, `checkout --no-track -b` | `wt new <type/name>` | Ready | 3 real PRs started this way |
 | Clean up before review ends | `release-slot.sh <n>` | `wt done <branch>` | Ready | 3 real PRs leave no local worktree or branch |
 | Return for review fixes | Re-attach the branch in a free slot | `wt switch <branch>` | Ready | 1 review fix round done |
-| Unpushed-work protection | Check inside `release-slot.sh` | `pre-remove` check plus `worktrunk-guard.sh` | Ready | Refusal seen once on the Mac |
+| Unpushed-work protection | Check inside `release-slot.sh` | `pre-remove` check plus `worktrunk-guard.sh` | Done | Refusal seen once on the Mac |
 | Env and local files | `new-worktree.sh` copies `.worktreeinclude` | `wt step copy-ignored`, same list | Ready | App runs in a `wt` worktree |
 | Frontend dependencies | Kept in each slot | `pnpm install --dir frontend` per worktree | To do | Install time measured; decide on copying `node_modules` |
 | Herdr | Not wired up | A Herdr plugin, or none | To do | Workspace opens and closes with the worktree, or dropped |
@@ -29,7 +29,7 @@ Status values: `Done`, `Ready` (built, unproven in real use), `To do`, `Blocked`
 
 ## Setup (once per Mac)
 
-Worktrunk needs Git 2.43 or newer (`git --version`). This config was tested with `wt` 0.85.1 on Linux, not yet on macOS.
+Worktrunk needs Git 2.43 or newer (`git --version`; watch for stale Homebrew or `/usr/local/bin/git` installs shadowing Apple Git). This config was verified with `wt` 0.85.1 on macOS.
 
 1. `brew install worktrunk`
 2. Add to `~/.config/worktrunk/config.toml` (this path cannot be set in the repo):
