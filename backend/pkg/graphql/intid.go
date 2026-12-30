@@ -32,7 +32,7 @@ func UnmarshalIntID(v interface{}) (int, error) {
 		return int(v), nil
 	case json.Number:
 		i, err := v.Int64()
-		if err != nil { // *TEMP* CI probe
+		if err != nil {
 			return 0, fmt.Errorf("IntID: invalid number %q: %w", v.String(), err)
 		}
 		return int(i), nil
