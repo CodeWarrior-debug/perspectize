@@ -3,6 +3,7 @@
 Status: **decisions D12–D18 confirmed as proposed (2026-11-13); spec itself still awaiting PR review.** Request (2026-11-12): bring Grandpa's WordPress blog (jordans-journey.com, 1,077 posts) into Perspectize through the import staging sheet. The content type is a **webpage**, not a new "blog post" type. A webpage carries **one or more roles** (blog post is the first), and a webpage **may** be a child of a **website**, but does not have to be.
 
 Extends: [webpage content type design](2026-11-11-web-page-content-type-design.md) (`WEB_PAGE`, `previewWebPage`, §9 page types) and the [import staging plan](../plans/2026-10-27-import-staging-plan.md). Plan: [2026-11-12-web-page-website-and-blog-import-plan.md](../plans/2026-11-12-web-page-website-and-blog-import-plan.md).
+Follow-up (planned, not yet implemented): [Website & Webpage Classification via IAB Content Taxonomy 3.2](2026-12-30-web-iab-content-taxonomy-design.md) ([intent](../../../project-management/intents/web-iab-content-taxonomy.md)) — covers site-level and page-level classification (IAB Content Taxonomy 3.2 + Descriptive Vectors), long-term ID-based persistence, and default columns for both `WEBSITE` (new solo `website` `ColumnView`) and `WEB_PAGE`.
 
 Everything in the base design stays as written unless this document says otherwise. This document adds three things: a rename (§1), the website parent (§2) and the import source (§3).
 

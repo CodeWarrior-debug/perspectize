@@ -31,7 +31,7 @@ wins.
 2. The nearest existing sibling of what you are building (a component in the
    same feature folder, or a hook in the same `lib/queries/<domain>/`), and
    copy its shape.
-3. For a new AG Grid column, `.claude/docs/ADDING_AG_GRID_COLUMN.md`.
+3. For a new AG Grid column, `.claude/skills/add-grid-column/SKILL.md`.
 
 ## When to invoke
 

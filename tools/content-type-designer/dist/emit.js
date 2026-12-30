@@ -103,7 +103,7 @@ function fieldsText(b) {
     const where = fieldSource(b.graphqlFields);
     return where ? `${b.graphqlFields.join(', ')} (${where})` : '(undecided)';
 }
-/** Checklist rows (see .claude/docs/ADDING_CONTENT_TYPE.md) that the form state does not answer. */
+/** Checklist rows (see .claude/skills/add-content-type/DECISIONS.md) that the form state does not answer. */
 function undecidedSurfaces(state) {
     const d = state.draft;
     const out = [];
@@ -389,7 +389,7 @@ export function buildSpec(state) {
     const undecided = undecidedSurfaces(state);
     out.push('## Undecided surfaces');
     out.push('');
-    out.push('Rows of the per-type surface checklist in `.claude/docs/ADDING_CONTENT_TYPE.md` that this form does not answer. Each is a blocker: answer it in the spec (or write "n/a because …") before implementation.');
+    out.push('Rows of the per-type surface checklist in `.claude/skills/add-content-type/DECISIONS.md` that this form does not answer. Each is a blocker: answer it in the spec (or write "n/a because …") before implementation.');
     out.push('');
     out.push(table(['Surface', 'Question'], undecided.map((u) => [u.surface, u.question])));
     out.push('## Implementation checklist');

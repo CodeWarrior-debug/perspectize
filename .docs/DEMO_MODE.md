@@ -80,7 +80,7 @@ The coach and guest landing already read three optional video URLs (`frontend/sr
 | `add-video.webm` | `VITE_ONBOARDING_VIDEO_HOW_ADD_VIDEO` |
 | `perspective.webm` | `VITE_ONBOARDING_VIDEO_HOW_PERSPECTIVE` |
 
-Host the files as release assets (same flow as [PR_SCREENSHOTS.md](PR_SCREENSHOTS.md)) or drop them under `frontend/static/onboarding/`, then set the env vars. Playwright records VP8 WebM (1280×720); for older Safari convert to MP4: `ffmpeg -i in.webm -c:v libx264 -pix_fmt yuv420p -movflags +faststart out.mp4`. Recordings show a "Demo mode · Sample data" banner — intentional, so nobody mistakes seeded data for real users.
+Host the files as release assets (same flow as [EVIDENCE.md](../.claude/skills/pr-verification/EVIDENCE.md)) or drop them under `frontend/static/onboarding/`, then set the env vars. Playwright records VP8 WebM (1280×720); for older Safari convert to MP4: `ffmpeg -i in.webm -c:v libx264 -pix_fmt yuv420p -movflags +faststart out.mp4`. Recordings show a "Demo mode · Sample data" banner — intentional, so nobody mistakes seeded data for real users.
 
 ## Security model
 

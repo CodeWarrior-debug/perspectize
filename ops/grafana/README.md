@@ -7,6 +7,7 @@ observability tracer stack and are later imported into Grafana Cloud. Runbook:
 ```
 ops/grafana/
 ├── dashboards/perspectize-api.json      # API dashboard (datasource = $datasource variable)
+├── dashboards/perspectize-hot-paths.json # Speed of the main operations (datasources = $loki, $tempo)
 ├── alerts/perspectize-alerts.yaml       # Grafana-managed alert rules (file-provisioning format)
 └── provisioning/dashboards.yaml         # local-only dashboard provider for otel-lgtm
 ```
@@ -41,7 +42,7 @@ The datasource UIDs that otel-lgtm provisions (`docker/grafana-datasources.yaml`
 **Editing workflow:** `allowUiUpdates: true` lets you change the dashboard in the UI.
 Save it, then export it as JSON with the "share externally / use in another instance"
 option **off** (that option adds `__inputs`, which file provisioning doesn't accept).
-Copy the JSON over `dashboards/perspectize-api.json` and restart `lgtm`. Provisioned alert rules
+Copy the JSON over the matching file in `dashboards/` and restart `lgtm`. Provisioned alert rules
 can't be edited in the UI. Change the YAML and restart instead.
 
 ## Grafana Cloud: importing later
@@ -61,6 +62,21 @@ The queries filter on `job`, not `service_name`. Prometheus's OTLP translation s
 and Grafana Cloud does the same. So the same PromQL works in both places. If Cloud
 reports a different `job` value, the `$job` picker's regex `/perspectize-backend/`
 still matches it.
+
+### Hot paths dashboard
+
+`dashboards/perspectize-hot-paths.json` is exported from the Grafana Cloud dashboard of the
+same uid. Import it the same way; its **Loki** and **Tempo** pickers replace the Prometheus one.
+
+- **Edits go both ways by hand.** Grafana Cloud does not read this repo. After editing the
+  dashboard in Cloud, export it over the file; after editing the file, re-import it.
+- **Operation names are listed in the dashboard** (the `views`, `persp` and `adds` variables, plus
+  the name mappings on the summary table). When a listed GraphQL operation is renamed, or a new
+  content type gets its own add mutation, update both. A stale name shows "No calls", not an error.
+- **It reads logs and traces, not Prometheus.** At low traffic a counter series often starts above
+  zero, so `increase()`/`rate()` miss most calls. History is limited to log/trace retention.
+- **Trace queries need `with(exemplars=false)`.** Grafana expressions (the Database line) reject
+  the exemplar frames Tempo otherwise returns.
 
 ### Alert rules
 

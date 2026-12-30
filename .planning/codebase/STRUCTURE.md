@@ -97,11 +97,11 @@ perspectize/
 
 **New external client:** `internal/adapters/<provider>/` with `client.go` (plus cache or fixture as needed), port in `ports/services/`, selection in `internal/assembly/externals.go`.
 
-**New content type:** follow `.claude/docs/ADDING_CONTENT_TYPE.md`; create via `services/content_pipeline.go`; add a descriptor in `frontend/src/lib/contentTypes/descriptors/` and register it in `registry.ts`.
+**New content type:** follow `.claude/skills/add-content-type/SKILL.md`; create via `services/content_pipeline.go`; add a descriptor in `frontend/src/lib/contentTypes/descriptors/` and register it in `registry.ts`.
 
 **New frontend page:** `frontend/src/routes/<name>/+page.svelte`; components in `lib/components/<feature>/`; nav links in `Header.svelte` (one-word labels).
 **New query or mutation:** `lib/queries/<domain>/use<Action>.ts` with `graphqlRequest()`, keys in `queries/keys.ts`, cache eviction inside the hook.
-**New Library column:** `lib/utils/libraryColumns/`; see `.claude/docs/ADDING_AG_GRID_COLUMN.md`.
+**New Library column:** `lib/utils/libraryColumns/`; see `.claude/skills/add-grid-column/SKILL.md`.
 **New shadcn component:** `lib/components/shadcn/`, exported from its `index.ts`.
 **Utilities:** `frontend/src/lib/utils/<name>.ts`, tested in `frontend/tests/unit/`.
 
