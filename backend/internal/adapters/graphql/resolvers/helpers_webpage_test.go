@@ -64,3 +64,24 @@ func TestWebPageInputMessage(t *testing.T) {
 		})
 	}
 }
+
+// A website row carries its images and site name to the grid. It has no publish
+// date, author or roles, so those stay empty whatever its stored response holds.
+func TestDomainToModelWebsiteWebPagePayload(t *testing.T) {
+	m := domainToModel(&domain.Content{
+		ContentType: domain.ContentTypeWebsite,
+		Response: []byte(`{"siteName":"Example","domain":"example.com","imageUrl":"https://example.com/og.png",` +
+			`"faviconUrl":"https://example.com/icon.png","author":"Jane Doe","publishedAt":"2026-01-01T00:00:00Z"}`),
+	})
+
+	assert.Equal(t, map[string]any{
+		"siteName":     "Example",
+		"domain":       "example.com",
+		"imageUrl":     "https://example.com/og.png",
+		"faviconUrl":   "https://example.com/icon.png",
+		"publishedAt":  nil,
+		"author":       nil,
+		"webPageRoles": []any{},
+		"labels":       []any{},
+	}, m.WebPage)
+}

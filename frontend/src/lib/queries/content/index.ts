@@ -135,7 +135,7 @@ export interface ContentItem {
 	// BOOK rows only: the shaped Open Library payload (same list-row/details split as `movie`);
 	// null for every other type. Read it through bookFormatting's bookResponse().
 	book?: Record<string, unknown> | null;
-	// WEB_PAGE rows only: the shaped page fields for list rows (same split as `movie`/`book`; the raw
+	// WEB_PAGE and WEBSITE rows: the shaped page fields for list rows (same split as `movie`/`book`; the raw
 	// `response` is never selected in lists). Null for every other type. Read it through webPage.ts.
 	webPage?: WebPageListMeta | null;
 	// The WEBSITE a WEB_PAGE is filed under, and a WEBSITE's own id. Selected by the details query

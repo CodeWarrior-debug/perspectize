@@ -29,6 +29,16 @@ func webPageGridPayload(response map[string]any) map[string]any {
 	}
 }
 
+// websiteGridPayload is the same payload for a website, which has no publish date,
+// author or roles of its own: those stay empty even if the site's root page declares them.
+func websiteGridPayload(response map[string]any) map[string]any {
+	payload := webPageGridPayload(response)
+	payload["publishedAt"] = nil
+	payload["author"] = nil
+	payload["webPageRoles"] = []any{}
+	return payload
+}
+
 // applyWebPageFilterInput copies the webpage-only filters from the request.
 func applyWebPageFilterInput(in *model.ContentFilter, out *domain.ContentFilter) {
 	out.WebPageRoles = in.WebPageRoles

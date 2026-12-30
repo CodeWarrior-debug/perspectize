@@ -219,6 +219,9 @@ func domainToModel(c *domain.Content) *model.Content {
 			if c.ContentType == domain.ContentTypeWebPage {
 				m.WebPage = webPageGridPayload(responseMap)
 			}
+			if c.ContentType == domain.ContentTypeWebsite {
+				m.WebPage = websiteGridPayload(responseMap)
+			}
 		}
 
 		applyYouTubeFields(m, c)
