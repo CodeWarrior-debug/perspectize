@@ -67,7 +67,8 @@ jobs:
       # --integration=false --cross-package overrides .gremlins.yaml: integration mode runs the
       # whole suite per mutant and ignores the test map, so there would be nothing to cache.
       # Cross-package mode still runs the external tests in backend/test/, but only those that
-      # execute the mutated line.
+      # execute the mutated line. --schemata builds each mutated package once with every mutant
+      # behind a switch, instead of rebuilding per mutant; it is also ignored in integration mode.
       #
       # `cache` keeps that test map between pushes to the same PR. Nothing warms it on main: a
       # source change invalidates the map of every package that depends on it, and those are
@@ -83,7 +84,7 @@ jobs:
           workdir: backend
           cache: true
           args: >-
-            --integration=false --cross-package
+            --integration=false --cross-package --schemata
             --diff "origin/${{ github.base_ref }}"
             --output "${{ runner.temp }}/gremlins.json"
 
