@@ -52,6 +52,8 @@ in Loki.
 
 - **Metrics:** the home dashboard is **Perspectize API** (folder *Perspectize*). You can
   also use Explore → Prometheus and query `app_build_info`.
+- **Speed of the main operations:** **Perspectize Hot Paths** (same folder): total backend and
+  database time for content views, perspectives, categories and each add-content type.
 - **A trace:** Explore → Tempo → Search, Service Name = `perspectize-backend`. Or use
   TraceQL: `{resource.service.name="perspectize-backend"}`. For a browser-to-DB trace,
   click around http://localhost:4173 first, then search
