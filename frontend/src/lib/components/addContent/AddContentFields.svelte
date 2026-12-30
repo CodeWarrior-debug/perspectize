@@ -41,7 +41,7 @@
 	{#if add.unrecognizedInput}
 		<p class="text-sm text-muted-foreground" data-testid="unsupported-input-hint">
 			Playlists and bare video IDs can't be added, and free text only works as a Bible reference. Paste a link to a
-			single video, movie, book or web page.
+			single video, movie, book, webpage or website.
 		</p>
 	{/if}
 	{#if add.effectiveType === 'BOOK' && add.bookFailed}
@@ -113,9 +113,10 @@
 		{/key}
 	{/if}
 
-	{#if add.effectiveType === 'WEB_PAGE'}
+	{#if add.effectiveType === 'WEB_PAGE' || (add.effectiveType === 'WEBSITE' && add.webPreviewUrl)}
 		<WebPageImportPreview
-			url={add.input.trim()}
+			url={add.webPreviewUrl ?? add.input.trim()}
+			kind={add.effectiveType}
 			preview={add.webPagePreview}
 			loading={add.webPageLoading}
 			failed={add.webPageFailed}

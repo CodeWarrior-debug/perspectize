@@ -77,12 +77,18 @@ describe('content type registry: refreshability', () => {
 
 describe('content type registry: add form', () => {
 	it('lists the addable types in the add form order', () => {
-		expect([...ADDABLE_CONTENT_TYPES]).toEqual(['YOUTUBE_VIDEO', 'BIBLE_PASSAGE', 'MOVIE', 'BOOK', 'WEB_PAGE']);
+		expect([...ADDABLE_CONTENT_TYPES]).toEqual([
+			'YOUTUBE_VIDEO',
+			'BIBLE_PASSAGE',
+			'MOVIE',
+			'BOOK',
+			'WEB_PAGE',
+			'WEBSITE',
+		]);
 	});
 
-	it('never offers CLAIM or WEBSITE from the add form', () => {
+	it('never offers CLAIM from the add form', () => {
 		expect(ADDABLE_CONTENT_TYPES).not.toContain('CLAIM');
-		expect(ADDABLE_CONTENT_TYPES).not.toContain('WEBSITE');
 	});
 
 	// One sample input per addable type; each must be detected as that type.
@@ -92,6 +98,7 @@ describe('content type registry: add form', () => {
 		['MOVIE', 'https://www.themoviedb.org/movie/603-the-matrix'],
 		['BOOK', 'https://openlibrary.org/works/OL23166W'],
 		['WEB_PAGE', 'https://example.com/a-blog-post'],
+		['WEBSITE', 'https://example.com'],
 	];
 
 	it.each(samples)('detects %s from a sample input', (type, input) => {

@@ -16,7 +16,8 @@ export type TypeIcon =
  * The add-form hook a type is saved through. The add form still picks the flow by type; this names the
  * hook so a later switch to a generic create mutation is a change to one descriptor.
  */
-export type AddFlowHook = 'useAddVideo' | 'useAddPassage' | 'useAddMovie' | 'useAddBook' | 'useCreateWebPage';
+export type AddFlowHook =
+	'useAddVideo' | 'useAddPassage' | 'useAddMovie' | 'useAddBook' | 'useCreateWebPage' | 'useCreateWebsite';
 
 /**
  * One content type's facts, the single place a surface learns them from. Core fields only, and no

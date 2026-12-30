@@ -14,6 +14,7 @@ import { useAddBook } from '#lib/queries/content/useAddBook.js';
 import { useAddMovie } from '#lib/queries/content/useAddMovie.js';
 import { useAddPassage } from '#lib/queries/content/useAddPassage.js';
 import { useCreateWebPage } from '#lib/queries/content/useCreateWebPage.js';
+import { useCreateWebsite } from '#lib/queries/content/useCreateWebsite.js';
 import { evictAfterContentCreated, isLibraryListKey } from '#lib/queries/content/contentCreatedEviction.js';
 import { CREATE_CONTENT_FROM_YOUTUBE, libraryListRequest } from '#lib/queries/content/index.js';
 import { parseGridParams } from '#lib/utils/gridUrlState.js';
@@ -296,6 +297,11 @@ describe('content-created eviction', () => {
 			'useCreateWebPage',
 			(o?: { quiet: boolean }) => useCreateWebPage(o),
 			{ createContentFromWebPage: { content: { id: '900', name: 'A page' }, alreadyExisted: false } },
+		],
+		[
+			'useCreateWebsite',
+			(o?: { quiet: boolean }) => useCreateWebsite(o),
+			{ createContent: { content: { id: '900', name: 'A site' }, alreadyExisted: false } },
 		],
 	])('%s', (_name, make, data) => {
 		it('marks the library list stale without patching it, and does not throw with the claims list cached', () => {

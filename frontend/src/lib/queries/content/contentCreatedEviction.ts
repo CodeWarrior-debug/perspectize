@@ -1,8 +1,8 @@
 /**
  * Cache eviction after an add hook creates content. Every add hook
- * (useAddVideo, useAddBook, useAddMovie, useAddPassage, useCreateWebPage) ends
- * its onSuccess here, so the rule for which cached lists can take the new row
- * lives in one place.
+ * (useAddVideo, useAddBook, useAddMovie, useAddPassage, useCreateWebPage,
+ * useCreateWebsite) ends its onSuccess here, so the rule for which cached lists
+ * can take the new row lives in one place.
  *
  * Two kinds of list sit under `queryKeys.content.lists()`:
  * - Library lists (`queryKeys.content.list(filters)`) cache a ContentResponse,
