@@ -377,15 +377,34 @@ func (s *PerspectiveService) ListPerspectives(ctx context.Context, params domain
 	if _, err := domain.ResolvePage(params.First, params.Last, params.After, params.Before); err != nil {
 		return nil, err
 	}
+	if err := domain.ValidatePerspectiveListMetrics(params); err != nil {
+		return nil, err
+	}
 
-	// Read authorization: unless the caller is unambiguously asking only for
-	// their own rows, results must be limited to public rows plus the caller's
-	// own. The repository turns RestrictToPublicOrOwner into a WHERE predicate.
-	isOwnListOnly := params.Filter != nil &&
-		params.Filter.UserID != nil &&
-		params.ViewerID != nil &&
-		*params.Filter.UserID == *params.ViewerID
-	params.RestrictToPublicOrOwner = !isOwnListOnly
+	// Read authorization: explicit scope takes precedence over the legacy
+	// RestrictToPublicOrOwner heuristic.
+	if params.Filter != nil && params.Filter.Scope != nil {
+		switch *params.Filter.Scope {
+		case domain.PerspectiveScopeMine:
+			if params.ViewerID == nil {
+				return &domain.PaginatedPerspectives{Items: []*domain.Perspective{}}, nil
+			}
+			f := *params.Filter
+			f.UserID = nil
+			params.Filter = &f
+			params.RestrictToPublicOrOwner = false
+		case domain.PerspectiveScopePublic:
+			params.RestrictToPublicOrOwner = false
+		}
+	} else {
+		// Unless the caller is unambiguously asking only for their own rows,
+		// results must be limited to public rows plus the caller's own.
+		isOwnListOnly := params.Filter != nil &&
+			params.Filter.UserID != nil &&
+			params.ViewerID != nil &&
+			*params.Filter.UserID == *params.ViewerID
+		params.RestrictToPublicOrOwner = !isOwnListOnly
+	}
 
 	result, err := s.repo.List(ctx, params)
 	if err != nil {

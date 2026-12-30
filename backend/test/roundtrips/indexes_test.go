@@ -22,6 +22,8 @@ func TestHotQueriesUseIndexes(t *testing.T) {
 	}{
 		{"perspectives by content", "idx_perspectives_content_id",
 			`SELECT content_id, COUNT(*) FROM perspectives WHERE content_id IN (1, 2, 3) GROUP BY content_id`},
+		{"contentMetrics votes CTE by content", "",
+			`SELECT DISTINCT ON (p.content_id, p.user_id) p.id, p.content_id, p.user_id, p.quality FROM perspectives p WHERE p.content_id IN (1, 2, 3) AND p.privacy = 'public' ORDER BY p.content_id, p.user_id, (p.privacy = 'public') DESC, p.id`},
 		{"my perspectives, newest first", "idx_perspectives_user_created",
 			`SELECT * FROM perspectives WHERE user_id = 1 ORDER BY created_at DESC, id DESC LIMIT 100`},
 		{"content grid default sort", "idx_content_updated_at_id",

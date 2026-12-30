@@ -28,6 +28,8 @@ type Resolver struct {
 	ImportService portservices.ImportService
 	// SourceData backs purgeSourceData; set after NewResolver by cmd/server.
 	SourceData portservices.SourceDataPurger
+	// PerspectiveMetricsService backs contentMetrics; set after NewResolver by cmd/server.
+	PerspectiveMetricsService portservices.PerspectiveMetricsService
 
 	// Messaging feature dependencies.
 	Messaging portservices.MessagingService

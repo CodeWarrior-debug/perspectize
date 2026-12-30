@@ -193,6 +193,7 @@ func main() {
 	// they invalidate it (see cached.UserRepository).
 	userRepo := cached.NewUserRepository(postgres.NewGormUserRepository(db), cached.DefaultUserTTL)
 	perspectiveRepo := postgres.NewGormPerspectiveRepository(db)
+	perspectiveMetricsRepo := postgres.NewGormPerspectiveMetricsRepository(db)
 	todoRepo := postgres.NewGormUserTodoRepository(db)
 	todoListRepo := postgres.NewGormUserTodoListRepository(db)
 	// Cached: presets never change at runtime and every Plan row resolves its action.
@@ -213,6 +214,7 @@ func main() {
 	perspectiveService := services.NewPerspectiveService(perspectiveRepo, userRepo,
 		services.WithContentRepository(contentRepo),
 		services.WithLinkedPerspectiveReader(perspectiveRepo))
+	perspectiveMetricsService := services.NewPerspectiveMetricsService(perspectiveMetricsRepo)
 	categoryService := services.NewCategoryService(categoryRepo, contentRepo, ext.Wikidata)
 	userTodoService := services.NewUserTodoService(todoRepo, todoListRepo, todoActionRepo)
 	buildInfoService := services.NewBuildInfoService(buildInfoRepo)
@@ -311,22 +313,23 @@ func main() {
 	// token verifier is shared by HTTP middleware and the WebSocket InitFunc, so
 	// both transports resolve identities identically.
 	apiDeps := server.Deps{
-		ContentService:      contentService,
-		UserService:         userService,
-		PerspectiveService:  perspectiveService,
-		CategoryService:     categoryService,
-		UserTodoService:     userTodoService,
-		MessagingService:    messagingService,
-		ImportService:       importService,
-		SourceData:          sourceDataRetention,
-		Identity:            identity,
-		ThreadRepo:          threadRepo,
-		Hub:                 hub,
-		Presence:            presence,
-		TokenVerifier:       ext.TokenVerifier,
-		CORSOrigins:         secCfg.CORSOrigins,
-		RateLimitPerMin:     secCfg.RateLimitPerMin,
-		EnableIntrospection: !production,
+		ContentService:            contentService,
+		UserService:               userService,
+		PerspectiveService:        perspectiveService,
+		PerspectiveMetricsService: perspectiveMetricsService,
+		CategoryService:           categoryService,
+		UserTodoService:           userTodoService,
+		MessagingService:          messagingService,
+		ImportService:             importService,
+		SourceData:                sourceDataRetention,
+		Identity:                  identity,
+		ThreadRepo:                threadRepo,
+		Hub:                       hub,
+		Presence:                  presence,
+		TokenVerifier:             ext.TokenVerifier,
+		CORSOrigins:               secCfg.CORSOrigins,
+		RateLimitPerMin:           secCfg.RateLimitPerMin,
+		EnableIntrospection:       !production,
 	}
 	srv := server.NewGraphQLServer(apiDeps)
 

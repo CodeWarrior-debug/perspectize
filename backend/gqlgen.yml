@@ -57,6 +57,18 @@ models:
   PerspectiveSortBy:
     model:
       - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.PerspectiveSortBy
+  PerspectiveMetric:
+    model:
+      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.PerspectiveMetric
+  MetricAggregator:
+    model:
+      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.MetricAggregator
+  ContentMetricsScope:
+    model:
+      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.ContentMetricsScope
+  PerspectiveScope:
+    model:
+      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.PerspectiveScope
 
   # Stored enums - bind directly to domain types
   Privacy:
@@ -160,6 +172,8 @@ models:
       user:
         resolver: true
       content:
+        resolver: true
+      metricValues:
         resolver: true
   Content:
     fields:

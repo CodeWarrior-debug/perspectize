@@ -170,6 +170,27 @@ type ContentFilter struct {
 	UpdatedBefore         *string                     `json:"updatedBefore,omitempty"`
 }
 
+type ContentMetricsPage struct {
+	Items      []*ContentMetricsRow       `json:"items"`
+	PageInfo   *PageInfo                  `json:"pageInfo"`
+	TotalCount *int                       `json:"totalCount,omitempty"`
+	Scope      domain.ContentMetricsScope `json:"scope"`
+}
+
+type ContentMetricsRow struct {
+	Content           *Content        `json:"content"`
+	Contributors      int             `json:"contributors"`
+	Cells             []*MetricCell   `json:"cells"`
+	MinePerspectiveID *string         `json:"minePerspectiveID,omitempty"`
+	MinePrivacy       *domain.Privacy `json:"minePrivacy,omitempty"`
+}
+
+type ContentMetricsSortInput struct {
+	Column       *MetricColumnInput    `json:"column,omitempty"`
+	ContentField *domain.ContentSortBy `json:"contentField,omitempty"`
+	Order        domain.SortOrder      `json:"order"`
+}
+
 type ContentSortInput struct {
 	Field domain.ContentSortBy `json:"field"`
 	Order domain.SortOrder     `json:"order"`
@@ -321,6 +342,11 @@ type FeelingInput struct {
 	Label     *string `json:"label,omitempty"`
 	Intensity int     `json:"intensity"`
 	Note      *string `json:"note,omitempty"`
+}
+
+type FeelingKeyInput struct {
+	Emoji string  `json:"emoji"`
+	Label *string `json:"label,omitempty"`
 }
 
 type FeelingStats struct {
@@ -508,6 +534,45 @@ type MessagePosted struct {
 
 func (MessagePosted) IsThreadEvent() {}
 
+type MetricAggregates struct {
+	Count  int      `json:"count"`
+	Avg    *float64 `json:"avg,omitempty"`
+	Median *float64 `json:"median,omitempty"`
+	Min    *float64 `json:"min,omitempty"`
+	Max    *float64 `json:"max,omitempty"`
+	Stddev *float64 `json:"stddev,omitempty"`
+}
+
+type MetricCell struct {
+	Value     *float64          `json:"value,omitempty"`
+	N         int               `json:"n"`
+	LowSample bool              `json:"lowSample"`
+	Mine      *float64          `json:"mine,omitempty"`
+	All       *MetricAggregates `json:"all,omitempty"`
+}
+
+type MetricColumnInput struct {
+	Metric     *MetricRefInput         `json:"metric"`
+	Aggregator domain.MetricAggregator `json:"aggregator"`
+}
+
+type MetricColumnRangeInput struct {
+	Column *MetricColumnInput `json:"column"`
+	Min    *float64           `json:"min,omitempty"`
+	Max    *float64           `json:"max,omitempty"`
+}
+
+type MetricRangeInput struct {
+	Metric *MetricRefInput `json:"metric"`
+	Min    *float64        `json:"min,omitempty"`
+	Max    *float64        `json:"max,omitempty"`
+}
+
+type MetricRefInput struct {
+	Metric  domain.PerspectiveMetric `json:"metric"`
+	Feeling *FeelingKeyInput         `json:"feeling,omitempty"`
+}
+
 type MovieSearchPage struct {
 	Items        []*MovieSearchResult `json:"items"`
 	Page         int                  `json:"page"`
@@ -602,12 +667,22 @@ type Perspective struct {
 	Review                *string              `json:"review,omitempty"`
 	CreatedAt             string               `json:"createdAt"`
 	UpdatedAt             string               `json:"updatedAt"`
+	MetricValues          []*float64           `json:"metricValues"`
 }
 
 type PerspectiveFilter struct {
-	UserID    *int            `json:"userID,omitempty"`
-	ContentID *int            `json:"contentID,omitempty"`
-	Privacy   *domain.Privacy `json:"privacy,omitempty"`
+	UserID       *int                     `json:"userID,omitempty"`
+	ContentID    *int                     `json:"contentID,omitempty"`
+	Privacy      *domain.Privacy          `json:"privacy,omitempty"`
+	Scope        *domain.PerspectiveScope `json:"scope,omitempty"`
+	ContentTypes []domain.ContentType     `json:"contentTypes,omitempty"`
+	MetricRanges []*MetricRangeInput      `json:"metricRanges,omitempty"`
+	Search       *string                  `json:"search,omitempty"`
+}
+
+type PerspectiveMetricSortInput struct {
+	Metric *MetricRefInput  `json:"metric"`
+	Order  domain.SortOrder `json:"order"`
 }
 
 type PresenceChanged struct {
