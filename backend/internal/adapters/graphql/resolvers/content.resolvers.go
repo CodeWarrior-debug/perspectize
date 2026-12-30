@@ -610,52 +610,7 @@ func (r *queryResolver) Content(ctx context.Context, first *int, after *string, 
 	}
 
 	// Map filter
-	if filter != nil {
-		params.Filter = &domain.ContentFilter{}
-		if filter.ContentType != nil {
-			params.Filter.ContentType = filter.ContentType
-		}
-		params.Filter.ContentTypes = filter.ContentTypes
-		params.Filter.MinLengthSeconds = filter.MinLengthSeconds
-		params.Filter.MaxLengthSeconds = filter.MaxLengthSeconds
-		params.Filter.Search = filter.Search
-		params.Filter.SearchFields = filter.SearchFields
-		params.Filter.PersonID = filter.PersonID
-		params.Filter.PersonRole = filter.PersonRole
-		params.Filter.GenreContains = filter.GenreContains
-		params.Filter.CastContains = filter.CastContains
-		params.Filter.AgeRating = filter.AgeRating
-		params.Filter.ReleasedAfter = filter.ReleasedAfter
-		params.Filter.ReleasedBefore = filter.ReleasedBefore
-		params.Filter.MinBoxOffice = filter.MinBoxOffice
-		params.Filter.MaxBoxOffice = filter.MaxBoxOffice
-		params.Filter.MinTmdbScore = filter.MinTmdbScore
-		params.Filter.MaxTmdbScore = filter.MaxTmdbScore
-		params.Filter.AuthorContains = filter.AuthorContains
-		params.Filter.MinPublishYear = filter.MinPublishYear
-		params.Filter.MaxPublishYear = filter.MaxPublishYear
-		params.Filter.MinPages = filter.MinPages
-		params.Filter.MaxPages = filter.MaxPages
-		params.Filter.MinBookRating = filter.MinBookRating
-		params.Filter.MaxBookRating = filter.MaxBookRating
-		applyWebPageFilterInput(filter, params.Filter)
-		params.Filter.ParentContentID = filter.ParentContentID
-		params.Filter.MinViewCount = filter.MinViewCount
-		params.Filter.MaxViewCount = filter.MaxViewCount
-		params.Filter.MinLikeCount = filter.MinLikeCount
-		params.Filter.MaxLikeCount = filter.MaxLikeCount
-		params.Filter.PublishedAfter = filter.PublishedAfter
-		params.Filter.PublishedBefore = filter.PublishedBefore
-		params.Filter.ChannelTitle = filter.ChannelTitle
-		params.Filter.TagContains = filter.TagContains
-		params.Filter.DescriptionSearch = filter.DescriptionSearch
-		params.Filter.AddedByUsername = filter.AddedByUsername
-		params.Filter.MinPerspectiveCount = filter.MinPerspectiveCount
-		params.Filter.CreatedAfter = filter.CreatedAfter
-		params.Filter.CreatedBefore = filter.CreatedBefore
-		params.Filter.UpdatedAfter = filter.UpdatedAfter
-		params.Filter.UpdatedBefore = filter.UpdatedBefore
-	}
+	params.Filter = modelToContentFilter(filter)
 
 	if viewer, ok := auth.ForContext(ctx); ok {
 		id := viewer.ID

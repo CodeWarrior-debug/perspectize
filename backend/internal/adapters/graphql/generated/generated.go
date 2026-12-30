@@ -131,6 +131,21 @@ type ComplexityRoot struct {
 		WebPage                 func(childComplexity int) int
 	}
 
+	ContentMetricsPage struct {
+		Items      func(childComplexity int) int
+		PageInfo   func(childComplexity int) int
+		Scope      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
+	ContentMetricsRow struct {
+		Cells             func(childComplexity int) int
+		Content           func(childComplexity int) int
+		Contributors      func(childComplexity int) int
+		MinePerspectiveID func(childComplexity int) int
+		MinePrivacy       func(childComplexity int) int
+	}
+
 	CreateContentResult struct {
 		AlreadyExisted func(childComplexity int) int
 		Content        func(childComplexity int) int
@@ -346,6 +361,23 @@ type ComplexityRoot struct {
 		UnreadCount   func(childComplexity int) int
 	}
 
+	MetricAggregates struct {
+		Avg    func(childComplexity int) int
+		Count  func(childComplexity int) int
+		Max    func(childComplexity int) int
+		Median func(childComplexity int) int
+		Min    func(childComplexity int) int
+		Stddev func(childComplexity int) int
+	}
+
+	MetricCell struct {
+		All       func(childComplexity int) int
+		LowSample func(childComplexity int) int
+		Mine      func(childComplexity int) int
+		N         func(childComplexity int) int
+		Value     func(childComplexity int) int
+	}
+
 	MovieSearchPage struct {
 		Items        func(childComplexity int) int
 		Page         func(childComplexity int) int
@@ -480,6 +512,7 @@ type ComplexityRoot struct {
 		Importance            func(childComplexity int) int
 		Labels                func(childComplexity int) int
 		Like                  func(childComplexity int) int
+		MetricValues          func(childComplexity int, metrics []*model.MetricRefInput) int
 		Parts                 func(childComplexity int) int
 		PrimaryPerspectiveID  func(childComplexity int) int
 		Privacy               func(childComplexity int) int
@@ -503,6 +536,7 @@ type ComplexityRoot struct {
 		BookTrending       func(childComplexity int, window *domain.TrendingWindow, page *int) int
 		Content            func(childComplexity int, first *int, after *string, last *int, before *string, sortBy *domain.ContentSortBy, sortOrder *domain.SortOrder, sorts []*model.ContentSortInput, includeTotalCount *bool, filter *model.ContentFilter) int
 		ContentByID        func(childComplexity int, id string) int
+		ContentMetrics     func(childComplexity int, columns []*model.MetricColumnInput, filter *model.ContentFilter, columnRanges []*model.MetricColumnRangeInput, minContributors *int, sort *model.ContentMetricsSortInput, first *int, after *string, last *int, before *string, includeTotalCount *bool, scope *domain.ContentMetricsScope, gatherAll *bool) int
 		CustomFieldStats   func(childComplexity int, contentID *int, key string) int
 		FeelingStats       func(childComplexity int, contentID *int, emoji string, label *string) int
 		ImportItemDetails  func(childComplexity int, id string) int
@@ -517,7 +551,7 @@ type ComplexityRoot struct {
 		PassageInterlinear func(childComplexity int, startVerseID int, endVerseID int) int
 		PassageText        func(childComplexity int, startVerseID int, endVerseID int) int
 		PerspectiveByID    func(childComplexity int, id string) int
-		Perspectives       func(childComplexity int, first *int, after *string, last *int, before *string, sortBy *domain.PerspectiveSortBy, sortOrder *domain.SortOrder, includeTotalCount *bool, filter *model.PerspectiveFilter) int
+		Perspectives       func(childComplexity int, first *int, after *string, last *int, before *string, sortBy *domain.PerspectiveSortBy, sortOrder *domain.SortOrder, includeTotalCount *bool, filter *model.PerspectiveFilter, metricSort *model.PerspectiveMetricSortInput) int
 		PreviewWebPage     func(childComplexity int, url string) int
 		ThreadMessages     func(childComplexity int, threadID string, first *int, before *int) int
 		TodoActions        func(childComplexity int) int
@@ -764,6 +798,8 @@ type PerspectiveResolver interface {
 	User(ctx context.Context, obj *model.Perspective) (*model.User, error)
 
 	Content(ctx context.Context, obj *model.Perspective) (*model.Content, error)
+
+	MetricValues(ctx context.Context, obj *model.Perspective, metrics []*model.MetricRefInput) ([]*float64, error)
 }
 type QueryResolver interface {
 	Me(ctx context.Context) (*model.User, error)
@@ -784,7 +820,8 @@ type QueryResolver interface {
 	BookByIsbn(ctx context.Context, isbn string) (*model.BookSearchResult, error)
 	PreviewWebPage(ctx context.Context, url string) (*model.WebPagePreview, error)
 	PerspectiveByID(ctx context.Context, id string) (*model.Perspective, error)
-	Perspectives(ctx context.Context, first *int, after *string, last *int, before *string, sortBy *domain.PerspectiveSortBy, sortOrder *domain.SortOrder, includeTotalCount *bool, filter *model.PerspectiveFilter) (*model.PaginatedPerspectives, error)
+	Perspectives(ctx context.Context, first *int, after *string, last *int, before *string, sortBy *domain.PerspectiveSortBy, sortOrder *domain.SortOrder, includeTotalCount *bool, filter *model.PerspectiveFilter, metricSort *model.PerspectiveMetricSortInput) (*model.PaginatedPerspectives, error)
+	ContentMetrics(ctx context.Context, columns []*model.MetricColumnInput, filter *model.ContentFilter, columnRanges []*model.MetricColumnRangeInput, minContributors *int, sort *model.ContentMetricsSortInput, first *int, after *string, last *int, before *string, includeTotalCount *bool, scope *domain.ContentMetricsScope, gatherAll *bool) (*model.ContentMetricsPage, error)
 	FeelingStats(ctx context.Context, contentID *int, emoji string, label *string) (*model.FeelingStats, error)
 	CustomFieldStats(ctx context.Context, contentID *int, key string) (*model.CustomFieldStats, error)
 	UserTodos(ctx context.Context, first *int, after *string, last *int, before *string, sortBy *domain.UserTodoSortBy, sortOrder *domain.SortOrder, includeTotalCount *bool, filter *model.UserTodoFilter) (*model.PaginatedUserTodos, error)
@@ -1240,6 +1277,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Content.WebPage(childComplexity), true
+
+	case "ContentMetricsPage.items":
+		if e.ComplexityRoot.ContentMetricsPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContentMetricsPage.Items(childComplexity), true
+	case "ContentMetricsPage.pageInfo":
+		if e.ComplexityRoot.ContentMetricsPage.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContentMetricsPage.PageInfo(childComplexity), true
+	case "ContentMetricsPage.scope":
+		if e.ComplexityRoot.ContentMetricsPage.Scope == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContentMetricsPage.Scope(childComplexity), true
+	case "ContentMetricsPage.totalCount":
+		if e.ComplexityRoot.ContentMetricsPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContentMetricsPage.TotalCount(childComplexity), true
+
+	case "ContentMetricsRow.cells":
+		if e.ComplexityRoot.ContentMetricsRow.Cells == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContentMetricsRow.Cells(childComplexity), true
+	case "ContentMetricsRow.content":
+		if e.ComplexityRoot.ContentMetricsRow.Content == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContentMetricsRow.Content(childComplexity), true
+	case "ContentMetricsRow.contributors":
+		if e.ComplexityRoot.ContentMetricsRow.Contributors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContentMetricsRow.Contributors(childComplexity), true
+	case "ContentMetricsRow.minePerspectiveID":
+		if e.ComplexityRoot.ContentMetricsRow.MinePerspectiveID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContentMetricsRow.MinePerspectiveID(childComplexity), true
+	case "ContentMetricsRow.minePrivacy":
+		if e.ComplexityRoot.ContentMetricsRow.MinePrivacy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContentMetricsRow.MinePrivacy(childComplexity), true
 
 	case "CreateContentResult.alreadyExisted":
 		if e.ComplexityRoot.CreateContentResult.AlreadyExisted == nil {
@@ -2088,6 +2181,74 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MessageThread.UnreadCount(childComplexity), true
+
+	case "MetricAggregates.avg":
+		if e.ComplexityRoot.MetricAggregates.Avg == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricAggregates.Avg(childComplexity), true
+	case "MetricAggregates.count":
+		if e.ComplexityRoot.MetricAggregates.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricAggregates.Count(childComplexity), true
+	case "MetricAggregates.max":
+		if e.ComplexityRoot.MetricAggregates.Max == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricAggregates.Max(childComplexity), true
+	case "MetricAggregates.median":
+		if e.ComplexityRoot.MetricAggregates.Median == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricAggregates.Median(childComplexity), true
+	case "MetricAggregates.min":
+		if e.ComplexityRoot.MetricAggregates.Min == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricAggregates.Min(childComplexity), true
+	case "MetricAggregates.stddev":
+		if e.ComplexityRoot.MetricAggregates.Stddev == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricAggregates.Stddev(childComplexity), true
+
+	case "MetricCell.all":
+		if e.ComplexityRoot.MetricCell.All == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricCell.All(childComplexity), true
+	case "MetricCell.lowSample":
+		if e.ComplexityRoot.MetricCell.LowSample == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricCell.LowSample(childComplexity), true
+	case "MetricCell.mine":
+		if e.ComplexityRoot.MetricCell.Mine == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricCell.Mine(childComplexity), true
+	case "MetricCell.n":
+		if e.ComplexityRoot.MetricCell.N == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricCell.N(childComplexity), true
+	case "MetricCell.value":
+		if e.ComplexityRoot.MetricCell.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetricCell.Value(childComplexity), true
 
 	case "MovieSearchPage.items":
 		if e.ComplexityRoot.MovieSearchPage.Items == nil {
@@ -2950,6 +3111,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Perspective.Like(childComplexity), true
+	case "Perspective.metricValues":
+		if e.ComplexityRoot.Perspective.MetricValues == nil {
+			break
+		}
+
+		args, err := ec.field_Perspective_metricValues_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Perspective.MetricValues(childComplexity, args["metrics"].([]*model.MetricRefInput)), true
 	case "Perspective.parts":
 		if e.ComplexityRoot.Perspective.Parts == nil {
 			break
@@ -3079,6 +3251,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ContentByID(childComplexity, args["id"].(string)), true
+	case "Query.contentMetrics":
+		if e.ComplexityRoot.Query.ContentMetrics == nil {
+			break
+		}
+
+		args, err := ec.field_Query_contentMetrics_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ContentMetrics(childComplexity, args["columns"].([]*model.MetricColumnInput), args["filter"].(*model.ContentFilter), args["columnRanges"].([]*model.MetricColumnRangeInput), args["minContributors"].(*int), args["sort"].(*model.ContentMetricsSortInput), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string), args["includeTotalCount"].(*bool), args["scope"].(*domain.ContentMetricsScope), args["gatherAll"].(*bool)), true
 	case "Query.customFieldStats":
 		if e.ComplexityRoot.Query.CustomFieldStats == nil {
 			break
@@ -3239,7 +3422,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Perspectives(childComplexity, args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string), args["sortBy"].(*domain.PerspectiveSortBy), args["sortOrder"].(*domain.SortOrder), args["includeTotalCount"].(*bool), args["filter"].(*model.PerspectiveFilter)), true
+		return e.ComplexityRoot.Query.Perspectives(childComplexity, args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string), args["sortBy"].(*domain.PerspectiveSortBy), args["sortOrder"].(*domain.SortOrder), args["includeTotalCount"].(*bool), args["filter"].(*model.PerspectiveFilter), args["metricSort"].(*model.PerspectiveMetricSortInput)), true
 	case "Query.previewWebPage":
 		if e.ComplexityRoot.Query.PreviewWebPage == nil {
 			break
@@ -3931,6 +4114,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CategorizedRatingInput", ec.unmarshalInputCategorizedRatingInput),
 			graphql.NewInputUnmarshaler("CloseImportJobInput", ec.unmarshalInputCloseImportJobInput),
 			graphql.NewInputUnmarshaler("ContentFilter", ec.unmarshalInputContentFilter),
+			graphql.NewInputUnmarshaler("ContentMetricsSortInput", ec.unmarshalInputContentMetricsSortInput),
 			graphql.NewInputUnmarshaler("ContentSortInput", ec.unmarshalInputContentSortInput),
 			graphql.NewInputUnmarshaler("CreateClaimInput", ec.unmarshalInputCreateClaimInput),
 			graphql.NewInputUnmarshaler("CreateContentFromBookInput", ec.unmarshalInputCreateContentFromBookInput),
@@ -3949,9 +4133,15 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateUserTodoInput", ec.unmarshalInputCreateUserTodoInput),
 			graphql.NewInputUnmarshaler("CreateUserTodoListInput", ec.unmarshalInputCreateUserTodoListInput),
 			graphql.NewInputUnmarshaler("FeelingInput", ec.unmarshalInputFeelingInput),
+			graphql.NewInputUnmarshaler("FeelingKeyInput", ec.unmarshalInputFeelingKeyInput),
 			graphql.NewInputUnmarshaler("ImportItemLabelsInput", ec.unmarshalInputImportItemLabelsInput),
 			graphql.NewInputUnmarshaler("ImportItemsInput", ec.unmarshalInputImportItemsInput),
+			graphql.NewInputUnmarshaler("MetricColumnInput", ec.unmarshalInputMetricColumnInput),
+			graphql.NewInputUnmarshaler("MetricColumnRangeInput", ec.unmarshalInputMetricColumnRangeInput),
+			graphql.NewInputUnmarshaler("MetricRangeInput", ec.unmarshalInputMetricRangeInput),
+			graphql.NewInputUnmarshaler("MetricRefInput", ec.unmarshalInputMetricRefInput),
 			graphql.NewInputUnmarshaler("PerspectiveFilter", ec.unmarshalInputPerspectiveFilter),
+			graphql.NewInputUnmarshaler("PerspectiveMetricSortInput", ec.unmarshalInputPerspectiveMetricSortInput),
 			graphql.NewInputUnmarshaler("ReviewImportJobInput", ec.unmarshalInputReviewImportJobInput),
 			graphql.NewInputUnmarshaler("SendMessageInput", ec.unmarshalInputSendMessageInput),
 			graphql.NewInputUnmarshaler("SetImportItemLabelsInput", ec.unmarshalInputSetImportItemLabelsInput),
@@ -4117,6 +4307,41 @@ enum PerspectiveSortBy {
   UPDATED_AT
 }
 
+enum PerspectiveMetric {
+  QUALITY
+  AGREEMENT
+  IMPORTANCE
+  CONFIDENCE
+  ORIGINALITY
+  CLARITY
+  DEPTH
+  ENTERTAINMENT
+  RIGOR
+  RELEVANCE
+  BIAS
+  ACTIONABILITY
+  FEELING
+}
+
+enum MetricAggregator {
+  COUNT
+  AVG
+  MEDIAN
+  MIN
+  MAX
+  STDDEV
+}
+
+enum ContentMetricsScope {
+  EVERYONE
+  MINE
+}
+
+enum PerspectiveScope {
+  MINE
+  PUBLIC
+}
+
 # Perspective type
 type CategorizedRating {
   category: String!
@@ -4155,6 +4380,7 @@ type Perspective {
   review: String
   createdAt: String!
   updatedAt: String!
+  metricValues(metrics: [MetricRefInput!]!): [Float]!
 }
 
 type PaginatedPerspectives {
@@ -4722,6 +4948,80 @@ input PerspectiveFilter {
   userID: IntID
   contentID: IntID
   privacy: Privacy
+  scope: PerspectiveScope
+  contentTypes: [ContentType!]
+  metricRanges: [MetricRangeInput!]
+  search: String
+}
+
+input FeelingKeyInput {
+  emoji: String!
+  label: String
+}
+
+input MetricRefInput {
+  metric: PerspectiveMetric!
+  feeling: FeelingKeyInput
+}
+
+input MetricRangeInput {
+  metric: MetricRefInput!
+  min: Float
+  max: Float
+}
+
+input MetricColumnInput {
+  metric: MetricRefInput!
+  aggregator: MetricAggregator!
+}
+
+input MetricColumnRangeInput {
+  column: MetricColumnInput!
+  min: Float
+  max: Float
+}
+
+input ContentMetricsSortInput {
+  column: MetricColumnInput
+  contentField: ContentSortBy
+  order: SortOrder!
+}
+
+input PerspectiveMetricSortInput {
+  metric: MetricRefInput!
+  order: SortOrder!
+}
+
+type MetricAggregates {
+  count: Int!
+  avg: Float
+  median: Float
+  min: Float
+  max: Float
+  stddev: Float
+}
+
+type MetricCell {
+  value: Float
+  n: Int!
+  lowSample: Boolean!
+  mine: Float
+  all: MetricAggregates
+}
+
+type ContentMetricsRow {
+  content: Content!
+  contributors: Int!
+  cells: [MetricCell!]!
+  minePerspectiveID: ID
+  minePrivacy: Privacy
+}
+
+type ContentMetricsPage {
+  items: [ContentMetricsRow!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+  scope: ContentMetricsScope!
 }
 
 input SetPrimaryCategoryInput {
@@ -5218,7 +5518,23 @@ type Query {
     sortOrder: SortOrder = DESC
     includeTotalCount: Boolean = false
     filter: PerspectiveFilter
+    metricSort: PerspectiveMetricSortInput
   ): PaginatedPerspectives!
+
+  contentMetrics(
+    columns: [MetricColumnInput!]!
+    filter: ContentFilter
+    columnRanges: [MetricColumnRangeInput!]
+    minContributors: Int = 0
+    sort: ContentMetricsSortInput
+    first: Int = 25
+    after: String
+    last: Int
+    before: String
+    includeTotalCount: Boolean = false
+    scope: ContentMetricsScope = EVERYONE
+    gatherAll: Boolean = false
+  ): ContentMetricsPage!
 
   # How many perspectives carry a given feeling (matched by exact emoji
   # grapheme, e.g. "🥰" for Love; label narrows further, case-insensitively,
@@ -5711,6 +6027,36 @@ func (ec *executionContext) childFields_Content(ctx context.Context, field graph
 	return nil, fmt.Errorf("no field named %q was found under type Content", field.Name)
 }
 
+func (ec *executionContext) childFields_ContentMetricsPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_ContentMetricsPage_items(ctx, field)
+	case "pageInfo":
+		return ec.fieldContext_ContentMetricsPage_pageInfo(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_ContentMetricsPage_totalCount(ctx, field)
+	case "scope":
+		return ec.fieldContext_ContentMetricsPage_scope(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ContentMetricsPage", field.Name)
+}
+
+func (ec *executionContext) childFields_ContentMetricsRow(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "content":
+		return ec.fieldContext_ContentMetricsRow_content(ctx, field)
+	case "contributors":
+		return ec.fieldContext_ContentMetricsRow_contributors(ctx, field)
+	case "cells":
+		return ec.fieldContext_ContentMetricsRow_cells(ctx, field)
+	case "minePerspectiveID":
+		return ec.fieldContext_ContentMetricsRow_minePerspectiveID(ctx, field)
+	case "minePrivacy":
+		return ec.fieldContext_ContentMetricsRow_minePrivacy(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ContentMetricsRow", field.Name)
+}
+
 func (ec *executionContext) childFields_CreateContentResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "content":
@@ -6113,6 +6459,40 @@ func (ec *executionContext) childFields_MessageThread(ctx context.Context, field
 	return nil, fmt.Errorf("no field named %q was found under type MessageThread", field.Name)
 }
 
+func (ec *executionContext) childFields_MetricAggregates(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "count":
+		return ec.fieldContext_MetricAggregates_count(ctx, field)
+	case "avg":
+		return ec.fieldContext_MetricAggregates_avg(ctx, field)
+	case "median":
+		return ec.fieldContext_MetricAggregates_median(ctx, field)
+	case "min":
+		return ec.fieldContext_MetricAggregates_min(ctx, field)
+	case "max":
+		return ec.fieldContext_MetricAggregates_max(ctx, field)
+	case "stddev":
+		return ec.fieldContext_MetricAggregates_stddev(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MetricAggregates", field.Name)
+}
+
+func (ec *executionContext) childFields_MetricCell(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "value":
+		return ec.fieldContext_MetricCell_value(ctx, field)
+	case "n":
+		return ec.fieldContext_MetricCell_n(ctx, field)
+	case "lowSample":
+		return ec.fieldContext_MetricCell_lowSample(ctx, field)
+	case "mine":
+		return ec.fieldContext_MetricCell_mine(ctx, field)
+	case "all":
+		return ec.fieldContext_MetricCell_all(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MetricCell", field.Name)
+}
+
 func (ec *executionContext) childFields_MovieSearchPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "items":
@@ -6279,6 +6659,8 @@ func (ec *executionContext) childFields_Perspective(ctx context.Context, field g
 		return ec.fieldContext_Perspective_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_Perspective_updatedAt(ctx, field)
+	case "metricValues":
+		return ec.fieldContext_Perspective_metricValues(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Perspective", field.Name)
 }
@@ -7419,6 +7801,20 @@ func (ec *executionContext) field_Mutation_updateUser_args(ctx context.Context, 
 	return args, nil
 }
 
+func (ec *executionContext) field_Perspective_metricValues_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "metrics",
+		func(ctx context.Context, v any) ([]*model.MetricRefInput, error) {
+			return ec.unmarshalNMetricRefInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRefInputᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["metrics"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Query___type_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7502,6 +7898,108 @@ func (ec *executionContext) field_Query_contentByID_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_contentMetrics_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "columns",
+		func(ctx context.Context, v any) ([]*model.MetricColumnInput, error) {
+			return ec.unmarshalNMetricColumnInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnInputᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["columns"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*model.ContentFilter, error) {
+			return ec.unmarshalOContentFilter2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "columnRanges",
+		func(ctx context.Context, v any) ([]*model.MetricColumnRangeInput, error) {
+			return ec.unmarshalOMetricColumnRangeInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnRangeInputᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["columnRanges"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "minContributors",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["minContributors"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "sort",
+		func(ctx context.Context, v any) (*model.ContentMetricsSortInput, error) {
+			return ec.unmarshalOContentMetricsSortInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentMetricsSortInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["sort"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "last",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["last"] = arg7
+	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "before",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg8
+	arg9, err := graphql.ProcessArgField(ctx, rawArgs, "includeTotalCount",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["includeTotalCount"] = arg9
+	arg10, err := graphql.ProcessArgField(ctx, rawArgs, "scope",
+		func(ctx context.Context, v any) (*domain.ContentMetricsScope, error) {
+			return ec.unmarshalOContentMetricsScope2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentMetricsScope(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["scope"] = arg10
+	arg11, err := graphql.ProcessArgField(ctx, rawArgs, "gatherAll",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["gatherAll"] = arg11
 	return args, nil
 }
 
@@ -7896,6 +8394,14 @@ func (ec *executionContext) field_Query_perspectives_args(ctx context.Context, r
 		return nil, err
 	}
 	args["filter"] = arg7
+	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "metricSort",
+		func(ctx context.Context, v any) (*model.PerspectiveMetricSortInput, error) {
+			return ec.unmarshalOPerspectiveMetricSortInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐPerspectiveMetricSortInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["metricSort"] = arg8
 	return args, nil
 }
 
@@ -9815,6 +10321,249 @@ func (ec *executionContext) _Content_updatedAt(ctx context.Context, field graphq
 }
 func (ec *executionContext) fieldContext_Content_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Content", field, false, false, "String")
+}
+
+func (ec *executionContext) _ContentMetricsPage_items(ctx context.Context, field graphql.CollectedField, obj *model.ContentMetricsPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContentMetricsPage_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.ContentMetricsRow) graphql.Marshaler {
+			return ec.marshalNContentMetricsRow2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentMetricsRowᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ContentMetricsPage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ContentMetricsPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ContentMetricsRow(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ContentMetricsPage_pageInfo(ctx context.Context, field graphql.CollectedField, obj *model.ContentMetricsPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContentMetricsPage_pageInfo(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PageInfo, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.PageInfo) graphql.Marshaler {
+			return ec.marshalNPageInfo2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐPageInfo(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ContentMetricsPage_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ContentMetricsPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PageInfo(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ContentMetricsPage_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.ContentMetricsPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContentMetricsPage_totalCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ContentMetricsPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ContentMetricsPage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ContentMetricsPage_scope(ctx context.Context, field graphql.CollectedField, obj *model.ContentMetricsPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContentMetricsPage_scope(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Scope, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v domain.ContentMetricsScope) graphql.Marshaler {
+			return ec.marshalNContentMetricsScope2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentMetricsScope(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ContentMetricsPage_scope(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ContentMetricsPage", field, false, false, "ContentMetricsScope")
+}
+
+func (ec *executionContext) _ContentMetricsRow_content(ctx context.Context, field graphql.CollectedField, obj *model.ContentMetricsRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContentMetricsRow_content(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Content, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Content) graphql.Marshaler {
+			return ec.marshalNContent2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContent(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ContentMetricsRow_content(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ContentMetricsRow",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Content(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ContentMetricsRow_contributors(ctx context.Context, field graphql.CollectedField, obj *model.ContentMetricsRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContentMetricsRow_contributors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Contributors, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ContentMetricsRow_contributors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ContentMetricsRow", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ContentMetricsRow_cells(ctx context.Context, field graphql.CollectedField, obj *model.ContentMetricsRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContentMetricsRow_cells(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cells, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MetricCell) graphql.Marshaler {
+			return ec.marshalNMetricCell2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricCellᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ContentMetricsRow_cells(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ContentMetricsRow",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MetricCell(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ContentMetricsRow_minePerspectiveID(ctx context.Context, field graphql.CollectedField, obj *model.ContentMetricsRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContentMetricsRow_minePerspectiveID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MinePerspectiveID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ContentMetricsRow_minePerspectiveID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ContentMetricsRow", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ContentMetricsRow_minePrivacy(ctx context.Context, field graphql.CollectedField, obj *model.ContentMetricsRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContentMetricsRow_minePrivacy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MinePrivacy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *domain.Privacy) graphql.Marshaler {
+			return ec.marshalOPrivacy2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPrivacy(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ContentMetricsRow_minePrivacy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ContentMetricsRow", field, false, false, "Privacy")
 }
 
 func (ec *executionContext) _CreateContentResult_content(ctx context.Context, field graphql.CollectedField, obj *model.CreateContentResult) (ret graphql.Marshaler) {
@@ -13110,6 +13859,268 @@ func (ec *executionContext) _MessageThread_createdAt(ctx context.Context, field 
 }
 func (ec *executionContext) fieldContext_MessageThread_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MessageThread", field, false, false, "String")
+}
+
+func (ec *executionContext) _MetricAggregates_count(ctx context.Context, field graphql.CollectedField, obj *model.MetricAggregates) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricAggregates_count(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Count, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetricAggregates_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricAggregates", field, false, false, "Int")
+}
+
+func (ec *executionContext) _MetricAggregates_avg(ctx context.Context, field graphql.CollectedField, obj *model.MetricAggregates) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricAggregates_avg(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Avg, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetricAggregates_avg(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricAggregates", field, false, false, "Float")
+}
+
+func (ec *executionContext) _MetricAggregates_median(ctx context.Context, field graphql.CollectedField, obj *model.MetricAggregates) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricAggregates_median(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Median, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetricAggregates_median(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricAggregates", field, false, false, "Float")
+}
+
+func (ec *executionContext) _MetricAggregates_min(ctx context.Context, field graphql.CollectedField, obj *model.MetricAggregates) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricAggregates_min(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Min, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetricAggregates_min(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricAggregates", field, false, false, "Float")
+}
+
+func (ec *executionContext) _MetricAggregates_max(ctx context.Context, field graphql.CollectedField, obj *model.MetricAggregates) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricAggregates_max(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Max, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetricAggregates_max(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricAggregates", field, false, false, "Float")
+}
+
+func (ec *executionContext) _MetricAggregates_stddev(ctx context.Context, field graphql.CollectedField, obj *model.MetricAggregates) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricAggregates_stddev(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Stddev, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetricAggregates_stddev(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricAggregates", field, false, false, "Float")
+}
+
+func (ec *executionContext) _MetricCell_value(ctx context.Context, field graphql.CollectedField, obj *model.MetricCell) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricCell_value(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Value, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetricCell_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricCell", field, false, false, "Float")
+}
+
+func (ec *executionContext) _MetricCell_n(ctx context.Context, field graphql.CollectedField, obj *model.MetricCell) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricCell_n(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.N, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetricCell_n(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricCell", field, false, false, "Int")
+}
+
+func (ec *executionContext) _MetricCell_lowSample(ctx context.Context, field graphql.CollectedField, obj *model.MetricCell) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricCell_lowSample(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LowSample, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetricCell_lowSample(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricCell", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MetricCell_mine(ctx context.Context, field graphql.CollectedField, obj *model.MetricCell) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricCell_mine(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Mine, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetricCell_mine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetricCell", field, false, false, "Float")
+}
+
+func (ec *executionContext) _MetricCell_all(ctx context.Context, field graphql.CollectedField, obj *model.MetricCell) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetricCell_all(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.All, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MetricAggregates) graphql.Marshaler {
+			return ec.marshalOMetricAggregates2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricAggregates(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetricCell_all(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MetricCell",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MetricAggregates(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _MovieSearchPage_items(ctx context.Context, field graphql.CollectedField, obj *model.MovieSearchPage) (ret graphql.Marshaler) {
@@ -17458,6 +18469,50 @@ func (ec *executionContext) fieldContext_Perspective_updatedAt(_ context.Context
 	return graphql.NewScalarFieldContext("Perspective", field, false, false, "String")
 }
 
+func (ec *executionContext) _Perspective_metricValues(ctx context.Context, field graphql.CollectedField, obj *model.Perspective) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Perspective_metricValues(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Perspective().MetricValues(ctx, obj, fc.Args["metrics"].([]*model.MetricRefInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*float64) graphql.Marshaler {
+			return ec.marshalNFloat2ᚕᚖfloat64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Perspective_metricValues(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Perspective",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Float does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Perspective_metricValues_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _PresenceChanged_threadId(ctx context.Context, field graphql.CollectedField, obj *model.PresenceChanged) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -18331,7 +19386,7 @@ func (ec *executionContext) _Query_perspectives(ctx context.Context, field graph
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Perspectives(ctx, fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string), fc.Args["sortBy"].(*domain.PerspectiveSortBy), fc.Args["sortOrder"].(*domain.SortOrder), fc.Args["includeTotalCount"].(*bool), fc.Args["filter"].(*model.PerspectiveFilter))
+			return ec.Resolvers.Query().Perspectives(ctx, fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string), fc.Args["sortBy"].(*domain.PerspectiveSortBy), fc.Args["sortOrder"].(*domain.SortOrder), fc.Args["includeTotalCount"].(*bool), fc.Args["filter"].(*model.PerspectiveFilter), fc.Args["metricSort"].(*model.PerspectiveMetricSortInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PaginatedPerspectives) graphql.Marshaler {
@@ -18359,6 +19414,50 @@ func (ec *executionContext) fieldContext_Query_perspectives(ctx context.Context,
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_perspectives_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_contentMetrics(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_contentMetrics(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ContentMetrics(ctx, fc.Args["columns"].([]*model.MetricColumnInput), fc.Args["filter"].(*model.ContentFilter), fc.Args["columnRanges"].([]*model.MetricColumnRangeInput), fc.Args["minContributors"].(*int), fc.Args["sort"].(*model.ContentMetricsSortInput), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string), fc.Args["includeTotalCount"].(*bool), fc.Args["scope"].(*domain.ContentMetricsScope), fc.Args["gatherAll"].(*bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.ContentMetricsPage) graphql.Marshaler {
+			return ec.marshalNContentMetricsPage2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentMetricsPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_contentMetrics(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ContentMetricsPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_contentMetrics_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -22863,6 +23962,62 @@ func UnmarshalContentFilter(ctx context.Context, raw any) (model.ContentFilter, 
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputContentMetricsSortInput(ctx context.Context, obj any) (model.ContentMetricsSortInput, error) {
+	var it model.ContentMetricsSortInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"column", "contentField", "order"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "column":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("column"))
+			data, err := ec.unmarshalOMetricColumnInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Column = data
+		case "contentField":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("contentField"))
+			data, err := ec.unmarshalOContentSortBy2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentSortBy(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ContentField = data
+		case "order":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("order"))
+			data, err := ec.unmarshalNSortOrder2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐSortOrder(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Order = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalContentMetricsSortInput unmarshals raw into the ContentMetricsSortInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalContentMetricsSortInput(ctx context.Context, raw any) (model.ContentMetricsSortInput, error) {
+	var out model.ContentMetricsSortInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ContentMetricsSortInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputContentSortInput(ctx context.Context, obj any) (model.ContentSortInput, error) {
 	var it model.ContentSortInput
 	if obj == nil {
@@ -24032,6 +25187,55 @@ func UnmarshalFeelingInput(ctx context.Context, raw any) (model.FeelingInput, er
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputFeelingKeyInput(ctx context.Context, obj any) (model.FeelingKeyInput, error) {
+	var it model.FeelingKeyInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"emoji", "label"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "emoji":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("emoji"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Emoji = data
+		case "label":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("label"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Label = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalFeelingKeyInput unmarshals raw into the FeelingKeyInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalFeelingKeyInput(ctx context.Context, raw any) (model.FeelingKeyInput, error) {
+	var out model.FeelingKeyInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "FeelingKeyInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputImportItemLabelsInput(ctx context.Context, obj any) (model.ImportItemLabelsInput, error) {
 	var it model.ImportItemLabelsInput
 	if obj == nil {
@@ -24130,6 +25334,216 @@ func UnmarshalImportItemsInput(ctx context.Context, raw any) (model.ImportItemsI
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputMetricColumnInput(ctx context.Context, obj any) (model.MetricColumnInput, error) {
+	var it model.MetricColumnInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"metric", "aggregator"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "metric":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metric"))
+			data, err := ec.unmarshalNMetricRefInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRefInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Metric = data
+		case "aggregator":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("aggregator"))
+			data, err := ec.unmarshalNMetricAggregator2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐMetricAggregator(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Aggregator = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalMetricColumnInput unmarshals raw into the MetricColumnInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalMetricColumnInput(ctx context.Context, raw any) (model.MetricColumnInput, error) {
+	var out model.MetricColumnInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "MetricColumnInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputMetricColumnRangeInput(ctx context.Context, obj any) (model.MetricColumnRangeInput, error) {
+	var it model.MetricColumnRangeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"column", "min", "max"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "column":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("column"))
+			data, err := ec.unmarshalNMetricColumnInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Column = data
+		case "min":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("min"))
+			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Min = data
+		case "max":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("max"))
+			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Max = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalMetricColumnRangeInput unmarshals raw into the MetricColumnRangeInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalMetricColumnRangeInput(ctx context.Context, raw any) (model.MetricColumnRangeInput, error) {
+	var out model.MetricColumnRangeInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "MetricColumnRangeInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputMetricRangeInput(ctx context.Context, obj any) (model.MetricRangeInput, error) {
+	var it model.MetricRangeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"metric", "min", "max"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "metric":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metric"))
+			data, err := ec.unmarshalNMetricRefInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRefInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Metric = data
+		case "min":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("min"))
+			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Min = data
+		case "max":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("max"))
+			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Max = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalMetricRangeInput unmarshals raw into the MetricRangeInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalMetricRangeInput(ctx context.Context, raw any) (model.MetricRangeInput, error) {
+	var out model.MetricRangeInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "MetricRangeInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputMetricRefInput(ctx context.Context, obj any) (model.MetricRefInput, error) {
+	var it model.MetricRefInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"metric", "feeling"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "metric":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metric"))
+			data, err := ec.unmarshalNPerspectiveMetric2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPerspectiveMetric(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Metric = data
+		case "feeling":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("feeling"))
+			data, err := ec.unmarshalOFeelingKeyInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐFeelingKeyInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Feeling = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalMetricRefInput unmarshals raw into the MetricRefInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalMetricRefInput(ctx context.Context, raw any) (model.MetricRefInput, error) {
+	var out model.MetricRefInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "MetricRefInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputPerspectiveFilter(ctx context.Context, obj any) (model.PerspectiveFilter, error) {
 	var it model.PerspectiveFilter
 	if obj == nil {
@@ -24141,7 +25555,7 @@ func (ec *executionContext) unmarshalInputPerspectiveFilter(ctx context.Context,
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"userID", "contentID", "privacy"}
+	fieldsInOrder := [...]string{"userID", "contentID", "privacy", "scope", "contentTypes", "metricRanges", "search"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -24169,6 +25583,34 @@ func (ec *executionContext) unmarshalInputPerspectiveFilter(ctx context.Context,
 				return it, err
 			}
 			it.Privacy = data
+		case "scope":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("scope"))
+			data, err := ec.unmarshalOPerspectiveScope2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPerspectiveScope(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Scope = data
+		case "contentTypes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("contentTypes"))
+			data, err := ec.unmarshalOContentType2ᚕgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentTypeᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ContentTypes = data
+		case "metricRanges":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metricRanges"))
+			data, err := ec.unmarshalOMetricRangeInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRangeInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MetricRanges = data
+		case "search":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("search"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Search = data
 		}
 	}
 	return it, nil
@@ -24183,6 +25625,55 @@ func (ec *executionContext) unmarshalInputPerspectiveFilter(ctx context.Context,
 func UnmarshalPerspectiveFilter(ctx context.Context, raw any) (model.PerspectiveFilter, error) {
 	var out model.PerspectiveFilter
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "PerspectiveFilter", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputPerspectiveMetricSortInput(ctx context.Context, obj any) (model.PerspectiveMetricSortInput, error) {
+	var it model.PerspectiveMetricSortInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"metric", "order"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "metric":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metric"))
+			data, err := ec.unmarshalNMetricRefInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRefInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Metric = data
+		case "order":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("order"))
+			data, err := ec.unmarshalNSortOrder2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐSortOrder(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Order = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPerspectiveMetricSortInput unmarshals raw into the PerspectiveMetricSortInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPerspectiveMetricSortInput(ctx context.Context, raw any) (model.PerspectiveMetricSortInput, error) {
+	var out model.PerspectiveMetricSortInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PerspectiveMetricSortInput", raw, &out)
 	return out, err
 }
 
@@ -25812,6 +27303,107 @@ func (ec *executionContext) _Content(ctx context.Context, sel ast.SelectionSet, 
 	return out
 }
 
+var contentMetricsPageImplementors = []string{"ContentMetricsPage"}
+
+func (ec *executionContext) _ContentMetricsPage(ctx context.Context, sel ast.SelectionSet, obj *model.ContentMetricsPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, contentMetricsPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ContentMetricsPage")
+		case "items":
+			out.Values[i] = ec._ContentMetricsPage_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pageInfo":
+			out.Values[i] = ec._ContentMetricsPage_pageInfo(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._ContentMetricsPage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "scope":
+			out.Values[i] = ec._ContentMetricsPage_scope(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var contentMetricsRowImplementors = []string{"ContentMetricsRow"}
+
+func (ec *executionContext) _ContentMetricsRow(ctx context.Context, sel ast.SelectionSet, obj *model.ContentMetricsRow) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, contentMetricsRowImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ContentMetricsRow")
+		case "content":
+			out.Values[i] = ec._ContentMetricsRow_content(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "contributors":
+			out.Values[i] = ec._ContentMetricsRow_contributors(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cells":
+			out.Values[i] = ec._ContentMetricsRow_cells(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "minePerspectiveID":
+			out.Values[i] = ec._ContentMetricsRow_minePerspectiveID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "minePrivacy":
+			out.Values[i] = ec._ContentMetricsRow_minePrivacy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var createContentResultImplementors = []string{"CreateContentResult"}
 
 func (ec *executionContext) _CreateContentResult(ctx context.Context, sel ast.SelectionSet, obj *model.CreateContentResult) graphql.Marshaler {
@@ -27235,6 +28827,117 @@ func (ec *executionContext) _MessageThread(ctx context.Context, sel ast.Selectio
 	return out
 }
 
+var metricAggregatesImplementors = []string{"MetricAggregates"}
+
+func (ec *executionContext) _MetricAggregates(ctx context.Context, sel ast.SelectionSet, obj *model.MetricAggregates) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, metricAggregatesImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MetricAggregates")
+		case "count":
+			out.Values[i] = ec._MetricAggregates_count(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "avg":
+			out.Values[i] = ec._MetricAggregates_avg(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "median":
+			out.Values[i] = ec._MetricAggregates_median(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "min":
+			out.Values[i] = ec._MetricAggregates_min(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "max":
+			out.Values[i] = ec._MetricAggregates_max(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "stddev":
+			out.Values[i] = ec._MetricAggregates_stddev(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var metricCellImplementors = []string{"MetricCell"}
+
+func (ec *executionContext) _MetricCell(ctx context.Context, sel ast.SelectionSet, obj *model.MetricCell) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, metricCellImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MetricCell")
+		case "value":
+			out.Values[i] = ec._MetricCell_value(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "n":
+			out.Values[i] = ec._MetricCell_n(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lowSample":
+			out.Values[i] = ec._MetricCell_lowSample(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mine":
+			out.Values[i] = ec._MetricCell_mine(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "all":
+			out.Values[i] = ec._MetricCell_all(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var movieSearchPageImplementors = []string{"MovieSearchPage"}
 
 func (ec *executionContext) _MovieSearchPage(ctx context.Context, sel ast.SelectionSet, obj *model.MovieSearchPage) graphql.Marshaler {
@@ -28211,6 +29914,12 @@ func (ec *executionContext) _Perspective(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "metricValues":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Perspective_metricValues(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -28403,6 +30112,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_perspectives(ctx, field)
+				})
+		case "contentMetrics":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_contentMetrics(ctx, field)
 				})
 		case "feelingStats":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -29868,6 +31583,53 @@ func (ec *executionContext) marshalNContent2ᚖgithubᚗcomᚋCodeWarriorᚑdebu
 	return ec._Content(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNContentMetricsPage2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentMetricsPage(ctx context.Context, sel ast.SelectionSet, v *model.ContentMetricsPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ContentMetricsPage!")
+		return graphql.Null
+	}
+	return ec._ContentMetricsPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNContentMetricsRow2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentMetricsRowᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ContentMetricsRow) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNContentMetricsRow2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentMetricsRow(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNContentMetricsRow2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentMetricsRow(ctx context.Context, sel ast.SelectionSet, v *model.ContentMetricsRow) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ContentMetricsRow!")
+		return graphql.Null
+	}
+	return ec._ContentMetricsRow(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNContentMetricsScope2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentMetricsScope(ctx context.Context, v any) (domain.ContentMetricsScope, error) {
+	tmp, err := graphql.UnmarshalString(v)
+	res := domain.ContentMetricsScope(tmp)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNContentMetricsScope2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentMetricsScope(ctx context.Context, sel ast.SelectionSet, v domain.ContentMetricsScope) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalString(string(v))
+	if res == graphql.Null {
+		graphql.AddInvalidNullFromMarshaler(ctx, "ContentMetricsScope!")
+	}
+	return res
+}
+
 func (ec *executionContext) unmarshalNContentSearchField2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentSearchField(ctx context.Context, v any) (domain.ContentSearchField, error) {
 	tmp, err := graphql.UnmarshalString(v)
 	res := domain.ContentSearchField(tmp)
@@ -30047,6 +31809,29 @@ func (ec *executionContext) marshalNFeelingStats2ᚖgithubᚗcomᚋCodeWarrior�
 		return graphql.Null
 	}
 	return ec._FeelingStats(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNFloat2ᚕᚖfloat64(ctx context.Context, v any) ([]*float64, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*float64, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalOFloat2ᚖfloat64(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNFloat2ᚕᚖfloat64(ctx context.Context, sel ast.SelectionSet, v []*float64) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalOFloat2ᚖfloat64(ctx, sel, v[i])
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalNID2string(ctx context.Context, v any) (string, error) {
@@ -30555,6 +32340,93 @@ func (ec *executionContext) marshalNMessageThread2ᚖgithubᚗcomᚋCodeWarrior�
 	return ec._MessageThread(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNMetricAggregator2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐMetricAggregator(ctx context.Context, v any) (domain.MetricAggregator, error) {
+	tmp, err := graphql.UnmarshalString(v)
+	res := domain.MetricAggregator(tmp)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMetricAggregator2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐMetricAggregator(ctx context.Context, sel ast.SelectionSet, v domain.MetricAggregator) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalString(string(v))
+	if res == graphql.Null {
+		graphql.AddInvalidNullFromMarshaler(ctx, "MetricAggregator!")
+	}
+	return res
+}
+
+func (ec *executionContext) marshalNMetricCell2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricCellᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MetricCell) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMetricCell2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricCell(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMetricCell2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricCell(ctx context.Context, sel ast.SelectionSet, v *model.MetricCell) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MetricCell!")
+		return graphql.Null
+	}
+	return ec._MetricCell(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNMetricColumnInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnInputᚄ(ctx context.Context, v any) ([]*model.MetricColumnInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.MetricColumnInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNMetricColumnInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNMetricColumnInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnInput(ctx context.Context, v any) (*model.MetricColumnInput, error) {
+	res, err := ec.unmarshalInputMetricColumnInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNMetricColumnRangeInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnRangeInput(ctx context.Context, v any) (*model.MetricColumnRangeInput, error) {
+	res, err := ec.unmarshalInputMetricColumnRangeInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNMetricRangeInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRangeInput(ctx context.Context, v any) (*model.MetricRangeInput, error) {
+	res, err := ec.unmarshalInputMetricRangeInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNMetricRefInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRefInputᚄ(ctx context.Context, v any) ([]*model.MetricRefInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.MetricRefInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNMetricRefInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRefInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNMetricRefInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRefInput(ctx context.Context, v any) (*model.MetricRefInput, error) {
+	res, err := ec.unmarshalInputMetricRefInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNMovieSearchPage2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMovieSearchPage(ctx context.Context, sel ast.SelectionSet, v *model.MovieSearchPage) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "MovieSearchPage!")
@@ -30691,6 +32563,21 @@ func (ec *executionContext) marshalNPerspective2ᚖgithubᚗcomᚋCodeWarriorᚑ
 		return graphql.Null
 	}
 	return ec._Perspective(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPerspectiveMetric2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPerspectiveMetric(ctx context.Context, v any) (domain.PerspectiveMetric, error) {
+	tmp, err := graphql.UnmarshalString(v)
+	res := domain.PerspectiveMetric(tmp)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPerspectiveMetric2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPerspectiveMetric(ctx context.Context, sel ast.SelectionSet, v domain.PerspectiveMetric) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalString(string(v))
+	if res == graphql.Null {
+		graphql.AddInvalidNullFromMarshaler(ctx, "PerspectiveMetric!")
+	}
+	return res
 }
 
 func (ec *executionContext) unmarshalNPresenceState2githubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPresenceState(ctx context.Context, v any) (domain.PresenceState, error) {
@@ -31408,6 +33295,33 @@ func (ec *executionContext) unmarshalOContentFilter2ᚖgithubᚗcomᚋCodeWarrio
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalOContentMetricsScope2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentMetricsScope(ctx context.Context, v any) (*domain.ContentMetricsScope, error) {
+	if v == nil {
+		return nil, nil
+	}
+	tmp, err := graphql.UnmarshalString(v)
+	res := domain.ContentMetricsScope(tmp)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOContentMetricsScope2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentMetricsScope(ctx context.Context, sel ast.SelectionSet, v *domain.ContentMetricsScope) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	_ = sel
+	_ = ctx
+	res := graphql.MarshalString(string(*v))
+	return res
+}
+
+func (ec *executionContext) unmarshalOContentMetricsSortInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐContentMetricsSortInput(ctx context.Context, v any) (*model.ContentMetricsSortInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputContentMetricsSortInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalOContentSearchField2ᚕgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐContentSearchFieldᚄ(ctx context.Context, v any) ([]domain.ContentSearchField, error) {
 	if v == nil {
 		return nil, nil
@@ -31619,6 +33533,14 @@ func (ec *executionContext) unmarshalOFeelingInput2ᚕᚖgithubᚗcomᚋCodeWarr
 	return res, nil
 }
 
+func (ec *executionContext) unmarshalOFeelingKeyInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐFeelingKeyInput(ctx context.Context, v any) (*model.FeelingKeyInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputFeelingKeyInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalOFloat2ᚖfloat64(ctx context.Context, v any) (*float64, error) {
 	if v == nil {
 		return nil, nil
@@ -31816,6 +33738,55 @@ func (ec *executionContext) marshalOMessageThread2ᚖgithubᚗcomᚋCodeWarrior�
 	return ec._MessageThread(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalOMetricAggregates2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricAggregates(ctx context.Context, sel ast.SelectionSet, v *model.MetricAggregates) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._MetricAggregates(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOMetricColumnInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnInput(ctx context.Context, v any) (*model.MetricColumnInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputMetricColumnInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOMetricColumnRangeInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnRangeInputᚄ(ctx context.Context, v any) ([]*model.MetricColumnRangeInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.MetricColumnRangeInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNMetricColumnRangeInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricColumnRangeInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalOMetricRangeInput2ᚕᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRangeInputᚄ(ctx context.Context, v any) ([]*model.MetricRangeInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.MetricRangeInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNMetricRangeInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐMetricRangeInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
 func (ec *executionContext) unmarshalOPersonRole2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPersonRole(ctx context.Context, v any) (*domain.PersonRole, error) {
 	if v == nil {
 		return nil, nil
@@ -31848,6 +33819,33 @@ func (ec *executionContext) unmarshalOPerspectiveFilter2ᚖgithubᚗcomᚋCodeWa
 	}
 	res, err := ec.unmarshalInputPerspectiveFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOPerspectiveMetricSortInput2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋadaptersᚋgraphqlᚋmodelᚐPerspectiveMetricSortInput(ctx context.Context, v any) (*model.PerspectiveMetricSortInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputPerspectiveMetricSortInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOPerspectiveScope2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPerspectiveScope(ctx context.Context, v any) (*domain.PerspectiveScope, error) {
+	if v == nil {
+		return nil, nil
+	}
+	tmp, err := graphql.UnmarshalString(v)
+	res := domain.PerspectiveScope(tmp)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOPerspectiveScope2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPerspectiveScope(ctx context.Context, sel ast.SelectionSet, v *domain.PerspectiveScope) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	_ = sel
+	_ = ctx
+	res := graphql.MarshalString(string(*v))
+	return res
 }
 
 func (ec *executionContext) unmarshalOPerspectiveSortBy2ᚖgithubᚗcomᚋCodeWarriorᚑdebugᚋperspectizeᚋbackendᚋinternalᚋcoreᚋdomainᚐPerspectiveSortBy(ctx context.Context, v any) (*domain.PerspectiveSortBy, error) {

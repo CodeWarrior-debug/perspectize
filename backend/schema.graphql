@@ -55,6 +55,41 @@ enum PerspectiveSortBy {
   UPDATED_AT
 }
 
+enum PerspectiveMetric {
+  QUALITY
+  AGREEMENT
+  IMPORTANCE
+  CONFIDENCE
+  ORIGINALITY
+  CLARITY
+  DEPTH
+  ENTERTAINMENT
+  RIGOR
+  RELEVANCE
+  BIAS
+  ACTIONABILITY
+  FEELING
+}
+
+enum MetricAggregator {
+  COUNT
+  AVG
+  MEDIAN
+  MIN
+  MAX
+  STDDEV
+}
+
+enum ContentMetricsScope {
+  EVERYONE
+  MINE
+}
+
+enum PerspectiveScope {
+  MINE
+  PUBLIC
+}
+
 # Perspective type
 type CategorizedRating {
   category: String!
@@ -93,6 +128,7 @@ type Perspective {
   review: String
   createdAt: String!
   updatedAt: String!
+  metricValues(metrics: [MetricRefInput!]!): [Float]!
 }
 
 type PaginatedPerspectives {
@@ -660,6 +696,80 @@ input PerspectiveFilter {
   userID: IntID
   contentID: IntID
   privacy: Privacy
+  scope: PerspectiveScope
+  contentTypes: [ContentType!]
+  metricRanges: [MetricRangeInput!]
+  search: String
+}
+
+input FeelingKeyInput {
+  emoji: String!
+  label: String
+}
+
+input MetricRefInput {
+  metric: PerspectiveMetric!
+  feeling: FeelingKeyInput
+}
+
+input MetricRangeInput {
+  metric: MetricRefInput!
+  min: Float
+  max: Float
+}
+
+input MetricColumnInput {
+  metric: MetricRefInput!
+  aggregator: MetricAggregator!
+}
+
+input MetricColumnRangeInput {
+  column: MetricColumnInput!
+  min: Float
+  max: Float
+}
+
+input ContentMetricsSortInput {
+  column: MetricColumnInput
+  contentField: ContentSortBy
+  order: SortOrder!
+}
+
+input PerspectiveMetricSortInput {
+  metric: MetricRefInput!
+  order: SortOrder!
+}
+
+type MetricAggregates {
+  count: Int!
+  avg: Float
+  median: Float
+  min: Float
+  max: Float
+  stddev: Float
+}
+
+type MetricCell {
+  value: Float
+  n: Int!
+  lowSample: Boolean!
+  mine: Float
+  all: MetricAggregates
+}
+
+type ContentMetricsRow {
+  content: Content!
+  contributors: Int!
+  cells: [MetricCell!]!
+  minePerspectiveID: ID
+  minePrivacy: Privacy
+}
+
+type ContentMetricsPage {
+  items: [ContentMetricsRow!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+  scope: ContentMetricsScope!
 }
 
 input SetPrimaryCategoryInput {
@@ -1156,7 +1266,23 @@ type Query {
     sortOrder: SortOrder = DESC
     includeTotalCount: Boolean = false
     filter: PerspectiveFilter
+    metricSort: PerspectiveMetricSortInput
   ): PaginatedPerspectives!
+
+  contentMetrics(
+    columns: [MetricColumnInput!]!
+    filter: ContentFilter
+    columnRanges: [MetricColumnRangeInput!]
+    minContributors: Int = 0
+    sort: ContentMetricsSortInput
+    first: Int = 25
+    after: String
+    last: Int
+    before: String
+    includeTotalCount: Boolean = false
+    scope: ContentMetricsScope = EVERYONE
+    gatherAll: Boolean = false
+  ): ContentMetricsPage!
 
   # How many perspectives carry a given feeling (matched by exact emoji
   # grapheme, e.g. "🥰" for Love; label narrows further, case-insensitively,

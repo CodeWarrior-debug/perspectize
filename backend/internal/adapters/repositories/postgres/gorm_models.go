@@ -119,6 +119,7 @@ type PerspectiveModel struct {
 	RelatedPerspectiveIDs Int64Array      `gorm:"type:integer[];column:related_perspective_ids"`
 	CustomFields          json.RawMessage `gorm:"type:jsonb;column:custom_fields"`
 	Review                *string         `gorm:"column:review"`
+	MetricSort            *float64        `gorm:"column:metric_sort;->;-:migration"`
 	CreatedAt             time.Time       `gorm:"autoCreateTime"`
 	UpdatedAt             time.Time       `gorm:"autoUpdateTime"`
 }

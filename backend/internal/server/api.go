@@ -47,6 +47,8 @@ type Deps struct {
 	ImportService portservices.ImportService
 	// SourceData is optional; nil leaves purgeSourceData reporting "not configured".
 	SourceData portservices.SourceDataPurger
+	// PerspectiveMetricsService is optional; nil leaves contentMetrics reporting "not configured".
+	PerspectiveMetricsService portservices.PerspectiveMetricsService
 
 	Identity   portservices.IdentityResolver
 	ThreadRepo repositories.MessageThreadRepository
@@ -72,6 +74,7 @@ func NewGraphQLServer(d Deps) *handler.Server {
 	)
 	resolver.ImportService = d.ImportService
 	resolver.SourceData = d.SourceData
+	resolver.PerspectiveMetricsService = d.PerspectiveMetricsService
 	directiveRoot := directives.NewDirectiveRoot(d.ContentService, d.PerspectiveService)
 	gqlConfig := generated.Config{
 		Resolvers: resolver,

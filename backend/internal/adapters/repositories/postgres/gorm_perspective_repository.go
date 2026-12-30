@@ -172,11 +172,16 @@ func (r *GormPerspectiveRepository) List(ctx context.Context, params domain.Pers
 		query = query.Where(visible, args...)
 	}
 
-	// Content privacy dominates perspective privacy: a perspective on a private
-	// content row is listed only to that content's owner. One EXISTS in the same
-	// statement, so no extra query.
-	contentCond, contentArgs := perspectiveContentSQL("perspectives", params.ViewerID)
-	query = query.Where(contentCond, contentArgs...)
+	// Content privacy dominates perspective privacy, combined with scope, type, search, and metric range filters.
+	// (Scope, ContentTypes, Search, MetricRanges).
+	query, err = applyPerspectiveMetricFilters(query, params)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list perspectives: %w", err)
+	}
+
+	if params.MetricSort != nil {
+		return listPerspectivesWithMetricSort(ctx, r.db, query, *params.MetricSort, window, params.IncludeTotalCount)
+	}
 
 	// Total count (before cursor/limit — respects filters only)
 	var totalCountInt *int
