@@ -81,3 +81,4 @@ The convention is new. Start an intent by copying [`intents/_template.md`](inten
 | [Flow-based navigation (Retrieve · Review · Respond)](intents/flow-based-navigation.md) | draft |
 | [Editing judge](intents/editing-judge.md) | draft |
 | [Website and webpage classification with IAB Content Taxonomy 3.2](intents/web-iab-content-taxonomy.md) | draft |
+| [Website section content type](intents/website-section-content-type.md) | draft |
