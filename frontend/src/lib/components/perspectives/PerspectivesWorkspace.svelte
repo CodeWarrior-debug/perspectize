@@ -2,14 +2,12 @@
 	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import FilterIcon from '@lucide/svelte/icons/filter';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import { useAuthState } from '#lib/auth/useAuthState.js';
 	import ContentDetailsModal from '#lib/components/ContentDetailsModal.svelte';
 	import LazyLoadError from '#lib/components/LazyLoadError.svelte';
-	import { Input, Popover, PopoverContent, PopoverTrigger, buttonVariants } from '#lib/components/shadcn/index.js';
-	import { CONTENT_TYPES, descriptorFor } from '#lib/contentTypes/registry.js';
+	import { Input } from '#lib/components/shadcn/index.js';
 	import { useContentDetails } from '#lib/queries/content/useContentDetails.js';
 	import type { ContentMetricsRow, PerspectivesPageRow } from '#lib/queries/metrics/index.js';
 	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
@@ -22,6 +20,7 @@
 	} from '#lib/utils/perspectivesMetrics/urlState.js';
 	import ContentMetricsView from './ContentMetricsView.svelte';
 	import PerspectivesListView from './PerspectivesListView.svelte';
+	import TypeFilterPills from './TypeFilterPills.svelte';
 
 	const auth = useAuthState();
 	const meCtx = useMe();
@@ -85,9 +84,7 @@
 	function handleDrillDown(target: ContentMetricsRow | string, maybeName?: string) {
 		const contentId = typeof target === 'string' ? target : target.content.id;
 		const contentName =
-			typeof target === 'string'
-				? (maybeName ?? null)
-				: (target.content.displayTitle || target.content.name);
+			typeof target === 'string' ? (maybeName ?? null) : target.content.displayTitle || target.content.name;
 		updateState({ tab: 'perspectives', contentId, contentName });
 	}
 
@@ -113,9 +110,7 @@
 	) {
 		const contentId = typeof target === 'string' ? target : target.content.id;
 		const contentName =
-			typeof target === 'string'
-				? (maybeName ?? '')
-				: (target.content.displayTitle || target.content.name);
+			typeof target === 'string' ? (maybeName ?? '') : target.content.displayTitle || target.content.name;
 		openOwnPerspectiveEditor(contentId, contentName);
 	}
 
@@ -194,7 +189,8 @@
 							role="tab"
 							aria-selected={urlState.tab === 'perspectives'}
 							onclick={() => updateState({ tab: 'perspectives' })}
-							class="px-3 py-1 text-xs sm:text-sm font-medium rounded-sm transition-colors {urlState.tab === 'perspectives'
+							class="px-3 py-1 text-xs sm:text-sm font-medium rounded-sm transition-colors {urlState.tab ===
+							'perspectives'
 								? 'bg-background text-foreground shadow-xs'
 								: 'text-muted-foreground hover:text-foreground'}"
 						>
@@ -202,11 +198,7 @@
 						</button>
 					</div>
 
-					<div
-						role="group"
-						aria-label="Scope"
-						class="inline-flex rounded-md border border-border bg-muted p-0.5"
-					>
+					<div role="group" aria-label="Scope" class="inline-flex rounded-md border border-border bg-muted p-0.5">
 						{#if urlState.tab === 'content'}
 							<button
 								type="button"
@@ -269,49 +261,6 @@
 							class="pl-9"
 						/>
 					</div>
-
-					<!-- Content-type multi-select popover -->
-					<Popover>
-						<PopoverTrigger
-							class="{buttonVariants({ variant: 'outline', size: 'sm' })} gap-1.5 {urlState.types.length > 0
-								? 'border-primary text-foreground'
-								: 'text-muted-foreground'}"
-						>
-							<FilterIcon class="size-3.5" />
-							<span>Type</span>
-							{#if urlState.types.length > 0}
-								<span class="rounded-full bg-primary/15 text-primary px-1.5 py-0.2 text-[11px] font-medium">
-									{urlState.types.length}
-								</span>
-							{/if}
-						</PopoverTrigger>
-						<PopoverContent align="start" class="w-56 p-2">
-							<div class="flex items-center justify-between px-2 pb-1">
-								<p class="text-xs font-medium text-muted-foreground">Content types</p>
-								{#if urlState.types.length > 0}
-									<button
-										type="button"
-										onclick={() => updateState({ types: [] })}
-										class="text-xs text-primary hover:underline"
-									>
-										Clear
-									</button>
-								{/if}
-							</div>
-							{#each CONTENT_TYPES as contentType (contentType)}
-								{@const desc = descriptorFor(contentType)}
-								<label class="flex items-center gap-2 px-2 py-1.5 rounded-sm text-sm cursor-pointer hover:bg-accent">
-									<input
-										type="checkbox"
-										checked={urlState.types.includes(contentType)}
-										onchange={() => toggleContentType(contentType)}
-										class="size-4 accent-primary"
-									/>
-									<span>{desc.label}</span>
-								</label>
-							{/each}
-						</PopoverContent>
-					</Popover>
 				</div>
 
 				{#if urlState.tab === 'content'}
@@ -337,6 +286,8 @@
 					</div>
 				{/if}
 			</div>
+
+			<TypeFilterPills selected={urlState.types} onToggle={toggleContentType} />
 		</div>
 	</div>
 

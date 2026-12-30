@@ -20,18 +20,20 @@ export function stripHtmlToText(html: string | null | undefined): string {
 		prev = text;
 		text = text.replace(/<[^>]*>/g, '');
 	} while (text !== prev);
-	return (
-		text
-			.replace(/&nbsp;/gi, ' ')
-			.replace(/&lt;/gi, '<')
-			.replace(/&gt;/gi, '>')
-			.replace(/&quot;/gi, '"')
-			.replace(/&#39;/gi, "'")
-			// Last, so an escaped entity such as "&amp;lt;" is decoded only once.
-			.replace(/&amp;/gi, '&')
-			.replace(/\s+/g, ' ')
-			.trim()
-	);
+	// One pass, so an escaped entity such as "&amp;lt;" is decoded only once.
+	return text
+		.replace(/&(#x[0-9a-f]+|#[0-9]+|nbsp|lt|gt|quot|amp);/gi, decodeEntity)
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
+const NAMED_ENTITIES: Record<string, string> = { nbsp: ' ', lt: '<', gt: '>', quot: '"', amp: '&' };
+
+function decodeEntity(entity: string, body: string): string {
+	if (body[0] !== '#') return NAMED_ENTITIES[body.toLowerCase()] ?? entity;
+	const hex = body[1] === 'x' || body[1] === 'X';
+	const code = Number.parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
+	return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
 }
 
 /** Extracts display title, type label, and creator/type subline for a perspective's content ref. */

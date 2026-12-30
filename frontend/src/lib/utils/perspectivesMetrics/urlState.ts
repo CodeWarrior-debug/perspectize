@@ -238,9 +238,14 @@ export function serializePerspectivesUrl(state: PerspectivesUrlState): string {
 }
 
 /** Returns the active aggregator for a metric column, defaulting to AVG. */
-export function aggregatorFor(
-	state: Pick<PerspectivesUrlState, 'aggs'>,
-	metric: PerspectiveMetric,
-): MetricAggregator {
+export function aggregatorFor(state: Pick<PerspectivesUrlState, 'aggs'>, metric: PerspectiveMetric): MetricAggregator {
 	return state.aggs[metric] ?? 'AVG';
+}
+
+/**
+ * The ranges that can be applied to single perspectives. A count or standard deviation bound
+ * describes a group of ratings, so it has no meaning for one row.
+ */
+export function rowValueRanges(state: Pick<PerspectivesUrlState, 'aggs' | 'ranges'>): MetricRangeFilter[] {
+	return state.ranges.filter((r) => !['COUNT', 'STDDEV'].includes(aggregatorFor(state, r.metric)));
 }

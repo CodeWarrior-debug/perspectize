@@ -20,7 +20,7 @@
 		type PerspectiveMetric,
 		type PerspectiveScope,
 	} from '#lib/utils/perspectivesMetrics/registry.js';
-	import type { PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+	import { rowValueRanges, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
 	import PerspectivesListCards from './PerspectivesListCards.svelte';
 	import {
 		createFeelingsCellRenderer,
@@ -81,13 +81,14 @@
 		lastResetKey = key;
 	});
 
-	const extraMetrics = $derived(
+	const requestedExtras = $derived(
 		urlState.cols.filter((m): m is PerspectiveMetric => getMetricDefinition(m)?.kind === 'OPTIONAL'),
 	);
 
+	const ranges = $derived(rowValueRanges(urlState));
 	const metricRanges = $derived(
-		urlState.ranges.length > 0
-			? urlState.ranges.map((r) => ({
+		ranges.length > 0
+			? ranges.map((r) => ({
 					metric: { metric: r.metric },
 					...(r.min !== undefined ? { min: displayToStorageBound('AVG', r.min) } : {}),
 					...(r.max !== undefined ? { max: displayToStorageBound('AVG', r.max) } : {}),
@@ -106,7 +107,7 @@
 		metricSort: isMetricSort
 			? { metric: { metric: urlState.pSort as PerspectiveMetric }, order: urlState.pDir }
 			: undefined,
-		extraMetrics: extraMetrics.map((metric) => ({ metric })),
+		extraMetrics: requestedExtras.map((metric) => ({ metric })),
 		includeTotalCount: true,
 		filter: {
 			scope: effectiveScope,
@@ -117,12 +118,26 @@
 		},
 	}));
 
+	function removeRange(metric: PerspectiveMetric) {
+		onUpdateState({ ranges: urlState.ranges.filter((r) => r.metric !== metric) });
+	}
+
+	function rangeLabel({ metric, min, max }: (typeof ranges)[number]): string {
+		const label = getMetricDefinition(metric)?.label ?? metric;
+		if (min !== undefined && max !== undefined) return `${label}: ${min}–${max}`;
+		return min !== undefined ? `${label} ≥ ${min}` : `${label} ≤ ${max}`;
+	}
+
+	// The extra columns on screen: they follow the rows, which lag the URL while a page loads.
+	let extraMetrics = $state.raw<PerspectiveMetric[]>([]);
+	$effect.pre(() => {
+		if (!query.isPlaceholderData) extraMetrics = requestedExtras;
+	});
+
 	const rows = $derived(query.data?.perspectives.items ?? []);
 	const pageInfo = $derived(query.data?.perspectives.pageInfo);
 	const totalCount = $derived(query.data?.perspectives.totalCount ?? null);
-	const hasActiveFilters = $derived(
-		urlState.q !== '' || urlState.types.length > 0 || urlState.ranges.length > 0,
-	);
+	const hasActiveFilters = $derived(urlState.q !== '' || urlState.types.length > 0 || ranges.length > 0);
 
 	const metricSortOptions = $derived<{ value: string; label: string }[]>([
 		{ value: 'UPDATED_AT', label: 'Updated' },
@@ -298,6 +313,21 @@
 		</div>
 	{/if}
 
+	{#if ranges.length > 0}
+		<div class="shrink-0 flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-border bg-muted/20 text-xs">
+			{#each ranges as range (range.metric)}
+				<button
+					type="button"
+					onclick={() => removeRange(range.metric)}
+					class="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-foreground hover:bg-accent tabular-nums cursor-pointer"
+				>
+					<span>{rangeLabel(range)}</span>
+					<XIcon class="size-3 text-muted-foreground" aria-hidden="true" />
+				</button>
+			{/each}
+		</div>
+	{/if}
+
 	<!-- Mobile sort bar -->
 	{#if cardMode}
 		<div class="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-border bg-muted/30">
@@ -351,9 +381,7 @@
 			<div class="text-center max-w-md space-y-3">
 				{#if urlState.contentId}
 					{#if effectiveScope === 'MINE' && viewerId !== null}
-						<p class="text-sm text-muted-foreground">
-							You haven't added a perspective on this item yet.
-						</p>
+						<p class="text-sm text-muted-foreground">You haven't added a perspective on this item yet.</p>
 						<div class="flex flex-wrap items-center justify-center gap-2">
 							<button
 								type="button"
@@ -408,20 +436,15 @@
 			</div>
 		</div>
 	{:else if cardMode}
-		<div class="flex-1 min-h-0 overflow-y-auto">
-			<PerspectivesListCards
-				{rows}
-				{currentUserId}
-				{extraMetrics}
-				{onOpenDetails}
-				{onOpenPerspective}
-			/>
+		<div class="flex-1 min-h-0 overflow-y-auto" aria-busy={query.isPlaceholderData}>
+			<PerspectivesListCards {rows} {currentUserId} {extraMetrics} {onOpenDetails} {onOpenPerspective} />
 		</div>
 	{:else}
 		<div
 			bind:this={gridContainer}
 			data-testid="perspectives-grid-container"
-			class="activity-grid flex-1 min-h-0"
+			class="activity-grid flex-1 min-h-0 transition-opacity {query.isPlaceholderData ? 'opacity-60' : ''}"
+			aria-busy={query.isPlaceholderData}
 			style="--ag-row-height: 54px; --ag-header-height: 36px;"
 		>
 			<AgGridSvelte5Component {gridOptions} rowData={rows} {theme} {modules} />
@@ -443,7 +466,7 @@
 			<button
 				type="button"
 				onclick={handlePrevPage}
-				disabled={!pageInfo?.hasPreviousPage || !pageInfo?.startCursor}
+				disabled={query.isPlaceholderData || !pageInfo?.hasPreviousPage || !pageInfo?.startCursor}
 				class="px-3 py-1 text-xs md:text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
 			>
 				Previous
@@ -451,7 +474,7 @@
 			<button
 				type="button"
 				onclick={handleNextPage}
-				disabled={!pageInfo?.hasNextPage || !pageInfo?.endCursor}
+				disabled={query.isPlaceholderData || !pageInfo?.hasNextPage || !pageInfo?.endCursor}
 				class="px-3 py-1 text-xs md:text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
 			>
 				Next

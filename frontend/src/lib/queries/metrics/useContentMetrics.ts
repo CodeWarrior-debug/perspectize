@@ -9,6 +9,7 @@ import {
 	type ContentMetricsArgs,
 	type ContentMetricsResponse,
 } from './index';
+import { keepPreviousWhen } from './keepPrevious';
 
 /** Exact variables sent to LIST_CONTENT_METRICS; also mirrored into the cache key. */
 export function contentMetricsVariables(args: ContentMetricsArgs): Record<string, unknown> {
@@ -46,6 +47,7 @@ export function useContentMetrics(args: () => ContentMetricsArgs, enabled: () =>
 			queryKey: queryKeys.metrics.list({ ...variables, viewerId: auth.userId ?? 'anonymous' }),
 			queryFn: () => graphqlRequest<ContentMetricsResponse>(LIST_CONTENT_METRICS, variables),
 			staleTime: METRICS_STALE_TIME_MS,
+			placeholderData: keepPreviousWhen({ viewerId: auth.userId ?? 'anonymous', scope: variables.scope }),
 			enabled: browser && auth.isLoaded && enabled(),
 		};
 	});

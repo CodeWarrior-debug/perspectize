@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import AgGridSvelte5Component from 'ag-grid-svelte5';
 	import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model';
 	import type { CellClickedEvent, CellMouseOutEvent, CellMouseOverEvent, GridOptions } from '@ag-grid-community/core';
@@ -22,7 +22,11 @@
 	import MeasuresPickerDialog from './MeasuresPickerDialog.svelte';
 	import MetricAggregatorMenu from './MetricAggregatorMenu.svelte';
 	import MetricCellTooltip from './MetricCellTooltip.svelte';
-	import { buildContentFilterChips, buildContentMetricsArgs, buildContentMetricsColumnDefs } from './metricCellRenderers.js';
+	import {
+		buildContentFilterChips,
+		buildContentMetricsArgs,
+		buildContentMetricsColumnDefs,
+	} from './metricCellRenderers.js';
 
 	interface TooltipState {
 		row: ContentMetricsRow;
@@ -88,7 +92,16 @@
 
 	const isSignedOutMine = $derived(urlState.scope === 'MINE' && !viewerId);
 	const metricsArgs = $derived(buildContentMetricsArgs(urlState, cursorState, PAGE_SIZE));
-	const query = useContentMetrics(() => metricsArgs, () => !isSignedOutMine);
+	const query = useContentMetrics(
+		() => metricsArgs,
+		() => !isSignedOutMine,
+	);
+
+	// The URL state the rows on screen were fetched for; columns follow it, not the live URL.
+	let shown = $state.raw(untrack(() => urlState));
+	$effect.pre(() => {
+		if (!query.isPlaceholderData) shown = urlState;
+	});
 
 	const pageData = $derived(query.data?.contentMetrics);
 	const rows = $derived<ContentMetricsRow[]>(pageData?.items ?? []);
@@ -200,7 +213,7 @@
 
 	function currentColDefs() {
 		return buildContentMetricsColumnDefs({
-			urlState,
+			urlState: shown,
 			onOpenPerspective,
 			onOpenDetails,
 			onDrillDown,
@@ -227,7 +240,7 @@
 	};
 
 	const columnStateKey = $derived(
-		JSON.stringify({ cols: urlState.cols, aggs: urlState.aggs, sort: urlState.sort, dir: urlState.dir, scope: urlState.scope }),
+		JSON.stringify({ cols: shown.cols, aggs: shown.aggs, sort: shown.sort, dir: shown.dir, scope: shown.scope }),
 	);
 
 	$effect(() => {
@@ -255,7 +268,7 @@
 	]);
 </script>
 
-<div class="flex flex-col flex-1 min-h-0 font-sans">
+<div class="flex flex-col flex-1 min-h-0 font-sans" aria-busy={query.isPlaceholderData}>
 	{#if hasActiveFilters}
 		<div class="shrink-0 flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-border bg-muted/20 text-xs">
 			{#each filterChips as chip (chip.key)}
@@ -279,7 +292,9 @@
 	{/if}
 
 	{#if cardMode}
-		<div class="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border bg-background text-xs">
+		<div
+			class="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border bg-background text-xs"
+		>
 			<div class="flex items-center gap-1.5">
 				<label for="mobile-metrics-sort" class="text-muted-foreground">Sort</label>
 				<select
@@ -312,7 +327,9 @@
 		<div class="flex-1 flex items-center justify-center px-4 py-12 text-center">
 			<div class="max-w-sm space-y-2">
 				<p class="text-sm font-medium text-foreground">Sign in to see your own ratings by content</p>
-				<p class="text-xs text-muted-foreground">Switch to Everyone or sign in to view your personal ratings across items.</p>
+				<p class="text-xs text-muted-foreground">
+					Switch to Everyone or sign in to view your personal ratings across items.
+				</p>
 			</div>
 		</div>
 	{:else if query.isPending}
@@ -337,7 +354,9 @@
 	{:else if rows.length === 0}
 		<div class="flex-1 flex items-center justify-center px-4 py-12 text-center">
 			<div class="max-w-md space-y-3">
-				<p class="text-sm font-medium text-foreground">{hasActiveFilters ? 'No matching content found' : 'No rated content yet'}</p>
+				<p class="text-sm font-medium text-foreground">
+					{hasActiveFilters ? 'No matching content found' : 'No rated content yet'}
+				</p>
 				<p class="text-xs text-muted-foreground">
 					{urlState.unrated
 						? 'Try adjusting or clearing your search and filters.'
@@ -369,10 +388,10 @@
 		<div class="flex-1 min-h-0 overflow-y-auto">
 			<ContentMetricsCards
 				{rows}
-				cols={urlState.cols}
-				aggs={urlState.aggs}
-				scope={urlState.scope}
-				sort={urlState.sort}
+				cols={shown.cols}
+				aggs={shown.aggs}
+				scope={shown.scope}
+				sort={shown.sort}
 				onSortByMetric={handleToggleMetricSort}
 				onChangeAggregator={handleSelectAggregator}
 				{onOpenDetails}
@@ -383,14 +402,16 @@
 	{:else}
 		<div
 			data-testid="perspectives-metrics-grid"
-			class="activity-grid flex-1 min-h-0"
+			class="activity-grid flex-1 min-h-0 transition-opacity {query.isPlaceholderData ? 'opacity-60' : ''}"
 			style="--ag-row-height: 54px; --ag-header-height: 38px;"
 		>
 			<AgGridSvelte5Component {gridOptions} rowData={rows} theme={LIBRARY_GRID_THEME} {modules} />
 		</div>
 	{/if}
 
-	<div class="shrink-0 flex items-center justify-between gap-3 pl-4 pr-20 py-2 border-t border-border bg-background text-xs">
+	<div
+		class="shrink-0 flex items-center justify-between gap-3 pl-4 pr-20 py-2 border-t border-border bg-background text-xs"
+	>
 		<div class="text-muted-foreground tabular-nums">
 			{#if isSignedOutMine}
 				0 items
@@ -403,16 +424,20 @@
 		<div class="flex items-center gap-2">
 			<button
 				type="button"
-				disabled={!pageInfo?.hasPreviousPage || query.isPending || isSignedOutMine}
-				onclick={() => pageInfo?.hasPreviousPage && pageInfo.startCursor && (cursorState = { after: null, before: pageInfo.startCursor })}
+				disabled={!pageInfo?.hasPreviousPage || query.isPending || query.isPlaceholderData || isSignedOutMine}
+				onclick={() =>
+					pageInfo?.hasPreviousPage &&
+					pageInfo.startCursor &&
+					(cursorState = { after: null, before: pageInfo.startCursor })}
 				class="rounded-md border border-input bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
 			>
 				Previous
 			</button>
 			<button
 				type="button"
-				disabled={!pageInfo?.hasNextPage || query.isPending || isSignedOutMine}
-				onclick={() => pageInfo?.hasNextPage && pageInfo.endCursor && (cursorState = { after: pageInfo.endCursor, before: null })}
+				disabled={!pageInfo?.hasNextPage || query.isPending || query.isPlaceholderData || isSignedOutMine}
+				onclick={() =>
+					pageInfo?.hasNextPage && pageInfo.endCursor && (cursorState = { after: pageInfo.endCursor, before: null })}
 				class="rounded-md border border-input bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
 			>
 				Next

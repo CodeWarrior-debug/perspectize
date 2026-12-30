@@ -9,6 +9,7 @@ import {
 	type PerspectivesPageArgs,
 	type PerspectivesPageResponse,
 } from './index';
+import { keepPreviousWhen } from './keepPrevious';
 
 /** Exact variables sent to LIST_PERSPECTIVES_PAGE; also mirrored into the cache key. */
 export function perspectivesPageVariables(args: PerspectivesPageArgs): Record<string, unknown> {
@@ -44,6 +45,11 @@ export function usePerspectivesPage(args: () => PerspectivesPageArgs, enabled: (
 			queryKey: queryKeys.perspectives.listByQuery({ ...variables, viewerId: auth.userId ?? 'anonymous' }),
 			queryFn: () => graphqlRequest<PerspectivesPageResponse>(LIST_PERSPECTIVES_PAGE, variables),
 			staleTime: METRICS_STALE_TIME_MS,
+			placeholderData: keepPreviousWhen({
+				viewerId: auth.userId ?? 'anonymous',
+				scope: currentArgs.filter?.scope,
+				contentID: currentArgs.filter?.contentID,
+			}),
 			enabled: browser && auth.isLoaded && enabled(),
 		};
 	});
