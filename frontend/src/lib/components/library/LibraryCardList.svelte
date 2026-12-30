@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WebsiteImage from '#lib/components/webpage/WebsiteImage.svelte';
 	import type { LengthDisplay, WebPageListMeta } from '#lib/queries/content/index.js';
 	import {
 		webPageAuthor,
@@ -34,8 +35,6 @@
 	import BiblePassageIcon from '#lib/components/BiblePassageIcon.svelte';
 	import CardFacts, { type CardFact } from '#lib/components/CardFacts.svelte';
 	import AddToPlanButton from '#lib/components/plan/AddToPlanButton.svelte';
-	import TypeGlyph from '#lib/components/contentTypes/TypeGlyph.svelte';
-	import { descriptorFor } from '#lib/contentTypes/registry.js';
 
 	interface CardRow {
 		id: string | number;
@@ -198,10 +197,7 @@
 						<MessageSquareTextIcon data-icon="claim" class="size-8" />
 					</div>
 				{:else if isWebsite(row)}
-					<!-- A website has no image of its own, so its type icon fills the slot. -->
-					<div class="flex h-full w-full items-center justify-center text-primary">
-						<TypeGlyph icon={descriptorFor(row.contentType).icon} class="size-8" />
-					</div>
+					<WebsiteImage {row} />
 				{:else}
 					{@const thumb = thumbSrc(row)}
 					{#if thumb}

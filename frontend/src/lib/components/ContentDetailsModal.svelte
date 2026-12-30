@@ -41,7 +41,7 @@
 	import PassageLinks from '#lib/components/PassageLinks.svelte';
 	import { useSetPassageDisplayTitle } from '#lib/queries/bible/useSetPassageDisplayTitle.js';
 	import AddToPlanButton from '#lib/components/plan/AddToPlanButton.svelte';
-	import TypeGlyph from '#lib/components/contentTypes/TypeGlyph.svelte';
+	import WebsiteImage from '#lib/components/webpage/WebsiteImage.svelte';
 
 	interface ModalContent {
 		id: string;
@@ -293,10 +293,7 @@
 									<MessageSquareTextIcon data-icon="claim" class="size-8" />
 								</div>
 							{:else if isWebsite}
-								<!-- A website has no image of its own, so its type icon fills the box, as a claim's does. -->
-								<div class="flex h-full w-full items-center justify-center text-primary">
-									<TypeGlyph icon={descriptor.icon} class="size-8" />
-								</div>
+								<WebsiteImage row={content} />
 							{:else if descriptor.isVideo && thumbSrc}
 								<img
 									src={thumbSrc}

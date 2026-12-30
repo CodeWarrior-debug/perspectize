@@ -99,7 +99,7 @@ type Content struct {
 	Movie map[string]any `json:"movie,omitempty"`
 	// Book-specific metadata (the shaped Open Library payload); null for other content types.
 	Book map[string]any `json:"book,omitempty"`
-	// Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); null for other content types.
+	// Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); a website has no publishedAt, author or roles; null for other content types.
 	WebPage map[string]any `json:"webPage,omitempty"`
 	// The WEBSITE row this page is filed under; null when it is not filed under one.
 	ParentContentID *int `json:"parentContentID,omitempty"`
