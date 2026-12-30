@@ -40,6 +40,7 @@ export default defineConfig({
 			'tests/unit/contentTypes/registry.test.ts',
 			// Validates built queries against backend/*.graphql (tests/helpers/schemaValidation.ts).
 			'tests/unit/fieldSelection/**',
+			'tests/unit/perspectivesMetricsBackendSync.test.ts',
 		],
 		environment: 'jsdom',
 		globals: true,

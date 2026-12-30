@@ -1,0 +1,246 @@
+import {
+	DEFAULT_METRIC_COLUMNS,
+	MAX_GATHER_ALL_COLUMNS,
+	METRIC_DEFINITIONS,
+	isMetricAggregator,
+	isNonFeelingMetric,
+	type ContentMetricsScope,
+	type MetricAggregator,
+	type NonFeelingMetric,
+	type PerspectiveMetric,
+	type PerspectiveScope,
+} from './registry';
+
+export type PerspectivesTab = 'content' | 'perspectives';
+
+export interface MetricRangeFilter {
+	metric: PerspectiveMetric;
+	min?: number;
+	max?: number;
+}
+
+export interface PerspectivesUrlState {
+	tab: PerspectivesTab;
+	scope: ContentMetricsScope;
+	pScope: PerspectiveScope | null;
+	q: string;
+	types: string[];
+	cols: PerspectiveMetric[];
+	aggs: Partial<Record<PerspectiveMetric, MetricAggregator>>;
+	sort: string;
+	dir: 'ASC' | 'DESC';
+	pSort: string;
+	pDir: 'ASC' | 'DESC';
+	ranges: MetricRangeFilter[];
+	unrated: boolean;
+	contentId: string | null;
+	contentName: string | null;
+}
+
+const VALID_CONTENT_TYPES = new Set([
+	'YOUTUBE_VIDEO',
+	'CLAIM',
+	'BIBLE_PASSAGE',
+	'MOVIE',
+	'BOOK',
+	'WEB_PAGE',
+	'WEBSITE',
+]);
+
+const VALID_CONTENT_SORT_FIELDS = new Set(['CREATED_AT', 'NAME', 'UPDATED_AT']);
+const VALID_PERSPECTIVE_SORT_FIELDS = new Set(['UPDATED_AT', 'CREATED_AT']);
+
+export const DEFAULT_PERSPECTIVES_URL_STATE: PerspectivesUrlState = {
+	tab: 'content',
+	scope: 'EVERYONE',
+	pScope: null,
+	q: '',
+	types: [],
+	cols: [...DEFAULT_METRIC_COLUMNS],
+	aggs: {},
+	sort: 'QUALITY',
+	dir: 'DESC',
+	pSort: 'UPDATED_AT',
+	pDir: 'DESC',
+	ranges: [],
+	unrated: false,
+	contentId: null,
+	contentName: null,
+};
+
+function parseDir(raw: string | null): 'ASC' | 'DESC' {
+	return raw?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+}
+
+function parseTypes(raw: string | null): string[] {
+	if (!raw) return [];
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const part of raw.split(',')) {
+		const norm = part.trim().toUpperCase();
+		if (VALID_CONTENT_TYPES.has(norm) && !seen.has(norm)) {
+			seen.add(norm);
+			out.push(norm);
+		}
+	}
+	return out;
+}
+
+function parseCols(raw: string | null): PerspectiveMetric[] {
+	if (!raw) return [...DEFAULT_METRIC_COLUMNS];
+	const seen = new Set<NonFeelingMetric>();
+	const out: PerspectiveMetric[] = [];
+	for (const part of raw.split(',')) {
+		const norm = part.trim().toUpperCase();
+		if (!isNonFeelingMetric(norm) || seen.has(norm)) continue;
+		seen.add(norm);
+		out.push(norm);
+		if (out.length >= MAX_GATHER_ALL_COLUMNS) break;
+	}
+	return out.length > 0 ? out : [...DEFAULT_METRIC_COLUMNS];
+}
+
+function parseSort(raw: string | null): string {
+	if (!raw) return DEFAULT_PERSPECTIVES_URL_STATE.sort;
+	const norm = raw.trim().toUpperCase();
+	if (VALID_CONTENT_SORT_FIELDS.has(norm) || isNonFeelingMetric(norm)) return norm;
+	return DEFAULT_PERSPECTIVES_URL_STATE.sort;
+}
+
+function parsePSort(raw: string | null): string {
+	if (!raw) return DEFAULT_PERSPECTIVES_URL_STATE.pSort;
+	const norm = raw.trim().toUpperCase();
+	if (VALID_PERSPECTIVE_SORT_FIELDS.has(norm) || isNonFeelingMetric(norm)) return norm;
+	return DEFAULT_PERSPECTIVES_URL_STATE.pSort;
+}
+
+function parseBound(raw: string): number | undefined | null {
+	const trimmed = raw.trim();
+	if (trimmed === '') return undefined;
+	const num = Number(trimmed);
+	return Number.isFinite(num) ? num : null;
+}
+
+function parseRangeEntry(metricRaw: string, value: string): MetricRangeFilter | null {
+	const metric = metricRaw.trim().toUpperCase();
+	if (!isNonFeelingMetric(metric)) return null;
+	const sep = value.indexOf('..');
+	if (sep === -1) return null;
+	const min = parseBound(value.slice(0, sep));
+	const max = parseBound(value.slice(sep + 2));
+	if (min === null || max === null) return null;
+	if (min === undefined && max === undefined) return null;
+	if (min !== undefined && max !== undefined && min > max) return null;
+	const entry: MetricRangeFilter = { metric };
+	if (min !== undefined) entry.min = min;
+	if (max !== undefined) entry.max = max;
+	return entry;
+}
+
+function toSearchParams(input: URLSearchParams | string): URLSearchParams {
+	if (input instanceof URLSearchParams) return input;
+	const qIdx = input.indexOf('?');
+	return new URLSearchParams(qIdx >= 0 ? input.slice(qIdx + 1) : input);
+}
+
+/** Parses `/perspectives` query parameters into a normalized state object. */
+export function parsePerspectivesUrl(params: URLSearchParams | string): PerspectivesUrlState {
+	const sp = toSearchParams(params);
+	const tabRaw = sp.get('tab');
+	const scopeRaw = sp.get('scope')?.toUpperCase();
+	const pScopeRaw = sp.get('pScope')?.toUpperCase();
+	const unratedRaw = sp.get('unrated');
+	const contentId = sp.get('contentId')?.trim() || null;
+	const contentNameRaw = sp.get('contentName')?.trim() || null;
+
+	const aggs: Partial<Record<PerspectiveMetric, MetricAggregator>> = {};
+	const rangeMap = new Map<PerspectiveMetric, MetricRangeFilter>();
+
+	for (const [key, value] of sp.entries()) {
+		if (key.startsWith('agg.')) {
+			const metric = key.slice(4).trim().toUpperCase();
+			const agg = value.trim().toUpperCase();
+			if (isNonFeelingMetric(metric) && isMetricAggregator(agg) && agg !== 'AVG') {
+				aggs[metric] = agg;
+			}
+		} else if (key.startsWith('r.')) {
+			const parsed = parseRangeEntry(key.slice(2), value);
+			if (parsed) rangeMap.set(parsed.metric, parsed);
+		}
+	}
+
+	return {
+		tab: tabRaw === 'perspectives' ? 'perspectives' : 'content',
+		scope: scopeRaw === 'MINE' ? 'MINE' : 'EVERYONE',
+		pScope: pScopeRaw === 'MINE' || pScopeRaw === 'PUBLIC' ? pScopeRaw : null,
+		q: sp.get('q') ?? '',
+		types: parseTypes(sp.get('types')),
+		cols: parseCols(sp.get('cols')),
+		aggs,
+		sort: parseSort(sp.get('sort')),
+		dir: parseDir(sp.get('dir')),
+		pSort: parsePSort(sp.get('pSort')),
+		pDir: parseDir(sp.get('pDir')),
+		ranges: [...rangeMap.values()],
+		unrated: unratedRaw === '1' || unratedRaw === 'true',
+		contentId,
+		contentName: contentId ? contentNameRaw : null,
+	};
+}
+
+function isDefaultCols(cols: readonly PerspectiveMetric[]): boolean {
+	return cols.length === DEFAULT_METRIC_COLUMNS.length && cols.every((c, i) => c === DEFAULT_METRIC_COLUMNS[i]);
+}
+
+/** Builds deterministic URLSearchParams from state, omitting default values. */
+export function serializePerspectivesParams(state: PerspectivesUrlState): URLSearchParams {
+	const sp = new URLSearchParams();
+
+	if (state.tab !== DEFAULT_PERSPECTIVES_URL_STATE.tab) sp.set('tab', state.tab);
+	if (state.scope !== DEFAULT_PERSPECTIVES_URL_STATE.scope) sp.set('scope', state.scope);
+	if (state.pScope !== null) sp.set('pScope', state.pScope);
+	if (state.q !== '') sp.set('q', state.q);
+	if (state.types.length > 0) sp.set('types', state.types.join(','));
+	if (!isDefaultCols(state.cols)) sp.set('cols', state.cols.join(','));
+
+	for (const def of METRIC_DEFINITIONS) {
+		const agg = state.aggs[def.metric];
+		if (agg && agg !== 'AVG') sp.set(`agg.${def.metric}`, agg);
+	}
+
+	if (state.sort !== DEFAULT_PERSPECTIVES_URL_STATE.sort) sp.set('sort', state.sort);
+	if (state.dir !== DEFAULT_PERSPECTIVES_URL_STATE.dir) sp.set('dir', state.dir);
+	if (state.pSort !== DEFAULT_PERSPECTIVES_URL_STATE.pSort) sp.set('pSort', state.pSort);
+	if (state.pDir !== DEFAULT_PERSPECTIVES_URL_STATE.pDir) sp.set('pDir', state.pDir);
+
+	const rangeByMetric = new Map<PerspectiveMetric, MetricRangeFilter>();
+	for (const r of state.ranges) {
+		if (r.min !== undefined || r.max !== undefined) rangeByMetric.set(r.metric, r);
+	}
+	for (const def of METRIC_DEFINITIONS) {
+		const r = rangeByMetric.get(def.metric);
+		if (r) sp.set(`r.${r.metric}`, `${r.min ?? ''}..${r.max ?? ''}`);
+	}
+
+	if (state.unrated) sp.set('unrated', '1');
+	if (state.contentId) {
+		sp.set('contentId', state.contentId);
+		if (state.contentName) sp.set('contentName', state.contentName);
+	}
+
+	return sp;
+}
+
+/** Serializes state to `/perspectives` or `/perspectives?...`, omitting defaults. */
+export function serializePerspectivesUrl(state: PerspectivesUrlState): string {
+	const qs = serializePerspectivesParams(state).toString();
+	return qs ? `/perspectives?${qs}` : '/perspectives';
+}
+
+/** Returns the active aggregator for a metric column, defaulting to AVG. */
+export function aggregatorFor(
+	state: Pick<PerspectivesUrlState, 'aggs'>,
+	metric: PerspectiveMetric,
+): MetricAggregator {
+	return state.aggs[metric] ?? 'AVG';
+}

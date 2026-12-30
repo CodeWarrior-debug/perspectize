@@ -121,11 +121,14 @@ export function settleCreate(
 		});
 		queryClient.invalidateQueries({ queryKey: queryKeys.content.detail(created.contentID) });
 	}
+	queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
+	queryClient.invalidateQueries({ queryKey: queryKeys.perspectives.byQueryLists() });
 }
 
 /** Marks every perspective list stale. Used when a response has an unexpected shape. */
 export function invalidateAllPerspectiveLists(queryClient: QueryClient): void {
 	queryClient.invalidateQueries({ queryKey: queryKeys.perspectives.lists() });
+	queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 }
 
 /** Apply the submitted fields onto the cached row. undefined keeps the cached value. */
@@ -177,6 +180,8 @@ export function settleUpdate(queryClient: QueryClient, updated: PerspectiveItem)
 	if (updated.contentID) {
 		queryClient.invalidateQueries({ queryKey: queryKeys.content.detail(updated.contentID) });
 	}
+	queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
+	queryClient.invalidateQueries({ queryKey: queryKeys.perspectives.byQueryLists() });
 }
 
 /**
@@ -211,4 +216,6 @@ export function settleDelete(queryClient: QueryClient, id: string, contentID: st
 	if (contentID) {
 		queryClient.invalidateQueries({ queryKey: queryKeys.content.detail(contentID) });
 	}
+	queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
+	queryClient.invalidateQueries({ queryKey: queryKeys.perspectives.byQueryLists() });
 }

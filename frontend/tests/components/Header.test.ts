@@ -163,6 +163,12 @@ describe('Header component', () => {
 		expect(link).toHaveAttribute('href', '/plan');
 	});
 
+	it('renders a Perspectives navigation link pointing to /perspectives, after Library', () => {
+		render(Header);
+		const link = screen.getByRole('link', { name: 'Perspectives' });
+		expect(link).toHaveAttribute('href', '/perspectives');
+	});
+
 	it('renders a Declare navigation link pointing to /declare, after Plan', () => {
 		render(Header);
 		const link = screen.getByRole('link', { name: 'Declare' });
@@ -170,8 +176,10 @@ describe('Header component', () => {
 		const labels = screen
 			.getAllByRole('link')
 			.map((a) => a.textContent?.trim())
-			.filter((t) => ['Library', 'Discover', 'Compare', 'Plan', 'Declare', 'Import'].includes(t ?? ''));
-		expect(labels).toEqual(['Library', 'Discover', 'Compare', 'Plan', 'Declare', 'Import']);
+			.filter((t) =>
+				['Library', 'Perspectives', 'Discover', 'Compare', 'Plan', 'Declare', 'Import'].includes(t ?? ''),
+			);
+		expect(labels).toEqual(['Library', 'Perspectives', 'Discover', 'Compare', 'Plan', 'Declare', 'Import']);
 	});
 
 	describe('Import nav link', () => {

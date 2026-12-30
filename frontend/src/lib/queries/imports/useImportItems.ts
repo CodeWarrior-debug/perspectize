@@ -17,6 +17,7 @@ export function importItemsOnSuccess(client: ReturnType<typeof useQueryClient>, 
 	return Promise.all([
 		client.invalidateQueries({ queryKey: queryKeys.imports.detail(vars.jobId) }),
 		client.invalidateQueries({ queryKey: queryKeys.content.lists() }),
+		client.invalidateQueries({ queryKey: queryKeys.metrics.lists() }),
 	]);
 }
 
