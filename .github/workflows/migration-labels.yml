@@ -6,10 +6,9 @@ name: Migration labels
 # `migrations-applied` stays manual — only a human knows `migrate up` ran.
 
 on:
-  # pull_request_target so the token can label PRs from forks too. Safe here:
-  # nothing from the PR is checked out or executed — the script reads the PR's
-  # file list through the API and runs from the base branch.
-  pull_request_target:
+  # pull_request, not pull_request_target: GitHub's default Actions policy
+  # blocks the latter on public repositories.
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
   # A migration landing on main changes the next free number, so every other
   # open PR is re-checked.
@@ -30,6 +29,12 @@ concurrency:
 jobs:
   label:
     name: Sync migration labels
+    # Fork and Dependabot PR runs can get a read-only token. Every run re-syncs
+    # all open PRs, so the next other run labels them.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout base branch scripts

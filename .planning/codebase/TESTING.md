@@ -122,7 +122,7 @@ preloadLazy(() => import('#lib/queries/content/useAddMovie.js'));
 - Frontend (enforced by the CI `unit` job): lines 80, functions 75, branches 75, statements 80. Excludes include `src/routes/**`, `shadcn/**`, `components/library/ContentLibrary.svelte`, `theme/ColorWheel.svelte`, `tests/helpers/**`, configs.
 
 **Mutation testing:**
-- Gremlins: `backend/.gremlins.yaml` (integration mode). A test that reads files outside `backend/` goes in `MUTATE_SKIP` or becomes hermetic.
+- Gremlins: `backend/.gremlins.yaml` (cross-package mode with schemata), shared by CI and the Make targets.
 - Stryker: `vitest.config.stryker.ts` mirrors the `unit` project (keep in sync) and excludes tests reading outside `frontend/`.
 - CI (`.github/workflows/mutation.yml`) is report-only on PRs. A run with no survivors indicates a harness bug.
 

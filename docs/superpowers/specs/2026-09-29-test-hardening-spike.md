@@ -11,6 +11,8 @@ AI-generated tests are prone to being weak: they execute code without asserting 
 
 Mutation testing is the direct check: change the code in a small way (flip `>` to `>=`, negate a condition, drop a statement) and see whether any test fails. A mutant no test notices ("LIVED" / "survived") marks behaviour that isn't actually verified.
 
+> **Superseded setup (2026-12-30):** Gremlins is now v0.10.2 in cross-package mode with schemata, in CI and locally. The v0.6.0 notes below on integration mode, `MUTATE_SKIP`, `mutate-preflight` and `-count=1` describe the setup the baseline was measured with, and no longer apply.
+
 ## Done in this change (not spike scope)
 
 - **Backend — Gremlins:** `backend/.gremlins.yaml`, `make mutate` (full, local) and `make mutate-diff` (changed lines vs `origin/main`).

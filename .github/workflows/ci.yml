@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push to the same PR makes the older run pointless: cancel it. Any other event
+# gets its own group (github.run_id), so a main run is never cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   code-changes:
     # Decides whether test and build run: skipped when a change touches only docs
@@ -111,7 +117,7 @@ jobs:
       - name: Upload coverage
         uses: codecov/codecov-action@v7
         with:
-          file: backend/coverage.out
+          files: backend/coverage.out
           flags: unittests
           fail_ci_if_error: false
 
