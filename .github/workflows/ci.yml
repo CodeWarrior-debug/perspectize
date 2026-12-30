@@ -112,14 +112,7 @@ jobs:
         # concurrently lets one package's in-flight message inserts get
         # swept mid-test by another package's retention test, producing
         # flaky counts (see PR #384 CI failure: "deleted = 624, want 20").
-        run: go test -p 1 -v -race -coverprofile=coverage.out ./...
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v7
-        with:
-          files: backend/coverage.out
-          flags: unittests
-          fail_ci_if_error: false
+        run: go test -p 1 -v -race ./...
 
   build:
     name: Build
