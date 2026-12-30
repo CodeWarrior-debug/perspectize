@@ -204,6 +204,12 @@ export default defineConfig({
 					include: ['tests/**/*.{test,spec}.{js,ts}'],
 					exclude: ['tests/browser/**'],
 					environment: 'jsdom',
+					// jsdom builds each test environment with undici's DecompressInterceptor, which Node
+					// flags as experimental once per worker, burying CI logs. The warning has no code, so
+					// this hides every ExperimentalWarning in unit tests. After a jsdom or undici upgrade,
+					// remove this line and run one test file: if no DecompressInterceptor warning prints,
+					// leave it removed.
+					execArgv: ['--disable-warning=ExperimentalWarning'],
 					globals: true,
 					setupFiles: ['./tests/setup.ts'],
 				},
