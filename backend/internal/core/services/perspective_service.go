@@ -55,17 +55,17 @@ func NewPerspectiveService(repo repositories.PerspectiveRepository, userRepo rep
 // exists and viewerID may read it. A private row someone else owns is answered
 // the same as a missing one, so the id's existence isn't disclosed.
 func (s *PerspectiveService) requireVisibleContent(ctx context.Context, contentID, viewerID int) error {
-	if s.contentRepo == nil { // *TEMP* CI probe
+	if s.contentRepo == nil {
 		return nil
 	}
 	content, err := s.contentRepo.GetByID(ctx, contentID)
-	if err != nil { // *TEMP* CI probe
-		if errors.Is(err, domain.ErrNotFound) { // *TEMP* CI probe
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
 			return domain.ErrContentNotFound
 		}
 		return fmt.Errorf("failed to get content: %w", err)
 	}
-	if !content.VisibleTo(viewerID) { // *TEMP* CI probe
+	if !content.VisibleTo(viewerID) {
 		return domain.ErrContentNotFound
 	}
 	return nil
@@ -75,11 +75,11 @@ func (s *PerspectiveService) requireVisibleContent(ctx context.Context, contentI
 // id in ids is readable by viewerID. It issues one batched lookup, and none when
 // ids is empty. An unreadable id and a missing one get the same answer.
 func (s *PerspectiveService) requireReadableLinks(ctx context.Context, ids []int, viewerID int) error {
-	if s.linked == nil || len(ids) == 0 { // *TEMP* CI probe
+	if s.linked == nil || len(ids) == 0 {
 		return nil
 	}
 	visible, err := s.linked.VisibleIDs(ctx, ids, viewerID)
-	if err != nil { // *TEMP* CI probe
+	if err != nil {
 		return fmt.Errorf("failed to check linked perspectives: %w", err)
 	}
 	readable := make(map[int]bool, len(visible))
@@ -87,7 +87,7 @@ func (s *PerspectiveService) requireReadableLinks(ctx context.Context, ids []int
 		readable[id] = true
 	}
 	for _, id := range ids {
-		if !readable[id] { // *TEMP* CI probe
+		if !readable[id] {
 			return domain.ErrLinkedPerspectiveNotFound
 		}
 	}
@@ -99,20 +99,20 @@ func (s *PerspectiveService) Create(ctx context.Context, input portservices.Crea
 	// User existence is enforced by the perspectives -> users FK: the
 	// repository maps that violation to domain.ErrNotFound, which saves a
 	// separate user lookup (one database round trip) on every create.
-	if actorUserID <= 0 { // *TEMP* CI probe
+	if actorUserID <= 0 {
 		return nil, fmt.Errorf("%w: user_id must be a positive integer", domain.ErrInvalidInput)
 	}
-	if input.UserID != actorUserID { // *TEMP* CI probe
+	if input.UserID != actorUserID {
 		return nil, domain.ErrForbidden
 	}
 
 	privacy := domain.PrivacyPublic
-	if input.Privacy != nil { // *TEMP* CI probe
+	if input.Privacy != nil {
 		privacy = *input.Privacy
 	}
 
 	var sanitizedReview *string
-	if input.Review != nil { // *TEMP* CI probe
+	if input.Review != nil {
 		s := sanitizeReview(*input.Review)
 		sanitizedReview = &s
 	}
@@ -138,22 +138,22 @@ func (s *PerspectiveService) Create(ctx context.Context, input portservices.Crea
 		Review:                sanitizedReview,
 	}
 
-	if err := domain.ValidatePerspective(perspective); err != nil { // *TEMP* CI probe
+	if err := domain.ValidatePerspective(perspective); err != nil {
 		return nil, err
 	}
 
-	if input.ContentID != nil { // *TEMP* CI probe
-		if err := s.requireVisibleContent(ctx, *input.ContentID, actorUserID); err != nil { // *TEMP* CI probe
+	if input.ContentID != nil {
+		if err := s.requireVisibleContent(ctx, *input.ContentID, actorUserID); err != nil {
 			return nil, err
 		}
 	}
-	if err := s.requireReadableLinks(ctx, createdLinks(input), actorUserID); err != nil { // *TEMP* CI probe
+	if err := s.requireReadableLinks(ctx, createdLinks(input), actorUserID); err != nil {
 		return nil, err
 	}
 
 	created, err := s.repo.Create(ctx, perspective)
-	if err != nil { // *TEMP* CI probe
-		if errors.Is(err, domain.ErrNotFound) { // *TEMP* CI probe
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
 			return nil, err
 		}
 		return nil, fmt.Errorf("failed to create perspective: %w", err)
@@ -165,7 +165,7 @@ func (s *PerspectiveService) Create(ctx context.Context, input portservices.Crea
 // createdLinks lists every perspective id a new perspective links to.
 func createdLinks(input portservices.CreatePerspectiveInput) []int {
 	var ids []int
-	if input.PrimaryPerspectiveID != nil { // *TEMP* CI probe
+	if input.PrimaryPerspectiveID != nil {
 		ids = append(ids, *input.PrimaryPerspectiveID)
 	}
 	return append(ids, input.RelatedPerspectiveIDs...)
@@ -173,12 +173,12 @@ func createdLinks(input portservices.CreatePerspectiveInput) []int {
 
 // GetByID retrieves a perspective by ID
 func (s *PerspectiveService) GetByID(ctx context.Context, id int) (*domain.Perspective, error) {
-	if id <= 0 { // *TEMP* CI probe
+	if id <= 0 {
 		return nil, fmt.Errorf("%w: perspective id must be a positive integer", domain.ErrInvalidInput)
 	}
 
 	perspective, err := s.repo.GetByID(ctx, id)
-	if err != nil { // *TEMP* CI probe
+	if err != nil {
 		return nil, fmt.Errorf("failed to get perspective: %w", err)
 	}
 	return perspective, nil
@@ -205,13 +205,13 @@ func newlyLinked(existing *domain.Perspective, input portservices.UpdatePerspect
 		(existing.PrimaryPerspectiveID == nil || *existing.PrimaryPerspectiveID != *input.PrimaryPerspectiveID) {
 		ids = append(ids, *input.PrimaryPerspectiveID)
 	}
-	if input.RelatedPerspectiveIDs != nil { // *TEMP* CI probe
+	if input.RelatedPerspectiveIDs != nil {
 		have := make(map[int]bool, len(existing.RelatedPerspectiveIDs))
 		for _, id := range existing.RelatedPerspectiveIDs {
 			have[id] = true
 		}
 		for _, id := range input.RelatedPerspectiveIDs {
-			if !have[id] { // *TEMP* CI probe
+			if !have[id] {
 				ids = append(ids, id)
 			}
 		}
@@ -226,20 +226,20 @@ func newlyLinked(existing *domain.Perspective, input portservices.UpdatePerspect
 // database round trips (read + UPDATE ... RETURNING) instead of a separate
 // ownership lookup on top.
 func (s *PerspectiveService) Update(ctx context.Context, input portservices.UpdatePerspectiveInput, actorUserID int) (*domain.Perspective, error) {
-	if input.ID <= 0 { // *TEMP* CI probe
+	if input.ID <= 0 {
 		return nil, fmt.Errorf("%w: perspective id must be a positive integer", domain.ErrInvalidInput)
 	}
-	if actorUserID <= 0 { // *TEMP* CI probe
+	if actorUserID <= 0 {
 		return nil, fmt.Errorf("%w: authentication required to update a perspective", domain.ErrForbidden)
 	}
 
 	// Get existing perspective
 	existing, err := s.repo.GetByID(ctx, input.ID)
-	if err != nil { // *TEMP* CI probe
+	if err != nil {
 		return nil, fmt.Errorf("failed to get perspective: %w", err)
 	}
-	if !(domain.Audience{Privacy: existing.Privacy, OwnerID: existing.UserID}).WritableBy(actorUserID) { // *TEMP* CI probe
-		if err := domain.NonOwnerWriteError(existing.Privacy); errors.Is(err, domain.ErrForbidden) { // *TEMP* CI probe
+	if !(domain.Audience{Privacy: existing.Privacy, OwnerID: existing.UserID}).WritableBy(actorUserID) {
+		if err := domain.NonOwnerWriteError(existing.Privacy); errors.Is(err, domain.ErrForbidden) {
 			return nil, fmt.Errorf("%w: you can only modify your own perspectives", domain.ErrForbidden)
 		}
 		return nil, fmt.Errorf("failed to get perspective: %w", domain.ErrNotFound)
@@ -247,8 +247,8 @@ func (s *PerspectiveService) Update(ctx context.Context, input portservices.Upda
 
 	// Attaching different content is checked against the acting user. An
 	// unchanged content id is not a new attachment, so it isn't re-checked.
-	if input.ContentID != nil && (existing.ContentID == nil || *existing.ContentID != *input.ContentID) { // *TEMP* CI probe
-		if err := s.requireVisibleContent(ctx, *input.ContentID, actorUserID); err != nil { // *TEMP* CI probe
+	if input.ContentID != nil && (existing.ContentID == nil || *existing.ContentID != *input.ContentID) {
+		if err := s.requireVisibleContent(ctx, *input.ContentID, actorUserID); err != nil {
 			return nil, err
 		}
 	}
@@ -264,52 +264,52 @@ func (s *PerspectiveService) Update(ctx context.Context, input portservices.Upda
 	applyRating(input.ClearImportance, input.Importance, &existing.Importance)
 	applyRating(input.ClearConfidence, input.Confidence, &existing.Confidence)
 
-	if input.CategorizedRatings != nil { // *TEMP* CI probe
+	if input.CategorizedRatings != nil {
 		existing.CategorizedRatings = input.CategorizedRatings
 	}
 
 	// Explicit clear (an empty list from the client) wins over a provided value.
-	if input.ClearFeelings { // *TEMP* CI probe
+	if input.ClearFeelings {
 		existing.Feelings = nil
 	} else if input.Feelings != nil {
 		existing.Feelings = input.Feelings
 	}
 
-	if input.ContentID != nil { // *TEMP* CI probe
+	if input.ContentID != nil {
 		existing.ContentID = input.ContentID
 	}
-	if input.ClearLike { // *TEMP* CI probe
+	if input.ClearLike {
 		existing.Like = nil
 	} else if input.Like != nil {
 		existing.Like = input.Like
 	}
-	if input.Privacy != nil { // *TEMP* CI probe
+	if input.Privacy != nil {
 		existing.Privacy = *input.Privacy
 	}
-	if input.Description != nil { // *TEMP* CI probe
+	if input.Description != nil {
 		existing.Description = input.Description
 	}
-	if input.Category != nil { // *TEMP* CI probe
+	if input.Category != nil {
 		existing.Category = input.Category
 	}
-	if input.Parts != nil { // *TEMP* CI probe
+	if input.Parts != nil {
 		existing.Parts = input.Parts
 	}
-	if input.Labels != nil { // *TEMP* CI probe
+	if input.Labels != nil {
 		existing.Labels = input.Labels
 	}
-	if input.PrimaryPerspectiveID != nil { // *TEMP* CI probe
+	if input.PrimaryPerspectiveID != nil {
 		existing.PrimaryPerspectiveID = input.PrimaryPerspectiveID
 	}
-	if input.RelatedPerspectiveIDs != nil { // *TEMP* CI probe
+	if input.RelatedPerspectiveIDs != nil {
 		existing.RelatedPerspectiveIDs = input.RelatedPerspectiveIDs
 	}
-	if input.ClearCustomFields { // *TEMP* CI probe
+	if input.ClearCustomFields {
 		existing.CustomFields = nil
 	} else if input.CustomFields != nil {
 		existing.CustomFields = input.CustomFields
 	}
-	if input.ClearReview { // *TEMP* CI probe
+	if input.ClearReview {
 		existing.Review = nil
 	} else if input.Review != nil {
 		s := sanitizeReview(*input.Review)
@@ -320,15 +320,15 @@ func (s *PerspectiveService) Update(ctx context.Context, input portservices.Upda
 	// related-ID and feelings caps are checked only when the patch sets that list,
 	// so a stored row already over a cap can still be edited in other fields.
 	scope := domain.ListScope{Related: input.RelatedPerspectiveIDs != nil, Feelings: input.Feelings != nil}
-	if err := domain.ValidatePerspectiveScoped(existing, scope); err != nil { // *TEMP* CI probe
+	if err := domain.ValidatePerspectiveScoped(existing, scope); err != nil {
 		return nil, err
 	}
-	if err := s.requireReadableLinks(ctx, linked, actorUserID); err != nil { // *TEMP* CI probe
+	if err := s.requireReadableLinks(ctx, linked, actorUserID); err != nil {
 		return nil, err
 	}
 
 	updated, err := s.repo.Update(ctx, existing, actorUserID)
-	if err != nil { // *TEMP* CI probe
+	if err != nil {
 		return nil, fmt.Errorf("failed to update perspective: %w", err)
 	}
 
@@ -342,30 +342,30 @@ func (s *PerspectiveService) Update(ctx context.Context, input portservices.Upda
 // Only when that DELETE matches nothing do we read the row, to tell "not
 // yours" from "doesn't exist".
 func (s *PerspectiveService) Delete(ctx context.Context, id int, actorUserID int) error {
-	if id <= 0 { // *TEMP* CI probe
+	if id <= 0 {
 		return fmt.Errorf("%w: perspective id must be a positive integer", domain.ErrInvalidInput)
 	}
-	if actorUserID <= 0 { // *TEMP* CI probe
+	if actorUserID <= 0 {
 		return fmt.Errorf("%w: authentication required to delete a perspective", domain.ErrForbidden)
 	}
 
 	err := s.repo.Delete(ctx, id, actorUserID)
-	if err == nil { // *TEMP* CI probe
+	if err == nil {
 		return nil
 	}
-	if !errors.Is(err, domain.ErrNotFound) { // *TEMP* CI probe
+	if !errors.Is(err, domain.ErrNotFound) {
 		return fmt.Errorf("failed to delete perspective: %w", err)
 	}
 
 	existing, getErr := s.repo.GetByID(ctx, id)
-	if getErr != nil { // *TEMP* CI probe
+	if getErr != nil {
 		return fmt.Errorf("failed to get perspective: %w", getErr)
 	}
 	// Someone else's perspective. Only a PUBLIC one is known to be visible to
 	// this user; anything else answers as if it didn't exist rather than
 	// confirming the id -- matching perspectiveByID's null for non-owners.
-	if !(domain.Audience{Privacy: existing.Privacy, OwnerID: existing.UserID}).WritableBy(actorUserID) { // *TEMP* CI probe
-		if err := domain.NonOwnerWriteError(existing.Privacy); errors.Is(err, domain.ErrForbidden) { // *TEMP* CI probe
+	if !(domain.Audience{Privacy: existing.Privacy, OwnerID: existing.UserID}).WritableBy(actorUserID) {
+		if err := domain.NonOwnerWriteError(existing.Privacy); errors.Is(err, domain.ErrForbidden) {
 			return fmt.Errorf("%w: you can only delete your own perspectives", domain.ErrForbidden)
 		}
 	}
@@ -374,21 +374,21 @@ func (s *PerspectiveService) Delete(ctx context.Context, id int, actorUserID int
 
 // ListPerspectives retrieves a paginated list of perspectives
 func (s *PerspectiveService) ListPerspectives(ctx context.Context, params domain.PerspectiveListParams) (*domain.PaginatedPerspectives, error) {
-	if _, err := domain.ResolvePage(params.First, params.Last, params.After, params.Before); err != nil { // *TEMP* CI probe
+	if _, err := domain.ResolvePage(params.First, params.Last, params.After, params.Before); err != nil {
 		return nil, err
 	}
-	if err := domain.ValidatePerspectiveListMetrics(params); err != nil { // *TEMP* CI probe
+	if err := domain.ValidatePerspectiveListMetrics(params); err != nil {
 		return nil, err
 	}
 
 	// Read authorization: explicit scope takes precedence over the legacy
 	// RestrictToPublicOrOwner heuristic.
-	if params.Filter != nil && params.Filter.Scope != nil { // *TEMP* CI probe
+	if params.Filter != nil && params.Filter.Scope != nil {
 		switch *params.Filter.Scope {
 		case domain.PerspectiveScopeMine:
-			if params.ViewerID == nil { // *TEMP* CI probe
+			if params.ViewerID == nil {
 				var total *int
-				if params.IncludeTotalCount { // *TEMP* CI probe
+				if params.IncludeTotalCount {
 					zero := 0
 					total = &zero
 				}
@@ -415,7 +415,7 @@ func (s *PerspectiveService) ListPerspectives(ctx context.Context, params domain
 	}
 
 	result, err := s.repo.List(ctx, params)
-	if err != nil { // *TEMP* CI probe
+	if err != nil {
 		return nil, fmt.Errorf("failed to list perspectives: %w", err)
 	}
 
@@ -428,7 +428,7 @@ func (s *PerspectiveService) ListPerspectives(ctx context.Context, params domain
 // repository's AggregateByContentIDs doc comment.
 func (s *PerspectiveService) AggregateByContentIDs(ctx context.Context, contentIDs []int) (map[int]*domain.PerspectiveAggregate, error) {
 	aggregates, err := s.repo.AggregateByContentIDs(ctx, contentIDs)
-	if err != nil { // *TEMP* CI probe
+	if err != nil {
 		return nil, fmt.Errorf("failed to aggregate perspectives by content: %w", err)
 	}
 	return aggregates, nil
@@ -439,7 +439,7 @@ func (s *PerspectiveService) AggregateByContentIDs(ctx context.Context, contentI
 // actually show, unlike AggregateByContentIDs which counts every row.
 func (s *PerspectiveService) CountVisibleByContentIDs(ctx context.Context, contentIDs []int, viewerID *int) (map[int]int, error) {
 	counts, err := s.repo.CountVisibleByContentIDs(ctx, contentIDs, viewerID)
-	if err != nil { // *TEMP* CI probe
+	if err != nil {
 		return nil, fmt.Errorf("failed to count visible perspectives by content: %w", err)
 	}
 	return counts, nil
@@ -450,11 +450,11 @@ func (s *PerspectiveService) CountVisibleByContentIDs(ctx context.Context, conte
 // passthrough with input validation. The repository scopes the count to what
 // viewerID may read, so content the viewer cannot read counts as no content.
 func (s *PerspectiveService) FeelingStats(ctx context.Context, contentID *int, emoji string, label *string, viewerID *int) (*domain.FeelingStats, error) {
-	if emoji == "" { // *TEMP* CI probe
+	if emoji == "" {
 		return nil, fmt.Errorf("%w: emoji is required", domain.ErrInvalidInput)
 	}
 	stats, err := s.repo.FeelingStats(ctx, contentID, emoji, label, viewerID)
-	if err != nil { // *TEMP* CI probe
+	if err != nil {
 		return nil, fmt.Errorf("failed to compute feeling stats: %w", err)
 	}
 	return stats, nil
@@ -464,11 +464,11 @@ func (s *PerspectiveService) FeelingStats(ctx context.Context, contentID *int, e
 // CustomFields key — see domain.CustomFieldStats and the repository's
 // CustomFieldStats doc comment.
 func (s *PerspectiveService) CustomFieldStats(ctx context.Context, contentID *int, key string, viewerID *int) (*domain.CustomFieldStats, error) {
-	if key == "" { // *TEMP* CI probe
+	if key == "" {
 		return nil, fmt.Errorf("%w: key is required", domain.ErrInvalidInput)
 	}
 	stats, err := s.repo.CustomFieldStats(ctx, contentID, key, viewerID)
-	if err != nil { // *TEMP* CI probe
+	if err != nil {
 		return nil, fmt.Errorf("failed to compute custom field stats: %w", err)
 	}
 	return stats, nil
