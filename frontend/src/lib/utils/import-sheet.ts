@@ -18,7 +18,7 @@ import { sanitizeHtml } from './sanitize';
  * Import staging sheet: pure column, filter and selection logic, kept out of
  * ImportSheet.svelte so it can be unit tested (AG Grid doesn't render in jsdom).
  *
- * Every row shows enough to decide without leaving the page (ADDING_CONTENT_TYPE.md,
+ * Every row shows enough to decide without leaving the page (add-content-type skill,
  * Decision 8). The decision facts are generic: one column per facts key that any
  * row has, titled from the key (viewCount → "View count") and formatted by the
  * key's suffix and the value's type, so a new content type's facts show up with

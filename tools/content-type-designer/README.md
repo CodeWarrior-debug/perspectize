@@ -244,9 +244,9 @@ Two deterministic documents, copyable or downloadable:
    resolved default grid, per-type header aliases, the consistency review, an
    **Undecided surfaces** section, and an implementation checklist (including
    backend and frontend filter steps) keyed to the files in
-   `.claude/docs/ADDING_CONTENT_TYPE.md`.
-   *Undecided surfaces* lists the rows of that guide's "Per-type surface
-   checklist" the form cannot answer: the optional profile fields Content
+   `.claude/skills/add-content-type/IMPLEMENTATION.md`.
+   *Undecided surfaces* lists the rows of the "Per-type surface checklist" in
+   that skill's `DECISIONS.md` the form cannot answer: the optional profile fields Content
    policy, Duplicate-add feedback, Add Content entry, Mobile card facts and Search fields (empty
    or "TBD" means undecided), a missing details-view attribution, a **Column
    fields** row for every chosen column with no GraphQL fields, plus rows no
