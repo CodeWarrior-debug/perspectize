@@ -120,6 +120,8 @@ export interface ContentItem {
 	/** Where `length` came from and its precision; format to it (MINUTES -> h:mm). */
 	lengthDisplay?: LengthDisplay | null;
 	viewCount: number | null;
+	/** Numbers from the source have aged out (counts read null, never 0); refresh restores them. */
+	sourceDataExpired?: boolean;
 	likeCount: number | null;
 	channelTitle: string | null;
 	// YouTube channel ID (YouTube rows only). Null on other types and on YouTube rows stored before a refresh.
@@ -202,6 +204,7 @@ export const GET_CONTENT = gql`
 				precision
 			}
 			viewCount
+			sourceDataExpired
 			likeCount
 			commentCount
 			response
@@ -308,6 +311,7 @@ export const CREATE_CONTENT_FROM_YOUTUBE = gql`
 					precision
 				}
 				viewCount
+				sourceDataExpired
 				likeCount
 				channelTitle
 				channelId
@@ -465,6 +469,7 @@ export const UPDATE_CONTENT_SOURCE_DATA = gql`
 				precision
 			}
 			viewCount
+			sourceDataExpired
 			likeCount
 			channelTitle
 			publishedAt

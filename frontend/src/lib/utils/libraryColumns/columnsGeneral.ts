@@ -30,6 +30,7 @@ import {
 } from '#lib/utils/grid-config.js';
 import { libraryItemCellRenderer } from '#lib/utils/libraryItemCellRenderer.js';
 import { ContentTypeFilter } from '#lib/utils/contentTypeFilter.js';
+import { sourceDataCellState, sourceDataCellText } from '#lib/utils/sourceDataExpiry.js';
 import { TIP } from './tooltips';
 import { numberRangeFields, dateRangeFields, parseSetValue, textField, type ContentFilterInput } from './filterCodec';
 import type { LibraryColumn } from './definition';
@@ -275,6 +276,20 @@ export const durationColumn: LibraryColumn = {
 	},
 };
 
+/** A count from the source: aged-out rows show the placeholder instead of the number. */
+const SOURCE_COUNT_CELL: Pick<LibraryColumn['grid'], 'valueFormatter' | 'cellClass'> = {
+	valueFormatter: (params) =>
+		sourceDataCellText(
+			sourceDataCellState({ expired: params.data?.sourceDataExpired, signedIn: true }),
+			formatCount(params.value),
+		),
+	// A colDef `cellClass` replaces the one `type: 'rightAligned'` adds, so the alignment class is repeated here.
+	cellClass: (params) => [
+		'ag-right-aligned-cell',
+		...(params.data?.sourceDataExpired ? ['text-muted-foreground', 'italic'] : []),
+	],
+};
+
 export const viewsColumn: LibraryColumn = {
 	colId: 'views',
 	label: 'Views',
@@ -295,7 +310,7 @@ export const viewsColumn: LibraryColumn = {
 		flex: 0.8,
 		maxWidth: 130,
 		filter: 'agNumberColumnFilter',
-		valueFormatter: (params) => formatCount(params.value),
+		...SOURCE_COUNT_CELL,
 		headerTooltip: 'View count from YouTube API',
 	},
 };
@@ -320,7 +335,8 @@ export const likesColumn: LibraryColumn = {
 		flex: 0.8,
 		maxWidth: 130,
 		filter: 'agNumberColumnFilter',
-		valueFormatter: (params) => formatCount(params.value),
+		...SOURCE_COUNT_CELL,
+		minWidth: 105, // fits the italic "Refresh to view" shown for aged-out numbers
 		headerTooltip: 'Like count from YouTube API',
 	},
 };

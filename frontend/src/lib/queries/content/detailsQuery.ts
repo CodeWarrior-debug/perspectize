@@ -20,6 +20,7 @@ export const GET_CONTENT_DETAILS = gql`
 				precision
 			}
 			viewCount
+			sourceDataExpired
 			likeCount
 			channelTitle
 			channelId

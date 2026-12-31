@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SOURCE_DATA_EXPIRED_CELL } from '#lib/utils/sourceDataExpiry.js';
 	import WebsiteImage from '#lib/components/webpage/WebsiteImage.svelte';
 	import type { LengthDisplay, WebPageListMeta } from '#lib/queries/content/index.js';
 	import {
@@ -50,6 +51,7 @@
 		// only on mobile.
 		primaryCategory?: { label: string } | null;
 		viewCount?: number | null;
+		sourceDataExpired?: boolean;
 		likeCount?: number | null;
 		contentType?: string;
 		// MOVIE rows carry TMDB data in their JSON `response` (or `movie`); see formatting.ts.
@@ -269,6 +271,11 @@
 					{/if}
 					{#if facts.length}
 						<CardFacts testid={`card-facts-${row.id}`} {facts} class="mt-1.5" />
+					{/if}
+					{#if row.sourceDataExpired}
+						<div class="mt-1 text-xs text-muted-foreground italic" data-testid="source-data-expired">
+							{SOURCE_DATA_EXPIRED_CELL}
+						</div>
 					{/if}
 				{/if}
 			</button>

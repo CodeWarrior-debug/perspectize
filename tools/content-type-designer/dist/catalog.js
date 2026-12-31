@@ -1732,6 +1732,7 @@ export const LIBRARY_BASE_FIELDS = [
     'lengthUnits',
     'lengthDisplay',
     'viewCount',
+    'sourceDataExpired',
     'likeCount',
     'channelTitle',
     'webPage',
