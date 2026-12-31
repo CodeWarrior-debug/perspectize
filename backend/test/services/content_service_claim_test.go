@@ -49,10 +49,8 @@ func TestCreateClaim_NoParent_IsPublicByDefaultAndOmitsParent(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	got, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
-		Text:   "  Water boils at 100C at sea level  ",
-		UserID: 7,
-	})
+	got, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{
+		Text: "  Water boils at 100C at sea level  "})
 
 	require.NoError(t, err)
 	require.NotNil(t, got)
@@ -82,9 +80,8 @@ func TestCreateClaim_WithParent_RecordsParent(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
-		Text: "A claim about it", UserID: 7, ParentContentID: claimIntPtr(3),
-	})
+	_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{
+		Text: "A claim about it", ParentContentID: claimIntPtr(3)})
 
 	require.NoError(t, err)
 	var resp map[string]interface{}
@@ -104,9 +101,8 @@ func TestCreateClaim_ExplicitPrivate_IsOwnerOnly(t *testing.T) {
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 	private := domain.PrivacyPrivate
 
-	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
-		Text: "A private claim", UserID: 7, Privacy: &private,
-	})
+	_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{
+		Text: "A private claim", Privacy: &private})
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.PrivacyPrivate, saved.Privacy)
@@ -122,9 +118,8 @@ func TestCreateClaim_UnknownPrivacy_InvalidAndNeverSaved(t *testing.T) {
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 	bogus := domain.Privacy("SECRET")
 
-	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
-		Text: "A claim", UserID: 7, Privacy: &bogus,
-	})
+	_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{
+		Text: "A claim", Privacy: &bogus})
 
 	require.ErrorIs(t, err, domain.ErrInvalidInput)
 }
@@ -137,9 +132,8 @@ func TestUpdateClaim_NilPrivacyKeepsStored(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	_, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
-		ContentID: 5, ActorUserID: 7, Text: "Edited claim text", EffectiveDate: claimStrPtr("2026-10-01"),
-	})
+	_, err := svc.UpdateClaim(context.Background(), 7, portservices.UpdateClaimInput{
+		ContentID: 5, Text: "Edited claim text", EffectiveDate: claimStrPtr("2026-10-01")})
 
 	require.NoError(t, err)
 	assert.Nil(t, repo.updateClaimPrivacy, "nil must reach the repo so the stored privacy is kept")
@@ -154,9 +148,8 @@ func TestUpdateClaim_ExplicitPrivacyIsPassedThrough(t *testing.T) {
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 	private := domain.PrivacyPrivate
 
-	_, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
-		ContentID: 5, ActorUserID: 7, Text: "Edited claim text", EffectiveDate: claimStrPtr("2026-10-01"), Privacy: &private,
-	})
+	_, err := svc.UpdateClaim(context.Background(), 7, portservices.UpdateClaimInput{
+		ContentID: 5, Text: "Edited claim text", EffectiveDate: claimStrPtr("2026-10-01"), Privacy: &private})
 
 	require.NoError(t, err)
 	require.NotNil(t, repo.updateClaimPrivacy)
@@ -166,9 +159,8 @@ func TestUpdateClaim_ExplicitPrivacyIsPassedThrough(t *testing.T) {
 func TestCreateClaim_MissingParent_NotFound(t *testing.T) {
 	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil)
 
-	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
-		Text: "A claim", UserID: 7, ParentContentID: claimIntPtr(99),
-	})
+	_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{
+		Text: "A claim", ParentContentID: claimIntPtr(99)})
 
 	assert.True(t, errors.Is(err, domain.ErrNotFound))
 }
@@ -176,16 +168,17 @@ func TestCreateClaim_MissingParent_NotFound(t *testing.T) {
 func TestCreateClaim_InvalidInput(t *testing.T) {
 	tests := []struct {
 		name  string
+		actor int
 		input portservices.CreateClaimInput
 	}{
-		{"empty text", portservices.CreateClaimInput{Text: "   ", UserID: 7}},
-		{"no user", portservices.CreateClaimInput{Text: "A claim"}},
-		{"non-positive parent", portservices.CreateClaimInput{Text: "A claim", UserID: 7, ParentContentID: claimIntPtr(0)}},
+		{"empty text", 7, portservices.CreateClaimInput{Text: "   "}},
+		{"no user", 0, portservices.CreateClaimInput{Text: "A claim"}},
+		{"non-positive parent", 7, portservices.CreateClaimInput{Text: "A claim", ParentContentID: claimIntPtr(0)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil)
-			_, err := svc.CreateClaim(context.Background(), tt.input)
+			_, err := svc.CreateClaim(context.Background(), tt.actor, tt.input)
 			assert.True(t, errors.Is(err, domain.ErrInvalidInput))
 		})
 	}
@@ -220,7 +213,7 @@ func TestCreateClaim_TextRules(t *testing.T) {
 			}
 			svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-			_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{Text: tt.text, UserID: 7})
+			_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{Text: tt.text})
 
 			if tt.wantErr {
 				assert.True(t, errors.Is(err, domain.ErrInvalidInput), "want ErrInvalidInput, got %v", err)
@@ -254,9 +247,8 @@ func TestCreateClaim_EffectiveDateDefaultsToTodayUTC(t *testing.T) {
 			svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
 			before := time.Now().UTC().Format("2006-01-02")
-			_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
-				Text: "Rates rose today", UserID: 7, EffectiveDate: effective,
-			})
+			_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{
+				Text: "Rates rose today", EffectiveDate: effective})
 			after := time.Now().UTC().Format("2006-01-02")
 
 			require.NoError(t, err)
@@ -294,10 +286,8 @@ func TestCreateClaim_DateRules(t *testing.T) {
 			}
 			svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-			_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
-				Text: "Rates rose sharply", UserID: 7,
-				EffectiveDate: tt.effective, EvaluateBy: tt.evaluate,
-			})
+			_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{
+				Text: "Rates rose sharply", EffectiveDate: tt.effective, EvaluateBy: tt.evaluate})
 
 			if tt.wantErr {
 				assert.True(t, errors.Is(err, domain.ErrInvalidInput), "want ErrInvalidInput, got %v", err)
@@ -320,10 +310,8 @@ func TestCreateClaim_DateRules(t *testing.T) {
 func TestCreateClaim_EvaluateBeforeEffective_MessageNamesTheRule(t *testing.T) {
 	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil)
 
-	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
-		Text: "Rates rose sharply", UserID: 7,
-		EffectiveDate: claimStrPtr("2026-10-23"), EvaluateBy: claimStrPtr("2026-10-01"),
-	})
+	_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{
+		Text: "Rates rose sharply", EffectiveDate: claimStrPtr("2026-10-23"), EvaluateBy: claimStrPtr("2026-10-01")})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "evaluate-by date cannot be before the effective date")
@@ -342,7 +330,7 @@ func TestCreateClaim_HTMLIsEscapedAndSanitised(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{Text: text, UserID: 7})
+	_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{Text: text})
 
 	require.NoError(t, err)
 	// name and response.text keep the raw text (display-time tokens stay intact).
@@ -394,9 +382,8 @@ func TestCreateClaim_ParentVisibility(t *testing.T) {
 			}
 			svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-			_, err := svc.CreateClaim(context.Background(), portservices.CreateClaimInput{
-				Text: "A claim about it", UserID: 7, ParentContentID: claimIntPtr(3),
-			})
+			_, err := svc.CreateClaim(context.Background(), 7, portservices.CreateClaimInput{
+				Text: "A claim about it", ParentContentID: claimIntPtr(3)})
 
 			if tt.wantErr != nil {
 				assert.True(t, errors.Is(err, tt.wantErr), "want %v, got %v", tt.wantErr, err)
@@ -423,13 +410,11 @@ func TestUpdateClaim_PassesOwnerScopedWriteToRepo(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	got, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
+	got, err := svc.UpdateClaim(context.Background(), 7, portservices.UpdateClaimInput{
 		ContentID:     5,
-		ActorUserID:   7,
 		Text:          "  Rates   rose  ",
 		EffectiveDate: claimStrPtr("2026-10-01"),
-		EvaluateBy:    claimStrPtr("2026-11-01"),
-	})
+		EvaluateBy:    claimStrPtr("2026-11-01")})
 
 	require.NoError(t, err)
 	require.NotNil(t, got)
@@ -458,9 +443,8 @@ func TestUpdateClaim_NilDatesDefaultEffectiveAndClearEvaluateBy(t *testing.T) {
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
 	before := time.Now().UTC().Format("2006-01-02")
-	_, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
-		ContentID: 5, ActorUserID: 7, Text: "Rates rose",
-	})
+	_, err := svc.UpdateClaim(context.Background(), 7, portservices.UpdateClaimInput{
+		ContentID: 5, Text: "Rates rose"})
 	after := time.Now().UTC().Format("2006-01-02")
 
 	require.NoError(t, err)
@@ -492,9 +476,8 @@ func TestUpdateClaim_EmptyEffectiveDateKeepsStoredDate(t *testing.T) {
 			}
 			svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-			_, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
-				ContentID: 5, ActorUserID: 7, Text: "Rates rose", EffectiveDate: effectiveIn,
-			})
+			_, err := svc.UpdateClaim(context.Background(), 7, portservices.UpdateClaimInput{
+				ContentID: 5, Text: "Rates rose", EffectiveDate: effectiveIn})
 
 			require.NoError(t, err)
 			fields := claimFields(t, gotFields)
@@ -516,9 +499,8 @@ func TestUpdateClaim_ExplicitEffectiveDateReplacesStoredDate(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	_, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
-		ContentID: 5, ActorUserID: 7, Text: "Rates rose", EffectiveDate: claimStrPtr("2026-10-01"),
-	})
+	_, err := svc.UpdateClaim(context.Background(), 7, portservices.UpdateClaimInput{
+		ContentID: 5, Text: "Rates rose", EffectiveDate: claimStrPtr("2026-10-01")})
 
 	require.NoError(t, err)
 	assert.Equal(t, "2026-10-01", claimFields(t, gotFields)["effectiveDate"])
@@ -536,9 +518,8 @@ func TestUpdateClaim_EmptyEffectiveDateOnMissingClaimIsNotFound(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	_, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
-		ContentID: 5, ActorUserID: 7, Text: "Rates rose",
-	})
+	_, err := svc.UpdateClaim(context.Background(), 7, portservices.UpdateClaimInput{
+		ContentID: 5, Text: "Rates rose"})
 
 	require.ErrorIs(t, err, domain.ErrNotFound)
 }
@@ -551,9 +532,8 @@ func TestUpdateClaim_NonOwnerSurfacesAsNotFound(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	got, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
-		ContentID: 5, ActorUserID: 8, Text: "Rates rose",
-	})
+	got, err := svc.UpdateClaim(context.Background(), 8, portservices.UpdateClaimInput{
+		ContentID: 5, Text: "Rates rose"})
 
 	assert.Nil(t, got)
 	assert.True(t, errors.Is(err, domain.ErrNotFound), "want ErrNotFound, got %v", err)
@@ -570,9 +550,8 @@ func TestUpdateClaim_RepositoryErrorIsWrapped(t *testing.T) {
 	}
 	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	_, err := svc.UpdateClaim(context.Background(), portservices.UpdateClaimInput{
-		ContentID: 5, ActorUserID: 7, Text: "Rates rose",
-	})
+	_, err := svc.UpdateClaim(context.Background(), 7, portservices.UpdateClaimInput{
+		ContentID: 5, Text: "Rates rose"})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "db down")
@@ -581,17 +560,18 @@ func TestUpdateClaim_RepositoryErrorIsWrapped(t *testing.T) {
 func TestUpdateClaim_InvalidInputNeverReachesRepo(t *testing.T) {
 	tests := []struct {
 		name  string
+		actor int
 		input portservices.UpdateClaimInput
 	}{
-		{"zero content id", portservices.UpdateClaimInput{ContentID: 0, ActorUserID: 7, Text: "Rates rose"}},
-		{"negative content id", portservices.UpdateClaimInput{ContentID: -1, ActorUserID: 7, Text: "Rates rose"}},
-		{"zero actor", portservices.UpdateClaimInput{ContentID: 5, ActorUserID: 0, Text: "Rates rose"}},
-		{"one word", portservices.UpdateClaimInput{ContentID: 5, ActorUserID: 7, Text: "Rates"}},
-		{"punctuation only", portservices.UpdateClaimInput{ContentID: 5, ActorUserID: 7, Text: "... !!!"}},
-		{"too long", portservices.UpdateClaimInput{ContentID: 5, ActorUserID: 7, Text: strings.Repeat("a", 150) + " " + strings.Repeat("b", 150)}},
-		{"bad effective date", portservices.UpdateClaimInput{ContentID: 5, ActorUserID: 7, Text: "Rates rose", EffectiveDate: claimStrPtr("23/10/2026")}},
-		{"evaluate-by before effective", portservices.UpdateClaimInput{
-			ContentID: 5, ActorUserID: 7, Text: "Rates rose",
+		{"zero content id", 7, portservices.UpdateClaimInput{ContentID: 0, Text: "Rates rose"}},
+		{"negative content id", 7, portservices.UpdateClaimInput{ContentID: -1, Text: "Rates rose"}},
+		{"zero actor", 0, portservices.UpdateClaimInput{ContentID: 5, Text: "Rates rose"}},
+		{"one word", 7, portservices.UpdateClaimInput{ContentID: 5, Text: "Rates"}},
+		{"punctuation only", 7, portservices.UpdateClaimInput{ContentID: 5, Text: "... !!!"}},
+		{"too long", 7, portservices.UpdateClaimInput{ContentID: 5, Text: strings.Repeat("a", 150) + " " + strings.Repeat("b", 150)}},
+		{"bad effective date", 7, portservices.UpdateClaimInput{ContentID: 5, Text: "Rates rose", EffectiveDate: claimStrPtr("23/10/2026")}},
+		{"evaluate-by before effective", 7, portservices.UpdateClaimInput{
+			ContentID: 5, Text: "Rates rose",
 			EffectiveDate: claimStrPtr("2026-10-23"), EvaluateBy: claimStrPtr("2026-10-22"),
 		}},
 	}
@@ -606,7 +586,7 @@ func TestUpdateClaim_InvalidInputNeverReachesRepo(t *testing.T) {
 			}
 			svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-			_, err := svc.UpdateClaim(context.Background(), tt.input)
+			_, err := svc.UpdateClaim(context.Background(), tt.actor, tt.input)
 
 			assert.True(t, errors.Is(err, domain.ErrInvalidInput), "want ErrInvalidInput, got %v", err)
 			assert.False(t, called, "invalid input must not reach the repository")

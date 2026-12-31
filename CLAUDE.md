@@ -9,8 +9,9 @@
 - **No chained bash commands:** run each shell command as its own Bash tool call, never joined with `&&`. Chained commands don't match permission allow-list patterns and block on approval prompts. Applies to all agents and subagents.
 - **Never run `make migrate-up` / `make migrate-down` (or `migrate ... up/down`)** during dev or verification — `DATABASE_URL` is the **shared Neon database**. Migrations are written and reviewed only, then applied manually per environment at rollout. Details and numbering: `backend/CLAUDE.md` → Migrations.
 - **Worktrees use the numbered slots `.claude/worktrees/1`–`5`, never a named or random one:** no `EnterWorktree` with a `name`, no `git worktree add` elsewhere (a hook denies both). Each slot rests on a never-pushed home branch `wt/<n>`: create a slot with `.claude/scripts/new-worktree.sh wt/<n> <n>`, branch your task from `origin/main` inside it (`checkout --no-track -b`), enter it by `path`, and right after you push and open the PR run `bash .claude/scripts/release-slot.sh <n>` (frees the slot and deletes the local task branch; re-attach for follow-ups with `checkout --no-track -b <branch> origin/<branch>`). Remove any other worktree you create when done. Details: [.docs/WORKTREES.md](.docs/WORKTREES.md).
-- **Never attempt to log in or enter credentials.** `.env*` files (except `.env.example`) are unreadable by design; ask the human to re-run the one-time login if signed out.
+- **Sign in only as the agent test user, and only through the sign-in scripts** (local sessions; `http://localhost:5173` and PR commit previews): never type or read credentials yourself, never production or the dev/staging site. If a script can't do it, ask the human. `.env*` files (except `.env.example`) are unreadable by design. Details: [.docs/VERIFICATION.md → Agent sign-in](.docs/VERIFICATION.md#agent-sign-in).
 - **Worktrees live only under `.claude/worktrees/`** — never a scratchpad, `/tmp` or sibling folder. Create with `.claude/scripts/new-worktree.sh <branch> [name]` or `EnterWorktree`. Whoever creates one removes it when done (push or discard its work first). `worktree-guard.sh` denies the rest; `bash .claude/scripts/worktree-report.sh` lists strays. Details: [.docs/WORKTREES.md](.docs/WORKTREES.md).
+- **Worktrunk (`wt`) is on trial:** use it only when the owner asks for it on a task; otherwise the numbered slots above apply. In a trial task, `wt new <type/name>` and `wt done <branch>` replace the slot steps. Rules and status: [.docs/WORKTRUNK_MIGRATION.md](.docs/WORKTRUNK_MIGRATION.md).
 - **Never commit `.planning/phases/bugs/` files** (gitignored; see Bug logging).
 
 ## GitHub & Repository Management
@@ -25,7 +26,7 @@
 
 **`/revise-claude-md` must not block the PR:** push and open the PR first, without asking, then run it while CI runs for the first time. A CRITICAL learning is committed on the PR branch; anything else goes in the PR body's Session Learnings for the monthly routine. What counts as CRITICAL: [PR_WORKFLOW.md → Session learnings](.docs/PR_WORKFLOW.md#session-learnings). The human's review at merge is the approval.
 
-**PRs, issues, labels, merging:** follow [.docs/PR_WORKFLOW.md](.docs/PR_WORKFLOW.md) — `gh` commands, per-type PR templates (read the template file yourself; `gh api` skips the picker), QA Acceptance Criteria, the `needs-demo-video` / `ready for review` / `needs-local-session-takeover` labels, the `new-content-type` label (specs and first implementations of a new content type), the `complexity:` / `risk:` issue labels (low/medium/high; how much owner supervision the work needs), the migration labels (synced automatically on open PRs; `migrations-applied` is set by hand after rollout), and `--squash --delete-branch --admin` merges (stacked PRs merge differently: PR_WORKFLOW.md → Stacked PRs).
+**Opening or updating a PR:** use the `open-pr` skill. **Issues, labels, merging:** follow [.docs/PR_WORKFLOW.md](.docs/PR_WORKFLOW.md) — the `needs-demo-evidence` / `ready for review` / `needs-local-session-takeover` labels, the `new-content-type` label (specs and first implementations of a new content type), the `complexity:` / `risk:` issue labels (low/medium/high; how much owner supervision the work needs), the migration labels (synced automatically on open PRs; `migrations-applied` is set by hand after rollout), and `--squash --delete-branch --admin` merges (stacked PRs merge differently: PR_WORKFLOW.md → Stacked PRs).
 
 **`@claude` GitHub workflow (`.github/workflows/claude.yml`):** comment-triggered runs use the file from `main`, so workflow edits take effect only once merged (ship them as their own `chore` PR). Deps are installed in workflow steps before Claude starts; `--allowed-tools` in `claude_args` is a narrow allowlist: never add `pnpm install`/`curl`/`gh api`. Claude starts at the repo root, so allowlisted commands use `pnpm --dir frontend run ...` / `go -C backend ...`. Never give it `DATABASE_URL` (DB tests skip without it).
 
@@ -39,11 +40,15 @@
 
 ## Coding Conventions
 
+**Repo-wide standards** (dead code: a function or export is live only with a non-test caller) are in [CODING_STANDARDS.md](CODING_STANDARDS.md).
+
+**zsh traps:** quote globs and `?` in `gh api` paths, and use `${=VAR}` to split a variable ([details](.docs/LOCAL_DEVELOPMENT.md#zsh-shell-traps)).
+
 **Learning comments:** mark temporary explanatory comments with `*TEMP*` (e.g. `// *TEMP* - defer runs after function returns`) for easy grep/removal.
 
 **Comments explain the code as it stands, and why:** no ticket, PR or issue numbers and no "used to / previously / now uses" history; that belongs in the commit message. The pre-push hook (`make install-hooks`) cleans flagged comments before a push ([.docs/HOOKS.md](.docs/HOOKS.md#pre-push-comment-hygiene)); mark an intentional exception `history-ok: <reason>`.
 
-**Import and picker previews must show enough to decide without leaving the page** (what it is, how big, how current, how well received, full detail on click; missing ≠ 0). Applies to every content type and to throwaway artifact previews: [ADDING_CONTENT_TYPE.md → Decision 8](.claude/docs/ADDING_CONTENT_TYPE.md#decision-8-import-preview--enough-for-an-informed-decision).
+**Import and picker previews must show enough to decide without leaving the page** (what it is, how big, how current, how well received, full detail on click; missing ≠ 0). Applies to every content type and to throwaway artifact previews: [add-content-type → Decision 8](.claude/skills/add-content-type/DECISIONS.md#decision-8-import-preview--enough-for-an-informed-decision).
 
 **Rating-style numeric fields use the `valid_integer_range` domain (0–10000)** — priority, quality, agreement, importance, confidence. Reuse it for any new "how much" field.
 
@@ -59,14 +64,16 @@
 
 1. **Build**: `go build ./...` in `backend/` — zero errors
 2. **Format**: `gofmt -l .` in `backend/` — empty (CI's `Build` job fails otherwise). `make install-hooks` (once per checkout, in `backend/`; no root target) auto-fixes on every commit.
-3. **Backend tests**: `go test ./...` in `backend/` — all pass
+3. **Backend tests**: `go test ./...` in `backend/` — all pass. **First run `test -n "$DATABASE_URL"`** (exit 0 = set): integration tests write to whatever it names, so never run them against the shared Neon DB; use a throwaway database ([backend/CLAUDE.md → Testing](backend/CLAUDE.md#testing)) or leave them to CI.
 4. **Frontend tests**: `pnpm run test:run` in `frontend/` — all pass
 5. **Query budget**: a change touching DB access or data fetching carries a query-count test (backend) / cache-contract test (frontend) — [.docs/QUERY_BUDGET.md](.docs/QUERY_BUDGET.md)
 6. **Stale references**: after renaming/moving files or paths, grep the whole repo for old names
 
 **Mutation testing** (`make mutate` in `backend/`, `pnpm run mutate` in `frontend/`; slow, run deliberately): a run where nothing survives is a harness bug, not a pass — hand-apply one mutant and confirm the suite fails before trusting a score. **Report what it says about the tests:** "your tests caught X of Y planted bugs (killed)", "missed Z (lived/survived)", "N places no test runs (not covered)"; "efficacy" is the tests' efficacy. Give the all-in figure (caught ÷ every planted bug) beside efficacy. Language table, baselines, pitfalls: `docs/superpowers/specs/2026-09-29-test-hardening-spike.md`.
 
-**Browser verification is local-only.** Cloud / CI / fresh-machine sessions must **not** attempt the Clerk sign-in: run only the checklist above and label a user-visible PR `needs-demo-video` ([details](.docs/PR_WORKFLOW.md#demo-requirement-ready-for-review)).
+**Demo evidence runs do no create, update or delete without the owner's explicit OK** (demo stack included), and **PR bodies carry no non-public info** (write `REDACTED`).
+
+**Browser verification is local-only.** Cloud / CI / fresh-machine sessions must **not** attempt the Clerk sign-in: run only the checklist above and label a user-visible PR `needs-demo-evidence` ([details](.docs/PR_WORKFLOW.md#demo-requirement-ready-for-review)).
 
 Unreadable `.env*` files are expected, not a broken setup. Evidence capture: [.docs/VERIFICATION.md](.docs/VERIFICATION.md).
 
@@ -82,11 +89,11 @@ Unreadable `.env*` files are expected, not a broken setup. Evidence capture: [.d
 - [Migration Rollout](.docs/MIGRATION_ROLLOUT.md) — applying a migration to production Neon
 - [Neon Preview Branches](.docs/NEON_BRANCHING.md) — one Neon branch per open PR
 - [Release Approaches](.docs/RELEASE_APPROACHES.md) — shipping multi-PR features unseen; default is "**dark backend**"
-- [Dependency Security](.docs/DEPENDENCY_SECURITY.md) — Trivy/pnpm-audit, CVE remediation; Dependabot triage/merge is step 3 of the `monthly-maintenance` skill; many Dependabot PRs red at once = a CVE on `main` (gotcha 9)
 - [Worktrees](.docs/WORKTREES.md) — location convention, 5 numbered reusable worktrees
 - [Agent registry](.claude/agent-registry/README.md) — per-machine checkout claims and the verification slot. Setup once per machine: `node .claude/agent-registry/agent-registry.mjs install`
 - [Demo Mode](.docs/DEMO_MODE.md) — Docker demo stack, Playwright tours (`make demo-test`, `make demo-record`)
 - [Observability](.docs/OBSERVABILITY.md) — OTel/Faro → Grafana runbook (`make obs-up` / `make obs-smoke`)
+- [Realtime](.docs/REALTIME.md) — WebSocket subscriptions, idle pause, Postgres listener, presence and their timers; read before changing a stream or a realtime timer
 - [Query Budget](.docs/QUERY_BUDGET.md) — query-count tests, dataloaders, TanStack caching/eviction
 - [Capacity Testing](.docs/CAPACITY_TESTING.md) — picking worker/concurrency/batch/pool limits: measure max, ship half as the initial default
 - [Capacity Register](.docs/CAPACITY_REGISTER.md) — every limit: code default vs what's known about capacity (deployed figures are kept out of git)
@@ -95,9 +102,7 @@ Unreadable `.env*` files are expected, not a broken setup. Evidence capture: [.d
 - [claude-md-audit eval](evals/claude-md-audit/README.md) — scores the `claude-md-improver` skill; rerun after changing CLAUDE.md tooling
 
 **How-to guides:**
-- [Adding a Content Type](.claude/docs/ADDING_CONTENT_TYPE.md) — end-to-end, backend + frontend
-- [Content Type Designer](tools/content-type-designer/README.md) — plan a new type's columns, tooltips and details view before coding. `dist/` is committed: after editing `src/`, run `npx tsc -p tsconfig.json` in that dir and commit both (not its package-lock.json). Serve it (`python3 -m http.server`) to test; ES modules won't load from file://. Cloud sessions have Playwright at /opt/node22/lib/node_modules/playwright. For sample research, the Met API is keyless and Europeana accepts the public demo key `wskey=api2demo`.
-
+- [Content Type Designer](tools/content-type-designer/README.md) — plan a new type's columns, tooltips and details view before coding.
 **Planning & backlog:**
 - [Feature Backlog](FEATURE_BACKLOG.md) — capture future ideas here during development
 - [ADRs](docs/adr/README.md) — recorded decisions, including deliberately deferred features; check before proposing one
@@ -114,4 +119,4 @@ Unreadable `.env*` files are expected, not a broken setup. Evidence capture: [.d
 
 ## graphify
 
-The knowledge graph lives in `graphify-out/`. When `graphify-out/graph.json` exists, answer codebase questions with `graphify query "<question>"` first, `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for one concept (much smaller than GRAPH_REPORT.md or raw grep). Use `graphify-out/wiki/index.md`, if present, for broad navigation; read `graphify-out/GRAPH_REPORT.md` only for broad architecture review or when query/path/explain fall short. After modifying code, run `graphify update .` if the CLI is installed. Cloud sessions usually lack it and the graph: use Grep/Glob and say in the PR that the update was skipped ([.docs/SESSION_ENVIRONMENT.md](.docs/SESSION_ENVIRONMENT.md)).
+There is one knowledge graph, in the main checkout's `graphify-out/`. From a worktree, pass `--graph <main checkout>/graphify-out/graph.json` to `query`/`path`/`explain`, never build or update a graph there, and read files for your branch's own changes. When that graph exists, answer codebase questions with `graphify query "<question>"` first, `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for one concept (much smaller than GRAPH_REPORT.md or raw grep). Use `graphify-out/wiki/index.md`, if present, for broad navigation; read `graphify-out/GRAPH_REPORT.md` only for broad architecture review or when query/path/explain fall short. After modifying code in the main checkout, run `graphify update .` there if the CLI is installed. Cloud sessions usually lack it and the graph: use Grep/Glob and say in the PR that the update was skipped ([.docs/SESSION_ENVIRONMENT.md](.docs/SESSION_ENVIRONMENT.md)).

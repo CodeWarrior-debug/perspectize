@@ -10,9 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
@@ -264,7 +262,7 @@ func (c *Client) Fetch(ctx context.Context, rawURL string) (domain.WebPageMeta, 
 	meta := parseHeadAt(bytes.NewReader(data), resp.Request.URL, fetchedAt)
 	meta.SchemaVersion = domain.WebPageSchemaVersion
 	meta.FinalURL = finalURL
-	meta.Domain = hostOf(finalURL)
+	meta.Domain = domain.WebHost(finalURL)
 	meta.Fetch = domain.WebPageFetch{Status: domain.FetchStatusOK, HTTPStatus: &code, At: fetchedAt}
 	return meta, nil
 }
@@ -289,16 +287,7 @@ func failedAt(finalURL string, at time.Time, status domain.FetchStatus, code *in
 	return domain.WebPageMeta{
 		SchemaVersion: domain.WebPageSchemaVersion,
 		FinalURL:      finalURL,
-		Domain:        hostOf(finalURL),
+		Domain:        domain.WebHost(finalURL),
 		Fetch:         domain.WebPageFetch{Status: status, HTTPStatus: code, At: at},
 	}
-}
-
-// hostOf returns the lowercase host of a URL without a leading www., or "" if it does not parse.
-func hostOf(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 }

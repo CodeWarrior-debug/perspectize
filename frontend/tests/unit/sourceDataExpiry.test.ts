@@ -6,6 +6,13 @@ import {
 	sourceDataCellText,
 	sourceDataExpiredHint,
 } from '#lib/utils/sourceDataExpiry.js';
+import {
+	CREATE_CONTENT_FROM_YOUTUBE,
+	GET_CONTENT,
+	GET_CONTENT_DETAILS,
+	UPDATE_CONTENT_SOURCE_DATA,
+} from '#lib/queries/content/index.js';
+import { LIBRARY_BASE } from '#lib/utils/libraryColumns/base.js';
 
 describe('sourceDataCellState', () => {
 	it('is fresh whenever the backend has not flagged the row, signed in or not', () => {
@@ -60,5 +67,18 @@ describe('sourceDataExpiredHint', () => {
 		for (const signedIn of [true, false]) {
 			expect(sourceDataExpiredHint(signedIn)).not.toMatch(/youtube|google|api|policy|\d/i);
 		}
+	});
+});
+
+// A query that reads a count without the flag would show a dash where the placeholder belongs.
+describe('queries that select the counts', () => {
+	it.each([
+		['library base', LIBRARY_BASE.text],
+		['details', GET_CONTENT_DETAILS],
+		['single row', GET_CONTENT],
+		['create from YouTube', CREATE_CONTENT_FROM_YOUTUBE],
+		['source data refresh', UPDATE_CONTENT_SOURCE_DATA],
+	])('%s also selects sourceDataExpired', (_name, query) => {
+		expect(query).toMatch(/viewCount\s+sourceDataExpired/);
 	});
 });

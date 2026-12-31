@@ -4,7 +4,6 @@
 	import { themeQuartz } from '@ag-grid-community/theming';
 	import type { GridApi, GridOptions, ColDef } from '@ag-grid-community/core';
 	import {
-		itemCellRenderer,
 		typeCellRenderer,
 		perspectiveCellRenderer,
 		PerspectiveHeaderRenderer,
@@ -15,6 +14,7 @@
 		formatTags,
 	} from '#lib/utils/formatting.js';
 	import { capitalizeContentType, durationComparator } from '#lib/utils/grid-config.js';
+	import { libraryItemCellRenderer } from '#lib/utils/libraryItemCellRenderer.js';
 
 	let {
 		testRowData = [],
@@ -61,7 +61,7 @@
 			flex: 2,
 			minWidth: 200,
 			filter: false,
-			cellRenderer: itemCellRenderer,
+			cellRenderer: libraryItemCellRenderer,
 		},
 		{
 			colId: 'type',

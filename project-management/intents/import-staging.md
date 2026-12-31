@@ -11,7 +11,7 @@ Content arrives one URL at a time. People want whole creators in Perspectize: "a
 ## Proposed outcome
 
 - A named **import** groups one or more **sources** (a YouTube channel, a TMDB person's filmography). Each source is listed in the background, and every candidate becomes a row in a shared staging sheet.
-- Every row names its **destination content type** (YouTube video, Movie) and carries enough to decide without leaving the page ([Decision 8](../../.claude/docs/ADDING_CONTENT_TYPE.md#decision-8-import-preview--enough-for-an-informed-decision)): what it is, how big, how current, how well received, and full detail on click.
+- Every row names its **destination content type** (YouTube video, Movie) and carries enough to decide without leaving the page ([Decision 8](../../.claude/skills/add-content-type/DECISIONS.md#decision-8-import-preview--enough-for-an-informed-decision)): what it is, how big, how current, how well received, and full detail on click.
 - A signed-in user filters, sorts and multi-selects rows on a desktop-first spreadsheet page and imports them. Rows already in the library are marked and can't be picked. Imports run in the background and each row reports its outcome.
 
 ## Affected users and systems

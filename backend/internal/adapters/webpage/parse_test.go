@@ -3,6 +3,7 @@ package webpage
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"strings"
@@ -22,7 +23,7 @@ func parseFixture(t *testing.T, name, base string) domain.WebPageMeta {
 	require.NoError(t, err)
 	baseURL, err := url.Parse(base)
 	require.NoError(t, err)
-	return ParseHead(bytes.NewReader(data), baseURL)
+	return parseHeadNow(bytes.NewReader(data), baseURL)
 }
 
 func TestParseHead_Fixtures(t *testing.T) {
@@ -149,7 +150,7 @@ func TestParseHead_AuthorCappedAt200Runes(t *testing.T) {
 	html := fmt.Sprintf(`<html><head><title>x</title><meta name="author" content="%s"></head>`, long)
 	base, _ := url.Parse("https://example.com/")
 
-	got := ParseHead(strings.NewReader(html), base)
+	got := parseHeadNow(strings.NewReader(html), base)
 	require.NotNil(t, got.Author)
 	assert.Equal(t, 200, len([]rune(*got.Author)))
 	assert.Equal(t, strings.Repeat("é", 200), *got.Author)
@@ -163,7 +164,7 @@ func TestParseHead_TextFieldsCapped(t *testing.T) {
 		huge, strings.Repeat("d", 5000), strings.Repeat("s", 5000))
 	base, _ := url.Parse("https://example.com/")
 
-	got := ParseHead(strings.NewReader(html), base)
+	got := parseHeadNow(strings.NewReader(html), base)
 	require.NotNil(t, got.Title)
 	require.NotNil(t, got.Description)
 	require.NotNil(t, got.SiteName)
@@ -176,7 +177,7 @@ func TestParseHead_OGTitleCapped(t *testing.T) {
 	html := fmt.Sprintf(`<html><head><meta property="og:title" content="%s"></head>`, strings.Repeat("t", 5000))
 	base, _ := url.Parse("https://example.com/")
 
-	got := ParseHead(strings.NewReader(html), base)
+	got := parseHeadNow(strings.NewReader(html), base)
 	require.NotNil(t, got.Title)
 	assert.Equal(t, 300, len([]rune(*got.Title)))
 }
@@ -215,7 +216,7 @@ func TestParseHead_StopsAtHeadEnd(t *testing.T) {
 	html := `<html><head><meta name="description" content="kept"></head><body><title>ignored</title></body>`
 	base, _ := url.Parse("https://example.com/")
 
-	got := ParseHead(strings.NewReader(html), base)
+	got := parseHeadNow(strings.NewReader(html), base)
 	assert.Nil(t, got.Title)
 	require.NotNil(t, got.Description)
 	assert.Equal(t, "kept", *got.Description)
@@ -225,6 +226,11 @@ func TestParseHead_DeclaredCanonicalIsAbsolute(t *testing.T) {
 	html := `<html><head><link rel="canonical" href="/clean/path"></head>`
 	base, _ := url.Parse("https://example.com/messy?utm_source=x")
 
-	got := ParseHead(strings.NewReader(html), base)
+	got := parseHeadNow(strings.NewReader(html), base)
 	assert.Equal(t, "https://example.com/clean/path", got.DeclaredCanonical)
+}
+
+// parseHeadNow runs parseHeadAt against the real clock, as the fetch path does.
+func parseHeadNow(r io.Reader, base *url.URL) domain.WebPageMeta {
+	return parseHeadAt(r, base, time.Now())
 }

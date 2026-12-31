@@ -1,15 +1,9 @@
 <script lang="ts">
 	import type { LibraryItem } from './libraryItem';
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { Button } from '#lib/components/shadcn/index.js';
 	import MovieCard from './MovieCard.svelte';
-	import {
-		fetchTrendingMovies,
-		MOVIE_TRENDING_STALE_TIME,
-		tmdbKeys,
-		type MovieSearchPage,
-		type TrendingWindow,
-	} from '#lib/services/tmdbApi.js';
+	import { useMovieTrending } from '#lib/queries/discover/useMovieTrending.js';
+	import type { MovieSearchPage, TrendingWindow } from '#lib/services/tmdbApi.js';
 
 	// Trending movies, shown on the Movies source while the search box has fewer
 	// than 2 characters. The panel mounts it only while idle, so no trending call
@@ -30,16 +24,8 @@
 		onAdd: (url: string) => void;
 	} = $props();
 
-	const queryClient = useQueryClient();
-
-	const trending = createQuery(() => {
-		const win = timeWindow;
-		return {
-			queryKey: tmdbKeys.trending(win, 1),
-			queryFn: () => fetchTrendingMovies(win, 1),
-			staleTime: MOVIE_TRENDING_STALE_TIME,
-		};
-	});
+	const movies = useMovieTrending(() => timeWindow);
+	const trending = movies.query;
 
 	// Pages after the first, loaded by "Load More". Tagged with the window they
 	// belong to, and reset when the window changes, so no page from another
@@ -69,11 +55,7 @@
 		const requestEpoch = epoch;
 		more = { window: win, pages: moreForWindow.pages, loading: true, error: null };
 		try {
-			const next = await queryClient.fetchQuery({
-				queryKey: tmdbKeys.trending(win, nextPage),
-				queryFn: () => fetchTrendingMovies(win, nextPage),
-				staleTime: MOVIE_TRENDING_STALE_TIME,
-			});
+			const next = await movies.fetchPage(win, nextPage);
 			if (requestEpoch === epoch) {
 				more = { window: win, pages: [...moreForWindow.pages, next], loading: false, error: null };
 			}

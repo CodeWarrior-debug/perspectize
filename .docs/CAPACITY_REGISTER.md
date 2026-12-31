@@ -1,8 +1,8 @@
 # Capacity Register
 
-Current limits and settings next to what we know about the capacity behind them. Update the row in the same PR as any change to a limit. How to measure a limit: [CAPACITY_TESTING.md](CAPACITY_TESTING.md).
+Current limits and settings next to what we know about the capacity behind them. Update the row in the same PR as any change to a limit. Cite a setting by its symbol and file, not a line number: line numbers go stale with the next edit to the file. How to measure a limit: [CAPACITY_TESTING.md](CAPACITY_TESTING.md).
 
-Last updated: **2026-11-17**. **Environment-specific figures are not kept in git:** the deployed process's CPU and memory limits, database compute and storage, which variables are overridden and to what, and observed traffic and usage live in private notes (`CLAUDE.local.md`, git-ignored). This register holds code defaults, results from the repo's own tests, and estimates.
+Last updated: **2026-12-05**. **Environment-specific figures are not kept in git:** the deployed process's CPU and memory limits, database compute and storage, which variables are overridden and to what, and observed traffic and usage live in private notes (`CLAUDE.local.md`, git-ignored). This register holds code defaults, results from the repo's own tests, and estimates.
 
 **A measured-and-halved value is an initial default, not a fixed rule.** It can change later in two ways: the **code default** (new measurement, new hardware, new deployed limits) or the **value in one environment** (an env var, no code deploy). The register records the code default; a deployed value that differs belongs in the private notes. Change either, then update the row and add a line to the change log.
 
@@ -236,9 +236,13 @@ At max (32, from the ramp), then at half (16, re-run):
 | --- | --- | --- | --- | --- |
 | Server read / write / idle timeout | `ReadTimeout`, `WriteTimeout`, `IdleTimeout` on the `http.Server` in `cmd/server/main.go` | 15 s / 15 s / 60 s (subscriptions are exempt from the write timeout) | A non-subscription request over 15 s is cut | `derived` |
 | Rate limit | `RATE_LIMIT_PER_MIN`, `internal/config/security.go` | 100 per minute per client IP (per the k6 README) | n/a | `derived` |
-| Query complexity limit | `internal/server/api.go:144` | 500 | n/a | `derived` |
-| WebSocket keep-alive ping | `internal/server/api.go:93` | 10 s | n/a | `derived` |
-| Realtime per-subscriber buffer | `internal/adapters/realtime/hub.go:22` | 64 events | Concurrent subscribers the deployed process can hold: none recorded | `unmeasured` |
+| Query complexity limit | `FixedComplexityLimit` in `NewGraphQLServer`, `internal/server/api.go` | 500 | n/a | `derived` |
+| WebSocket keep-alive (legacy `graphql-ws` protocol only) | `KeepAlivePingInterval`, `internal/server/api.go` | 10 s | n/a: the frontend speaks `graphql-transport-ws` and never sees it | `derived` |
+| WebSocket ping / pong timeout | `WebsocketPingPongInterval`, `internal/server/websocket_liveness.go` | Ping every 10 s; a silent socket is closed 20 to 30 s after it stops answering (gqlgen sets the read deadline to twice the interval at each ping after a pong) | Pings cost no logs, spans, metrics or DB calls | `derived` |
+| Presence offline grace | `DefaultPresenceConfig`, `internal/adapters/realtime/presence_session.go` | 15 s | n/a | `derived` |
+| Realtime listener grace | `DefaultGracePeriod`, `internal/adapters/realtime/listener.go` | 30 s after the last subscriber leaves | Holds one database connection that long | `derived` |
+| Realtime per-subscriber buffer | `subBufferSize`, `internal/adapters/realtime/hub.go` | 64 events | Concurrent subscribers the deployed process can hold: none recorded | `unmeasured` |
+| Client realtime idle pause | `IDLE_TIMEOUT_MS`, `frontend/src/lib/utils/idleDetector.ts` | 5 min without input | Closes the inbox and thread streams so the listener can drop its connection ([REALTIME.md](REALTIME.md)) | `derived` |
 
 ### Import
 
@@ -246,20 +250,20 @@ At max (32, from the ramp), then at half (16, re-run):
 | --- | --- | --- | --- | --- |
 | Global row-import cap | `IMPORT_ROW_CONCURRENCY`, `internal/config/import_limits.go`; limiter `import_rows` | 4, shared by every batch. Per-batch workers = min(cap, rows in the batch), so a 5,000-row batch starts 4 goroutines, not 5,000 | Max 8 at a pool of 10, 16 at a pool of 25: the DB pool sets it, not CPU, memory or API rate (section 3, run of 2026-11-17). Default = half of the max at the smallest pool measured. Any deployed override: private notes | `measured` (other hardware) |
 | Global source-listing cap | `IMPORT_LISTING_CONCURRENCY`, `internal/config/import_limits.go`; limiter `import_listings` | 8, shared by every import (a source takes a slot for its whole listing; its timeout starts once it has one) | Max 32 at a pool of 10, 64 at a pool of 25. **8 is set by the pool-reserve rule, not by half of the max** (half would be 16 or 32): at the code-default pool of 25 with 4 rows, 2 x (4 + 8) = 24 stays below it. The rule is stricter than measured use; relaxing it is an open decision (section 3, open decisions (a)). Any deployed override: private notes | `measured` (other hardware) |
-| Rows per import request | `domain/import_job.go:90,94` | 1,000 (admin 5,000) | n/a | `derived` |
-| Sources per job | `domain/import_job.go:86` | 10 | n/a | `derived` |
+| Rows per import request | `MaxImportItemsPerRequest`, `MaxAdminImportItemsPerRequest`, `internal/core/domain/import_job.go` | 1,000 (admin 5,000) | n/a | `derived` |
+| Sources per job | `MaxImportSourcesPerJob`, `internal/core/domain/import_job.go` | 10 | n/a | `derived` |
 | Batch and listing timeouts | `importTimeout`, `listingTimeout`, `import_service.go` | 30 min each. The batch timeout includes the wait for row slots | **Checked against the shipped row cap, so the 30-minute limit is unchanged.** At 4 rows and the stub's 0.15 s per item, 26 rows/s x 1,800 s is about 47,000 rows against the admin limit of 5,000 (9.4x). At 0.5 s per item: 8 rows/s, 14,400 rows (2.9x). It stops covering 5,000 rows above 1.44 s per item. **Concurrent batches share the global cap**, so three 5,000-row batches at 0.5 s per item (8 rows/s in all) get about 4,800 rows each and would run out of time. **On a batch timeout, rows that never started are failed** ("The import was cut short. Select it again to retry.", one `UPDATE` scoped to that batch's job and rows by `FailQueuedItems`), so the user can queue them again at once; the batch's own rows that did run keep their outcomes. A shutdown differs: unsent rows stay `queued` for the next restart's `RecoverInterrupted` | `derived` |
-| Progress publish interval | `import_progress.go:11` | 500 ms | n/a | `derived` |
+| Progress publish interval | `defaultProgressInterval`, `internal/core/services/import_progress.go` | 500 ms | n/a | `derived` |
 | Finished jobs kept in the progress trackers | `defaultMaxIdleEntries`, `core/services/latest_hub.go` | 256 per tracker (import progress and listing progress each keep their own). A job still running or being watched is never counted or evicted | Bounds the memory held for finished jobs, which otherwise grows with every job until a restart. Beyond the cap the oldest finished job reads as one this process never ran (an empty count), as after a restart; the database stays the source of truth. Not sized by measurement | `derived` |
 
 ### External APIs and caches
 
 | Setting | Where | Default | Capacity estimate | Status |
 | --- | --- | --- | --- | --- |
-| TMDB film lookups across person listings | `PersonEnrichConcurrency` (`tmdb/person_lister.go`), shared `tmdb_enrich` limiter wired in `cmd/server/main.go` | One limiter of `PersonEnrichConcurrency` slots shared by every person listing (a lister without the shared limiter caps each listing on its own) | TMDB allows about 50 requests per second (per a code comment, not re-checked). The cap now applies across listings, not per listing. It comes from TMDB's limit, not our hardware, so it was not ramped | `provider` |
+| TMDB film lookups across person listings | `PersonEnrichConcurrency` (`tmdb/person_lister.go`), shared `tmdb_enrich` limiter wired in `internal/assembly/externals.go` | One limiter of `PersonEnrichConcurrency` slots shared by every person listing (a lister without the shared limiter caps each listing on its own) | TMDB allows about 50 requests per second (per a code comment, not re-checked). The cap now applies across listings, not per listing. It comes from TMDB's limit, not our hardware, so it was not ramped | `provider` |
 | TMDB, Open Library, Wikidata HTTP timeout | `adapters/*/client.go` | 10 s | n/a | `derived` |
-| YouTube metadata cache | `DefaultYouTubeCacheTTLSeconds`, `internal/config/config.go:67` | 6 h | The API has a daily quota (units not checked); caching cuts calls | `provider` |
-| YouTube / TMDB / Open Library trending cache | config, `tmdb/cache.go:15` | 1 h | n/a | `derived` |
+| YouTube metadata cache | `DefaultYouTubeCacheTTLSeconds`, `internal/config/config.go` | 6 h | The API has a daily quota (units not checked); caching cuts calls | `provider` |
+| YouTube / TMDB / Open Library trending cache | config, `DefaultTrendingTTL` in `internal/adapters/tmdb/cache.go` | 1 h | n/a | `derived` |
 | User / category / todo-action cache | `adapters/repositories/cached/` | 60 s / 5 min / 10 min | n/a | `derived` |
 
 ## 5. Not covered yet

@@ -13,8 +13,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/tmdb"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/youtube"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
@@ -107,6 +105,7 @@ func NewContentService(repo repositories.ContentRepository, yt portservices.YouT
 		repo:          repo,
 		youtubeClient: yt,
 		movieClient:   movie,
+		now:           time.Now,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -118,66 +117,42 @@ func NewContentService(repo repositories.ContentRepository, yt portservices.YouT
 // If the URL (after normalization) already exists, returns the existing content
 // along with ErrAlreadyExists so callers can distinguish new vs existing.
 func (s *ContentService) CreateFromYouTube(ctx context.Context, url string, userID int) (*domain.Content, error) {
-	// 1. Extract video ID first (validates URL format)
-	videoID, err := s.youtubeClient.ExtractVideoID(url)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", domain.ErrInvalidURL, err)
-	}
-
-	// 2. Normalize to canonical URL — this is the key for deduplication
-	canonicalURL := youtube.NormalizeYouTubeURL(videoID)
-
-	// 3. Check if already exists (avoids unnecessary YouTube API call)
-	existing, err := s.repo.GetByURL(ctx, canonicalURL)
-	if err == nil && existing != nil {
-		return existing, domain.ErrAlreadyExists
-	}
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		return nil, fmt.Errorf("failed to check existing content: %w", err)
-	}
-
-	// 4. Fetch metadata from YouTube API (only for new videos)
-	metadata, err := s.youtubeClient.GetVideoMetadata(ctx, videoID)
-	if err != nil {
-		// Log with context, but don't expose YouTube API details to GraphQL clients
-		slog.Error("failed to fetch YouTube metadata",
-			"videoID", videoID,
-			"userID", userID,
-			"error", err) // err is already sanitized by youtube client
-
-		// Generic error for GraphQL response
-		return nil, fmt.Errorf("failed to fetch video metadata")
-	}
-
-	// 5. Build content with canonical URL
-	lengthUnits := "seconds"
-	content := &domain.Content{
-		Name:          metadata.Title,
-		URL:           &canonicalURL,
-		ContentType:   domain.ContentTypeYouTubeVideo,
-		AddedByUserID: userID,
-		Length:        &metadata.Duration,
-		LengthUnits:   &lengthUnits,
-		LengthDisplay: domain.YouTubeLengthDisplay(),
-		Response:      metadata.Response,
-	}
-
-	if jobID, ok := importJobIDFrom(ctx); ok {
-		content.ImportJobID = &jobID
-	}
-
-	// 6. Atomic upsert — handles concurrent race condition
-	// refreshOnConflict=true: update response/updated_at if URL already exists (refreshes metadata)
-	created, alreadyExisted, err := s.repo.GetOrCreateByURL(ctx, content, true)
-	if err != nil {
-		return nil, fmt.Errorf("failed to save content: %w", err)
-	}
-
-	if alreadyExisted {
-		return created, domain.ErrAlreadyExists
-	}
-
-	return created, nil
+	var videoID string
+	return s.createContent(ctx, contentCreation{
+		precheck:          true,
+		refreshOnConflict: true,
+		canonical: func(ctx context.Context) (string, error) {
+			// Validates the URL format; the canonical form is the dedupe key.
+			id, err := s.youtubeClient.ExtractVideoID(url)
+			if err != nil {
+				return "", fmt.Errorf("%w: %w", domain.ErrInvalidURL, err)
+			}
+			videoID = id
+			return domain.NormalizeYouTubeURL(id), nil
+		},
+		build: func(ctx context.Context, canonicalURL string) (*domain.Content, error) {
+			metadata, err := s.youtubeClient.GetVideoMetadata(ctx, videoID)
+			if err != nil {
+				// Log with context, but don't expose YouTube API details to GraphQL clients
+				slog.Error("failed to fetch YouTube metadata",
+					"videoID", videoID,
+					"userID", userID,
+					"error", err) // err is already sanitized by youtube client
+				return nil, domain.Unavailable("failed to fetch video metadata")
+			}
+			lengthUnits := "seconds"
+			return &domain.Content{
+				Name:          metadata.Title,
+				URL:           &canonicalURL,
+				ContentType:   domain.ContentTypeYouTubeVideo,
+				AddedByUserID: userID,
+				Length:        &metadata.Duration,
+				LengthUnits:   &lengthUnits,
+				LengthDisplay: domain.YouTubeLengthDisplay(),
+				Response:      metadata.Response,
+			}, nil
+		},
+	})
 }
 
 // GetByID retrieves content by ID
@@ -237,21 +212,25 @@ func (s *ContentService) UpdateSourceData(ctx context.Context, contentID, viewer
 		return nil, fmt.Errorf("%w: content has no source URL to refresh", domain.ErrInvalidInput)
 	}
 
-	switch existing.ContentType {
-	case domain.ContentTypeBook:
-		return s.refreshBook(ctx, existing)
-	case domain.ContentTypeMovie:
-		return s.refreshMovie(ctx, existing)
-	case "", domain.ContentTypeYouTubeVideo:
-		// YouTube rows (and rows loaded without a type, as in older tests) take the path below.
-	default:
-		// Other types have no refresh source yet.
+	// Rows loaded without a type (as in older tests) are YouTube rows.
+	typ := existing.ContentType
+	if typ == "" {
+		typ = domain.ContentTypeYouTubeVideo
+	}
+	refresh, ok := refreshers[typ]
+	if !ok {
 		return nil, fmt.Errorf("%w: content type %s cannot be refreshed", domain.ErrInvalidInput, existing.ContentType)
 	}
+	return refresh(s, ctx, existing)
+}
 
+// refreshYouTube re-reads a YouTube row's metadata from the YouTube API and
+// updates the stored row in place.
+func (s *ContentService) refreshYouTube(ctx context.Context, existing *domain.Content) (*domain.Content, error) {
+	contentID := existing.ID
 	videoID, err := s.youtubeClient.ExtractVideoID(*existing.URL)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", domain.ErrInvalidURL, err)
+		return nil, fmt.Errorf("%w: %w", domain.ErrInvalidURL, err)
 	}
 
 	metadata, err := s.youtubeClient.GetVideoMetadata(ctx, videoID)
@@ -260,7 +239,7 @@ func (s *ContentService) UpdateSourceData(ctx context.Context, contentID, viewer
 			"videoID", videoID,
 			"contentID", contentID,
 			"error", err)
-		return nil, fmt.Errorf("failed to fetch video metadata")
+		return nil, domain.Unavailable("failed to fetch video metadata")
 	}
 
 	updated, err := s.repo.UpdateMetadata(ctx, contentID, metadata.Title, metadata.Response, &metadata.Duration, nil, nil)
@@ -346,7 +325,7 @@ func (s *ContentService) refreshBook(ctx context.Context, existing *domain.Conte
 // now NC-17 or adult is refused and the row is left as it is. TMDB reporting no
 // runtime keeps the stored length, so a refresh never wipes it.
 func (s *ContentService) refreshMovie(ctx context.Context, existing *domain.Content) (*domain.Content, error) {
-	tmdbID, _, err := tmdb.ParseMovieInput(*existing.URL)
+	tmdbID, _, err := domain.ParseMovieInput(*existing.URL)
 	if err != nil || tmdbID == 0 {
 		return nil, fmt.Errorf("%w: content has no TMDB movie URL to refresh", domain.ErrInvalidInput)
 	}
@@ -359,8 +338,8 @@ func (s *ContentService) refreshMovie(ctx context.Context, existing *domain.Cont
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil, fmt.Errorf("%w: movie not found", domain.ErrNotFound)
 		}
-		if errors.Is(err, tmdb.ErrNotConfigured) {
-			return nil, fmt.Errorf("%w: movie refresh is not configured", tmdb.ErrNotConfigured)
+		if errors.Is(err, domain.ErrMovieLookupNotConfigured) {
+			return nil, fmt.Errorf("%w: movie refresh is not configured", domain.ErrMovieLookupNotConfigured)
 		}
 		slog.Error("failed to fetch movie metadata for refresh", "tmdbID", tmdbID, "contentID", existing.ID, "error", err)
 		return nil, fmt.Errorf("failed to fetch movie metadata")
@@ -395,15 +374,15 @@ func (s *ContentService) refreshMovie(ctx context.Context, existing *domain.Cont
 // optional; when set it must exist and be visible to the author. The claim text is stored raw (preserving @this/@here
 // tokens for display-time resolution) in Name and response.text; response.html
 // is the escaped, sanitised rendering.
-func (s *ContentService) CreateClaim(ctx context.Context, input portservices.CreateClaimInput) (*domain.Content, error) {
+func (s *ContentService) CreateClaim(ctx context.Context, actorUserID int, input portservices.CreateClaimInput) (*domain.Content, error) {
 	text, err := normalizeClaimText(input.Text)
 	if err != nil {
 		return nil, err
 	}
-	if input.UserID <= 0 {
+	if actorUserID <= 0 {
 		return nil, fmt.Errorf("%w: user id must be a positive integer", domain.ErrInvalidInput)
 	}
-	effective, evaluate, err := claimDates(input.EffectiveDate, input.EvaluateBy)
+	effective, evaluate, err := claimDates(s.clock(), input.EffectiveDate, input.EvaluateBy)
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +409,7 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 		}
 		// A private parent is invisible to everyone but its owner, so it
 		// answers exactly like a missing one.
-		if parent.Privacy == domain.PrivacyPrivate && parent.AddedByUserID != input.UserID {
+		if parent.Privacy == domain.PrivacyPrivate && parent.AddedByUserID != actorUserID {
 			return nil, fmt.Errorf("%w: parent content not found", domain.ErrNotFound)
 		}
 		responsePayload["parentContentId"] = parentID
@@ -448,7 +427,7 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 	created, err := s.repo.Create(ctx, &domain.Content{
 		Name:          text,
 		ContentType:   domain.ContentTypeClaim,
-		AddedByUserID: input.UserID,
+		AddedByUserID: actorUserID,
 		Response:      responseJSON,
 		Privacy:       privacy,
 		CustomFields:  customFields,
@@ -463,11 +442,11 @@ func (s *ContentService) CreateClaim(ctx context.Context, input portservices.Cre
 // UpdateClaim replaces an owned claim's text and dates. The same text and date
 // rules as CreateClaim apply. Ownership is enforced in the repository's
 // owner-scoped UPDATE, so a claim the actor doesn't own is domain.ErrNotFound.
-func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.UpdateClaimInput) (*domain.Content, error) {
+func (s *ContentService) UpdateClaim(ctx context.Context, actorUserID int, input portservices.UpdateClaimInput) (*domain.Content, error) {
 	if input.ContentID <= 0 {
 		return nil, fmt.Errorf("%w: content id must be a positive integer", domain.ErrInvalidInput)
 	}
-	if input.ActorUserID <= 0 {
+	if actorUserID <= 0 {
 		return nil, fmt.Errorf("%w: user id must be a positive integer", domain.ErrInvalidInput)
 	}
 	text, err := normalizeClaimText(input.Text)
@@ -486,7 +465,7 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 			return nil, err
 		}
 	}
-	effective, evaluate, err := claimDates(effectiveIn, input.EvaluateBy)
+	effective, evaluate, err := claimDates(s.clock(), effectiveIn, input.EvaluateBy)
 	if err != nil {
 		return nil, err
 	}
@@ -496,7 +475,7 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 	}
 
 	// The repository clears evaluateBy unless the new object carries it.
-	updated, err := s.repo.UpdateClaim(ctx, input.ContentID, input.ActorUserID, text, claimHTML(text), customFields, input.Privacy)
+	updated, err := s.repo.UpdateClaim(ctx, input.ContentID, actorUserID, text, claimHTML(text), customFields, input.Privacy)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update claim: %w", err)
 	}
@@ -506,17 +485,17 @@ func (s *ContentService) UpdateClaim(ctx context.Context, input portservices.Upd
 // DeleteClaim deletes an owned claim, or with KeepAnonymous hands it to the
 // [deleted] sentinel user. A claim that another user has a perspective or plan
 // item on can only be kept anonymous: the plain delete returns ErrClaimHasOthers.
-func (s *ContentService) DeleteClaim(ctx context.Context, input portservices.DeleteClaimInput) error {
+func (s *ContentService) DeleteClaim(ctx context.Context, actorUserID int, input portservices.DeleteClaimInput) error {
 	if input.ContentID <= 0 {
 		return fmt.Errorf("%w: content id must be a positive integer", domain.ErrInvalidInput)
 	}
-	if input.ActorUserID <= 0 {
+	if actorUserID <= 0 {
 		return fmt.Errorf("%w: user id must be a positive integer", domain.ErrInvalidInput)
 	}
 	if input.KeepAnonymous {
-		return s.repo.AnonymizeOwnedClaim(ctx, input.ContentID, input.ActorUserID)
+		return s.repo.AnonymizeOwnedClaim(ctx, input.ContentID, actorUserID)
 	}
-	return s.repo.DeleteOwnedClaim(ctx, input.ContentID, input.ActorUserID)
+	return s.repo.DeleteOwnedClaim(ctx, input.ContentID, actorUserID)
 }
 
 // storedEffectiveDate returns the effective date a claim already holds, so an
@@ -558,10 +537,10 @@ func normalizeClaimText(raw string) (string, error) {
 	return text, nil
 }
 
-// claimDates resolves a claim's dates. The effective date defaults to today
-// (UTC) when unset; the evaluate-by date is optional and must not precede it.
-func claimDates(effectiveIn, evaluateIn *string) (string, *string, error) {
-	effective := time.Now().UTC().Format(claimDateLayout)
+// claimDates resolves a claim's dates. The effective date defaults to the day
+// of now (UTC) when unset; the evaluate-by date is optional and must not precede it.
+func claimDates(now time.Time, effectiveIn, evaluateIn *string) (string, *string, error) {
+	effective := now.UTC().Format(claimDateLayout)
 	if effectiveIn != nil && *effectiveIn != "" {
 		effective = *effectiveIn
 	}
@@ -605,15 +584,8 @@ func claimHTML(text string) string {
 
 // ListContent retrieves a paginated list of content
 func (s *ContentService) ListContent(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
-	if params.First != nil {
-		if *params.First < 1 || *params.First > 100 {
-			return nil, fmt.Errorf("%w: first must be between 1 and 100", domain.ErrInvalidInput)
-		}
-	}
-	if params.Last != nil {
-		if *params.Last < 1 || *params.Last > 100 {
-			return nil, fmt.Errorf("%w: last must be between 1 and 100", domain.ErrInvalidInput)
-		}
+	if _, err := domain.ResolvePage(params.First, params.Last, params.After, params.Before); err != nil {
+		return nil, err
 	}
 
 	result, err := s.repo.List(ctx, params)
@@ -629,106 +601,57 @@ func (s *ContentService) ListContent(ctx context.Context, params domain.ContentL
 // also validates that the chapter/verse exist. The canonical URL (the dedupe
 // key) and name are always regenerated from the resolved book — never taken
 // from user input — and dedupe reuses the atomic ON CONFLICT(url) upsert.
-func (s *ContentService) CreateFromPassage(ctx context.Context, input portservices.CreatePassageInput) (*domain.Content, error) {
+func (s *ContentService) CreateFromPassage(ctx context.Context, input portservices.CreatePassageInput, actorUserID int) (*domain.Content, error) {
 	if s.bibleRepo == nil {
 		return nil, errors.New("bible passage support is not configured")
+	}
+	if input.UserID != actorUserID {
+		return nil, domain.ErrForbidden
 	}
 	if input.EndChapter < input.StartChapter ||
 		(input.EndChapter == input.StartChapter && input.EndVerse < input.StartVerse) {
 		return nil, fmt.Errorf("%w: passage end is before its start", domain.ErrInvalidPassage)
 	}
-
-	books, err := s.bibleRepo.ListBooks(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to load bible reference data: %w", err)
-	}
-	startID, err := domain.BibleVerseOrdinal(books, input.BookID, input.StartChapter, input.StartVerse)
-	if err != nil {
-		return nil, err
-	}
-	endID, err := domain.BibleVerseOrdinal(books, input.BookID, input.EndChapter, input.EndVerse)
-	if err != nil {
-		return nil, err
-	}
-	var bookName string
-	for _, b := range books {
-		if b.ID == input.BookID {
-			bookName = b.Name
-			break
-		}
-	}
-
-	canonicalURL := domain.CanonicalPassageURL(bookName, input.StartChapter, input.StartVerse, input.EndChapter, input.EndVerse)
-	content := &domain.Content{
-		Name:          domain.CanonicalPassageName(bookName, input.StartChapter, input.StartVerse, input.EndChapter, input.EndVerse),
-		URL:           &canonicalURL,
-		ContentType:   domain.ContentTypeBiblePassage,
-		AddedByUserID: input.UserID,
-		VerseStartID:  &startID,
-		VerseEndID:    &endID,
-	}
-
-	result, existed, err := s.repo.GetOrCreateByURL(ctx, content, false)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create passage content: %w", err)
-	}
-	if existed {
-		return result, domain.ErrAlreadyExists
-	}
-	return result, nil
-}
-
-// MaxPassageDisplayTitleLength caps a passage's optional display title (in characters).
-const MaxPassageDisplayTitleLength = 200
-
-// SetPassageDisplayTitle sets a passage's optional title, first-write-wins: a
-// losing writer gets the winning title back on the returned content rather than
-// an error, since their intent (this passage should have a title) was met.
-func (s *ContentService) SetPassageDisplayTitle(ctx context.Context, contentID int, title string) (*domain.Content, error) {
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return nil, fmt.Errorf("%w: title must not be empty", domain.ErrInvalidInput)
-	}
-	if utf8.RuneCountInString(title) > MaxPassageDisplayTitleLength {
-		return nil, fmt.Errorf("%w: title must be at most %d characters", domain.ErrInvalidInput, MaxPassageDisplayTitleLength)
-	}
-
-	content, err := s.getPassage(ctx, contentID)
-	if err != nil {
-		return nil, err
-	}
-	winning, err := s.repo.SetDisplayTitleIfEmpty(ctx, contentID, title)
-	if err != nil {
-		return nil, err
-	}
-	content.DisplayTitle = &winning
-	return content, nil
-}
-
-// ClearPassageDisplayTitle resets a passage's title to NULL. Authorization
-// (admin-only) is the caller's responsibility.
-func (s *ContentService) ClearPassageDisplayTitle(ctx context.Context, contentID int) (*domain.Content, error) {
-	content, err := s.getPassage(ctx, contentID)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.repo.ClearDisplayTitle(ctx, contentID); err != nil {
-		return nil, err
-	}
-	content.DisplayTitle = nil
-	return content, nil
-}
-
-// getPassage loads a content row and requires it to be a BIBLE_PASSAGE.
-func (s *ContentService) getPassage(ctx context.Context, contentID int) (*domain.Content, error) {
-	content, err := s.repo.GetByID(ctx, contentID)
-	if err != nil {
-		return nil, err
-	}
-	if content.ContentType != domain.ContentTypeBiblePassage {
-		return nil, fmt.Errorf("%w: content %d is not a Bible passage", domain.ErrInvalidInput, contentID)
-	}
-	return content, nil
+	// A passage is named from reference data alone, so there is nothing to fetch and
+	// no precheck: the upsert reports a duplicate. canonical does the reference reads
+	// and build returns the row they shaped.
+	var row *domain.Content
+	return s.createContent(ctx, contentCreation{
+		canonical: func(ctx context.Context) (string, error) {
+			books, err := s.bibleRepo.ListBooks(ctx)
+			if err != nil {
+				return "", fmt.Errorf("failed to load bible reference data: %w", err)
+			}
+			startID, err := domain.BibleVerseOrdinal(books, input.BookID, input.StartChapter, input.StartVerse)
+			if err != nil {
+				return "", err
+			}
+			endID, err := domain.BibleVerseOrdinal(books, input.BookID, input.EndChapter, input.EndVerse)
+			if err != nil {
+				return "", err
+			}
+			var bookName string
+			for _, b := range books {
+				if b.ID == input.BookID {
+					bookName = b.Name
+					break
+				}
+			}
+			canonicalURL := domain.CanonicalPassageURL(bookName, input.StartChapter, input.StartVerse, input.EndChapter, input.EndVerse)
+			row = &domain.Content{
+				Name:          domain.CanonicalPassageName(bookName, input.StartChapter, input.StartVerse, input.EndChapter, input.EndVerse),
+				URL:           &canonicalURL,
+				ContentType:   domain.ContentTypeBiblePassage,
+				AddedByUserID: actorUserID,
+				VerseStartID:  &startID,
+				VerseEndID:    &endID,
+			}
+			return canonicalURL, nil
+		},
+		build: func(ctx context.Context, _ string) (*domain.Content, error) {
+			return row, nil
+		},
+	})
 }
 
 // MaxPassageTextVerses bounds a single passageText read so a client can't pull
@@ -831,7 +754,7 @@ func (s *ContentService) YouTubeTrending(ctx context.Context, regionCode, pageTo
 // 1-500. Invalid input never reaches TMDB.
 func (s *ContentService) SearchMovies(ctx context.Context, query string, page int) (*portservices.MovieSearchPage, error) {
 	if s.movieSearch == nil {
-		return nil, fmt.Errorf("%w: movie search is not configured", tmdb.ErrNotConfigured)
+		return nil, fmt.Errorf("%w: movie search is not configured", domain.ErrMovieLookupNotConfigured)
 	}
 	q := strings.TrimSpace(query)
 	if n := utf8.RuneCountInString(q); n < 1 || n > 100 {
@@ -851,7 +774,7 @@ func (s *ContentService) SearchMovies(ctx context.Context, query string, page in
 // otherwise it must be 1-500. Invalid input never reaches TMDB.
 func (s *ContentService) TrendingMovies(ctx context.Context, window domain.TrendingWindow, page int) (*portservices.MovieSearchPage, error) {
 	if s.movieTrending == nil {
-		return nil, fmt.Errorf("%w: movie trending is not configured", tmdb.ErrNotConfigured)
+		return nil, fmt.Errorf("%w: movie trending is not configured", domain.ErrMovieLookupNotConfigured)
 	}
 	if window == "" {
 		window = domain.TrendingWindowWeek
@@ -870,86 +793,73 @@ func (s *ContentService) TrendingMovies(ctx context.Context, window domain.Trend
 
 // ErrMovieClientUnavailable is returned by CreateFromMovie when the service was
 // built without a movie client. Resolvers show clients a generic message.
-var ErrMovieClientUnavailable = errors.New("movie lookup is unavailable: no movie client configured")
+var ErrMovieClientUnavailable = domain.Unavailable("movie lookup is unavailable: no movie client configured")
 
 // CreateFromMovie creates MOVIE content from a TMDB or IMDb movie URL (or bare IMDb id),
 // attributed to the given user. If the movie already exists, returns the existing content
 // along with ErrAlreadyExists. Duplicates are detected by canonical TMDB URL before any
 // metadata fetch, so a repeat add costs no TMDB metadata call.
 func (s *ContentService) CreateFromMovie(ctx context.Context, rawURL string, userID int) (*domain.Content, error) {
-	tmdbID, imdbID, err := tmdb.ParseMovieInput(rawURL)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", domain.ErrInvalidInput, err)
-	}
-
-	if s.movieClient == nil {
-		slog.Error("movie lookup requested but no movie client is configured", "userID", userID)
-		return nil, ErrMovieClientUnavailable
-	}
-
-	// IMDb ids must be resolved to a TMDB id so both URL forms dedupe to one row.
-	if tmdbID == 0 {
-		tmdbID, err = s.movieClient.FindMovieByIMDbID(ctx, imdbID)
-		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				return nil, fmt.Errorf("%w: movie not found", domain.ErrNotFound)
+	var tmdbID int
+	return s.createContent(ctx, contentCreation{
+		precheck:          true,
+		refreshOnConflict: true,
+		canonical: func(ctx context.Context) (string, error) {
+			id, imdbID, err := domain.ParseMovieInput(rawURL)
+			if err != nil {
+				return "", fmt.Errorf("%w: %w", domain.ErrInvalidInput, err)
 			}
-			slog.Error("failed to resolve IMDb id", "imdbID", imdbID, "userID", userID, "error", err)
-			return nil, fmt.Errorf("failed to fetch movie metadata")
-		}
-	}
+			if s.movieClient == nil {
+				slog.Error("movie lookup requested but no movie client is configured", "userID", userID)
+				return "", ErrMovieClientUnavailable
+			}
+			// IMDb ids must be resolved to a TMDB id so both URL forms dedupe to one row.
+			if id == 0 {
+				id, err = s.movieClient.FindMovieByIMDbID(ctx, imdbID)
+				if err != nil {
+					if errors.Is(err, domain.ErrNotFound) {
+						return "", fmt.Errorf("%w: movie not found", domain.ErrNotFound)
+					}
+					slog.Error("failed to resolve IMDb id", "imdbID", imdbID, "userID", userID, "error", err)
+					return "", fmt.Errorf("failed to fetch movie metadata")
+				}
+			}
+			tmdbID = id
+			return domain.CanonicalMovieURL(id), nil
+		},
+		build: func(ctx context.Context, canonicalURL string) (*domain.Content, error) {
+			metadata, err := s.movieClient.GetMovie(ctx, tmdbID)
+			if err != nil {
+				if errors.Is(err, domain.ErrNotFound) {
+					return nil, fmt.Errorf("%w: movie not found", domain.ErrNotFound)
+				}
+				// Log details server-side; clients get a generic message.
+				slog.Error("failed to fetch movie metadata", "tmdbID", tmdbID, "userID", userID, "error", err)
+				return nil, fmt.Errorf("failed to fetch movie metadata")
+			}
 
-	canonicalURL := tmdb.CanonicalMovieURL(tmdbID)
+			// Policy: NC-17 and TMDB-adult movies are not enabled. Checked before any write.
+			if movieNotAllowed(metadata.Response) {
+				return nil, domain.ErrContentNotAllowed
+			}
 
-	existing, err := s.repo.GetByURL(ctx, canonicalURL)
-	if err == nil && existing != nil {
-		return existing, domain.ErrAlreadyExists
-	}
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		return nil, fmt.Errorf("failed to check existing content: %w", err)
-	}
-
-	metadata, err := s.movieClient.GetMovie(ctx, tmdbID)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, fmt.Errorf("%w: movie not found", domain.ErrNotFound)
-		}
-		// Log details server-side; clients get a generic message.
-		slog.Error("failed to fetch movie metadata", "tmdbID", tmdbID, "userID", userID, "error", err)
-		return nil, fmt.Errorf("failed to fetch movie metadata")
-	}
-
-	// Policy: NC-17 and TMDB-adult movies are not enabled. Checked before any write.
-	if movieNotAllowed(metadata.Response) {
-		return nil, domain.ErrContentNotAllowed
-	}
-
-	content := &domain.Content{
-		Name:          metadata.Title,
-		URL:           &canonicalURL,
-		ContentType:   domain.ContentTypeMovie,
-		AddedByUserID: userID,
-		Length:        metadata.RuntimeSeconds,
-		Response:      metadata.Response,
-	}
-	if metadata.RuntimeSeconds != nil {
-		lengthUnits := "seconds"
-		content.LengthUnits = &lengthUnits
-		// TMDB reports runtime in whole minutes; Length holds them as seconds.
-		content.LengthDisplay = domain.TMDBLengthDisplay()
-	}
-	if jobID, ok := importJobIDFrom(ctx); ok {
-		content.ImportJobID = &jobID
-	}
-
-	created, alreadyExisted, err := s.repo.GetOrCreateByURL(ctx, content, true)
-	if err != nil {
-		return nil, fmt.Errorf("failed to save content: %w", err)
-	}
-	if alreadyExisted {
-		return created, domain.ErrAlreadyExists
-	}
-	return created, nil
+			content := &domain.Content{
+				Name:          metadata.Title,
+				URL:           &canonicalURL,
+				ContentType:   domain.ContentTypeMovie,
+				AddedByUserID: userID,
+				Length:        metadata.RuntimeSeconds,
+				Response:      metadata.Response,
+			}
+			if metadata.RuntimeSeconds != nil {
+				lengthUnits := "seconds"
+				content.LengthUnits = &lengthUnits
+				// TMDB reports runtime in whole minutes; Length holds them as seconds.
+				content.LengthDisplay = domain.TMDBLengthDisplay()
+			}
+			return content, nil
+		},
+	})
 }
 
 // movieNotAllowed is the single content policy for movies: it rejects a shaped
@@ -976,10 +886,6 @@ var (
 	bookEditionLinkRe = regexp.MustCompile(`(?i)openlibrary\.org/books/(OL\d+M)(?:[/?#]|$)`)
 )
 
-// isbnRe matches a normalised ISBN-10 (9 digits + digit or X) or ISBN-13
-// (13 digits). Input is normalised by normalizeISBN first.
-var isbnRe = regexp.MustCompile(`^(?:\d{9}[0-9X]|\d{13})$`)
-
 // bookInputKind says which form of book input parseBookInput recognised.
 type bookInputKind int
 
@@ -1000,7 +906,7 @@ func parseBookInput(raw string) (bookInputKind, string, error) {
 	if m := bookEditionLinkRe.FindStringSubmatch(s); m != nil {
 		return bookInputEditionID, strings.ToUpper(m[1]), nil
 	}
-	if isbn := normalizeISBN(s); isbnRe.MatchString(isbn) {
+	if isbn := normalizeISBN(s); isValidISBN(isbn) {
 		return bookInputISBN, isbn, nil
 	}
 	return 0, "", fmt.Errorf("%w: not an Open Library work or edition link, or an ISBN", domain.ErrInvalidInput)
@@ -1026,7 +932,7 @@ func normalizeISBN(raw string) string {
 // ErrBookClientUnavailable is returned by CreateFromBook, SearchBooks,
 // TrendingBooks and ResolveBookISBN when the service was built without the
 // relevant Open Library client. Resolvers show clients a generic message.
-var ErrBookClientUnavailable = errors.New("book lookup is unavailable: no book client configured")
+var ErrBookClientUnavailable = domain.Unavailable("book lookup is unavailable: no book client configured")
 
 // canonicalBookURL is the canonical content URL stored for an Open Library work.
 func canonicalBookURL(workKey string) string {
@@ -1134,10 +1040,7 @@ func shapeBookResult(r portservices.BookSearchResult, fetchedAt time.Time) shape
 
 // clock returns the snapshot time, defaulting to the wall clock.
 func (s *ContentService) clock() time.Time {
-	if s.now != nil {
-		return s.now()
-	}
-	return time.Now()
+	return s.now()
 }
 
 // lookupBookByWorkKey resolves a bare Open Library work key (e.g. "OL23166W")
@@ -1169,91 +1072,90 @@ func (s *ContentService) lookupBookByWorkKey(ctx context.Context, workKey string
 // work URL before any Open Library search call, so a repeat add costs no
 // extra lookup beyond ISBN resolution (when the input was an ISBN).
 func (s *ContentService) CreateFromBook(ctx context.Context, rawURLOrISBN string, userID int) (*domain.Content, error) {
+	var (
+		workKey, isbn string
+		result        *portservices.BookSearchResult
+	)
+	return s.createContent(ctx, contentCreation{
+		precheck:          true,
+		refreshOnConflict: true,
+		canonical: func(ctx context.Context) (string, error) {
+			key, resolvedISBN, err := s.resolveBookWorkKey(ctx, rawURLOrISBN, userID)
+			if err != nil {
+				return "", err
+			}
+			workKey, isbn = key, resolvedISBN
+			return canonicalBookURL(workKey), nil
+		},
+		build: func(ctx context.Context, canonicalURL string) (*domain.Content, error) {
+			found, err := s.lookupBookByWorkKey(ctx, workKey)
+			if err != nil {
+				return nil, err
+			}
+			result = found
+			shaped := shapeBookResult(*result, s.clock())
+			if work := s.fetchBookWork(ctx, workKey); work != nil {
+				shaped.Description = work.Description
+				shaped.RelatedWorks = shapeRelatedWorks(work.RelatedWorks)
+			}
+			shaped.ResolvedFromISBN = isbn
+
+			responseJSON, err := json.Marshal(shaped)
+			if err != nil {
+				return nil, fmt.Errorf("failed to marshal book response: %w", err)
+			}
+			return &domain.Content{
+				Name:          result.Title,
+				URL:           &canonicalURL,
+				ContentType:   domain.ContentTypeBook,
+				AddedByUserID: userID,
+				Response:      responseJSON,
+			}, nil
+		},
+	})
+}
+
+// resolveBookWorkKey turns a book input (work URL, edition URL or ISBN) into an
+// Open Library work key. isbn is the ISBN the input named, or empty for a URL.
+func (s *ContentService) resolveBookWorkKey(ctx context.Context, rawURLOrISBN string, userID int) (workKey, isbn string, err error) {
 	kind, id, err := parseBookInput(rawURLOrISBN)
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
-
 	if s.bookSearch == nil {
-		return nil, ErrBookClientUnavailable
+		return "", "", ErrBookClientUnavailable
 	}
-
-	var workKey, isbn string
 	switch kind {
 	case bookInputWorkID:
-		workKey = id
+		return id, "", nil
 	case bookInputEditionID:
 		if s.bookWork == nil {
-			return nil, ErrBookClientUnavailable
+			return "", "", ErrBookClientUnavailable
 		}
 		resolved, err := s.bookWork.ResolveEdition(ctx, id)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
-				return nil, fmt.Errorf("%w: edition not found", domain.ErrNotFound)
+				return "", "", fmt.Errorf("%w: edition not found", domain.ErrNotFound)
 			}
 			slog.Error("failed to resolve edition", "editionID", id, "userID", userID, "error", err)
-			return nil, fmt.Errorf("failed to resolve edition")
+			return "", "", fmt.Errorf("failed to resolve edition")
 		}
-		workKey = resolved
+		return resolved, "", nil
 	case bookInputISBN:
 		if s.bookISBN == nil {
-			return nil, ErrBookClientUnavailable
+			return "", "", ErrBookClientUnavailable
 		}
 		resolved, err := s.bookISBN.ResolveISBN(ctx, id)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
-				return nil, fmt.Errorf("%w: isbn not found", domain.ErrNotFound)
+				return "", "", fmt.Errorf("%w: isbn not found", domain.ErrNotFound)
 			}
 			slog.Error("failed to resolve isbn", "isbn", id, "userID", userID, "error", err)
-			return nil, fmt.Errorf("failed to resolve isbn")
+			return "", "", fmt.Errorf("failed to resolve isbn")
 		}
-		workKey = resolved
-		isbn = id
+		return resolved, id, nil
 	}
-
-	canonicalURL := canonicalBookURL(workKey)
-
-	existing, err := s.repo.GetByURL(ctx, canonicalURL)
-	if err == nil && existing != nil {
-		return existing, domain.ErrAlreadyExists
-	}
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		return nil, fmt.Errorf("failed to check existing content: %w", err)
-	}
-
-	result, err := s.lookupBookByWorkKey(ctx, workKey)
-	if err != nil {
-		return nil, err
-	}
-
-	shaped := shapeBookResult(*result, s.clock())
-	if work := s.fetchBookWork(ctx, workKey); work != nil {
-		shaped.Description = work.Description
-		shaped.RelatedWorks = shapeRelatedWorks(work.RelatedWorks)
-	}
-	shaped.ResolvedFromISBN = isbn
-
-	responseJSON, err := json.Marshal(shaped)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal book response: %w", err)
-	}
-
-	content := &domain.Content{
-		Name:          result.Title,
-		URL:           &canonicalURL,
-		ContentType:   domain.ContentTypeBook,
-		AddedByUserID: userID,
-		Response:      responseJSON,
-	}
-
-	created, alreadyExisted, err := s.repo.GetOrCreateByURL(ctx, content, true)
-	if err != nil {
-		return nil, fmt.Errorf("failed to save content: %w", err)
-	}
-	if alreadyExisted {
-		return created, domain.ErrAlreadyExists
-	}
-	return created, nil
+	return "", "", fmt.Errorf("%w: unsupported book input", domain.ErrInvalidInput)
 }
 
 // fetchBookWork reads the work record's description and related works. It is
@@ -1320,7 +1222,7 @@ func (s *ContentService) TrendingBooks(ctx context.Context, window domain.Trendi
 // preview-before-add (spec Section 5).
 func (s *ContentService) ResolveBookISBN(ctx context.Context, isbn string) (*portservices.BookSearchResult, error) {
 	raw := normalizeISBN(isbn)
-	if !isbnRe.MatchString(raw) {
+	if !isValidISBN(raw) {
 		return nil, fmt.Errorf("%w: not a valid ISBN", domain.ErrInvalidInput)
 	}
 	if s.bookISBN == nil || s.bookSearch == nil {

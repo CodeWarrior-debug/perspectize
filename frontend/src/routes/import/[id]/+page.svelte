@@ -5,6 +5,7 @@
 	import ImportDescription from '#lib/components/imports/ImportDescription.svelte';
 	import ImportJobActions from '#lib/components/imports/ImportJobActions.svelte';
 	import ImportJobStatus from '#lib/components/imports/ImportJobStatus.svelte';
+	import ImportLabelsButton from '#lib/components/imports/ImportLabelsButton.svelte';
 	import ImportListingProgress from '#lib/components/imports/ImportListingProgress.svelte';
 	import ImportSheet from '#lib/components/imports/ImportSheet.svelte';
 	import ImportSourceList from '#lib/components/imports/ImportSourceList.svelte';
@@ -51,6 +52,7 @@
 			<ImportSourceList sources={job.sources} />
 			<ImportAddSources {job} meId={me.me?.id} isAdmin={me.isAdmin} />
 			<ImportJobActions {job} isAdmin={me.isAdmin} />
+			<ImportLabelsButton jobId={job.id} sources={job.sources} isAdmin={me.isAdmin} />
 		</header>
 		{#if job.requestStatus === 'APPROVED'}
 			<ImportListingProgress jobId={job.id} sources={job.sources} />

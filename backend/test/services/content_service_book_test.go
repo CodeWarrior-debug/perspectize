@@ -391,6 +391,26 @@ func TestResolveBookISBN_InvalidShape(t *testing.T) {
 	assert.ErrorIs(t, err, domain.ErrInvalidInput)
 }
 
+// TestResolveBookISBN_BadCheckDigitNeverLookedUp: a checksum-invalid ISBN is
+// rejected before the ISBN client runs, so Open Library never sees it.
+func TestResolveBookISBN_BadCheckDigitNeverLookedUp(t *testing.T) {
+	for _, isbn := range []string{"9999999999999", "978-0-434-74002-5", "0434740021"} {
+		t.Run(isbn, func(t *testing.T) {
+			called := false
+			bi := &mockBookISBNClient{resolveFn: func(ctx context.Context, isbn string) (string, error) {
+				called = true
+				return "OL23166W", nil
+			}}
+			bs := singleResultSearch(t, "OL23166W", eastOfEden())
+			svc := services.NewContentService(&mockContentRepository{}, nil, nil, services.WithBookSearch(bs), services.WithBookISBN(bi))
+
+			_, err := svc.ResolveBookISBN(context.Background(), isbn)
+			assert.ErrorIs(t, err, domain.ErrInvalidInput)
+			assert.False(t, called, "the ISBN client must not be called for a bad check digit")
+		})
+	}
+}
+
 type mockBookWorkClient struct {
 	fetchFn      func(ctx context.Context, workKey string) (*portservices.BookWork, error)
 	editionFn    func(ctx context.Context, editionKey string) (string, error)

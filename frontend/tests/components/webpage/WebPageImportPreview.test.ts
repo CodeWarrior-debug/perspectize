@@ -31,6 +31,7 @@ function previewOf(overrides: Partial<WebPagePreview> = {}): WebPagePreview {
 
 function renderPanel(props: {
 	preview: WebPagePreview | null;
+	kind?: 'WEB_PAGE' | 'WEBSITE';
 	loading?: boolean;
 	failed?: boolean;
 	roles?: ('BLOG_POST' | 'SESSION_TRANSCRIPT')[];
@@ -40,6 +41,7 @@ function renderPanel(props: {
 	render(WebPageImportPreview, {
 		props: {
 			url: URL,
+			kind: props.kind,
 			preview: props.preview,
 			loading: props.loading ?? false,
 			failed: props.failed ?? false,
@@ -140,5 +142,17 @@ describe('WebPageImportPreview', () => {
 	it('disabled while the add is pending: the roles picker cannot be used', () => {
 		renderPanel({ preview: previewOf(), disabled: true });
 		expect(picker()).toBeDisabled();
+	});
+
+	it('WEBSITE kind: hides the roles picker and published date, and says Reading the site while loading', () => {
+		renderPanel({ preview: previewOf(), kind: 'WEBSITE' });
+		expect(picker()).toBeNull();
+		expect(screen.queryByText(/published/i)).toBeNull();
+	});
+
+	it('WEBSITE kind loading: says Reading the site with no roles picker', () => {
+		renderPanel({ preview: null, kind: 'WEBSITE', loading: true });
+		expect(screen.getByText(/reading the site/i)).toBeInTheDocument();
+		expect(picker()).toBeNull();
 	});
 });

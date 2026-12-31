@@ -1,12 +1,11 @@
 # PR & Issue Workflow
 
-Procedures for opening, labelling and merging PRs and issues. The always-on rules (PR autonomy, cloud vs. local, verification gate) stay in the root [CLAUDE.md](../CLAUDE.md).
+Procedures for labelling and merging PRs, and for issues. To push a branch and open or update its PR, use the [open-pr skill](../.claude/skills/open-pr/SKILL.md). The always-on rules (PR autonomy, cloud vs. local, verification gate) stay in the root [CLAUDE.md](../CLAUDE.md).
 
 ## `gh` commands
 
 ```bash
 # Pull requests
-gh pr create --title "Title" --body "..."  # Use PR template (see below)
 gh pr list
 gh pr view 123
 gh pr merge 123
@@ -23,7 +22,7 @@ gh api repos/CodeWarrior-debug/perspectize/issues/123 --jq '.title, .html_url'
 gh api repos/CodeWarrior-debug/perspectize/pulls/123/comments
 ```
 
-**Creating a PR:** push and open the PR immediately with `gh api repos/CodeWarrior-debug/perspectize/pulls -f title="..." -f body="..." -f head="branch" -f base="main"` (`gh pr create` fails with the Projects Classic deprecation). The `require-session-reflection-before-pr.sh` hook no longer blocks `gh pr create`; it allows it and prints a warning that session learnings must still be reviewed after the PR is up. See [Session learnings](#session-learnings).
+**Creating a PR:** see the [open-pr skill](../.claude/skills/open-pr/SKILL.md).
 
 ## Session learnings
 
@@ -36,28 +35,11 @@ gh api repos/CodeWarrior-debug/perspectize/pulls/123/comments
 
 **CRITICAL means exactly this** (the only definition; other docs link here): a learning that corrects a rule which would cause **data loss**, a **security problem**, or a **failing CI**. Everything else is non-critical, however useful. If the PR has no learnings, write "None" under the heading.
 
-**Cloud sessions:** `gh` is unavailable. Open the PR yourself with the GitHub MCP `create_pull_request` tool and set labels with `issue_write` — see [SESSION_ENVIRONMENT.md](SESSION_ENVIRONMENT.md).
-
-**Local `gh` not authenticated:**
-- **Creating a PR:** push with `git push -u origin <branch>` and let the user create the PR via the GitHub UI button. Prepare the title and body as copyable text.
-- **Updating a PR:** output the updated title/body as copyable text for the user to paste.
-
 ## Templates
 
 **Always use the repository templates** in `.github/` when creating PRs and issues.
 
-**Pull Requests** — per-type templates in `.github/PULL_REQUEST_TEMPLATE/`, picked by the PR's conventional-commit type:
-
-| Commit type | Template | Sections |
-|---|---|---|
-| `feat` | `feature.md` | Feature Description, Technical Changes, Demo (before/after screenshots), Test Plan, QA Acceptance Criteria |
-| `fix` | `bugfix.md` | Root Cause, Fix, Demo (before/after screenshots), Regression Test, QA Acceptance Criteria |
-| `chore`/`build`/`ci` | `chore.md` | Summary, Changes, Verification |
-| `docs` | `docs.md` | Summary, Files Changed, Verification |
-
-Because PRs are created via `gh api` (not `gh pr create`), GitHub's template picker never runs — read the matching template file yourself and shape the `-F body=@<file>` content to its sections before creating the PR. Any UI-visible change should fill in the Demo screenshot table (see [PR_SCREENSHOTS.md](PR_SCREENSHOTS.md) for the `sv-` upload workflow) rather than leaving it blank — see [Demo requirement](#demo-requirement-ready-for-review) below; a cloud session can't produce this evidence itself, so it labels instead.
-
-**QA Acceptance Criteria (feat/fix PRs):** a human QA tester works from this table. Write numbered, user-observable When / Then rows (what to do in the app → what they should see), including the negative cases (e.g. "another user's perspective shows no delete option"). Not unit-test names or internals. Leave **Result** and **Notes** blank: QA marks ✅ pass / ❌ fail. Never pre-fill a Result yourself, even when automated tests cover the row.
+**Pull Requests:** template choice, body rules and issue linking are in the [open-pr skill](../.claude/skills/open-pr/SKILL.md).
 
 **Issues** — use templates from `.github/ISSUE_TEMPLATE/` (feature_request.md or bug_report.md).
 
@@ -67,16 +49,19 @@ GitHub Projects v2: see [GITHUB_PROJECTS.md](GITHUB_PROJECTS.md).
 
 ## Demo requirement ("ready for review")
 
-"ready for review" requires a demo, unless the user says otherwise. This applies to any PR whose change a user can **see or interact with** — new or changed UI, a fixed user-facing bug, changed app behaviour. Judge by the actual diff, not the commit type or title.
+"ready for review" requires demo evidence, unless the user says otherwise. This applies to any PR whose change a user can **see or interact with** — new or changed UI, a fixed user-facing bug, changed app behaviour. Judge by the actual diff, not the commit type or title.
 
 - **No demo needed** (a one-line reason in the Demo section is enough, e.g. "no visible UI change: formatting and test-type fixes"): docs/plan/research records, formatting/lint passes, test-only changes, type-only fixes, tooling/hooks/CI config, and refactors with no behaviour change.
-- A qualifying PR is `ready for review` only once it has either: (a) `sv-` screenshots/video actually captured and linked in the Demo section (see [PR_SCREENSHOTS.md](PR_SCREENSHOTS.md)), or (b) an explicit, specific justification for why none applies — "dark by default, no UI surface", "no visible UI change", not a generic "N/A". A Demo section that just says screenshots are still needed does not qualify, no matter how green CI is.
-- **A cloud session cannot produce that evidence** (no Clerk sign-in). So a cloud session finishing a qualifying (user-visible) PR must apply the `needs-demo-video` label at creation time (`gh api repos/CodeWarrior-debug/perspectize/issues/<n>/labels -f "labels[]=needs-demo-video"` — `gh pr edit` fails here) rather than leaving the PR unlabeled or self-declaring it ready. This is what flags the PR for a local session to pick up and finish.
-- A local session that adds the missing evidence swaps the label: remove `needs-demo-video`, add `ready for review`, and paste the linked evidence into the PR's Demo section (don't just upload assets and leave the placeholder text). **Embed a video as an animated GIF preview linked to the mp4**, not a bare link: release-hosted mp4s don't play inline on GitHub. Recipe and markdown: [PR_SCREENSHOTS.md → Embedding](PR_SCREENSHOTS.md#embedding--gif-preview-linked-to-the-mp4).
-- `needs-demo-video` and `ready for review` are **mutually exclusive** — never both on the same PR. If a PR is blocked by something else (merge conflict, a real failing/un-run CI check, an unresolved bug), it's fine for it to carry neither label rather than force-fitting one.
+- A qualifying PR is `ready for review` only once its Demo section has one of: (a) **a local end-to-end run** that checks the changed behaviour, saying what was run (the steps, or a committed script or scenario) and the result; (b) `sv-` screenshots or video, linked (see [EVIDENCE.md](../.claude/skills/pr-verification/EVIDENCE.md)); or (c) an explicit, specific justification for why none applies ("dark by default, no UI surface", "no visible UI change", not a generic "N/A"). A Demo section that only says evidence is still needed does not qualify, however green CI is.
+- **End-to-end** means the running app: real backend, database and browser (or real API calls for a backend-only change), on the local app or the [demo stack](DEMO_MODE.md). Unit, component and Browser Mode tests do not count, and neither does a CI suite that has no check for the changed behaviour.
+- **Screenshots or video are needed only for new UI the owner will want to see, or when asked.** Otherwise the end-to-end run is enough.
+- **Automated demos and end-to-end runs do no write operations by default**, on the demo stack too: no create, update or delete without the owner's explicit OK. Seeding the demo stack is setup. `make demo-test` and `make demo-record` write data, so they need that OK. List any write flow left unchecked in the Demo section; a change whose behaviour is a write stays `needs-demo-evidence` until the owner allows it or checks it by hand.
+- **A cloud session does no browser verification** (no Clerk sign-in). So a cloud session finishing a qualifying (user-visible) PR must apply the `needs-demo-evidence` label at creation time (`gh api repos/CodeWarrior-debug/perspectize/issues/<n>/labels -f "labels[]=needs-demo-evidence"` — `gh pr edit` fails here) rather than leaving the PR unlabeled or self-declaring it ready. This is what flags the PR for a local session to pick up and finish.
+- A local session that adds the missing evidence swaps the label: remove `needs-demo-evidence`, add `ready for review`, and put the evidence in the PR's Demo section (don't just upload assets and leave the placeholder text). **Embed a video as an animated GIF preview linked to the mp4**, not a bare link: release-hosted mp4s don't play inline on GitHub. Recipe and markdown: [EVIDENCE.md → Embedding](../.claude/skills/pr-verification/EVIDENCE.md#embedding--gif-preview-linked-to-the-mp4).
+- `needs-demo-evidence` and `ready for review` are **mutually exclusive** — never both on the same PR. If a PR is blocked by something else (merge conflict, a real failing/un-run CI check, an unresolved bug), it's fine for it to carry neither label rather than force-fitting one.
 - An owner-only follow-up that needs a credential no agent has (`ANTHROPIC_API_KEY`, a Chrome origin-trial flag, a live Sevalla checkpoint) does **not** by itself block `ready for review` — that's normal handoff, not a missing demo. What blocks it is *this PR's own visible surface* going unverified.
 
-See [VERIFICATION.md](VERIFICATION.md) for the evidence capture workflow. **A local agent capturing the demo starts with the `pr-verification` skill.** It takes the machine-wide verification slot, so parallel agents never collide on the dev-server ports or the signed-in Chrome. When the slot stays busy past its 2-hour limit, the agent labels the PR `needs-demo-video` and says so, as a cloud session would.
+See [VERIFICATION.md](VERIFICATION.md) for the evidence capture workflow. **A local agent gathering evidence starts with the `pr-verification` skill.** It takes the machine-wide verification slot, so parallel agents never collide on the dev-server ports or the signed-in Chrome. When the slot stays busy past its 2-hour limit, the agent labels the PR `needs-demo-evidence` and says so, as a cloud session would.
 
 ## `needs-local-session-takeover` label
 
@@ -92,9 +77,20 @@ Marks a PR that carries the **spec or first implementation of a new content type
 
 - **Put it on:** at creation time, on every PR whose main purpose is introducing a new type (e.g. `MOVIE`, `AUDIO_TRACK`, `BIBLE_PASSAGE`, a Food & Drink spec). Apply it to each PR of a multi-PR first implementation (backend slice, frontend slice, integration/re-land).
 - **Don't put it on:** later changes to an existing type (new columns, sorts, filters, polish), or generic work that only touches content types (e.g. a rename, `content-type-designer` tooling with no new type). Judge by the diff, not the title.
-- **Independent of the other labels.** It describes what the PR is, not its review state, so it can sit beside `needs-demo-video` / `ready for review` and the migration labels. Keep it when the other labels are swapped.
+- **Independent of the other labels.** It describes what the PR is, not its review state, so it can sit beside `needs-demo-evidence` / `ready for review` and the migration labels. Keep it when the other labels are swapped.
 - **Find them:** `gh pr list --state all --label new-content-type`.
 - **Cloud sessions:** set it with the GitHub MCP `issue_write` tool; its `labels` field replaces the whole set, so pass the existing labels too.
+
+## `pr-restore-intended` label
+
+Marks a PR that was **closed to keep the open list manageable, not rejected**: work worth keeping that the owner has no time to review yet.
+
+- **Owner's call:** park a PR only when the owner names it.
+- **Parking:** add the label, then close with a short comment saying it is parked and what it stacks on. Keep its branch, and in a stack the base branches too.
+- **While parked:** don't rebase, force-push or delete those branches, or GitHub may refuse to reopen the PR.
+- **Restoring:** reopen first (bottom of a stack first), then update from `main` and remove the label. Recheck migration numbers before applying any.
+- **Not for superseded or abandoned PRs:** close those without the label.
+- **Find them:** `gh pr list --state closed --label pr-restore-intended`.
 
 ## `complexity:` and `risk:` labels (issues)
 
@@ -136,7 +132,7 @@ Migrations are never applied automatically (see `backend/CLAUDE.md` → Migratio
 
 | Label | Put it on | Take it off |
 |-------|-----------|-------------|
-| `migrations-unapplied` | Every PR that adds or changes a file under `backend/migrations/`, at creation time. It **stays on after merge**. | When the migration has been applied to every environment; swap it for `migrations-applied`. |
+| `migrations-unapplied` | Every PR that adds or changes a file under `backend/migrations/` (the workflow below adds it). It **stays on after merge**. | When the migration has been applied to every environment; swap it for `migrations-applied`. |
 | `migrations-applied` | A merged PR whose migrations have been applied to every environment. | Never. |
 | `check-migration-number-before-apply` | A PR whose migration number might be wrong by the time it's applied: another open PR or branch claims the same number, or this PR skipped numbers that in-flight branches claim. | Automatically, once the number is the next free one on `main` and no other open PR uses it (see below). If it's still on at merge time, renumber to the next free number first. |
 
@@ -146,7 +142,7 @@ Migrations are never applied automatically (see `backend/CLAUDE.md` → Migratio
 
 **Automated on open PRs.** The `Migration labels` workflow (`.github/workflows/migration-labels.yml`, rules in `.github/scripts/migration-labels.js`) keeps `migrations-unapplied` and `check-migration-number-before-apply` in sync on every open PR. Don't set those two by hand on an open PR; the next run overwrites them.
 
-- **When it runs:** a PR is opened, reopened or pushed to; a migration lands on `main` (every other open PR is re-checked, because the next free number moved); or on demand from the Actions tab (**Run workflow**).
+- **When it runs:** a PR is opened, reopened or pushed to; a migration lands on `main` (every other open PR is re-checked, because the next free number moved); or on demand from the Actions tab (**Run workflow**). PRs from forks and Dependabot don't start a run of their own; the next run labels them.
 - **Numbering check:** a PR gets `check-migration-number-before-apply` when one of its new migration numbers matches one on `main` or in another open PR, skips past `main`'s latest, or leaves a gap within the PR. The label comes off automatically once none of that holds. The run's summary lists the reason for each PR.
 - **Blind spot:** it can't see branches with no open PR, so check those with `git log --all --oneline -- 'backend/migrations/*'`.
 - **Still manual:** swapping `migrations-unapplied` for `migrations-applied` after `migrate up` has run everywhere. The workflow has no database access, and it never touches a PR that already carries `migrations-applied`.

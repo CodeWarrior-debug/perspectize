@@ -194,6 +194,10 @@ type Perspective {
 }
 ```
 
+### Realtime (subscriptions)
+
+Live updates use GraphQL subscriptions over one WebSocket per browser tab: the inbox and open-thread message streams, and import progress. Thread events cross instances through Postgres `LISTEN`/`NOTIFY`, and presence is tracked from the open sockets. How it works, its timers and its limits: [REALTIME.md](REALTIME.md).
+
 ## Data Flow Examples
 
 ### Creating a Perspective
@@ -369,14 +373,12 @@ logger.Info("perspective created",
 
 ### Planned Features
 
-1. **WebSocket Support**: Real-time perspective updates
-2. **GraphQL Subscriptions**: Live data feeds
-3. **Full-Text Search**: PostgreSQL tsvector for content search
-4. **Analytics Pipeline**: Aggregate perspective trends
+1. **Full-Text Search**: PostgreSQL tsvector for content search
+2. **Analytics Pipeline**: Aggregate perspective trends
 
 ### Scalability Path
 
-1. **Horizontal**: Add more Go instances (stateless design)
+1. **Horizontal**: Add more Go instances. Not stateless today: presence connection counts and import progress are held per process ([REALTIME.md](REALTIME.md))
 2. **Database**: Read replicas, connection pooling
 3. **Caching**: Redis for hot data
 4. **CDN**: Static assets, API caching where appropriate

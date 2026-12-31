@@ -1,9 +1,8 @@
 <script lang="ts">
 	import type { LibraryItem } from './libraryItem';
-	import { createQuery } from '@tanstack/svelte-query';
 	import { Button, Input } from '#lib/components/shadcn/index.js';
 	import BookCard from './BookCard.svelte';
-	import { BOOK_SEARCH_STALE_TIME, lookupBookByIsbn, openLibraryKeys } from '#lib/services/openLibraryApi.js';
+	import { useBookIsbnLookup } from '#lib/queries/discover/useBookIsbnLookup.js';
 	import { checkIsbn, normalizeIsbn } from '#lib/utils/isbn.js';
 
 	// Add one book by its ISBN. Nothing is requested until the number is complete and its check digit
@@ -25,15 +24,10 @@
 	const check = $derived(checkIsbn(value));
 	const isbn = $derived(normalizeIsbn(value));
 
-	const lookup = createQuery(() => {
-		const number = isbn;
-		return {
-			queryKey: openLibraryKeys.isbn(number),
-			queryFn: () => lookupBookByIsbn(number),
-			enabled: check === 'valid',
-			staleTime: BOOK_SEARCH_STALE_TIME,
-		};
-	});
+	const lookup = useBookIsbnLookup(
+		() => isbn,
+		() => check === 'valid',
+	);
 
 	type IsbnState = 'idle' | 'invalid' | 'incomplete' | 'resolving' | 'found' | 'notFound' | 'error';
 

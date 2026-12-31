@@ -1,0 +1,22 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"project": ["src/**/*.{ts,js,svelte}", "scripts/**/*.{ts,js,mjs}", "gen-preset-css.mjs"],
+	"entry": [
+		"src/routes/**/+*.{ts,js,svelte}",
+		"src/hooks.*.{ts,js}",
+		"src/env.ts",
+		"src/params/**/*.{ts,js}",
+		"vite.config.ts",
+		"gen-preset-css.mjs",
+		"scripts/**/*.{ts,js,mjs}",
+		"stryker-chunked.mjs",
+		"lighthouserc.cjs",
+		"vitest.config.browser.ts",
+		"vitest.config.stryker.ts"
+	],
+	"ignore": ["src/lib/components/shadcn/**"],
+	"ignoreDependencies": ["@typescript/native"],
+	"vite": false,
+	"vitest": false,
+	"playwright": false
+}

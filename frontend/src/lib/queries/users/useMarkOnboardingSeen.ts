@@ -1,11 +1,12 @@
 import { createMutation, useQueryClient } from '@tanstack/svelte-query';
 import { graphqlRequest } from '../client';
+import { queryKeys } from '#lib/queries/keys.js';
 import { MARK_ONBOARDING_SEEN, type MarkOnboardingSeenResponse, type MeResponse, type UserOnboarding } from './index';
 import { CURRENT_INTRO_VERSION } from '#lib/onboarding/config.js';
 import { setCoachForceOpen } from '#lib/onboarding/coachGate.svelte.js';
 
 function patchMeOnboarding(queryClient: ReturnType<typeof useQueryClient>, onboarding: UserOnboarding) {
-	queryClient.setQueriesData<MeResponse>({ queryKey: ['me'] }, (old) => {
+	queryClient.setQueriesData<MeResponse>({ queryKey: queryKeys.me.all() }, (old) => {
 		if (!old?.me) return old;
 		return {
 			...old,

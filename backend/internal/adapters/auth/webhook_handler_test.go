@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/services"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	svixwebhook "github.com/svix/svix-webhooks/go"
@@ -57,82 +58,17 @@ func signedWebhookRequest(t *testing.T, body string) *http.Request {
 func serveWebhook(t *testing.T, repo *stubUserRepo, secret string, req *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	(&WebhookHandler{WebhookSecret: secret, UserRepo: repo}).ServeHTTP(rec, req)
+	(&WebhookHandler{WebhookSecret: secret, Resolver: services.NewIdentityResolver(repo, noDirectory{t}), UserRepo: repo}).ServeHTTP(rec, req)
 	return rec
 }
 
-// --- clerkUserData helpers ---
+// noDirectory fails the test if the webhook path reaches for the Clerk API: a
+// webhook carries its own profile and must never call back to Clerk.
+type noDirectory struct{ t *testing.T }
 
-func TestClerkUserData_PrimaryEmail(t *testing.T) {
-	t.Run("prefers the address matching primary_email_address_id", func(t *testing.T) {
-		d := &clerkUserData{PrimaryEmailAddressID: "idn_2"}
-		d.EmailAddresses = append(d.EmailAddresses, struct {
-			ID           string `json:"id"`
-			EmailAddress string `json:"email_address"`
-		}{ID: "idn_1", EmailAddress: "first@example.com"}, struct {
-			ID           string `json:"id"`
-			EmailAddress string `json:"email_address"`
-		}{ID: "idn_2", EmailAddress: "primary@example.com"})
-
-		assert.Equal(t, "primary@example.com", d.primaryEmail())
-	})
-
-	t.Run("falls back to the first address when the primary id does not match", func(t *testing.T) {
-		d := &clerkUserData{PrimaryEmailAddressID: "idn_missing"}
-		d.EmailAddresses = append(d.EmailAddresses, struct {
-			ID           string `json:"id"`
-			EmailAddress string `json:"email_address"`
-		}{ID: "idn_1", EmailAddress: "first@example.com"})
-
-		assert.Equal(t, "first@example.com", d.primaryEmail())
-	})
-
-	t.Run("returns empty string when there are no addresses", func(t *testing.T) {
-		assert.Equal(t, "", (&clerkUserData{}).primaryEmail())
-	})
-}
-
-func TestClerkUserData_Username(t *testing.T) {
-	name := "alice"
-	empty := ""
-
-	t.Run("uses the explicit username when present", func(t *testing.T) {
-		assert.Equal(t, "alice", (&clerkUserData{ID: "user_abc", Username: &name}).username())
-	})
-
-	t.Run("empty username string falls through to the email prefix", func(t *testing.T) {
-		d := &clerkUserData{ID: "user_abc", Username: &empty, PrimaryEmailAddressID: "idn_1"}
-		d.EmailAddresses = append(d.EmailAddresses, struct {
-			ID           string `json:"id"`
-			EmailAddress string `json:"email_address"`
-		}{ID: "idn_1", EmailAddress: "bob@example.com"})
-
-		assert.Equal(t, "bob", d.username())
-	})
-
-	t.Run("nil username falls through to the email prefix", func(t *testing.T) {
-		d := &clerkUserData{ID: "user_abc", PrimaryEmailAddressID: "idn_1"}
-		d.EmailAddresses = append(d.EmailAddresses, struct {
-			ID           string `json:"id"`
-			EmailAddress string `json:"email_address"`
-		}{ID: "idn_1", EmailAddress: "carol@example.com"})
-
-		assert.Equal(t, "carol", d.username())
-	})
-
-	t.Run("an email with no @ falls back to the Clerk id", func(t *testing.T) {
-		d := &clerkUserData{ID: "user_abc", PrimaryEmailAddressID: "idn_1"}
-		d.EmailAddresses = append(d.EmailAddresses, struct {
-			ID           string `json:"id"`
-			EmailAddress string `json:"email_address"`
-		}{ID: "idn_1", EmailAddress: "no-at-sign"})
-
-		assert.Equal(t, "user_abc", d.username())
-	})
-
-	t.Run("no username and no email falls back to the Clerk id", func(t *testing.T) {
-		assert.Equal(t, "user_abc", (&clerkUserData{ID: "user_abc"}).username())
-	})
+func (d noDirectory) Profile(context.Context, string) (domain.ClerkProfile, error) {
+	d.t.Error("webhook must not call the Clerk API")
+	return domain.ClerkProfile{}, domain.ErrNotFound
 }
 
 // --- signature and payload handling ---
@@ -244,7 +180,7 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 		assert.Equal(t, "alice@example.com", gotEmail)
 	})
 
-	t.Run("derives the username from the email prefix when Clerk sends none", func(t *testing.T) {
+	t.Run("gives a neutral username, never the email prefix, when Clerk sends none", func(t *testing.T) {
 		body := `{
 			"type": "user.created",
 			"data": {
@@ -264,7 +200,7 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, body))
 		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, "bob", gotUsername)
+		assert.Equal(t, "user-er_abc", gotUsername)
 	})
 
 	t.Run("repository failure yields 500", func(t *testing.T) {
@@ -277,6 +213,19 @@ func TestWebhookHandler_UserCreated(t *testing.T) {
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, createdEventBody))
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.Contains(t, rec.Body.String(), "failed to create user")
+	})
+
+	t.Run("an acknowledged conflict returns 200 without logging a creation", func(t *testing.T) {
+		logs := captureSlog(t)
+		repo := &stubUserRepo{
+			createFromClerkFn: func(ctx context.Context, clerkID, username, email string) (*domain.User, error) {
+				return nil, domain.ErrUsernameTaken
+			},
+		}
+
+		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, createdEventBody))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, logs.String(), "webhook: user created", "an acknowledged conflict is not a successful creation")
 	})
 }
 
@@ -326,7 +275,7 @@ func TestWebhookHandler_UserUpdated(t *testing.T) {
 		assert.True(t, createCalled, "a missing user must be created on user.updated")
 	})
 
-	t.Run("ErrNotFound with a failing fallback create still returns 200", func(t *testing.T) {
+	t.Run("ErrNotFound with a failing fallback create returns 500 so Svix retries", func(t *testing.T) {
 		repo := &stubUserRepo{
 			updateByClerkIDFn: func(ctx context.Context, clerkID, username, email string) error {
 				return domain.ErrNotFound
@@ -337,7 +286,7 @@ func TestWebhookHandler_UserUpdated(t *testing.T) {
 		}
 
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
-		assert.Equal(t, http.StatusOK, rec.Code, "the fallback create failure is logged, not surfaced")
+		assert.Equal(t, http.StatusInternalServerError, rec.Code, "a transient fallback failure must be retried, not acknowledged")
 	})
 
 	t.Run("a non-ErrNotFound failure yields 500", func(t *testing.T) {
@@ -350,6 +299,39 @@ func TestWebhookHandler_UserUpdated(t *testing.T) {
 		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.Contains(t, rec.Body.String(), "failed to update user")
+	})
+
+	t.Run("a username collision retries with the suffixed name and returns 200", func(t *testing.T) {
+		var got []string
+		repo := &stubUserRepo{
+			updateByClerkIDFn: func(ctx context.Context, clerkID, username, email string) error {
+				got = append(got, username)
+				if username == "alice2" {
+					return domain.ErrUsernameTaken
+				}
+				return nil
+			},
+		}
+
+		rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
+		assert.Equal(t, http.StatusOK, rec.Code)
+		require.Len(t, got, 2)
+		assert.Equal(t, "alice2-9cfc09aa76ff", got[1])
+	})
+
+	t.Run("a conflict that cannot be resolved is acknowledged so Svix stops redelivering", func(t *testing.T) {
+		for _, conflict := range []error{domain.ErrUsernameTaken, domain.ErrEmailTaken} {
+			logs := captureSlog(t)
+			repo := &stubUserRepo{
+				updateByClerkIDFn: func(ctx context.Context, clerkID, username, email string) error {
+					return conflict
+				},
+			}
+
+			rec := serveWebhook(t, repo, testWebhookSecret, signedWebhookRequest(t, updatedEventBody))
+			assert.Equal(t, http.StatusOK, rec.Code, "conflict %v", conflict)
+			assert.NotContains(t, logs.String(), "webhook: user updated", "an acknowledged conflict is not a successful update")
+		}
 	})
 
 	t.Run("a wrapped ErrNotFound still falls back to creating the user and returns 200", func(t *testing.T) {

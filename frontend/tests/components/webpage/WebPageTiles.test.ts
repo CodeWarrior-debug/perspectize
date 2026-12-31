@@ -67,3 +67,16 @@ describe('WebPageTiles: Fetched tile', () => {
 		expect(tileValue('Fetched')).toBe('—');
 	});
 });
+
+describe('WebPageTiles: Labels tile', () => {
+	it('lists every label when the page has them', () => {
+		const row = { ...base, webPage: { ...base.webPage, labels: ['Family', 'History'] } } as never;
+		render(WebPageTiles, { props: { row } });
+		expect(tileValue('Labels')).toBe('Family, History');
+	});
+
+	it('has no Labels tile when there are none', () => {
+		render(WebPageTiles, { props: { row: withRoles([]) } });
+		expect(screen.queryByText('Labels', { selector: 'div' })).toBeNull();
+	});
+});

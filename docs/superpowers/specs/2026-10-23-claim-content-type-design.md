@@ -272,7 +272,7 @@ Per the testing rules: every stateful surface has each state named and tested; t
 - Empty state: claim view signed in vs signed out copy.
 - Parity tests unchanged and green.
 
-**Browser (local only, demo evidence for `needs-demo-video`):** add a claim, filter to Claim (four columns, header "Claim", no Type), open details, switch back to all types (toast), mobile card at 375px.
+**Browser (local only, demo evidence for `needs-demo-evidence`):** add a claim, filter to Claim (four columns, header "Claim", no Type), open details, switch back to all types (toast), mobile card at 375px.
 
 ## Query budget
 
@@ -309,7 +309,7 @@ Frontend (`tests/helpers/queryBudget.ts`): creating a claim costs one mutation a
 | **4 - Declare view** | Own spec (below). | none expected | after 3 |
 | **5 - public gate** | Own spec, contract in section 5. | none | after 3 has real `duplicates` data |
 
-PR 1 is user-visible (Add Content) and PR 2 is user-visible (grid, modal): both need `needs-demo-video` from a cloud session or a local demo before `ready for review`.
+PR 1 is user-visible (Add Content) and PR 2 is user-visible (grid, modal): both need `needs-demo-evidence` from a cloud session or a local demo before `ready for review`.
 
 ## The Declare view (separate phase, separate spec)
 
@@ -374,3 +374,10 @@ Owner pointers after review are added here, dated, each naming the section it ch
 - **Visibility is the normal content rule.** A public claim is readable by everyone and can take perspectives and plan items from other users. A private claim is owner-only, and "not visible" still answers as "does not exist".
 - **Delete (see the delete commit).** The owner can delete a claim only while no other user has a perspective or plan item on it. Otherwise "keep as anonymous" reassigns it to `[deleted]` and keeps its privacy as it is.
 - **Existing rows keep their stored privacy.** Claims created before this change are `private` in the database. Owners can change them from Declare; nothing is rewritten in bulk.
+
+**2026-11-29, owner decisions: claim fields and edit lock.** Detail in [2026-11-29-claim-fields-and-edit-lock-design.md](2026-11-29-claim-fields-and-edit-lock-design.md) (draft).
+
+- **No dates.** Effective date and evaluate-by are no longer entered, defaulted or shown. Stored values are kept.
+- **Context and related items.** Related items may be content of any type, widening the related-claims array.
+- **Edit lock.** While another user depends on a claim, nothing about it can be changed, including public or private. This supersedes "switch either way, at any time".
+- **Plain text for now.** Claim text carries no links yet; the HTML word links of the second-pass amendment are deferred. The HTML copy of the text is still stored, so links can be added later.

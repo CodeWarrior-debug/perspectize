@@ -211,7 +211,7 @@
 					threads={threadsQuery.data?.messageThreads ?? []}
 					{myUserId}
 					activeThreadId={null}
-					loading={threadsQuery.isLoading}
+					loading={signedIn && threadsQuery.isPending}
 					onNewThread={() => (dialogOpen = true)}
 					onSelect={(id) => (selectedThreadId = id)}
 				/>

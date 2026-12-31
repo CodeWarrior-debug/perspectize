@@ -121,8 +121,8 @@ func (c *Client) GetMovie(ctx context.Context, tmdbID int) (*services.MovieMetad
 
 // FindMovieByIMDbID resolves an IMDb id to a TMDB movie id.
 func (c *Client) FindMovieByIMDbID(ctx context.Context, imdbID string) (int, error) {
-	if !imdbIDRe.MatchString(imdbID) {
-		return 0, fmt.Errorf("%w: invalid IMDb id", ErrInvalidMovieInput)
+	if !domain.IsIMDbTitleID(imdbID) {
+		return 0, fmt.Errorf("%w: invalid IMDb id", domain.ErrInvalidMovieInput)
 	}
 	q := url.Values{}
 	q.Set("external_source", "imdb_id")

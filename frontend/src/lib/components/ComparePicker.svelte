@@ -11,11 +11,8 @@
 	 * See LIST_COMPARABLE_CONTENT's comment for why it isn't just added to the
 	 * main Library list query.
 	 */
-	import { createQuery } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
-	import { graphqlRequest } from '#lib/queries/client.js';
-	import { LIST_COMPARABLE_CONTENT, type ListComparableContentResponse } from '#lib/queries/content/index.js';
-	import { queryKeys } from '#lib/queries/keys.js';
+	import { useComparePicker } from '#lib/queries/content/useComparePicker.js';
 	import ContentSearchInput from '#lib/components/ContentSearchInput.svelte';
 	import { Button } from '#lib/components/shadcn/index.js';
 	import { extractVideoIdFromUrl } from '#lib/utils/formatting.js';
@@ -24,18 +21,7 @@
 	let searchValue = $state('');
 	let debouncedQuery = $state('');
 
-	const query = createQuery(() => ({
-		queryKey: queryKeys.content.comparePicker(debouncedQuery),
-		queryFn: () =>
-			graphqlRequest<ListComparableContentResponse>(LIST_COMPARABLE_CONTENT, {
-				first: 40,
-				// 2+ perspectives is the minimum for a comparison to mean anything.
-				// Filtered server-side, before the page limit, so older content
-				// with several perspectives isn't pushed out by newer rows with none.
-				filter: debouncedQuery ? { search: debouncedQuery, minPerspectiveCount: 2 } : { minPerspectiveCount: 2 },
-			}),
-		staleTime: 30 * 1000,
-	}));
+	const query = useComparePicker(() => debouncedQuery);
 
 	const comparableItems = $derived(query.data?.content.items ?? []);
 

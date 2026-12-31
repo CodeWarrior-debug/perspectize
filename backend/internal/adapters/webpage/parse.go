@@ -49,16 +49,11 @@ type headFields struct {
 	favicon       string
 }
 
-// ParseHead reads a page's <head> and returns the metadata it declares. Relative
+// parseHeadAt reads a page's <head> and returns the metadata it declares. Relative
 // URLs resolve against base (the final URL after redirects). Missing values are
 // nil, never a guess. The reader never sets Roles (the adder picks them), and the
 // caller fills SchemaVersion, FinalURL, Domain and Fetch. Parsing stops at
-// </head>, the first <body>, or the end of input.
-func ParseHead(r io.Reader, base *url.URL) domain.WebPageMeta {
-	return parseHeadAt(r, base, time.Now())
-}
-
-// parseHeadAt is ParseHead with the clock injected: now decides which published
+// </head>, the first <body>, or the end of input. now decides which published
 // dates are too far in the future to trust.
 func parseHeadAt(r io.Reader, base *url.URL, now time.Time) domain.WebPageMeta {
 	var h headFields

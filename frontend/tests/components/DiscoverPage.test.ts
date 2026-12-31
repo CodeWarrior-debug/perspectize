@@ -7,7 +7,7 @@ import { makeClient } from '../helpers/queryBudget';
 import { MOVIE_SEARCH, MOVIE_TRENDING } from '#lib/services/tmdbApi.js';
 import { BOOK_SEARCH, BOOK_TRENDING } from '#lib/services/openLibraryApi.js';
 import { YOUTUBE_TRENDING } from '#lib/services/youtubeApi.js';
-import { LIST_CONTENT } from '#lib/queries/content/index.js';
+import { DISCOVER_LIBRARY } from '#lib/queries/content/index.js';
 import { warmUp } from '../helpers/warmUp';
 
 const mocks = vi.hoisted(() => ({
@@ -29,7 +29,7 @@ vi.mock('#lib/queries/users/useMe.svelte.js', () => ({ useMe: () => ({ me: null 
 
 function respond(doc: string) {
 	if (doc === YOUTUBE_TRENDING) return { youtubeTrending: { items: [], nextPageToken: null } };
-	if (doc === LIST_CONTENT) return { content: { items: [] } };
+	if (doc === DISCOVER_LIBRARY) return { content: { items: [] } };
 	if (doc === MOVIE_SEARCH) return { movieSearch: { items: [], page: 1, totalPages: 0, totalResults: 0 } };
 	if (doc === MOVIE_TRENDING) return { movieTrending: { items: [], page: 1, totalPages: 0, totalResults: 0 } };
 	if (doc === BOOK_SEARCH) return { bookSearch: { items: [], page: 1, totalPages: 0, totalResults: 0 } };

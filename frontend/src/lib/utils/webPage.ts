@@ -46,6 +46,33 @@ export function webPageReadNotice(fetch: WebPageFetch | null | undefined): strin
 	}
 }
 
+/** `/favicon.ico` on the page's own origin, or null when the URL is not http(s). */
+function originFavicon(url: string | null): string | null {
+	if (!url) return null;
+	try {
+		const u = new URL(url);
+		if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+		return `${u.origin}/favicon.ico`;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The pictures to try for a saved page or site, best first: its preview image, then its icon
+ * (`/favicon.ico` when none is stored). A caller moves to the next one when a picture fails to load.
+ */
+export function webImageCandidates(
+	url: string | null,
+	webPage: { imageUrl?: string | null; faviconUrl?: string | null } | null | undefined,
+): Array<{ src: string; isIcon: boolean }> {
+	const icon = webPage?.faviconUrl ?? originFavicon(url);
+	return [
+		...(webPage?.imageUrl ? [{ src: webPage.imageUrl, isIcon: false }] : []),
+		...(icon ? [{ src: icon, isIcon: true }] : []),
+	];
+}
+
 /** The row shape these readers need: the url plus the shaped list payload. */
 type WebPageRow = Pick<ContentItem, 'url' | 'webPage'>;
 
@@ -72,6 +99,11 @@ export function webPagePublished(row: WebPageRow): string | null {
 /** Roles pills: the stored roles in order. `[]` when there is no metadata (a plain webpage). */
 export function webPageRolesOf(row: WebPageRow): WebPageRole[] {
 	return row.webPage?.webPageRoles ?? [];
+}
+
+/** Labels the source's author gave the page. `[]` when there are none. */
+export function webPageLabelsOf(row: WebPageRow): string[] {
+	return (row.webPage as { labels?: string[] } | null | undefined)?.labels ?? [];
 }
 
 /** Author column: the author the page declares, or null (shown as a dash, never "Unknown"). */

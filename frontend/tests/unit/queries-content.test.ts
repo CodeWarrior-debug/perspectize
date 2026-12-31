@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { buildTableQuery } from '#lib/queries/fieldSelection/index.js';
+import { LIBRARY_LIST_SHAPE } from '#lib/queries/content/libraryListQuery.js';
+import { libraryFragmentsByName } from '#lib/utils/libraryColumns/index.js';
 import {
-	LIST_CONTENT,
 	GET_CONTENT,
 	GET_CONTENT_DETAILS,
 	GET_CONTENT_AGGREGATES,
@@ -80,74 +82,37 @@ describe('GraphQL query definitions', () => {
 		});
 	});
 
-	describe('LIST_CONTENT', () => {
-		it('selects the shaped `webPage` list payload (never the raw `response`)', () => {
-			expect(LIST_CONTENT).toMatch(/\bwebPage\b/);
-			expect(LIST_CONTENT).not.toMatch(/\bresponse\b/);
-		});
+	// The Library list with every column on: the widest query the table can build.
+	describe('the Library list query (every column)', () => {
+		const LIBRARY_LIST = buildTableQuery(LIBRARY_LIST_SHAPE, [...libraryFragmentsByName().values()]).query;
 
-		it('selects the shaped `movie` payload instead of the raw `response`', () => {
-			expect(LIST_CONTENT).toMatch(/\bmovie\b/);
-			expect(LIST_CONTENT).not.toMatch(/\bresponse\b/);
+		it('selects the shaped `webPage`, `movie` and `book` payloads, never the raw `response`', () => {
+			expect(LIBRARY_LIST).toMatch(/\bwebPage\b/);
+			expect(LIBRARY_LIST).toMatch(/\bmovie\b/);
+			expect(LIBRARY_LIST).toMatch(/\bbook\b/);
+			expect(LIBRARY_LIST).not.toMatch(/\bresponse\b/);
 		});
 
 		// The list is prefetched anonymously (routes/+page.ts), so it must select no viewer-dependent
 		// field. importedFrom is null for a closed import unless the viewer is an admin.
 		it('does not select importedFrom (viewer-dependent; the prefetch is anonymous)', () => {
-			expect(LIST_CONTENT).not.toMatch(/importedFrom/);
+			expect(LIBRARY_LIST).not.toMatch(/importedFrom/);
 		});
 
-		it('selects the shaped `book` payload instead of the raw `response`', () => {
-			expect(LIST_CONTENT).toMatch(/\bbook\b/);
-			expect(LIST_CONTENT).not.toMatch(/\bresponse\b/);
+		it('is the ListContent operation, with paging, sorting and totalCount variables', () => {
+			expect(LIBRARY_LIST).toContain('query ListContent(');
+			expect(LIBRARY_LIST).toContain('$first: Int');
+			expect(LIBRARY_LIST).toContain('$after: String');
+			expect(LIBRARY_LIST).toContain('$sortBy: ContentSortBy');
+			expect(LIBRARY_LIST).toContain('$sortOrder: SortOrder');
+			expect(LIBRARY_LIST).toContain('$includeTotalCount: Boolean');
 		});
 
-		it('is defined and is a string', () => {
-			expect(LIST_CONTENT).toBeDefined();
-			expect(typeof LIST_CONTENT).toBe('string');
-		});
-
-		it('contains the ListContent operation name', () => {
-			expect(LIST_CONTENT).toContain('ListContent');
-		});
-
-		it('queries content with pagination params', () => {
-			expect(LIST_CONTENT).toContain('$first: Int');
-			expect(LIST_CONTENT).toContain('$after: String');
-		});
-
-		it('includes sorting parameters', () => {
-			expect(LIST_CONTENT).toContain('$sortBy: ContentSortBy');
-			expect(LIST_CONTENT).toContain('$sortOrder: SortOrder');
-		});
-
-		it('includes includeTotalCount parameter', () => {
-			expect(LIST_CONTENT).toContain('$includeTotalCount: Boolean');
-		});
-
-		it('requests expected content fields', () => {
-			expect(LIST_CONTENT).toContain('id');
-			expect(LIST_CONTENT).toContain('name');
-			expect(LIST_CONTENT).toContain('addedByUserID');
-			expect(LIST_CONTENT).toContain('url');
-			expect(LIST_CONTENT).toContain('contentType');
-			expect(LIST_CONTENT).toContain('createdAt');
-			expect(LIST_CONTENT).toContain('updatedAt');
-		});
-
-		it('requests length and lengthUnits fields', () => {
-			expect(LIST_CONTENT).toContain('length');
-			expect(LIST_CONTENT).toContain('lengthUnits');
-		});
-
-		it('includes pageInfo for cursor pagination', () => {
-			expect(LIST_CONTENT).toContain('pageInfo');
-			expect(LIST_CONTENT).toContain('hasNextPage');
-			expect(LIST_CONTENT).toContain('endCursor');
-		});
-
-		it('includes totalCount', () => {
-			expect(LIST_CONTENT).toContain('totalCount');
+		it('requests pageInfo for cursor pagination and totalCount', () => {
+			expect(LIBRARY_LIST).toContain('pageInfo');
+			expect(LIBRARY_LIST).toContain('hasNextPage');
+			expect(LIBRARY_LIST).toContain('endCursor');
+			expect(LIBRARY_LIST).toContain('totalCount');
 		});
 	});
 

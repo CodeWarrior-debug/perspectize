@@ -1,16 +1,13 @@
 <script lang="ts">
 	import type { LibraryItem } from './libraryItem';
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { Button, Input } from '#lib/components/shadcn/index.js';
 	import MovieCard from './MovieCard.svelte';
 	import MovieTrendingFeed from './MovieTrendingFeed.svelte';
+	import { useMovieSearch } from '#lib/queries/discover/useMovieSearch.js';
 	import {
 		MOVIE_SEARCH_DEBOUNCE_MS,
 		MOVIE_SEARCH_MAX_LENGTH,
 		MOVIE_SEARCH_MIN_LENGTH,
-		MOVIE_SEARCH_STALE_TIME,
-		searchMovies,
-		tmdbKeys,
 		type MovieSearchPage,
 		type TrendingWindow,
 	} from '#lib/services/tmdbApi.js';
@@ -70,17 +67,11 @@
 	const searchEnabled = $derived(debounced.length >= MOVIE_SEARCH_MIN_LENGTH && !validateMovieInput(debounced));
 	const isDebouncing = $derived(trimmed.length >= MOVIE_SEARCH_MIN_LENGTH && debounced !== trimmed);
 
-	const queryClient = useQueryClient();
-
-	const search = createQuery(() => {
-		const term = debounced;
-		return {
-			queryKey: tmdbKeys.search(term, 1),
-			queryFn: () => searchMovies(term, 1),
-			enabled: searchEnabled,
-			staleTime: MOVIE_SEARCH_STALE_TIME,
-		};
-	});
+	const movies = useMovieSearch(
+		() => debounced,
+		() => searchEnabled,
+	);
+	const search = movies.query;
 
 	// Pages after the first, loaded by "Load More". Tagged with the term they
 	// belong to, so a term change drops them without an effect.
@@ -107,11 +98,7 @@
 		const nextPage = lastPage.page + 1;
 		more = { query: term, pages: moreForTerm.pages, loading: true, error: null };
 		try {
-			const next = await queryClient.fetchQuery({
-				queryKey: tmdbKeys.search(term, nextPage),
-				queryFn: () => searchMovies(term, nextPage),
-				staleTime: MOVIE_SEARCH_STALE_TIME,
-			});
+			const next = await movies.fetchPage(term, nextPage);
 			// Ignore a response for a term the user has since replaced.
 			if (more.query === term) {
 				more = { query: term, pages: [...more.pages, next], loading: false, error: null };

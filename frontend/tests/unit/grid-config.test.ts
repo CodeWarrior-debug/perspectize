@@ -1,27 +1,27 @@
+import { LIBRARY_COLUMNS } from '#lib/utils/libraryColumns/index.js';
 import { describe, it, expect, vi } from 'vitest';
 import {
 	syncItemHeader,
 	capitalizeContentType,
 	durationComparator,
-	DATA_COLUMNS,
-	INTERNAL_COLUMNS,
-	togglableColIds,
-	SORTABLE_COLUMNS,
-	compareContentBySorts,
-	filterContentRows,
-	CLIENT_ONLY_SORT_COLS,
-	COL_TO_SORT,
-	sortableColumnsFor,
 	releasedComparator,
 	labelComparator,
 	itemColumnHeader,
 	soloTypeFilter,
-	defaultColumnVisibility,
-	COLUMNS,
-	NUMERIC_COL_IDS,
 	CONTENT_TYPE_OPTIONS,
 	liveGridApi,
 } from '#lib/utils/grid-config.js';
+import {
+	DATA_COLUMNS,
+	INTERNAL_COLUMNS,
+	togglableColIds,
+	SORTABLE_COLUMNS,
+	CLIENT_ONLY_SORT_COLS,
+	COL_TO_SORT,
+	sortableColumnsFor,
+	defaultColumnVisibility,
+} from '#lib/utils/libraryColumns/index.js';
+import { compareContentBySorts, filterContentRows } from '#lib/utils/libraryColumns/clientRows.js';
 import type { ContentItem } from '#lib/queries/content/index.js';
 
 describe('CONTENT_TYPE_OPTIONS (Book)', () => {
@@ -76,25 +76,17 @@ function row(overrides: Partial<ContentItem>): ContentItem {
 // ---------------------------------------------------------------------------
 // capitalizeContentType
 // ---------------------------------------------------------------------------
-describe('NUMERIC_COL_IDS (right-aligned columns)', () => {
+const numericColIds = new Set(LIBRARY_COLUMNS.filter((c) => c.numeric).map((c) => c.colId));
+
+describe('numeric columns (right-aligned)', () => {
 	it('names only real columns, so a rename cannot leave a stale id behind', () => {
 		const real = new Set(togglableColIds(true));
-		for (const id of NUMERIC_COL_IDS) expect(real.has(id), id).toBe(true);
+		for (const id of numericColIds) expect(real.has(id), id).toBe(true);
 	});
 
 	it('covers every count, money, score and duration column', () => {
-		for (const id of [
-			'duration',
-			'views',
-			'likes',
-			'percentLiked',
-			'boxOffice',
-			'vsBudget',
-			'tmdbScore',
-			'budget',
-			'votes',
-		]) {
-			expect(NUMERIC_COL_IDS.has(id), id).toBe(true);
+		for (const id of ['duration', 'views', 'likes', 'boxOffice', 'vsBudget', 'tmdbScore', 'budget', 'votes']) {
+			expect(numericColIds.has(id), id).toBe(true);
 		}
 	});
 
@@ -111,7 +103,7 @@ describe('NUMERIC_COL_IDS (right-aligned columns)', () => {
 			'tags',
 			'tmdbId',
 		]) {
-			expect(NUMERIC_COL_IDS.has(id), id).toBe(false);
+			expect(numericColIds.has(id), id).toBe(false);
 		}
 	});
 });
@@ -188,7 +180,7 @@ describe('durationComparator', () => {
 // Column-picker registry
 // ---------------------------------------------------------------------------
 describe('column-picker registry', () => {
-	it('DATA_COLUMNS holds the 34 user-togglable data columns (30 + the 4 webpage columns)', () => {
+	it('DATA_COLUMNS holds the user-togglable data columns, the 5 webpage columns among them', () => {
 		expect(DATA_COLUMNS.map((c) => c.colId)).toEqual([
 			'type',
 			'category',
@@ -203,7 +195,6 @@ describe('column-picker registry', () => {
 			'duration',
 			'views',
 			'likes',
-			'percentLiked',
 			'released',
 			'boxOffice',
 			'vsBudget',
@@ -220,6 +211,7 @@ describe('column-picker registry', () => {
 			'webSite',
 			'webPublished',
 			'webRoles',
+			'webLabels',
 			'webAuthor',
 			'editions',
 			'readers',
@@ -287,10 +279,6 @@ describe('SORTABLE_COLUMNS', () => {
 		expect(ids).toContain('released');
 		expect(ids).toContain('tmdbScore');
 	});
-
-	it('includes percentLiked — sortable in the grid, must stay sortable in the mobile/Loaded-mode picker too', () => {
-		expect(SORTABLE_COLUMNS.map((c) => c.colId)).toContain('percentLiked');
-	});
 });
 
 // ---------------------------------------------------------------------------
@@ -340,16 +328,6 @@ describe('compareContentBySorts', () => {
 		const rows = [row({ id: '1', name: 'banana' }), row({ id: '2', name: 'Apple' })];
 		const sorted = [...rows].sort((a, b) => compareContentBySorts(a, b, [{ col: 'item', dir: 'asc' }]));
 		expect(sorted.map((r) => r.id)).toEqual(['2', '1']);
-	});
-
-	it('sorts by percentLiked (likes / views), the same computation the grid column uses', () => {
-		const rows = [
-			row({ id: '1', viewCount: 100, likeCount: 10 }), // 10%
-			row({ id: '2', viewCount: 100, likeCount: 90 }), // 90%
-			row({ id: '3', viewCount: 0, likeCount: 0 }), // null — no meaningful rate
-		];
-		const sorted = [...rows].sort((a, b) => compareContentBySorts(a, b, [{ col: 'percentLiked', dir: 'desc' }]));
-		expect(sorted.map((r) => r.id)).toEqual(['2', '1', '3']);
 	});
 
 	it('skips a colId with no known value getter', () => {
@@ -569,7 +547,8 @@ describe('Category column (client-only sort)', () => {
 	});
 
 	it('the value extractor yields the lowercased label, or null when there is no category', () => {
-		const sortValue = COLUMNS.find((c) => c.colId === 'category')?.sortValue;
+		const sort = LIBRARY_COLUMNS.find((c) => c.colId === 'category')?.sort;
+		const sortValue = sort ? sort.client : undefined;
 		expect(sortValue?.(withCategory('x', 'Art'))).toBe('art');
 		expect(sortValue?.(withCategory('x', null))).toBeNull();
 	});
@@ -648,7 +627,6 @@ describe('Claim column set', () => {
 			'publishDate',
 			'views',
 			'likes',
-			'percentLiked',
 			'tags',
 			'user',
 			'description',
@@ -688,12 +666,12 @@ describe('Claim column set', () => {
 
 	it('registers the claim date columns as picker data columns sorted client-side only', () => {
 		for (const id of ['effectiveDate', 'evaluateBy']) {
-			const meta = COLUMNS.find((c) => c.colId === id);
+			const meta = LIBRARY_COLUMNS.find((c) => c.colId === id);
 			expect(meta, id).toBeDefined();
 			expect(meta?.picker).toBe('data');
-			expect(meta?.sortable).toBe(true);
-			expect(meta?.serverSort, id).toBeUndefined();
-			expect(meta?.filterKey, id).toBeUndefined();
+			expect(meta?.sort, id).toBeTruthy();
+			expect(meta && meta.sort !== false ? meta.sort.server : undefined, id).toBeUndefined();
+			expect(meta?.filter?.key, id).toBeUndefined();
 		}
 	});
 });

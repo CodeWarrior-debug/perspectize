@@ -1,6 +1,5 @@
-import { defaultColumnVisibility, togglableColIds, type ColumnView, type ResponsiveTier } from './grid-config';
-
-export { columnViewFor, type ColumnView } from './grid-config';
+import type { ColumnView, ResponsiveTier } from './grid-config';
+import { defaultColumnVisibility, RETIRED_COL_IDS, togglableColIds } from './libraryColumns/index';
 
 /**
  * columnLayouts — per-view Activity table column setups.
@@ -61,7 +60,8 @@ function writeAll(all: Partial<Record<ColumnView, ColumnLayout>>): void {
 
 export function loadLayout(view: ColumnView): ColumnLayout | null {
 	const layout = readAll()[view];
-	return isLayout(layout) ? layout : null;
+	if (!isLayout(layout)) return null;
+	return Object.fromEntries(Object.entries(layout).filter(([colId]) => !RETIRED_COL_IDS.has(colId)));
 }
 
 export function saveLayout(view: ColumnView, layout: ColumnLayout): void {
@@ -91,6 +91,10 @@ export function defaultLayout(tier: ResponsiveTier, view: ColumnView, soloType: 
  * What to apply when the visibility effect runs, and whether to show the
  * "Showing … columns" toast: only on a change of view (never on first load,
  * a resize or a grid remount) that actually changes a column.
+ *
+ * A saved layout is applied over the view's defaults: a column it has no entry
+ * for (one added after it was saved) follows the view's default, as the list's
+ * field set assumes (libraryChosenColIds).
  */
 export function planColumnSwitch(args: {
 	prevView: ColumnView | null;
@@ -99,7 +103,7 @@ export function planColumnSwitch(args: {
 	saved: ColumnLayout | null;
 	defaults: ColumnLayout;
 }): { apply: ColumnLayout; toast: boolean } {
-	const apply = args.saved ?? args.defaults;
+	const apply = args.saved ? { ...args.defaults, ...args.saved } : args.defaults;
 	const switching = args.prevView !== null && args.prevView !== args.view;
 	const changes = Object.entries(apply).some(([colId, visible]) => (args.current[colId] ?? false) !== visible);
 	return { apply, toast: switching && changes };

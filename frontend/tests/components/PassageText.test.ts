@@ -4,7 +4,7 @@ import PassageText from '#lib/components/PassageText.svelte';
 import { verseOrdinal } from '#lib/utils/bible.js';
 
 const mocks = vi.hoisted(() => ({
-	mockQueryState: { data: null as unknown, isLoading: false, isError: false },
+	mockQueryState: { data: null as unknown, isPending: false, isError: false },
 	lastOptions: null as any,
 	mutate: vi.fn(),
 }));
@@ -38,13 +38,13 @@ function makeVerses(n: number) {
 describe('PassageText', () => {
 	beforeEach(() => {
 		mocks.mockQueryState.data = null;
-		mocks.mockQueryState.isLoading = false;
+		mocks.mockQueryState.isPending = false;
 		mocks.mockQueryState.isError = false;
 		mocks.lastOptions = null;
 	});
 
 	it('shows a loading state', () => {
-		mocks.mockQueryState.isLoading = true;
+		mocks.mockQueryState.isPending = true;
 		render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
 		expect(screen.getByText(/loading passage/i)).toBeInTheDocument();
 	});
@@ -129,12 +129,12 @@ describe('PassageText', () => {
 	});
 
 	it('does not offer the toggle while loading, on error, or above the 150-verse cap', () => {
-		mocks.mockQueryState.isLoading = true;
+		mocks.mockQueryState.isPending = true;
 		const { unmount } = render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
 		expect(screen.queryByRole('button', { name: /original language/i })).not.toBeInTheDocument();
 		unmount();
 
-		mocks.mockQueryState.isLoading = false;
+		mocks.mockQueryState.isPending = false;
 		mocks.mockQueryState.isError = true;
 		const second = render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
 		expect(screen.queryByRole('button', { name: /original language/i })).not.toBeInTheDocument();

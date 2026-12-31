@@ -4,7 +4,6 @@ import {
 	SET_PRIMARY_CATEGORY,
 	type WikidataSearchResult,
 	type WikidataSearchResponse,
-	type CategoryItem,
 	type SetPrimaryCategoryResponse,
 } from '#lib/queries/categories/index.js';
 
@@ -34,22 +33,6 @@ describe('Category GraphQL query definitions', () => {
 			};
 			expect(response.wikidataSearch).toHaveLength(1);
 		});
-
-		it('exports CategoryItem interface', () => {
-			const item: CategoryItem = {
-				id: '1',
-				wikidataQid: 'Q5',
-				label: 'human',
-				description: 'common name of Homo sapiens',
-				entityType: 'item',
-				wikipediaUrl: 'https://en.wikipedia.org/wiki/Human',
-				createdAt: '2026-01-01T12:00:00Z',
-				updatedAt: '2026-01-01T12:00:00Z',
-			};
-			expect(item).toBeDefined();
-			expect(item.wikidataQid).toBe('Q5');
-		});
-
 		it('exports SetPrimaryCategoryResponse interface', () => {
 			const response: SetPrimaryCategoryResponse = {
 				setPrimaryCategory: {

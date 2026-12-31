@@ -4,7 +4,6 @@
 	 * Calm fixed panel (desktop) / bottom drawer (mobile). App remains usable underneath.
 	 */
 	import { MediaQuery } from 'svelte/reactivity';
-	import { createQuery } from '@tanstack/svelte-query';
 	import XIcon from '@lucide/svelte/icons/x';
 	import {
 		Button,
@@ -18,23 +17,11 @@
 	import OnboardingVideo from '#lib/components/onboarding/OnboardingVideo.svelte';
 	import AddVideoDialog from '#lib/components/AddVideoDialog.svelte';
 	import { ONBOARDING_VIDEOS, CURRENT_INTRO_VERSION } from '#lib/onboarding/config.js';
-	import {
-		advanceCoachStep,
-		skipCoachStep,
-		coachStepTitle,
-		coachStepBody,
-		type CoachStep,
-	} from '#lib/onboarding/steps.js';
+	import { advanceCoachStep, coachStepTitle, coachStepBody, type CoachStep } from '#lib/onboarding/steps.js';
 	import { useMarkOnboardingSeen } from '#lib/queries/users/useMarkOnboardingSeen.js';
-	import { graphqlRequest } from '#lib/queries/client.js';
-	import { LIST_CONTENT, type ContentItem, type ContentResponse } from '#lib/queries/content/index.js';
-	import {
-		LIST_PERSPECTIVES_BY_USER,
-		MAX_PERSPECTIVES_PER_LIST,
-		type ListPerspectivesByUserResponse,
-		type PerspectiveItem,
-	} from '#lib/queries/perspectives/index.js';
-	import { queryKeys } from '#lib/queries/keys.js';
+	import type { OnboardingCoachContentItem } from '#lib/queries/content/index.js';
+	import { useOnboardingCoachLibrary } from '#lib/queries/content/useOnboardingCoachLibrary.js';
+	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
 	import { setCoachForceOpen } from '#lib/onboarding/coachGate.svelte.js';
 
 	let {
@@ -57,45 +44,20 @@
 	const userIdStr = $derived(String(userId));
 
 	// Lightweight library + perspectives for step 2 target + empty handling.
-	const contentQuery = createQuery(() => ({
-		queryKey: [...queryKeys.content.lists(), 'onboarding-coach', userId],
-		queryFn: () =>
-			graphqlRequest<ContentResponse>(LIST_CONTENT, {
-				first: 50,
-				sortBy: 'UPDATED_AT',
-				sortOrder: 'DESC',
-				includeTotalCount: true,
-			}),
-		enabled: open && userId > 0,
-		staleTime: 30_000,
-	}));
+	const contentQuery = useOnboardingCoachLibrary(() => ({ userId, enabled: open && userId > 0 }));
 
-	const perspectivesQuery = createQuery(() => ({
-		queryKey: queryKeys.perspectives.listByUser(userId),
-		queryFn: () =>
-			graphqlRequest<ListPerspectivesByUserResponse>(LIST_PERSPECTIVES_BY_USER, {
-				userID: userId,
-				first: MAX_PERSPECTIVES_PER_LIST,
-			}),
-		enabled: open && userId > 0,
-		staleTime: 30_000,
-	}));
+	// Shares the by-user perspectives query with the library and Plan (one request, one key).
+	const perspectives = useViewerPerspectives(() => (open && userId > 0 ? userId : null));
 
 	const ownedContent = $derived.by(() => {
 		const items = contentQuery.data?.content?.items ?? [];
 		return items.filter((c) => c.addedByUserID === userIdStr);
 	});
 
-	const perspectivesByContentId = $derived.by(() => {
-		const map = new Map<string, PerspectiveItem>();
-		for (const p of perspectivesQuery.data?.perspectives?.items ?? []) {
-			if (p.contentID) map.set(p.contentID, p);
-		}
-		return map;
-	});
+	const perspectivesByContentId = $derived(perspectives.byContent);
 
 	/** Prefer owned content without a perspective; fall back to any owned item. */
-	const perspectiveTarget = $derived.by((): ContentItem | null => {
+	const perspectiveTarget = $derived.by((): OnboardingCoachContentItem | null => {
 		const without = ownedContent.find((c) => !perspectivesByContentId.has(c.id));
 		return without ?? ownedContent[0] ?? null;
 	});
@@ -119,7 +81,7 @@
 	}
 
 	function handleSkipStep() {
-		const next = skipCoachStep(step);
+		const next = advanceCoachStep(step);
 		if (next === 'complete') {
 			finishIntro();
 		} else {
@@ -274,7 +236,7 @@
 		<PerspectivePopover
 			contentId={parseInt(perspectiveTarget.id, 10)}
 			contentName={perspectiveTarget.name}
-			existingPerspective={perspectivesByContentId.get(perspectiveTarget.id) ?? null}
+			existingPerspective={perspectivesByContentId.get(perspectiveTarget.id)?.[0] ?? null}
 			{userId}
 			bind:open={perspectiveOpen}
 			onClose={() => {

@@ -1,5 +1,5 @@
 /**
- * A mock of ActivityDetailsModal driven by a DetailsLayout and one sample row,
+ * A mock of ContentDetailsModal driven by a DetailsLayout and one sample row,
  * so a type's details view can be judged before any Svelte is written. Tiles
  * and sections carry the same popovers as grid cells; "Show field sources"
  * annotates every value with where it would come from.
@@ -194,12 +194,12 @@ export function openDetails(input) {
         el('div', { class: 'modal-head' }, [el('span', {}, [layout.heading]), el('span', { class: 'modal-head-right' }, [sources, close])]),
         el('div', { class: 'modal-body' }, [hero, links, tiles, footer, ...sections, ...nav, ...attribution, ...notes])
     ]);
-    const backdrop = el('div', { class: 'modal-backdrop' }, [dialog]);
+    const backdrop = el('div', { class: `modal-backdrop${input.container ? ' in-phone' : ''}` }, [dialog]);
     backdrop.addEventListener('mousedown', (e) => {
         if (e.target === backdrop)
             closeDetails();
     });
-    document.body.append(backdrop);
+    (input.container ?? document.body).append(backdrop);
     openModal = backdrop;
     document.addEventListener('keydown', onKey);
     close.focus();

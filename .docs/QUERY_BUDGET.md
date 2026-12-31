@@ -54,6 +54,37 @@ c.AssertExactly(t, 1)              // ONE query, not 50
 
 **Mock-only hook tests are not enough for eviction.** `expect(invalidateQueries).toHaveBeenCalledWith(...)` passes even if the key matches no cache entry. Keep the existing mocked tests for branches (`onError` messages), and add a real-`QueryClient` test for the eviction contract.
 
+## Field selection
+
+**Rule:** a table whose columns the user can choose (Library, Plan) builds its list query with `buildTableQuery(shape, fragments)` (`frontend/src/lib/queries/fieldSelection/`), from a base fragment plus the fragment of each column in use. It selects only the fields those columns read. Never hand-write a `content` or `userTodos` list query for such a table.
+
+**The fragment-per-column contract:**
+
+- The **base** holds what every row needs whatever columns are on screen: the pinned columns, the row chrome and the mobile card list. Card fields sit in the base because card mode switches at a width breakpoint, and a resize must never fetch. Library: `LIBRARY_BASE` (`lib/utils/libraryColumns/base.ts`); Plan: `PLAN_BASE` (`lib/queries/userTodos/planListQuery.ts`).
+- Every other field a column reads is in **that column's own `data` fragment**, made with `columnFragment(source)`: one fragment whose top level selects fields only (no spreads or inline fragments; nested selections are fine) (`LibraryColumn.data`; Plan: `PlanColumnMeta.data`, fragments in `lib/utils/planColumnFragments.ts`). A column that reads only base fields declares no `data`.
+- A fragment that selects a field resolved per viewer is declared `columnFragment(source, { viewerScoped: true })`. The Library route prefetch runs anonymously, so it skips a field set holding a viewer-scoped fragment.
+- The field set comes from the saved column layout (or the view's default columns at the widest tier), plus every sorted and URL-filtered column, since "Loaded" mode sorts and filters those client-side. Admin status is ignored, so the prefetch and the page compute the same set.
+
+**Keys and the cache:**
+
+- The list `queryKey` carries `fields`: the chosen non-base fragment names, de-duplicated, sorted and joined with `,` (`''` = base only). It is never sent as a GraphQL variable. `buildTableQuery` memoises per operation name and field set.
+- A smaller field set reuses a cached larger one (`largerCachedEntry` / `listArgumentsHash`, matched on every key part but `fields`), so removing a column shows the loaded rows without a fetch. Adding one fetches the grown set while the previous rows stay on screen.
+- Column choosers (`ColumnPickerDialog.svelte`, `columnChooserDraft.ts`) apply changes when the panel closes, so toggling several columns costs one fetch.
+- Rows outside the list fetch their full row: the details modal (`useContentDetails`) and the Plan edit dialog (`useUserTodo`); a 300ms row hover prefetches it (`rowHoverPrefetch.ts`). A created row is prepended only to cached lists whose field set it covers; the others refetch.
+
+**Tests** (`frontend/tests/unit/fieldSelection/`):
+
+| Test | Proves |
+| --- | --- |
+| `libraryFragments.test.ts`, `planFragments.test.ts` | Coverage proxy: every column reads only base + its own fragment (a read outside throws) and reads every field its fragment declares; every fragment validates against the backend schema |
+| `buildTableQuery.test.ts` | Composition, memoising, `fieldSetCovers` |
+| `libraryListFieldSet.test.ts` | Which columns count toward the Library field set, the `fields` key, larger-set reuse |
+| `noHandWrittenTableQuery.test.ts` | No source writes `query ListContent` / `query UserTodos`; every other `content`/`userTodos` document is allowlisted and validates against the schema |
+
+**The minimal-query allowlist.** Some screens need a fixed, small slice of `content` or `userTodos` (a picker, a URL lookup, a count), not a table. Each such query is a hand-written document with its own operation name, listed in `ALLOWED_OPERATIONS` in `noHandWrittenTableQuery.test.ts` with a one-line reason: `ListComparableContent`, `ListContentPicker`, `ListMyClaims`, `ListWebsitePages`, `DiscoverLibrary`, `OwnedContentIds`, `OnboardingCoachContent`, `UserTodosLookup`. To add one, give the query a unique operation name, add `Name: '<screen>: <why it needs exactly these fields>.'` to the allowlist, and keep it under its own `queryKeys` entry (never the table's key). An entry whose operation no longer exists in `src` fails the test. These tests read `backend/*.graphql`, outside `frontend/`, so their folder is in the `exclude` list of `frontend/vitest.config.stryker.ts`.
+
+**Adding a column:** declare its `data` fragment (or nothing, if it reads only base fields), run `pnpm --dir frontend exec vitest run tests/unit/fieldSelection`, and update the `TODAY_ROW_FIELDS` snapshot in `libraryFragments.test.ts` when the Library's selected fields change.
+
 ## Reminders (not gates)
 
 - **Pre-commit Claude hook** `.claude/hooks/query-budget-precommit.sh` — on `git commit`, if staged files touch a repository, resolver/dataloader, query hook or a component that uses `createQuery` **and** no test file is staged alongside, it injects a non-blocking reminder with this checklist. See [HOOKS.md](HOOKS.md).

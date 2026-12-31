@@ -58,6 +58,7 @@ type ContentModel struct {
 	CustomFields      json.RawMessage `gorm:"type:jsonb;column:custom_fields"`
 	Privacy           string          `gorm:"column:privacy;not null;default:public"`
 	ImportJobID       *int            `gorm:"column:import_job_id"`
+	ParentContentID   *int            `gorm:"column:parent_content_id"`
 
 	// TotalCount is read-only and only present when List selects it: the
 	// filtered total, computed by a scalar subquery in the same statement as
@@ -73,7 +74,6 @@ type ContentModel struct {
 	// are not real columns.
 	ViewCount    *int64   `gorm:"column:view_count;->;-:migration"`
 	LikeCount    *int64   `gorm:"column:like_count;->;-:migration"`
-	PercentLiked *float64 `gorm:"column:percent_liked;->;-:migration"`
 	PublishedAt  *string  `gorm:"column:published_at_sort;->;-:migration"`
 	BoxOffice    *int64   `gorm:"column:box_office;->;-:migration"`
 	VsBudget     *float64 `gorm:"column:vs_budget;->;-:migration"`
@@ -113,13 +113,13 @@ type PerspectiveModel struct {
 	Category              *string         `gorm:""`
 	Labels                StringArray     `gorm:"type:text[]"`
 	Description           *string         `gorm:""`
-	ReviewStatus          *string         `gorm:""`
 	CategorizedRatings    JSONBArray      `gorm:"type:jsonb[];column:categorized_ratings"`
 	Feelings              JSONBArray      `gorm:"type:jsonb[];column:feelings"`
 	PrimaryPerspectiveID  *int            `gorm:"column:primary_perspective_id"`
 	RelatedPerspectiveIDs Int64Array      `gorm:"type:integer[];column:related_perspective_ids"`
 	CustomFields          json.RawMessage `gorm:"type:jsonb;column:custom_fields"`
 	Review                *string         `gorm:"column:review"`
+	MetricSort            *float64        `gorm:"column:metric_sort;->;-:migration"`
 	CreatedAt             time.Time       `gorm:"autoCreateTime"`
 	UpdatedAt             time.Time       `gorm:"autoUpdateTime"`
 }

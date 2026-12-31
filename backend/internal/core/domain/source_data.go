@@ -14,7 +14,12 @@ const SourceDataFetchedAtKey = "perspectizeFetchedAt"
 // are hidden and, once a sweep or purge runs, deleted. One variable
 // (SOURCE_DATA_MAX_AGE_DAYS) changes it everywhere: the read path, the sweep
 // and the "expired" flag the UI shows.
-const DefaultSourceDataMaxAgeDays = 30
+//
+// 28 days means a count is shown for at least four full weeks, hidden the
+// moment 28 full days have passed, and deleted by the next daily sweep, so it
+// is gone before it is 29 days old. One missed sweep still leaves it deleted
+// before it is 30 days old.
+const DefaultSourceDataMaxAgeDays = 28
 
 // SourceDataTarget names a kind of stored source data a purge can clear.
 type SourceDataTarget string
@@ -42,6 +47,17 @@ func SetSourceDataMaxAgeDays(days int) {
 
 // SourceDataMaxAge is the retention window read paths compare against.
 func SourceDataMaxAge() time.Duration { return sourceDataMaxAge }
+
+// SourceDataMaxAgeDays is the retention window in whole days, for the sweep.
+func SourceDataMaxAgeDays() int { return int(sourceDataMaxAge / (24 * time.Hour)) }
+
+// SourceDataSweepResult is what one sweep did.
+type SourceDataSweepResult struct {
+	// RowsCleared is the number of rows that lost their stored counts.
+	RowsCleared int64
+	// MaxAgeDays is the retention window the sweep applied.
+	MaxAgeDays int
+}
 
 // StampSourceDataFetchedAt returns response with the fetch time recorded under
 // SourceDataFetchedAtKey. Input that is not a JSON object is returned unchanged.

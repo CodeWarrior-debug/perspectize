@@ -11,6 +11,9 @@ vi.mock('#lib/utils/gridUrlState.js', () => ({
 }));
 
 import TypePills from '#lib/components/TypePills.svelte';
+import { warmUpRender } from '../helpers/warmUp';
+
+warmUpRender(TypePills, { filters: { type: 'zulu' }, onSelect: vi.fn() });
 
 const open = async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Search all types' }));

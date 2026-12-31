@@ -9,8 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -120,43 +118,6 @@ func TestClientInfo_SetsSpanAttributes(t *testing.T) {
 	}
 	assert.Equal(t, "2.0.0", gotVersion)
 	assert.Equal(t, "android", gotPlatform)
-}
-
-func TestNewClientInfo_RecordsCounterWithAttributes(t *testing.T) {
-	reader := metric.NewManualReader()
-	mp := metric.NewMeterProvider(metric.WithReader(reader))
-	meter := mp.Meter("test")
-
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
-
-	req := httptest.NewRequest(http.MethodGet, "/test", nil)
-	req.Header.Set("X-Client-Version", "3.1.4")
-	req.Header.Set("X-Client-Platform", "web")
-	rec := httptest.NewRecorder()
-
-	middleware.NewClientInfo(meter)(next).ServeHTTP(rec, req)
-
-	var rm metricdata.ResourceMetrics
-	require.NoError(t, reader.Collect(req.Context(), &rm))
-
-	require.Len(t, rm.ScopeMetrics, 1)
-	require.Len(t, rm.ScopeMetrics[0].Metrics, 1)
-	m := rm.ScopeMetrics[0].Metrics[0]
-	assert.Equal(t, "app.client.requests", m.Name)
-
-	sum, ok := m.Data.(metricdata.Sum[int64])
-	require.True(t, ok)
-	require.Len(t, sum.DataPoints, 1)
-	dp := sum.DataPoints[0]
-	assert.Equal(t, int64(1), dp.Value)
-
-	attrSet := dp.Attributes
-	version, ok := attrSet.Value("client.version")
-	require.True(t, ok)
-	assert.Equal(t, "3.1.4", version.AsString())
-	platform, ok := attrSet.Value("client.platform")
-	require.True(t, ok)
-	assert.Equal(t, "web", platform.AsString())
 }
 
 func TestNormalizeClientInfo_ValidValuesPassThrough(t *testing.T) {

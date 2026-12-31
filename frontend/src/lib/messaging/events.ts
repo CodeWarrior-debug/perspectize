@@ -1,15 +1,5 @@
 import type { Message } from '#lib/queries/messaging/index.js';
 
-export type ThreadEventTypename =
-	| 'MessagePosted'
-	| 'ReadReceiptChanged'
-	| 'TypingChanged'
-	| 'ParticipantChanged'
-	| 'PresenceChanged'
-	| 'StreamReset'
-	| 'MessageEdited'
-	| 'MessageDeleted';
-
 export interface MessagePostedEvent {
 	__typename: 'MessagePosted';
 	message: Message;
