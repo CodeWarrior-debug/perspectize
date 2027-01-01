@@ -169,8 +169,10 @@ export function buildContentMetricsArgs(
 			};
 		});
 
+	// In card layout a Loaded-only sort can reach here; the server does not know it.
+	const known = isNonFeelingMetric(urlState.sort) || ['CREATED_AT', 'NAME', 'UPDATED_AT'].includes(urlState.sort);
 	const sort =
-		loaded || !urlState.sort
+		loaded || !known
 			? { contentField: 'UPDATED_AT', order: 'DESC' as const }
 			: isNonFeelingMetric(urlState.sort)
 				? {

@@ -224,6 +224,8 @@
 		headerHeight: 52,
 		suppressMultiSort: true,
 		onSortChanged: (e) => {
+			// Sorts the page applies itself also raise this, and would write over the URL.
+			if (e.source !== 'uiColumnSorted') return;
 			const next = sortsFromColumnState(e.api.getColumnState());
 			if (JSON.stringify(next) !== JSON.stringify(sortList(urlState))) onUpdateState(sortPatch(urlState, next));
 		},
@@ -400,6 +402,9 @@
 			/>
 		</div>
 	{:else}
+		{#if loaded && shownCount === 0}
+			<p class="shrink-0 px-4 py-2 text-sm text-muted-foreground">No loaded rows match the column filters.</p>
+		{/if}
 		<div
 			data-testid="perspectives-metrics-grid"
 			class="activity-grid flex-1 min-h-0 transition-opacity {query.isPlaceholderData ? 'opacity-60' : ''}"
