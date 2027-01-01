@@ -17,7 +17,7 @@ const COUNT_LABEL = 'Perspectives';
 function countCellRenderer(onDrillDown: RollupColumnHandlers['onDrillDown']) {
 	return ({ data }: ICellRendererParams<ContentMetricsRow>): HTMLElement => {
 		const container = document.createElement('div');
-		container.className = 'flex items-center justify-end h-full w-full';
+		container.className = 'flex items-center justify-center h-full w-full';
 		if (!data) return container;
 		if (data.contributors === 0 && !data.minePerspectiveID) {
 			container.textContent = EMPTY_VALUE;
@@ -27,7 +27,7 @@ function countCellRenderer(onDrillDown: RollupColumnHandlers['onDrillDown']) {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.textContent = data.contributors > 0 ? `${data.contributors} ›` : 'Yours ›';
-		button.className = 'tabular-nums text-[13px] text-muted-foreground hover:text-primary cursor-pointer';
+		button.className = 'font-sans tabular-nums text-[13px] font-bold text-foreground hover:text-primary cursor-pointer';
 		button.addEventListener('click', (e) => {
 			e.stopPropagation();
 			onDrillDown(data);
@@ -80,7 +80,6 @@ export function buildRollupFixedColumns({
 		{
 			colId: 'contributors',
 			headerName: COUNT_LABEL,
-			type: 'rightAligned',
 			minWidth: headerMinWidth(COUNT_LABEL, { filter: false, sortable: false }),
 			width: headerMinWidth(COUNT_LABEL, { filter: false, sortable: false }),
 			sortable: false,

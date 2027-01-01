@@ -147,3 +147,14 @@ describe('rollup metric columns are centred', () => {
 		expect(icons.classList.contains('right-full')).toBe(true);
 	});
 });
+
+describe('perspective count column', () => {
+	it('is centred, with the count in bold', () => {
+		const col = rollup().find((c) => c.colId === 'contributors')!;
+		expect(col.type).toBeUndefined();
+		const render = col.cellRenderer as (p: unknown) => HTMLElement;
+		const cell = render({ data: { contributors: 2 } });
+		expect(cell.classList.contains('justify-center')).toBe(true);
+		expect(cell.querySelector('button')!.classList.contains('font-bold')).toBe(true);
+	});
+});
