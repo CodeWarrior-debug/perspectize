@@ -47,15 +47,17 @@
 	} = $props();
 
 	const rollup = $derived(urlState.tab === 'content');
+	/** File-name slug for the CSV export. */
 	const name = $derived(rollup ? 'ratings-rollup' : 'rating-breakout');
+	/** Readable default title for the print dialog. */
+	const printTitle = $derived(rollup ? 'Ratings Rollup by Item' : 'Every Rating Breakout');
 	const aggs = () => (rollup ? Object.fromEntries(urlState.cols.map((m) => [m, aggregatorFor(urlState, m)])) : {});
 
 	const exporter = createLibraryExport({
 		grid: grid as never,
 		normalDomLayout: () => 'normal',
 		read: (api: ExportGridApi, mode: ExportMode) => exportPerspectives(api, mode, aggs()),
-		fileName: (now) =>
-			`perspectize-${rollup ? 'ratings-rollup' : 'rating-breakout'}-${now.toISOString().slice(0, 10)}.csv`,
+		fileName: (now) => `perspectize-${name}-${now.toISOString().slice(0, 10)}.csv`,
 	});
 	$effect(() => {
 		exporting = exporter.printingAsSeen;
@@ -142,7 +144,7 @@
 	/>
 {/if}
 {#if exporter.printOptionsOpen}
-	<PrintOptionsDialog bind:open={exporter.printOptionsOpen} onPrint={exporter.printAsList} defaultTitle={name} />
+	<PrintOptionsDialog bind:open={exporter.printOptionsOpen} onPrint={exporter.printAsList} defaultTitle={printTitle} />
 {/if}
 {#if exporter.printList}
 	<PrintListView
