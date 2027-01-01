@@ -6,7 +6,11 @@ All git worktrees in this repo live under `.claude/worktrees/` — not sibling f
 
 (Pre-existing sibling worktrees at `perspectize-worktrees/*` are legacy — leave them as-is until naturally cleaned up, but don't create new ones there.)
 
-## Numbered reusable worktrees for Claude Code sessions
+## Default: one worktree per task with Worktrunk (trial)
+
+New tasks use `wt new <type/name>` and `wt done <branch>`: see [WORKTRUNK_MIGRATION.md](WORKTRUNK_MIGRATION.md#rules-during-the-trial). The numbered slots below are the fallback, and the rules for claiming and releasing them apply only when you use one.
+
+## Numbered reusable worktrees (fallback)
 
 For routine isolated work (branch inspection, PR analysis, one-off experiments — not necessarily a full feature implementation), Claude Code should use a fixed, bounded set of **5 reusable worktrees** instead of spinning up a new randomly-named one per task:
 
