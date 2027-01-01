@@ -38,7 +38,10 @@ function decodeEntity(entity: string, body: string): string {
 }
 
 /** Extracts display title, type label, and creator/type subline for a perspective's content ref. */
-export function perspectiveContentMeta(content: PerspectivesPageContentRef | null | undefined): {
+type ContentMetaSource = Pick<PerspectivesPageContentRef, 'name' | 'contentType' | 'url'> &
+	Partial<Pick<PerspectivesPageContentRef, 'displayTitle' | 'channelTitle' | 'movie' | 'book' | 'webPage'>>;
+
+export function perspectiveContentMeta(content: ContentMetaSource | null | undefined): {
 	title: string;
 	typeLabel: string;
 	subline: string;

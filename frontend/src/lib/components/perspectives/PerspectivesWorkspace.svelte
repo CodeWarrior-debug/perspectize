@@ -160,9 +160,7 @@
 			<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
 				<div>
 					<h1 class="text-2xl font-semibold text-foreground">Perspectives</h1>
-					<p class="text-sm text-muted-foreground mt-1">
-						Compare ratings across content or scan individual perspectives.
-					</p>
+					<p class="text-sm text-muted-foreground mt-1">Ratings rolled up by item, or every rating broken out.</p>
 				</div>
 
 				<!-- Segmented Tab + Scope Toggles -->
@@ -181,7 +179,7 @@
 								? 'bg-background text-foreground shadow-xs'
 								: 'text-muted-foreground hover:text-foreground'}"
 						>
-							By content
+							Ratings Rollup by Item
 						</button>
 						<button
 							type="button"
@@ -193,7 +191,7 @@
 								? 'bg-background text-foreground shadow-xs'
 								: 'text-muted-foreground hover:text-foreground'}"
 						>
-							Perspectives
+							Every Rating Breakout
 						</button>
 					</div>
 

@@ -2,7 +2,6 @@
 	import AgGridSvelte5Component from 'ag-grid-svelte5';
 	import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model';
 	import type { GridOptions, SortChangedEvent } from '@ag-grid-community/core';
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { usePerspectivesPage } from '#lib/queries/metrics/usePerspectivesPage.js';
@@ -21,6 +20,7 @@
 	import { breakoutTypes, rowValueRanges, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
 	import { buildBreakoutColumns } from './breakoutColumns.js';
 	import { showTypeFilter, syncTypeFilter } from './typeColumn.js';
+	import DrillDownBanner from './DrillDownBanner.svelte';
 	import PerspectivesListCards from './PerspectivesListCards.svelte';
 
 	let {
@@ -227,34 +227,15 @@
 </script>
 
 <div class="flex flex-col h-full gap-0">
-	<!-- Drill-down banner when filtered to a single content item -->
 	{#if urlState.contentId}
-		<div
-			class="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-muted/60 border-b border-border text-xs sm:text-sm"
-		>
-			<div class="flex flex-wrap items-center gap-2 min-w-0">
-				<button
-					type="button"
-					onclick={onBackToContent}
-					class="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-input bg-background text-foreground hover:bg-accent font-medium"
-				>
-					<ArrowLeftIcon class="size-3.5" />
-					<span>Back to By content</span>
-				</button>
-				<span class="text-muted-foreground truncate">
-					Showing {effectiveScope === 'MINE' ? 'your' : 'public'} perspectives on
-					<span class="font-medium text-foreground">{urlState.contentName ?? 'selected item'}</span>
-				</span>
-			</div>
-			<button
-				type="button"
-				onclick={() => onUpdateState({ contentId: null, contentName: null })}
-				class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-accent"
-			>
-				<XIcon class="size-3.5" />
-				<span>Clear filter</span>
-			</button>
-		</div>
+		<DrillDownBanner
+			contentId={urlState.contentId}
+			contentName={urlState.contentName}
+			mine={effectiveScope === 'MINE'}
+			onBack={onBackToContent}
+			onClear={() => onUpdateState({ contentId: null, contentName: null })}
+			{onOpenDetails}
+		/>
 	{/if}
 
 	{#if ranges.length > 0}
@@ -339,7 +320,7 @@
 								onclick={onBackToContent}
 								class="px-3 py-1.5 text-sm font-medium border border-input rounded-md bg-background hover:bg-accent"
 							>
-								Back to By content
+								Back to Ratings Rollup by Item
 							</button>
 						</div>
 					{:else}
@@ -349,7 +330,7 @@
 							onclick={onBackToContent}
 							class="px-3 py-1.5 text-sm font-medium border border-input rounded-md bg-background hover:bg-accent"
 						>
-							Back to By content
+							Back to Ratings Rollup by Item
 						</button>
 					{/if}
 				{:else if hasActiveFilters}
