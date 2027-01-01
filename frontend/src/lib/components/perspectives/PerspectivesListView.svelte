@@ -359,7 +359,9 @@
 		<div
 			bind:this={gridContainer}
 			data-testid="perspectives-grid-container"
-			class="activity-grid flex-1 min-h-0 transition-opacity {query.isPlaceholderData ? 'opacity-60' : ''}"
+			class="activity-grid perspectives-grid flex-1 min-h-0 transition-opacity {query.isPlaceholderData
+				? 'opacity-60'
+				: ''}"
 			aria-busy={query.isPlaceholderData}
 			style="--ag-row-height: 54px; --ag-header-height: 36px;"
 		>
