@@ -5,6 +5,7 @@ import { headerMinWidth } from '#lib/utils/grid-header-width.js';
 import {
 	DEFAULT_METRIC_COLUMNS,
 	getMetricDefinition,
+	type MetricAggregator,
 	type PerspectiveMetric,
 } from '#lib/utils/perspectivesMetrics/registry.js';
 import {
@@ -13,15 +14,20 @@ import {
 	createPerspectiveContentRenderer,
 	createRawMetricCellRenderer,
 	createReviewCellRenderer,
+	getRowMetricValue,
 } from './perspectiveRowRenderers.js';
+import { NUMBER_RANGE_FILTER } from './gridFilters.js';
 import { buildTypeColumn } from './typeColumn.js';
 
 export function buildBreakoutColumns({
 	optionals,
+	aggs,
 	onOpenDetails,
 	viewerUserId,
 }: {
 	optionals: readonly PerspectiveMetric[];
+	/** A count or spread measure has no meaning for one rating, so its column has no filter. */
+	aggs: Partial<Record<PerspectiveMetric, MetricAggregator>>;
 	onOpenDetails: (contentId: string) => void;
 	viewerUserId: () => number | null;
 }): ColDef<PerspectivesPageRow>[] {
@@ -33,7 +39,12 @@ export function buildBreakoutColumns({
 			sortable: true,
 			sortingOrder: ['desc', 'asc'],
 			type: 'rightAligned',
-			minWidth: headerMinWidth(label, { filter: false, sortable: true }),
+			...(['COUNT', 'STDDEV'].includes(aggs[metric] ?? 'AVG') ? { filter: false } : NUMBER_RANGE_FILTER),
+			valueGetter: ({ data }) => {
+				const value = data ? getRowMetricValue(data, metric, extraIndex) : null;
+				return value == null ? null : value / 1000;
+			},
+			minWidth: headerMinWidth(label),
 			flex: 0.7,
 			cellRenderer: createRawMetricCellRenderer(metric, extraIndex),
 		};
@@ -45,7 +56,7 @@ export function buildBreakoutColumns({
 			headerName: 'Content',
 			sortable: false,
 			cellStyle: { padding: 0 },
-			minWidth: 190,
+			minWidth: 155,
 			flex: 2,
 			cellRenderer: createPerspectiveContentRenderer(onOpenDetails),
 		},
@@ -62,7 +73,7 @@ export function buildBreakoutColumns({
 			colId: 'review',
 			headerName: 'Perspective',
 			sortable: false,
-			minWidth: 150,
+			minWidth: 110,
 			flex: 2.3,
 			cellRenderer: createReviewCellRenderer(),
 		},
