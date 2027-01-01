@@ -30,9 +30,9 @@ describe('metric header template', () => {
 		expect(chip.closest('[data-ref="eLabel"]')).toBeNull();
 		expect(chip.parentElement!.classList.contains('items-center')).toBe(true);
 		expect(chip.parentElement!.querySelector('[data-ref="eText"]')).not.toBeNull();
-		// The arrow and funnel sit beside the pair, so they don't push the chip off centre.
+		// The arrow and funnel hang outside the pair, so they don't push the chip off centre.
 		for (const ref of ['eFilter', 'eFilterButton', 'eSortIndicator']) {
-			expect(chip.parentElement!.querySelector(`[data-ref="${ref}"]`)).toBeNull();
+			expect(host.querySelector(`[data-ref="${ref}"]`)!.closest('.absolute.right-full')).not.toBeNull();
 		}
 	});
 
@@ -124,5 +124,26 @@ describe('breakout keeps the server’s order and the URL’s ranges', () => {
 		expect(shown).toEqual(['IMPORTANCE']);
 		const ranges = [{ metric: 'QUALITY' as const, min: 3 }];
 		expect(rangesFromFilterModel({}, shown, ranges)).toEqual(ranges);
+	});
+});
+
+describe('rollup metric columns are centred', () => {
+	const col = rollup().find((c) => c.colId === 'QUALITY')!;
+
+	it('centres the value under the heading', () => {
+		expect(col.type).toBeUndefined();
+		const render = col.cellRenderer as (p: unknown) => HTMLElement;
+		const cell = render({ data: { cells: [{ value: 7500, n: 1 }] } });
+		expect(cell.classList.contains('items-center')).toBe(true);
+		expect((cell.firstElementChild as HTMLElement).classList.contains('justify-center')).toBe(true);
+	});
+
+	it('centres the name, hanging the arrow and funnel outside it', () => {
+		const host = document.createElement('div');
+		host.innerHTML = metricHeaderTemplate('QUALITY', 'AVG');
+		expect(host.firstElementChild!.classList.contains('justify-center')).toBe(true);
+		const icons = host.querySelector('[data-ref="eSortIndicator"]')!.parentElement!;
+		expect(icons.classList.contains('absolute')).toBe(true);
+		expect(icons.classList.contains('right-full')).toBe(true);
 	});
 });
