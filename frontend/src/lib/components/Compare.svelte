@@ -20,10 +20,9 @@
 	import CompareRatingTable from '#lib/components/CompareRatingTable.svelte';
 	import CompareTakeColumn from '#lib/components/CompareTakeColumn.svelte';
 	import { Button } from '#lib/components/shadcn/index.js';
+	import ContentBanner from '#lib/components/ContentBanner.svelte';
 	import GlassesIcon from '@lucide/svelte/icons/glasses';
 	import { formatDuration, formatDate, extractVideoIdFromUrl } from '#lib/utils/formatting.js';
-	import { passageIconLabels } from '#lib/utils/bible.js';
-	import BiblePassageIcon from '#lib/components/BiblePassageIcon.svelte';
 
 	let {
 		contentId,
@@ -209,43 +208,15 @@
 		Where ratings align, conflict, or were filled in differently.
 	</p>
 
-	{#snippet contentBannerInner()}
-		<div class="flex items-center gap-2.5">
-			{#if isPassage}
-				<div class="h-8 w-10 flex-none overflow-hidden rounded bg-muted">
-					<BiblePassageIcon {...passageIconLabels(content ?? {})} />
-				</div>
-			{:else if contentVideoId}
-				<img
-					src={`https://i.ytimg.com/vi/${contentVideoId}/default.jpg`}
-					alt=""
-					class="h-8 w-10 flex-none rounded object-cover"
-				/>
-			{/if}
-			<span class="text-[13px] font-medium text-foreground">{content!.name}</span>
-		</div>
-		{#if content!.length != null && content!.lengthUnits != null}
-			<span class="text-[12px] text-muted-foreground">
-				{formatDuration(content!.length, content!.lengthUnits, content!.lengthDisplay?.precision)}
-			</span>
-		{/if}
-	{/snippet}
-
 	{#if content}
-		{#if content.url}
-			<a
-				href={content.url}
-				target="_blank"
-				rel="noopener noreferrer"
-				class="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5 hover:bg-primary/[0.06]"
-			>
-				{@render contentBannerInner()}
-			</a>
-		{:else}
-			<div class="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5">
-				{@render contentBannerInner()}
-			</div>
-		{/if}
+		<ContentBanner
+			content={{ ...content, displayTitle: null }}
+			href={content.url}
+			picture={isPassage || contentVideoId !== null}
+			trailing={content.length != null && content.lengthUnits != null
+				? formatDuration(content.length, content.lengthUnits, content.lengthDisplay?.precision)
+				: null}
+		/>
 	{:else if contentQuery.isError}
 		<div class="flex items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-2.5">
 			<span class="text-[12.5px] text-muted-foreground">Couldn't load this content's details.</span>
