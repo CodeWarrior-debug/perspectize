@@ -78,6 +78,8 @@ Order: domain model (`core/domain/`) → repository port (`core/ports/repositori
 
 ## Gotchas
 
+**Read [../.docs/GQLGEN.md](../.docs/GQLGEN.md) before** using JSON scalars, `extraFields`, directive args, the gqlgen test client or tuning JSON encoding.
+
 **Owner-only mutations need a guard at every layer, not just `@owner`.** Re-derive the actor in the resolver via `auth.RequireAuth(ctx)` (never trust a client-supplied user ID), pass it to the service (e.g. `Delete(ctx, id, actorUserID)`) which returns `domain.ErrForbidden`, and scope the SQL (`WHERE user_id = ? AND id = ?`). See `deletePerspective`. `updatePerspective`/`deletePerspective` deliberately skip `@owner` (its lookup was a duplicate round trip); the service check plus owner-scoped SQL guard them, with the same not-found / access-denied split. A non-owner hitting someone else's **non-PUBLIC** perspective gets "resource not found", not "access denied", so the ID isn't confirmed (matches `perspectiveByID` returning null).
 
 **The owning user's column is always `user_id`** (FK `users(id)`). Other related users (participants, assignees) go in their own join table, not a second column.
@@ -87,16 +89,6 @@ Order: domain model (`core/domain/`) → repository port (`core/ports/repositori
 **A model-bound schema field with no resolver is always null.** When `gqlgen.yml` binds a type to a Go model lacking the field (e.g. `Perspective.user`), gqlgen silently resolves null. Add `resolver: true` for that field and resolve it through a dataloader.
 
 **gqlgen passes defaults as non-nil pointers:** `first: Int = 10` arrives as a pointer to `10`, not `nil`; tests expect the default.
-
-**JSON scalar:** use `graphql.Map` (bound as `JSON` in `gqlgen.yml`) for JSONB.
-
-**gqlgen test client (`gqlgen/client`)** rejects response keys with no matching struct field (`'x' has invalid keys`). Spell out every selected field in the decode target, or decode into `map[string]json.RawMessage`.
-
-**Non-schema model fields:** `extraFields` under a type in `gqlgen.yml` (e.g. `Content.PrimaryCategoryID`) carries data (like an FK) onto a generated model for a resolver; then `go run github.com/99designs/gqlgen generate` and populate it in `domainToModel`.
-
-**Directive arg introspection:** `graphql.GetFieldContext(ctx).Args["input"]` is the *typed* input struct (e.g. `model.UpdatePerspectiveInput`), not a map. Read it by `json` tag via reflection; a map-only type assertion silently fails for every real request. See `directives/auth.go` `extractResourceID`/`fieldByJSONTag`.
-
-**`encoding/json` runs on the v2 engine (Go 1.27):** Unmarshal is ~35% faster, but each small `json.Marshal` costs +2 allocs (~20–40% slower). A reused `jsontext.Encoder` is slower still; only hand appenders (`jsontext.AppendQuote`) win, and aren't worth it at DB-bound µs scale. Benches: `go test -run '^$' -bench . ./internal/adapters/{repositories/postgres,realtime,tmdb}/`; A/B the old engine with `GOEXPERIMENT=nojsonv2`.
 
 **Metric cardinality:** any metric attribute whose value comes from request input (operation name, client version/platform) goes through `telemetry.BoundedSet` (`pkg/telemetry/bounded.go`).
 
@@ -115,11 +107,7 @@ Order: domain model (`core/domain/`) → repository port (`core/ports/repositori
 
 ## Go Version Management
 
-- `go.mod` pins the exact patch (no `toolchain` line); CI's setup-go reads it via `go-version-file`, so bumping the patch there moves CI. **Never hardcode Go versions in CI or deployment configs**; reference `go.mod`.
-- **The module path stays `github.com/CodeWarrior-debug/perspectize/backend`.** Don't shorten it: it lets anyone `go install …/backend/cmd/server@latest` without cloning.
-- Dockerfiles pin the base image (`golang:1.27-alpine`).
-- **Upgrading Go:** `go mod edit -go=<ver>` → `go mod tidy` → bump both Dockerfiles (`Dockerfile`, `Dockerfile.demo`) → README prerequisites.
-- Cloud containers ship an older Go; `GOTOOLCHAIN=auto` downloads the go.mod version on first use. Prefix `GOTOOLCHAIN=go1.X.Y` to run a specific one.
+`go.mod` pins the version; never hardcode one elsewhere. **Read [../.docs/GO_TOOLCHAIN.md](../.docs/GO_TOOLCHAIN.md) before** upgrading Go or changing the module path.
 
 ## Migrations
 
