@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { hashKey } from '@tanstack/svelte-query';
+import { contentMetricsQueryKey } from '#lib/queries/metrics/useContentMetrics.js';
+import { perspectivesPageQueryKey } from '#lib/queries/metrics/usePerspectivesPage.js';
+import { buildBreakoutColumns } from '#lib/components/perspectives/breakoutColumns.js';
 import { buildContentMetricsArgs } from '#lib/components/perspectives/metricCellRenderers.js';
 import { buildPerspectivesArgs, sortList, sortPatch, withMode } from '#lib/components/perspectives/tableState.js';
 import { createPaging } from '#lib/components/perspectives/paging.svelte.js';
@@ -10,6 +14,11 @@ import {
 	parsePerspectivesUrl,
 	serializePerspectivesUrl,
 } from '#lib/utils/perspectivesMetrics/urlState.js';
+
+// The query hooks are imported for their keys only.
+vi.mock('$app/env', () => ({ browser: true }));
+vi.mock('#lib/auth/useAuthState.js', () => ({ useAuthState: () => ({}) }));
+vi.mock('#lib/queries/client.js', () => ({ graphqlRequest: vi.fn() }));
 
 const first = { after: null, before: null };
 
@@ -163,5 +172,56 @@ describe('export', () => {
 		expect(table.headers).toEqual(['Item', 'Quality (avg)']);
 		expect(table.rows).toEqual([['A book', '7.5']]);
 		expect(table.rowUrls).toEqual(['u']);
+	});
+});
+
+describe('a sort only the loaded rows can do', () => {
+	const cases = [
+		['content', 'contributors'],
+		['perspectives', 'content'],
+		['perspectives', 'owner'],
+		['perspectives', 'review'],
+		['perspectives', 'feelings'],
+	] as const;
+
+	it.each(cases)('survives the URL in Loaded and resets in All (%s, %s)', (tab, col) => {
+		const loaded = { ...BASE, tab, mode: 'loaded' as const };
+		const state = { ...loaded, ...sortPatch(loaded, [{ col, dir: 'asc' }]) };
+		const read = (s: typeof state) => sortList(parsePerspectivesUrl(serializePerspectivesUrl(s).split('?')[1]));
+		expect(read(state)).toEqual([{ col, dir: 'asc' }]);
+		expect(read({ ...state, mode: 'all' as never })[0].col).not.toBe(col);
+	});
+
+	it('is never sent to the server, as in card layout', () => {
+		expect(buildContentMetricsArgs({ ...BASE, sort: 'contributors' }, first, 25).sort).toEqual({
+			contentField: 'UPDATED_AT',
+			order: 'DESC',
+		});
+	});
+});
+
+describe('cache keys', () => {
+	const rollup = (state: typeof BASE) =>
+		hashKey(contentMetricsQueryKey(buildContentMetricsArgs(state, first, state.size), 'u'));
+	const breakout = (state: typeof BASE) =>
+		hashKey(perspectivesPageQueryKey(buildPerspectivesArgs(state, 'PUBLIC', first), 'u'));
+
+	it.each([rollup, breakout])('change with the data mode and the page size', (key) => {
+		expect(key({ ...BASE, mode: 'loaded' })).not.toBe(key(BASE));
+		expect(key({ ...BASE, size: 10 })).not.toBe(key(BASE));
+	});
+
+	it('do not change with a sort the grid does itself', () => {
+		const loaded = { ...BASE, mode: 'loaded' as const };
+		expect(rollup({ ...loaded, sort: 'AGREEMENT' })).toBe(rollup(loaded));
+		expect(breakout({ ...loaded, pSort: 'owner' })).toBe(breakout(loaded));
+	});
+});
+
+describe('the Updated filter', () => {
+	it('matches the date as shown', () => {
+		const cols = buildBreakoutColumns({ optionals: [], aggs: {}, onOpenDetails: () => {}, viewerUserId: () => null });
+		const read = cols.find((c) => c.colId === 'UPDATED_AT')!.filterValueGetter as (p: unknown) => string;
+		expect(read({ data: { updatedAt: '2026-12-15T12:00:00Z' } })).toContain('Dec');
 	});
 });
