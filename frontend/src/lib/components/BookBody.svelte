@@ -35,8 +35,10 @@
 						href={work.url}
 						target="_blank"
 						rel="noopener noreferrer"
-						class="font-semibold text-primary hover:underline">{work.title}</a
+						class="font-semibold text-primary hover:underline"
 					>
+						{work.title}
+					</a>
 				</li>
 			{/each}
 		</ul>

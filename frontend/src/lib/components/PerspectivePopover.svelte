@@ -3,7 +3,6 @@
 	import { useSheetHistory } from '#lib/utils/sheetHistory.svelte.js';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import InfoIcon from '@lucide/svelte/icons/info';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import {
 		Dialog,
 		DialogContent,
@@ -20,6 +19,8 @@
 	import RatingInput from '#lib/components/RatingInput.svelte';
 	import Thumbs from '#lib/components/Thumbs.svelte';
 	import CommentsEditor from '#lib/components/CommentsEditor.svelte';
+	import SafeHtml from '#lib/components/SafeHtml.svelte';
+	import PerspectiveActions from '#lib/components/PerspectiveActions.svelte';
 	import AddFieldSearch from '#lib/components/AddFieldSearch.svelte';
 	import { hasReviewContent, reviewPreviewText } from '#lib/utils/reviewContent.js';
 	import type { FieldDef } from '#lib/components/AddFieldSearch.svelte';
@@ -44,6 +45,8 @@
 		open = $bindable(true),
 		onClose,
 		onSuccess,
+		readOnly = false,
+		byline,
 	}: {
 		contentId: number;
 		contentName: string;
@@ -53,11 +56,15 @@
 		onClose: () => void;
 		/** Fired after create/update succeeds (before onClose). Not fired on delete. */
 		onSuccess?: () => void;
+		/** Shows a saved perspective with every control locked and nothing to save. */
+		readOnly?: boolean;
+		/** Whose perspective it is, shown under the title when read-only. */
+		byline?: string;
 	} = $props();
 
 	const isEditMode = $derived(existingPerspective !== null);
 	// The dialog's title is a plain <h2> inside the body, so give the dialog itself a name.
-	const dialogName = $derived(isEditMode ? 'Edit perspective' : 'Add perspective');
+	const dialogName = $derived(readOnly ? 'Perspective' : isEditMode ? 'Edit perspective' : 'Add perspective');
 
 	// Delete is offered only when the perspective provably belongs to the signed-in
 	// user (userId is the session user from every caller) — whatever its privacy
@@ -65,7 +72,10 @@
 	// missing/mismatched userID never shows the option, so no one is led to think
 	// they can delete someone else's. The server enforces this independently.
 	const canDelete = $derived(
-		existingPerspective !== null && userId > 0 && String(existingPerspective.userID ?? '') === String(userId),
+		!readOnly &&
+			existingPerspective !== null &&
+			userId > 0 &&
+			String(existingPerspective.userID ?? '') === String(userId),
 	);
 	let confirmingDelete = $state(false);
 
@@ -186,7 +196,8 @@
 		const l = existingPerspective?.like;
 		likeValue = l === 'THUMBS_UP' ? 'THUMBS_UP' : l === 'THUMBS_DOWN' ? 'THUMBS_DOWN' : null;
 		// Only a draft started from this same server review is restored; see reviewDraft.
-		comment = reviewDraftRestore(existingPerspective?.review ?? '') ?? existingPerspective?.review ?? '';
+		const saved = existingPerspective?.review ?? '';
+		comment = readOnly ? saved : (reviewDraftRestore(saved) ?? saved);
 		commentExpanded = false;
 		confirmingDelete = false;
 		isPrivate = String(existingPerspective?.privacy ?? '').toUpperCase() === 'PRIVATE';
@@ -262,6 +273,7 @@
 
 	function handleSubmit(e: Event) {
 		e.preventDefault();
+		if (readOnly) return;
 		const form: PerspectiveFormValues = {
 			quality,
 			agreement,
@@ -289,10 +301,8 @@
 			</div>
 		{/if}
 		<div class="flex items-center justify-center gap-2">
-			<h2 class="text-lg font-semibold text-center tracking-tight">
-				{isEditMode ? 'Edit perspective' : 'Add perspective'}
-			</h2>
-			<div class="relative group">
+			<h2 class="text-lg font-semibold text-center tracking-tight">{dialogName}</h2>
+			<div class={['relative group', readOnly && 'hidden']}>
 				<button
 					type="button"
 					class="p-1 rounded-full text-muted-foreground hover:opacity-70 transition-opacity"
@@ -311,6 +321,9 @@
 		<p class="font-slot-cell text-[13px] font-serif text-muted-foreground text-center mt-0.5 line-clamp-1 max-w-full">
 			{contentName}
 		</p>
+		{#if readOnly && byline}
+			<p class="text-xs text-muted-foreground text-center">{byline}</p>
+		{/if}
 	</div>
 
 	<!-- Desktop pins the comment rows under the header. On mobile they live inside the
@@ -338,59 +351,29 @@
 						<div class="grid grid-cols-2 gap-3">
 							{#each activeFields as fieldKey (fieldKey)}
 								<div class="relative" bind:this={fieldRefs[fieldKey]}>
-									{#if fieldKey === 'quality'}
-										<RatingInput
-											label="Quality"
-											name="quality"
-											bind:value={quality}
-											compact
-											trackWidth={110}
-											onRemove={() => removeField('quality')}
-										/>
-									{:else if fieldKey === 'agreement'}
-										<RatingInput
-											label="Agreement"
-											name="agreement"
-											bind:value={agreement}
-											compact
-											trackWidth={110}
-											onRemove={() => removeField('agreement')}
-										/>
-									{:else if fieldKey === 'importance'}
-										<RatingInput
-											label="Importance"
-											name="importance"
-											bind:value={importance}
-											compact
-											trackWidth={110}
-											onRemove={() => removeField('importance')}
-										/>
-									{:else if fieldKey === 'confidence'}
-										<RatingInput
-											label="Confidence"
-											name="confidence"
-											bind:value={confidence}
-											compact
-											trackWidth={110}
-											onRemove={() => removeField('confidence')}
-										/>
-									{:else}
-										<RatingInput
-											label={getFieldLabel(fieldKey)}
-											name={fieldKey}
-											bind:value={() => dynamicValues[fieldKey] ?? null, (v) => setFieldValue(fieldKey, v)}
-											compact
-											trackWidth={110}
-											onRemove={() => removeField(fieldKey)}
-										/>
-									{/if}
+									<RatingInput
+										label={getFieldLabel(fieldKey)}
+										name={fieldKey}
+										bind:value={() => getFieldValue(fieldKey), (v) => setFieldValue(fieldKey, v)}
+										compact
+										trackWidth={110}
+										{readOnly}
+										onRemove={() => removeField(fieldKey)}
+									/>
 								</div>
 							{/each}
 						</div>
 
-						<AddFieldSearch addedKeys={activeFields} onAdd={addField} placeholder="Add a field — e.g. clarity" dense />
+						{#if !readOnly}
+							<AddFieldSearch
+								addedKeys={activeFields}
+								onAdd={addField}
+								placeholder="Add a field — e.g. clarity"
+								dense
+							/>
+						{/if}
 
-						{#if !feelWheelOpen}
+						{#if !feelWheelOpen && !readOnly}
 							<button
 								type="button"
 								onclick={() => (feelWheelOpen = true)}
@@ -411,16 +394,23 @@
 						]}
 						data-testid="feel-wheel-column"
 					>
-						<FeelWheel bind:value={feelings} />
+						<FeelWheel bind:value={feelings} {readOnly} />
 					</div>
 				</div>
 
-				<div class="flex items-center justify-between rounded-md border border-border px-3 py-2">
+				<div
+					class={[
+						'flex items-center justify-between rounded-md border border-border px-3 py-2',
+						readOnly && !isPrivate && 'hidden',
+					]}
+				>
 					<div class="flex flex-col">
 						<Label for="perspective-private">Private</Label>
 						<span class="text-xs text-muted-foreground">Only you can see private perspectives</span>
 					</div>
-					<Switch id="perspective-private" bind:checked={isPrivate} aria-label="Private" />
+					{#if !readOnly}
+						<Switch id="perspective-private" bind:checked={isPrivate} aria-label="Private" />
+					{/if}
 				</div>
 			</div>
 		</div>
@@ -430,67 +420,16 @@
 			class="shrink-0 flex gap-2.5 px-5 border-t border-border bg-background"
 			style="padding-top: 14px; padding-bottom: {mobile ? 'calc(22px + env(safe-area-inset-bottom))' : '14px'};"
 		>
-			{#if canDelete && confirmingDelete}
-				<div class="flex flex-1 flex-col gap-2.5" role="alertdialog" aria-labelledby="perspective-delete-confirm">
-					<p id="perspective-delete-confirm" class="text-sm text-center">
-						Delete this perspective? This can't be undone.
-					</p>
-					<div class="flex gap-2.5">
-						<Button
-							type="button"
-							variant="outline"
-							size="default"
-							onclick={() => (confirmingDelete = false)}
-							disabled={isPending}
-							class="flex-1"
-						>
-							Keep it
-						</Button>
-						<Button
-							type="button"
-							variant="destructive"
-							size="default"
-							onclick={handleDelete}
-							disabled={isPending}
-							class="flex-1"
-						>
-							{saver.status.deleting ? 'Deleting...' : 'Delete'}
-						</Button>
-					</div>
-				</div>
-			{:else}
-				{#if canDelete}
-					<Button
-						type="button"
-						variant="outline"
-						size="default"
-						onclick={() => (confirmingDelete = true)}
-						disabled={isPending}
-						aria-label="Delete perspective"
-						title="Delete perspective"
-						class="shrink-0 text-destructive hover:text-destructive"
-					>
-						<Trash2Icon class="size-4" />
-					</Button>
-				{/if}
-				<Button
-					type="button"
-					variant="outline"
-					size="default"
-					onclick={() => onClose()}
-					disabled={isPending}
-					class="flex-1"
-				>
-					Cancel
-				</Button>
-				<Button type="submit" size="default" disabled={isPending} class="flex-1">
-					{#if isPending}
-						{isEditMode ? 'Saving...' : 'Adding...'}
-					{:else}
-						Save perspective
-					{/if}
-				</Button>
-			{/if}
+			<PerspectiveActions
+				{readOnly}
+				{canDelete}
+				bind:confirmingDelete
+				{isPending}
+				deleting={saver.status.deleting}
+				{isEditMode}
+				onDelete={handleDelete}
+				{onClose}
+			/>
 		</div>
 	</form>
 {/snippet}
@@ -509,16 +448,33 @@
 		<!-- A phone's open editor gets the full sheet width: the thumbs sit in a row above it instead of beside it. -->
 		<div class="flex items-center gap-1.5 flex-shrink-0 {stackedEditor ? 'flex-row gap-3' : 'flex-col'}">
 			<span class="font-sans text-[11px] font-medium text-muted-foreground uppercase tracking-[0.06em]"> Overall </span>
-			<Thumbs
-				value={likeValue}
-				onChange={(val) => {
-					likeValue = val;
-				}}
-				size="md"
-			/>
+			<fieldset disabled={readOnly} class="contents">
+				<Thumbs
+					value={likeValue}
+					onChange={(val) => {
+						likeValue = val;
+					}}
+					size="md"
+				/>
+			</fieldset>
 		</div>
 
-		{#if mobile && !commentExpanded}
+		{#if readOnly}
+			<div
+				class="font-slot-longform font-serif text-sm leading-relaxed flex-1 min-w-0 overflow-y-auto rounded-lg border border-border bg-card px-3 py-2 {mobile
+					? 'max-h-40'
+					: 'h-[170px]'}"
+			>
+				{#if hasComment}
+					<SafeHtml html={comment} />
+				{/if}
+				{#if existingPerspective?.description}
+					<p class="whitespace-pre-wrap">{existingPerspective.description}</p>
+				{:else if !hasComment}
+					<p class="text-muted-foreground">No written review.</p>
+				{/if}
+			</div>
+		{:else if mobile && !commentExpanded}
 			<button
 				type="button"
 				onclick={() => {

@@ -23,12 +23,14 @@
 	<div class="-ml-4 flex flex-wrap items-center gap-y-1">
 		{#each facts as fact, i (i)}
 			<span data-testid="card-fact" class="relative max-w-full pl-4 whitespace-nowrap {fact.pill ? '' : 'truncate'}">
-				{#if i > 0}<span aria-hidden="true" class="absolute top-1/2 left-0 w-4 -translate-y-1/2 text-center"
-						>&middot;</span
-					>{/if}{#if fact.pill}<span
+				{#if i > 0}<span aria-hidden="true" class="absolute top-1/2 left-0 w-4 -translate-y-1/2 text-center">
+						&middot;
+					</span>{/if}{#if fact.pill}<span
 						data-pill={fact.pill}
-						class="inline-block max-w-full truncate align-bottom {PILL_CLASS[fact.pill]}">{fact.text}</span
-					>{:else}{fact.text}{/if}
+						class="inline-block max-w-full truncate align-bottom {PILL_CLASS[fact.pill]}"
+					>
+						{fact.text}
+					</span>{:else}{fact.text}{/if}
 			</span>
 		{/each}
 	</div>

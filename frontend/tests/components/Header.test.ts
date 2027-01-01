@@ -176,9 +176,7 @@ describe('Header component', () => {
 		const labels = screen
 			.getAllByRole('link')
 			.map((a) => a.textContent?.trim())
-			.filter((t) =>
-				['Library', 'Perspectives', 'Discover', 'Compare', 'Plan', 'Declare', 'Import'].includes(t ?? ''),
-			);
+			.filter((t) => ['Library', 'Perspectives', 'Discover', 'Compare', 'Plan', 'Declare', 'Import'].includes(t ?? ''));
 		expect(labels).toEqual(['Library', 'Perspectives', 'Discover', 'Compare', 'Plan', 'Declare', 'Import']);
 	});
 

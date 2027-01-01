@@ -32,8 +32,10 @@
 			aria-haspopup="dialog"
 			aria-expanded={jump?.activeVerseId === verseId}
 			class="cursor-pointer rounded-sm border-0 bg-transparent p-0 font-[inherit] text-inherit hover:text-primary hover:underline aria-expanded:text-primary aria-expanded:underline"
-			{onclick}>{verse}</button
+			{onclick}
 		>
+			{verse}
+		</button>
 	{:else}{verse}{/if}
 {/snippet}
 

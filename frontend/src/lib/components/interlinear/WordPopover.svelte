@@ -20,12 +20,12 @@
 	style="left: {left}px; top: {top}px"
 >
 	<div class="flex items-center justify-between">
-		<span class="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-bold text-foreground"
-			>{formatStrongs(word.strongs)}</span
-		>
-		<span class="text-[10px] font-bold tracking-wider text-muted-foreground uppercase"
-			>{isHebrew ? 'Hebrew' : 'Greek'}</span
-		>
+		<span class="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-bold text-foreground">
+			{formatStrongs(word.strongs)}
+		</span>
+		<span class="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+			{isHebrew ? 'Hebrew' : 'Greek'}
+		</span>
 	</div>
 	<div class="flex flex-col gap-0.5">
 		<div dir={isHebrew ? 'rtl' : 'ltr'} class="font-[family-name:var(--font-family-serif)] text-2xl text-foreground">

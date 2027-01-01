@@ -16,8 +16,11 @@
 
 	let {
 		value = $bindable<Feeling[]>([]),
+		readOnly = false,
 	}: {
 		value?: Feeling[];
+		/** Shows the picked feelings with no way to change them. */
+		readOnly?: boolean;
 	} = $props();
 
 	let searchQuery = $state('');
@@ -92,10 +95,10 @@
 			<button
 				type="button"
 				class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 transition-transform"
-				class:opacity-40={selected}
-				class:scale-90={selected}
+				class:opacity-40={selected !== readOnly}
+				class:scale-90={selected && !readOnly}
 				style={wheelPosition(f.angle, i % 2)}
-				disabled={atCap && !selected}
+				disabled={readOnly || (atCap && !selected)}
 				onclick={() => (selected ? removeFeeling(f.emoji) : addFeeling(f.emoji, f.label))}
 				aria-pressed={selected}
 				aria-label={f.label}
@@ -110,17 +113,19 @@
 	</div>
 
 	<!-- Search for anything beyond the 20 on the wheel -->
-	<div class="relative">
-		<SearchIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-		<input
-			{...NO_AUTOFILL}
-			type="text"
-			bind:value={searchQuery}
-			placeholder="Search more feelings — e.g. nervous"
-			disabled={atCap}
-			class="w-full rounded-md border border-border bg-card pl-8 pr-3 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-		/>
-	</div>
+	{#if !readOnly}
+		<div class="relative">
+			<SearchIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+			<input
+				{...NO_AUTOFILL}
+				type="text"
+				bind:value={searchQuery}
+				placeholder="Search more feelings — e.g. nervous"
+				disabled={atCap}
+				class="w-full rounded-md border border-border bg-card pl-8 pr-3 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+			/>
+		</div>
+	{/if}
 
 	{#if groupedResults.length > 0}
 		<div class="max-h-40 overflow-y-auto rounded-md border border-border">
@@ -150,7 +155,7 @@
 		</div>
 	{/if}
 
-	{#if atCap}
+	{#if atCap && !readOnly}
 		<p class="text-xs text-muted-foreground text-center">Up to {MAX_FEELINGS} feelings per perspective</p>
 	{/if}
 
@@ -164,14 +169,16 @@
 							<span class="text-lg leading-none">{f.emoji}</span>
 							{f.label}
 						</span>
-						<button
-							type="button"
-							onclick={() => removeFeeling(f.emoji)}
-							class="text-muted-foreground hover:opacity-70"
-							aria-label="Remove {f.label}"
-						>
-							<XIcon class="size-3.5" />
-						</button>
+						{#if !readOnly}
+							<button
+								type="button"
+								onclick={() => removeFeeling(f.emoji)}
+								class="text-muted-foreground hover:opacity-70"
+								aria-label="Remove {f.label}"
+							>
+								<XIcon class="size-3.5" />
+							</button>
+						{/if}
 					</div>
 					<RatingInput
 						label="Intensity"
@@ -179,15 +186,22 @@
 						bind:value={() => (touched.includes(f.emoji) ? f.intensity : null), (v) => updateIntensity(f.emoji, v)}
 						compact
 						trackWidth={110}
+						{readOnly}
 					/>
-					<textarea
-						{...NO_AUTOFILL}
-						value={f.note ?? ''}
-						oninput={(e) => updateNote(f.emoji, e.currentTarget.value)}
-						placeholder="Why / nuance / observations…"
-						rows={2}
-						class="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none"
-					></textarea>
+					{#if readOnly}
+						{#if f.note}
+							<p class="text-sm text-foreground whitespace-pre-wrap">{f.note}</p>
+						{/if}
+					{:else}
+						<textarea
+							{...NO_AUTOFILL}
+							value={f.note ?? ''}
+							oninput={(e) => updateNote(f.emoji, e.currentTarget.value)}
+							placeholder="Why / nuance / observations…"
+							rows={2}
+							class="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+						></textarea>
+					{/if}
 				</div>
 			{/each}
 		</div>

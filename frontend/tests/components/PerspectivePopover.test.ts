@@ -84,6 +84,8 @@ function renderPopover(props?: {
 	userId?: number;
 	open?: boolean;
 	onClose?: () => void;
+	readOnly?: boolean;
+	byline?: string;
 }) {
 	const defaultProps = {
 		contentId: 1,
@@ -1608,5 +1610,55 @@ describe('PerspectivePopover mobile layout', () => {
 
 			expect(push).not.toHaveBeenCalled();
 		});
+	});
+});
+
+describe("PerspectivePopover read-only (someone else's perspective)", () => {
+	const theirs = {
+		id: '9',
+		userID: '42',
+		quality: 9000,
+		like: 'THUMBS_UP',
+		review: '<p>Worth reading in full.</p>',
+		description: 'And a longer note.',
+		customFields: { clarity: 6500 },
+		feelings: [{ emoji: '😄', label: 'Happy', intensity: 8000, note: 'made my day' }],
+	};
+	const open = () => renderPopover({ existingPerspective: theirs, readOnly: true, byline: 'ada' });
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mocks.mockLoadDraft.mockReturnValue('<p>MY OWN DRAFT</p>');
+	});
+
+	it('shows their ratings, feelings and full text, never the viewer draft', async () => {
+		open();
+		await tick();
+		const dialog = screen.getByRole('dialog', { name: 'Perspective' });
+		expect(dialog).toHaveTextContent('ada');
+		expect(dialog).toHaveTextContent('Worth reading in full.');
+		expect(dialog).toHaveTextContent('And a longer note.');
+		expect(dialog).toHaveTextContent('made my day');
+		expect(screen.getByRole('spinbutton', { name: 'Quality rating' })).toHaveValue(9);
+		expect(screen.getByRole('spinbutton', { name: 'Clarity rating' })).toHaveValue(6.5);
+		expect(screen.queryByText('MY OWN DRAFT')).toBeNull();
+		expect(mocks.mockLoadDraft).not.toHaveBeenCalled();
+	});
+
+	it('locks every control and offers only Close, even to a matching user id', async () => {
+		open();
+		await tick();
+		expect(screen.queryByRole('button', { name: /save|delete|cancel|remove|increase|decrease|clear/i })).toBeNull();
+		expect(screen.queryByRole('switch')).toBeNull();
+		expect(screen.queryByPlaceholderText(/add a field|search more feelings/i)).toBeNull();
+		expect(screen.getByRole('spinbutton', { name: 'Quality rating' })).toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Thumbs down' })).toBeDisabled();
+		for (const feeling of screen.getAllByRole('button', { pressed: true })) {
+			if (feeling.getAttribute('aria-label') === 'Happy') expect(feeling).toBeDisabled();
+		}
+		await fireEvent.click(screen.getByRole('button', { name: 'Close perspective' }));
+		expect(mocks.mockOnClose).toHaveBeenCalled();
+		expect(mocks.mockSaveDraft).not.toHaveBeenCalled();
+		expect(mocks.mockUpdateMutateAsync).not.toHaveBeenCalled();
 	});
 });

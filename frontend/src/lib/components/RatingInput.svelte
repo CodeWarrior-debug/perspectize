@@ -19,6 +19,7 @@
 		compact = false,
 		onRemove,
 		trackWidth,
+		readOnly = false,
 	}: {
 		label: string;
 		value: number | null;
@@ -26,6 +27,8 @@
 		compact?: boolean;
 		onRemove?: () => void;
 		trackWidth?: number;
+		/** Shows the stored value with no way to change it. */
+		readOnly?: boolean;
 	} = $props();
 
 	// A rating is set only when a value is stored; the box never shows a value that isn't saved
@@ -126,6 +129,7 @@
 	}
 
 	function handleProgressBarClick(e: MouseEvent) {
+		if (readOnly) return;
 		const bar = e.currentTarget as HTMLDivElement;
 		const rect = bar.getBoundingClientRect();
 		const clickX = e.clientX - rect.left;
@@ -163,19 +167,21 @@
 	<!-- Stepper row -->
 	<div class="flex items-center justify-center">
 		<div class="inline-flex items-center gap-1.5 relative">
-			<!-- Decrement button -->
-			<button
-				type="button"
-				onmousedown={startDecrement}
-				onmouseup={stopRepeat}
-				onmouseleave={stopRepeat}
-				ontouchstart={startDecrement}
-				ontouchend={stopRepeat}
-				class="flex items-center justify-center transition-opacity hover:opacity-70 select-none text-muted-foreground"
-				aria-label="Decrease {label}"
-			>
-				<ChevronDownIcon class="size-3.5" strokeWidth={2} />
-			</button>
+			{#if !readOnly}
+				<!-- Decrement button -->
+				<button
+					type="button"
+					onmousedown={startDecrement}
+					onmouseup={stopRepeat}
+					onmouseleave={stopRepeat}
+					ontouchstart={startDecrement}
+					ontouchend={stopRepeat}
+					class="flex items-center justify-center transition-opacity hover:opacity-70 select-none text-muted-foreground"
+					aria-label="Decrease {label}"
+				>
+					<ChevronDownIcon class="size-3.5" strokeWidth={2} />
+				</button>
+			{/if}
 
 			<!-- Number input -->
 			<input
@@ -183,6 +189,7 @@
 				id={name}
 				{name}
 				type="number"
+				disabled={readOnly}
 				min={RATING_MIN}
 				max={RATING_MAX}
 				step="any"
@@ -196,22 +203,24 @@
 				aria-label="{label} rating"
 			/>
 
-			<!-- Increment button -->
-			<button
-				type="button"
-				onmousedown={startIncrement}
-				onmouseup={stopRepeat}
-				onmouseleave={stopRepeat}
-				ontouchstart={startIncrement}
-				ontouchend={stopRepeat}
-				class="flex items-center justify-center transition-opacity hover:opacity-70 select-none text-muted-foreground"
-				aria-label="Increase {label}"
-			>
-				<ChevronUpIcon class="size-3.5" strokeWidth={2} />
-			</button>
+			{#if !readOnly}
+				<!-- Increment button -->
+				<button
+					type="button"
+					onmousedown={startIncrement}
+					onmouseup={stopRepeat}
+					onmouseleave={stopRepeat}
+					ontouchstart={startIncrement}
+					ontouchend={stopRepeat}
+					class="flex items-center justify-center transition-opacity hover:opacity-70 select-none text-muted-foreground"
+					aria-label="Increase {label}"
+				>
+					<ChevronUpIcon class="size-3.5" strokeWidth={2} />
+				</button>
+			{/if}
 
 			<!-- Clear button (X) — shown only when a value is stored and no onRemove handler -->
-			{#if !onRemove && isSet}
+			{#if !readOnly && !onRemove && isSet}
 				<button
 					type="button"
 					onclick={clearRating}
@@ -225,7 +234,7 @@
 	</div>
 
 	<!-- Remove field button (X) — pinned to the field's top-left corner, so it stays attached to this field at every width -->
-	{#if onRemove}
+	{#if onRemove && !readOnly}
 		<button
 			type="button"
 			onclick={onRemove}
@@ -243,7 +252,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		onclick={handleProgressBarClick}
-		class="h-1 rounded-full overflow-hidden mx-auto cursor-pointer"
+		class={['h-1 rounded-full overflow-hidden mx-auto', !readOnly && 'cursor-pointer']}
 		style="background-color: var(--color-muted); width: {trackWidth ?? 90}px;"
 		role="presentation"
 	>

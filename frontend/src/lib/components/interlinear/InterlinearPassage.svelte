@@ -142,8 +142,8 @@
 		{#each verses as v (v.verseId)}
 			{@const iv = byVerse.get(v.verseId)}
 			{#if iv}
-				<span
-					><VerseNumber
+				<span>
+					<VerseNumber
 						verseId={iv.verseId}
 						verse={iv.verse}
 					/>{#each iv.segments as seg, i (i)}{#if seg.spaceBefore}{' '}{/if}{#if iv.words.some((w) => w.segment === i)}<button
@@ -153,9 +153,10 @@
 									? 'interlinear-popover'
 									: undefined}
 								class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-primary underline decoration-dotted underline-offset-4"
-								>{seg.text}</button
-							>{:else}<span>{seg.text}</span>{/if}{/each}{' '}</span
-				>
+							>
+								{seg.text}
+							</button>{:else}<span>{seg.text}</span>{/if}{/each}{' '}
+				</span>
 			{:else if v.text}
 				<span><VerseNumber verseId={v.verseId} verse={v.verse} />{v.text}{' '}</span>
 			{/if}
@@ -186,9 +187,9 @@
 						>
 							<span dir={w.language === 'heb' ? 'rtl' : 'ltr'} class="text-base text-foreground">{w.source}</span>
 							<span class="text-[10px] text-muted-foreground italic">{w.translit}</span>
-							<span class="rounded bg-muted px-1 font-mono text-[10px] font-bold text-foreground"
-								>{formatStrongs(w.strongs)}</span
-							>
+							<span class="rounded bg-muted px-1 font-mono text-[10px] font-bold text-foreground">
+								{formatStrongs(w.strongs)}
+							</span>
 						</button>
 					{/each}
 				{/each}

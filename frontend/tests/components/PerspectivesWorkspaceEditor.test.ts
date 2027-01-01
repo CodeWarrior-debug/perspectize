@@ -4,7 +4,7 @@
  * for an item that already has one.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import PerspectivesWorkspace from '#lib/components/perspectives/PerspectivesWorkspace.svelte';
 import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
 import TestWrapper from '../helpers/TestWrapper.svelte';
@@ -154,29 +154,17 @@ describe('PerspectivesWorkspace perspective rows', () => {
 		mocks.byContent = new Map();
 	});
 
-	it("shows another member's perspective read-only, with the full written text", async () => {
+	it.each([
+		["Open another member's row", '502'],
+		['Open a standalone row', '503'],
+	])('%s in the locked window', async (button, id) => {
 		renderWorkspace();
 
-		await fireEvent.click(screen.getByRole('button', { name: "Open another member's row" }));
-		const dialog = await screen.findByRole('dialog', { name: 'Perspective' });
-		expect(dialog).toHaveTextContent('A long review worth reading in full.');
-		expect(dialog).toHaveTextContent('ada');
-		expect(dialog).toHaveTextContent('Quality');
-		expect(dialog).toHaveTextContent('9.0');
-		expect(dialog).toHaveTextContent('Clarity');
-		expect(dialog).toHaveTextContent('6.5');
-		expect(dialog).toHaveTextContent('4.2');
-		expect(within(dialog).queryByRole('textbox')).toBeNull();
-		expect(within(dialog).queryByRole('button', { name: /save|delete/i })).toBeNull();
-		expect(screen.queryByTestId('fake-perspective-editor')).toBeNull();
-	});
-
-	it('shows the description when the review is empty, for a row with no content', async () => {
-		renderWorkspace();
-
-		await fireEvent.click(screen.getByRole('button', { name: 'Open a standalone row' }));
-		const dialog = await screen.findByRole('dialog', { name: 'Perspective' });
-		expect(dialog).toHaveTextContent('Only a description here.');
+		await fireEvent.click(screen.getByRole('button', { name: button }));
+		const view = await screen.findByTestId('fake-perspective-editor');
+		expect(view).toHaveAttribute('data-readonly', 'true');
+		expect(view).toHaveAttribute('data-existing-id', id);
+		expect(view).toHaveTextContent('ada');
 	});
 
 	it("opens the editor for the viewer's own row", async () => {
@@ -184,6 +172,6 @@ describe('PerspectivesWorkspace perspective rows', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Open my row' }));
 		expect(await screen.findByTestId('fake-perspective-editor')).toHaveAttribute('data-existing-id', '501');
-		expect(screen.queryByRole('dialog', { name: 'Perspective' })).toBeNull();
+		expect(screen.getByTestId('fake-perspective-editor')).toHaveAttribute('data-readonly', 'false');
 	});
 });
