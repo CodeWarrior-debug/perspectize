@@ -141,6 +141,8 @@
 			if (event.data && !(event.colDef.colId === 'content' && event.data.content)) onOpenPerspective(event.data);
 		},
 		onSortChanged: (event: SortChangedEvent) => {
+			// Sorts the page applies itself also raise this, and would write over the URL.
+			if (event.source !== 'uiColumnSorted') return;
 			const next = sortsFromColumnState(event.api.getColumnState());
 			if (JSON.stringify(next) !== JSON.stringify(sortList(urlState))) onUpdateState(sortPatch(urlState, next));
 		},
