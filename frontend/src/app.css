@@ -1122,6 +1122,13 @@
 	height: 16px;
 }
 
+/* The grid theme makes header elements `relative`; the arrow and funnel must hang outside the name. */
+.activity-grid.chip-headers .ag-header-cell .chip-header-icons {
+	position: absolute;
+	right: 100%;
+	top: 0;
+}
+
 /* Hover bar — drawn on AG Grid's own hover overlay so it sits on top of the opaque hover colour. */
 .ag-row-hover:not(.ag-full-width-row)::before {
 	box-shadow: inset 3px 0 0 var(--color-row-accent);
