@@ -101,8 +101,12 @@ export function withMode<Row>(defs: ColDef<Row>[], loaded: boolean): ColDef<Row>
 		const sortable = filter !== undefined || def.sortable === true;
 		return {
 			...def,
-			// A column that gains a filter and sort arrow needs room for them beside its name.
-			...(filter ? { filter, minWidth: Math.max(def.minWidth ?? 0, headerMinWidth(def.headerName ?? '')) } : {}),
+			...(filter ? { filter } : {}),
+			// The rollup has width to spare for the count's arrow and funnel. The breakout has none:
+			// there a heading may shorten rather than push a column off screen.
+			...(def.colId === 'contributors'
+				? { minWidth: Math.max(def.minWidth ?? 0, headerMinWidth(def.headerName ?? '')) }
+				: {}),
 			...(sortable ? { sortable, comparator: loadedComparator } : {}),
 		};
 	});
