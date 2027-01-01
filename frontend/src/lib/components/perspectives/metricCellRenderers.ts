@@ -1,4 +1,4 @@
-import type { ColDef, ICellRendererParams, IHeaderComp, IHeaderParams } from '@ag-grid-community/core';
+import type { ColDef, ICellRendererParams } from '@ag-grid-community/core';
 import type { ContentMetricsArgs, ContentMetricsRow, MetricCell } from '#lib/queries/metrics/index.js';
 import {
 	displayToStorageBound,
@@ -19,6 +19,8 @@ import {
 	typeFilters,
 } from '#lib/utils/perspectivesMetrics/urlState.js';
 import { urlParamsToGraphQLFilter } from '#lib/utils/gridUrlState.js';
+import { NUMBER_RANGE_FILTER } from './gridFilters.js';
+import { metricHeaderTemplate } from './metricHeader.js';
 import { buildRollupFixedColumns } from './rollupColumns.js';
 
 export const CONTENT_TYPE_SHORT: Record<string, string> = {
@@ -84,104 +86,6 @@ function createSpreadBar(cell: MetricCell, contested: boolean): HTMLDivElement {
 	}
 
 	return track;
-}
-
-export interface MetricHeaderParams extends IHeaderParams<ContentMetricsRow> {
-	metric: PerspectiveMetric;
-	label: string;
-	aggregator: MetricAggregator;
-	sortDir?: 'ASC' | 'DESC' | null;
-	onToggleSort?: (metric: PerspectiveMetric) => void;
-	onOpenAggregatorMenu?: (metric: PerspectiveMetric, anchorRect: DOMRect) => void;
-}
-
-/**
- * AG Grid header component for metric columns: label button toggles sort,
- * active sort arrow indicates direction, and the aggregator chip opens the measure menu.
- */
-export class MetricHeaderComponent implements IHeaderComp {
-	private eGui!: HTMLElement;
-	private labelBtn!: HTMLButtonElement;
-	private labelSpan!: HTMLSpanElement;
-	private arrowSpan!: HTMLSpanElement;
-	private chipBtn!: HTMLButtonElement;
-	private params!: MetricHeaderParams;
-
-	init(params: MetricHeaderParams): void {
-		this.params = params;
-		this.eGui = document.createElement('div');
-		this.eGui.className = 'flex items-center justify-end gap-1.5 w-full h-full min-w-0 font-sans';
-
-		this.labelBtn = document.createElement('button');
-		this.labelBtn.type = 'button';
-		this.labelBtn.className =
-			'inline-flex items-center gap-1 min-w-0 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground hover:text-foreground transition-colors cursor-pointer truncate';
-		this.labelBtn.addEventListener('click', (e) => {
-			e.stopPropagation();
-			if (this.params.onToggleSort) {
-				this.params.onToggleSort(this.params.metric);
-			} else {
-				this.params.progressSort?.(e.shiftKey);
-			}
-		});
-
-		this.labelSpan = document.createElement('span');
-		this.labelSpan.className = 'truncate';
-
-		this.arrowSpan = document.createElement('span');
-		this.arrowSpan.className = 'shrink-0 text-foreground text-[11px] leading-none';
-		this.arrowSpan.setAttribute('aria-hidden', 'true');
-
-		this.labelBtn.appendChild(this.labelSpan);
-		this.labelBtn.appendChild(this.arrowSpan);
-
-		this.chipBtn = document.createElement('button');
-		this.chipBtn.type = 'button';
-		this.chipBtn.className =
-			'shrink-0 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium lowercase tracking-normal bg-background/80 text-muted-foreground border border-border hover:text-foreground hover:border-foreground/30 transition-colors cursor-pointer leading-none';
-		this.chipBtn.addEventListener('mousedown', (e) => e.stopPropagation());
-		this.chipBtn.addEventListener('click', (e) => {
-			e.stopPropagation();
-			const rect = this.chipBtn.getBoundingClientRect();
-			this.params.onOpenAggregatorMenu?.(this.params.metric, rect);
-		});
-
-		this.eGui.appendChild(this.labelBtn);
-		this.eGui.appendChild(this.chipBtn);
-		this.renderState();
-	}
-
-	private renderState(): void {
-		const { label, aggregator, sortDir, metric } = this.params;
-		this.labelSpan.textContent = label.toUpperCase();
-		this.labelBtn.setAttribute('aria-label', `Sort by ${label}`);
-
-		const colSort = this.params.column?.getSort?.();
-		const activeDir = sortDir ?? (colSort === 'asc' ? 'ASC' : colSort === 'desc' ? 'DESC' : null);
-		if (activeDir === 'ASC' || activeDir === 'DESC') {
-			this.arrowSpan.textContent = activeDir === 'ASC' ? '↑' : '↓';
-			this.arrowSpan.hidden = false;
-			this.labelBtn.classList.add('text-foreground');
-		} else {
-			this.arrowSpan.textContent = '';
-			this.arrowSpan.hidden = true;
-			this.labelBtn.classList.remove('text-foreground');
-		}
-
-		const aggDef = getAggregatorDefinition(aggregator);
-		this.chipBtn.textContent = `${aggDef.chip} ▾`;
-		this.chipBtn.setAttribute('aria-label', `Change ${metric.toLowerCase()} measure (${aggDef.label})`);
-	}
-
-	getGui(): HTMLElement {
-		return this.eGui;
-	}
-
-	refresh(params: MetricHeaderParams): boolean {
-		this.params = params;
-		this.renderState();
-		return true;
-	}
 }
 
 export interface MetricCellRendererOptions {
@@ -288,23 +192,27 @@ export function buildContentMetricsColumnDefs(opts: {
 	urlState: PerspectivesUrlState;
 	onOpenDetails: (contentId: string) => void;
 	onDrillDown: (row: ContentMetricsRow) => void;
-	onToggleSort: (metric: PerspectiveMetric) => void;
-	onOpenAggregatorMenu: (metric: PerspectiveMetric, anchorRect: DOMRect) => void;
 }): ColDef<ContentMetricsRow>[] {
-	const { urlState, onOpenDetails, onDrillDown, onToggleSort, onOpenAggregatorMenu } = opts;
+	const { urlState, onOpenDetails, onDrillDown } = opts;
 	const metricCols: ColDef<ContentMetricsRow>[] = urlState.cols.map((metric, idx) => {
 		const label = getMetricDefinition(metric)?.label ?? metric;
 		const agg = aggregatorFor(urlState, metric);
-		const sortDir = urlState.sort === metric ? urlState.dir : null;
 		return {
 			colId: metric,
 			headerName: label,
 			minWidth: metricColumnMinWidth(label),
 			flex: 1,
 			type: 'rightAligned',
-			sortable: false,
-			headerComponent: MetricHeaderComponent,
-			headerComponentParams: { metric, label, aggregator: agg, sortDir, onToggleSort, onOpenAggregatorMenu },
+			sortable: true,
+			sortingOrder: ['desc', 'asc'],
+			// The server orders and filters the rows; the grid only has to agree.
+			comparator: () => 0,
+			...NUMBER_RANGE_FILTER,
+			headerComponentParams: { template: metricHeaderTemplate(metric, agg) },
+			valueGetter: ({ data }) => {
+				const value = data?.cells[idx]?.value;
+				return value == null ? null : value / displayToStorageBound(aggregatorFor(urlState, metric), 1);
+			},
 			cellRenderer: createMetricCellRenderer({
 				columnIndex: idx,
 				aggregator: () => aggregatorFor(urlState, metric),

@@ -114,12 +114,13 @@ describe('perspectivesMetrics registry', () => {
 
 	it('keeps default 4 metric columns + Perspectize(48) + Item(240) + Type(110) within 1212px', () => {
 		expect(PERSPECTIVES_FIXED_COLUMNS_WIDTH_PX).toBe(
-			50 + 220 + headerMinWidth('Perspectives', { filter: false, sortable: false }),
+			50 +
+				220 +
+				headerMinWidth('Type', { sortable: false }) +
+				headerMinWidth('Perspectives', { filter: false, sortable: false }),
 		);
 		for (const def of METRIC_DEFINITIONS) {
-			expect(metricColumnMinWidth(def.label)).toBe(
-				headerMinWidth(def.label, { filter: false, sortable: true }) + AGGREGATOR_CHIP_RESERVE_PX,
-			);
+			expect(metricColumnMinWidth(def.label)).toBe(Math.max(headerMinWidth(def.label), AGGREGATOR_CHIP_RESERVE_PX));
 		}
 		expect(perspectivesGridMinWidth(DEFAULT_METRIC_COLUMNS)).toBeLessThanOrEqual(PERSPECTIVES_GRID_CONTAINER_WIDTH_PX);
 		expect(fitsPerspectivesGridBudget(DEFAULT_METRIC_COLUMNS)).toBe(true);
