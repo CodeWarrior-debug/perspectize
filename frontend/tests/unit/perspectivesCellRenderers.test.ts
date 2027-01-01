@@ -332,7 +332,11 @@ describe('buildContentMetricsArgs & buildContentFilterChips', () => {
 		const ratedOnly = buildContentMetricsArgs(baseState, { after: 'c1', before: null }, 25);
 		expect(ratedOnly.minContributors).toBe(1);
 		expect(ratedOnly.gatherAll).toBe(true);
-		expect(ratedOnly.filter).toEqual({ search: 'ethics', contentTypes: ['BOOK', 'MOVIE'] });
+		expect(ratedOnly.filter).toEqual({
+			search: 'ethics',
+			searchFields: ['TITLE', 'DESCRIPTION', 'CHANNEL_TITLE', 'TAGS'],
+			contentTypes: ['BOOK', 'MOVIE'],
+		});
 		expect(ratedOnly.columnRanges).toEqual([
 			{
 				column: { metric: { metric: 'QUALITY' }, aggregator: 'AVG' },

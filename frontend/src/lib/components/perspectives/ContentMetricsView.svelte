@@ -17,8 +17,12 @@
 		type MetricAggregator,
 		type PerspectiveMetric,
 	} from '#lib/utils/perspectivesMetrics/registry.js';
-	import { aggregatorFor, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+	import { aggregatorFor, typeFilters, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+	import ColumnRelevanceCallout from '#lib/components/ColumnRelevanceCallout.svelte';
+	import { showColumnRelevanceCallout } from '#lib/utils/grid-config.js';
+	import { showTypeFilter, syncTypeFilter } from './typeColumn.js';
 	import ContentMetricsCards from './ContentMetricsCards.svelte';
+	import ContentMetricsEmpty from './ContentMetricsEmpty.svelte';
 	import MeasuresPickerDialog from './MeasuresPickerDialog.svelte';
 	import MetricAggregatorMenu from './MetricAggregatorMenu.svelte';
 	import MetricCellTooltip from './MetricCellTooltip.svelte';
@@ -48,6 +52,7 @@
 		onOpenDetails,
 		onOpenPerspective,
 		measuresOpen,
+		onOpenMeasures,
 		onCloseMeasures,
 	}: {
 		urlState: PerspectivesUrlState;
@@ -57,6 +62,7 @@
 		onOpenDetails: (contentId: string) => void;
 		onOpenPerspective: (contentId: string, contentName: string, minePerspectiveId: string | null) => void;
 		measuresOpen: boolean;
+		onOpenMeasures: () => void;
 		onCloseMeasures: () => void;
 	} = $props();
 
@@ -240,6 +246,7 @@
 		onCellMouseOut: handleCellMouseOut,
 		onCellClicked: handleCellClicked,
 		onBodyScroll: () => closeTooltip(),
+		onFilterChanged: (e) => syncTypeFilter(e.api, urlState.types, onUpdateState),
 		...grid.options(),
 	};
 
@@ -256,6 +263,12 @@
 			api.refreshHeader();
 			api.refreshCells({ force: true });
 		});
+	});
+
+	$effect(() => {
+		const types = urlState.types;
+		if (!grid.ready || !grid.api) return;
+		return grid.afterFrame((api) => showTypeFilter(api, types));
 	});
 
 	const filterChips = $derived(buildContentFilterChips(urlState, onUpdateState));
@@ -293,6 +306,14 @@
 				Clear all
 			</button>
 		</div>
+	{/if}
+
+	{#if !cardMode && showColumnRelevanceCallout(typeFilters(urlState.types).type)}
+		<ColumnRelevanceCallout
+			disabled={!grid.ready}
+			onPickType={() => grid.api?.showColumnFilter('type')}
+			onChooseColumns={onOpenMeasures}
+		/>
 	{/if}
 
 	{#if cardMode}
@@ -356,38 +377,12 @@
 			</div>
 		</div>
 	{:else if rows.length === 0}
-		<div class="flex-1 flex items-center justify-center px-4 py-12 text-center">
-			<div class="max-w-md space-y-3">
-				<p class="text-sm font-medium text-foreground">
-					{hasActiveFilters ? 'No matching content found' : 'No rated content yet'}
-				</p>
-				<p class="text-xs text-muted-foreground">
-					{urlState.unrated
-						? 'Try adjusting or clearing your search and filters.'
-						: 'Only content with at least one rating is shown by default.'}
-				</p>
-				<div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-					{#if !urlState.unrated}
-						<button
-							type="button"
-							onclick={() => onUpdateState({ unrated: true })}
-							class="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 cursor-pointer"
-						>
-							Include unrated content
-						</button>
-					{/if}
-					{#if hasActiveFilters}
-						<button
-							type="button"
-							onclick={clearAllFilters}
-							class="rounded-md border border-input bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent cursor-pointer"
-						>
-							Clear filters
-						</button>
-					{/if}
-				</div>
-			</div>
-		</div>
+		<ContentMetricsEmpty
+			filtered={hasActiveFilters}
+			unrated={urlState.unrated}
+			onIncludeUnrated={() => onUpdateState({ unrated: true })}
+			onClearFilters={clearAllFilters}
+		/>
 	{:else if cardMode}
 		<div class="flex-1 min-h-0 overflow-y-auto">
 			<ContentMetricsCards

@@ -1,4 +1,5 @@
 import type { ColDef, ICellRendererParams } from '@ag-grid-community/core';
+import { buildTypeColumn } from './typeColumn.js';
 import type { ContentMetricsRow } from '#lib/queries/metrics/index.js';
 import { EMPTY_VALUE } from '#lib/utils/emptyValue.js';
 import { perspectiveCellRenderer } from '#lib/utils/formatting.js';
@@ -72,6 +73,7 @@ export function buildRollupFixedColumns({
 			cellRenderer: ({ data }: ICellRendererParams<ContentMetricsRow>) =>
 				libraryItemCellRenderer({ data: data?.content, context: { onOpenDetails } }),
 		},
+		buildTypeColumn<ContentMetricsRow>((row) => row.content.contentType),
 		{
 			colId: 'contributors',
 			headerName: COUNT_LABEL,

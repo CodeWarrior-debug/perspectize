@@ -141,6 +141,7 @@ describe('perspectivesMetrics urlState', () => {
 			scope: 'MINE',
 			pScope: 'PUBLIC',
 			q: 'bayesian',
+			qFields: ['channel'],
 			types: ['MOVIE', 'BOOK'],
 			cols: ['QUALITY', 'CLARITY', 'RIGOR'],
 			aggs: { QUALITY: 'MEDIAN', CLARITY: 'COUNT', RIGOR: 'STDDEV' },
