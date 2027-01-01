@@ -19,7 +19,7 @@
 	} from '#lib/utils/perspectivesMetrics/registry.js';
 	import { breakoutTypes, rowValueRanges, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
 	import { buildBreakoutColumns } from './breakoutColumns.js';
-	import { showGridFilters, syncGridFilters } from './gridFilters.js';
+	import { filterableMetrics, showGridFilters, syncGridFilters } from './gridFilters.js';
 	import DrillDownBanner from './DrillDownBanner.svelte';
 	import PerspectivesListCards from './PerspectivesListCards.svelte';
 
@@ -169,7 +169,7 @@
 		},
 		onFilterChanged: (e) => {
 			const types = urlState.contentId ? null : urlState.types;
-			const shown = [...DEFAULT_METRIC_COLUMNS, ...extraMetrics];
+			const shown = filterableMetrics([...DEFAULT_METRIC_COLUMNS, ...extraMetrics], urlState.aggs);
 			syncGridFilters(e.api, { types, ranges: urlState.ranges, shown }, onUpdateState);
 		},
 		...grid.options(),
