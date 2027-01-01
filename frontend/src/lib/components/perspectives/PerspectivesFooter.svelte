@@ -56,7 +56,14 @@
 	const exporter = createLibraryExport({
 		grid: grid as never,
 		normalDomLayout: () => 'normal',
-		read: (api: ExportGridApi, mode: ExportMode) => exportPerspectives(api, mode, aggs()),
+		// Drilled into one item the grid drops its name column; the file still names the item.
+		read: (api: ExportGridApi, mode: ExportMode) =>
+			exportPerspectives(
+				api,
+				mode,
+				aggs(),
+				!rollup && urlState.contentId ? [{ colId: 'content', header: 'Content' }] : [],
+			),
 		fileName: (now) => `perspectize-${name}-${now.toISOString().slice(0, 10)}.csv`,
 	});
 	$effect(() => {

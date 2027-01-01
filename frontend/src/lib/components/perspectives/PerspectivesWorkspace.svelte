@@ -28,6 +28,7 @@
 	} from '#lib/utils/perspectivesMetrics/urlState.js';
 	import ContentMetricsView from './ContentMetricsView.svelte';
 	import PerspectivesListView from './PerspectivesListView.svelte';
+	import { perspectiveContentMeta } from './perspectiveRowRenderers.js';
 
 	const auth = useAuthState();
 	const meCtx = useMe();
@@ -49,6 +50,9 @@
 	let popoverContentId = $state<number | null>(null);
 	let popoverContentName = $state('');
 	let popoverExistingPerspective = $state<PerspectiveItem | null>(null);
+
+	/** Set while showing someone's perspective locked; `popoverExistingPerspective` holds its values. */
+	let popoverByline = $state<string | null>(null);
 
 	const viewerPerspectives = useViewerPerspectives(() => currentUserId);
 	const perspectivesByContentId = $derived(viewerPerspectives.byContent);
@@ -105,6 +109,7 @@
 		popoverContentId = Number(contentId);
 		popoverContentName = contentName;
 		popoverExistingPerspective = existing;
+		popoverByline = null;
 		popoverOpen = true;
 	}
 
@@ -169,9 +174,12 @@
 			openOwnPerspectiveEditor(row.contentID, name, toPerspectiveItem(row));
 			return;
 		}
-		if (row.contentID) {
-			handleOpenDetails(row.contentID);
-		}
+		editorOpenId += 1;
+		popoverContentId = Number(row.contentID ?? 0);
+		popoverContentName = perspectiveContentMeta(row.content).title;
+		popoverExistingPerspective = toPerspectiveItem(row);
+		popoverByline = row.user?.username ?? 'Member';
+		popoverOpen = true;
 	}
 
 	function handleAddPerspectiveFromDetails(content: { id: string; name: string; displayTitle?: string | null }) {
@@ -369,6 +377,8 @@
 			contentName={popoverContentName}
 			existingPerspective={popoverExistingPerspective}
 			userId={currentUserId ?? 0}
+			readOnly={popoverByline !== null}
+			byline={popoverByline ?? undefined}
 			bind:open={popoverOpen}
 			onClose={() => {
 				popoverOpen = false;

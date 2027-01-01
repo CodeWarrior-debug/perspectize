@@ -231,3 +231,14 @@ describe('the Updated filter', () => {
 		expect(read({ data: { updatedAt: '2026-12-15T12:00:00Z' } })).toContain('Dec');
 	});
 });
+
+describe('breakout drilled into one item', () => {
+	const build = (drilledIn: boolean) =>
+		buildBreakoutColumns({ optionals: [], aggs: {}, drilledIn, onOpenDetails: () => {}, viewerUserId: () => null });
+
+	it('hides the item column, which the banner already shows, but keeps it for the export', () => {
+		const content = (drilledIn: boolean) => build(drilledIn).find((c) => c.colId === 'content');
+		expect(content(true)?.hide).toBe(true);
+		expect(content(false)?.hide).toBeFalsy();
+	});
+});

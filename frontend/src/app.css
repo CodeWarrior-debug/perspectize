@@ -1129,8 +1129,9 @@
 	top: 0;
 }
 
-/* The count sits centred under its heading. */
-.perspectives-grid .ag-header-cell[col-id='contributors'] .ag-header-cell-label {
+/* The count and the feelings sit centred under their headings. */
+.perspectives-grid .ag-header-cell[col-id='contributors'] .ag-header-cell-label,
+.perspectives-grid .ag-header-cell[col-id='feelings'] .ag-header-cell-label {
 	justify-content: center;
 }
 

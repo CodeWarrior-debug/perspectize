@@ -216,7 +216,7 @@ export function createFeelingsCellRenderer() {
 		if (!row) return '';
 		const feelings = row.feelings ?? [];
 		const wrap = document.createElement('div');
-		wrap.className = 'flex items-center gap-1 h-full w-full overflow-hidden';
+		wrap.className = 'flex items-center justify-center gap-1 h-full w-full overflow-hidden';
 		if (feelings.length === 0) {
 			const empty = document.createElement('span');
 			empty.className = 'text-muted-foreground';
