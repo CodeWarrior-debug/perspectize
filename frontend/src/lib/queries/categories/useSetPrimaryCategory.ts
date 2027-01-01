@@ -34,6 +34,7 @@ export function useSetPrimaryCategory() {
 			toast.success(`Category set: ${category?.label ?? 'unknown'}`);
 			// Invalidate content list queries for table refresh
 			queryClient.invalidateQueries({ queryKey: queryKeys.content.lists() });
+			queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 			// The details modal reads the full row: give it the new category.
 			if (result) await mergeIntoContentRow(queryClient, { id: result.id, primaryCategory: result.primaryCategory });
 		},
