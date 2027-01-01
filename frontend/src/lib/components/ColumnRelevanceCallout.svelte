@@ -21,24 +21,28 @@
 	 */
 	function moveToCalloutSlot(node: HTMLElement) {
 		document.getElementById('activity-callout-slot')?.appendChild(node);
+		return { destroy: () => node.remove() };
 	}
 
 	const linkClass =
 		'underline underline-offset-2 font-bold text-foreground hover:text-primary disabled:no-underline disabled:opacity-60 disabled:cursor-not-allowed';
 </script>
 
-<div
-	role="note"
-	data-testid="column-relevance-callout"
-	use:moveToCalloutSlot
-	class="flex items-center gap-1.5 pb-1.5 text-xs md:text-sm text-muted-foreground"
->
-	<InfoIcon class="size-4 shrink-0" aria-hidden="true" />
-	<p>
-		Select
-		<button type="button" class={linkClass} {disabled} onclick={onPickType}>one type</button>
-		or
-		<button type="button" class={linkClass} {disabled} onclick={onChooseColumns}>custom columns</button>
-		for the most relevant info.
-	</p>
+<!-- The wrapper stays put: Svelte finds a view's content by its first element, which must not move away. -->
+<div class="contents">
+	<div
+		role="note"
+		data-testid="column-relevance-callout"
+		use:moveToCalloutSlot
+		class="flex items-center gap-1.5 pb-1.5 text-xs md:text-sm text-muted-foreground"
+	>
+		<InfoIcon class="size-4 shrink-0" aria-hidden="true" />
+		<p>
+			Select
+			<button type="button" class={linkClass} {disabled} onclick={onPickType}>one type</button>
+			or
+			<button type="button" class={linkClass} {disabled} onclick={onChooseColumns}>custom columns</button>
+			for the most relevant info.
+		</p>
+	</div>
 </div>
