@@ -272,6 +272,12 @@ Explore, confirm `source_data_sweep_runs_total` and `source_data_sweep_last_succ
 "Perspectize email"`. Both rules answer "no data" as OK, so creating them before the metrics exist
 is harmless but they only protect once the metrics do.
 
+## Writing alert rules
+
+- A gauge that exists only after an event needs a lookback longer than the limit it guards, or the alert resolves itself.
+- Wrap per-deploy series in an outer `max()`: `service_version` is on every series, so the old version keeps ageing.
+- Create alerting counters at 0 on startup, or `increase()` misses the first event.
+
 ## Caveats
 
 - **Subscription latency isn't real latency.** `graphql.server.operation.duration` is
