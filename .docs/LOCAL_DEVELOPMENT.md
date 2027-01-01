@@ -407,7 +407,7 @@ backend/scripts/deadcode-check.sh    # Go functions unreachable from main packag
 frontend/scripts/deadcode-check.sh   # unused files, exports, dependencies (needs jq)
 ```
 
-- **A finding** fails the check. Delete the code or call it. A baseline entry or allow-list line that no longer matches a finding also fails.
+- **A finding** fails the check. Delete the code or call it; keeping it instead is the owner's decision. A baseline entry or allow-list line that no longer matches a finding also fails.
 - **Backend:** `golang.org/x/tools/cmd/deadcode`, pinned as a `tool` directive in `backend/go.mod`. It excludes tests and generated code; do not add `-test`. Test seams and test helpers are listed in `backend/.deadcode-allow.txt` as `file | func | reason`. Do not use `golangci-lint`'s `unused` linter for this rule: `run.tests` defaults to true, so a test call keeps code "used".
 - **Frontend:** `knip`, pinned by the lockfile and configured in `frontend/knip.jsonc`. Tests are outside the project, so a dependency that only tests import is listed in `ignoreDependencies`. Vendored shadcn components are ignored. knip does not report a private helper that nothing uses.
 

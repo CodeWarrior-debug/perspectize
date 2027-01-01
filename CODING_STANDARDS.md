@@ -8,6 +8,6 @@ Repo-wide principles that apply to backend and frontend code alike. Tool command
 
 - CI enforces it: a new finding fails the build (`backend/scripts/deadcode-check.sh` in `ci.yml`, `frontend/scripts/deadcode-check.sh` in `frontend-test.yml`). Each stack's `.deadcode-baseline.txt` is empty and may not grow.
 - What counts as a caller: Go checks functions reachable from the `main` packages. The frontend also counts a use inside the defining file (the symbol is live; only its `export` is for tests).
-- A deliberate keep goes in `backend/.deadcode-allow.txt` (test seams and test helpers only) or `frontend/knip.jsonc`, with a reason, never as a caller added to make the tool quiet.
+- A deliberate keep is the owner's decision. It goes in `backend/.deadcode-allow.txt` (test seams and test helpers only) or `frontend/knip.jsonc`, with a reason, never as a caller added to make the tool quiet.
 - Tooling and commands: [.docs/LOCAL_DEVELOPMENT.md → Dead code](.docs/LOCAL_DEVELOPMENT.md#dead-code).
 - Do not rely on `golangci-lint`'s `unused` linter for this rule: its `run.tests` defaults to true, so test usage counts as live.

@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-	LIST_USERS,
-	ME,
-	type User,
-	type UsersResponse,
-	type Me,
-} from '#lib/queries/users/index.js';
+import { LIST_USERS, ME, type User, type UsersResponse, type Me } from '#lib/queries/users/index.js';
 
 describe('User Queries', () => {
 	describe('Type exports', () => {

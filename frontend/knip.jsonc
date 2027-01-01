@@ -12,7 +12,7 @@
 		"stryker-chunked.mjs",
 		"lighthouserc.cjs",
 		"vitest.config.browser.ts",
-		"vitest.config.stryker.ts"
+		"vitest.config.stryker.ts",
 	],
 	// Vendored shadcn components: installed whole, not trimmed to what is used.
 	"ignore": ["src/lib/components/shadcn/**"],
@@ -22,12 +22,12 @@
 		// Imported only by tests, which are deliberately outside `project`.
 		"@testing-library/jest-dom",
 		"@testing-library/svelte",
-		"vitest-browser-svelte"
+		"vitest-browser-svelte",
 	],
 	// The test runners stay off so that a test never counts as a caller.
 	"vite": false,
 	"vitest": false,
 	"playwright": false,
 	// A symbol its own file uses is live; only its `export` is for tests.
-	"ignoreExportsUsedInFile": true
+	"ignoreExportsUsedInFile": true,
 }
