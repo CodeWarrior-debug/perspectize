@@ -45,7 +45,7 @@ c.AssertExactly(t, 1)              // ONE query, not 50
 | --- | --- |
 | A new `createQuery` has a `staleTime` chosen on purpose (data that never changes → `Infinity`; user-scoped → minutes; list → ~30–60s). Default `0` refetches on every mount. | `countingFetch` + `mountConsumers`: second mount inside `staleTime` costs 0 calls |
 | Many components showing the same data share **one** key (and one hook), not copy-pasted `createQuery` calls | `mountConsumers(client, options, 3)` → `fetches() === 1` |
-| Every variable `queryFn` sends is in `queryKey` (see frontend/CLAUDE.md) | `hashKey` differs when each variable changes; equal when it doesn't |
+| Every variable `queryFn` sends is in `queryKey` (see frontend/AGENTS.md) | `hashKey` differs when each variable changes; equal when it doesn't |
 | A mutation's `onSuccess` invalidates exactly what changed — the affected lists/details/aggregates, nothing broader | `seed` affected + unrelated keys, run `onSuccess`, `invalidationOutcome` → assert **both** `invalidated` and `untouched` |
 | Never invalidate a root (`queryKeys.all`, `content.all()`) to be "safe" | The `untouched` assertion fails |
 | Optimistic updates only patch caches of the same row shape, and roll back in `onError` | Existing pattern: `hooks-useDeletePerspective.test.ts` |

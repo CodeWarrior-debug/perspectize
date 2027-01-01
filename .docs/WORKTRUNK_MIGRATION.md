@@ -24,7 +24,7 @@ Status values: `Done`, `Ready` (built, unproven in real use), `To do`, `Blocked`
 | `worktree-guard.sh` | Denies `git worktree add` elsewhere | Same | Keep | n/a |
 | `enter-worktree-guard.sh` | Allows only a `path` under `.claude/worktrees/` | Same rule, message without slots | To do | Message reworded |
 | `finish-checklist.sh`, `worktree-report.sh` | Written for slots | Written for `wt` | To do | Rewritten, tests pass |
-| `CLAUDE.md`, `WORKTREES.md`, `HOOKS.md`, `SESSION_ENVIRONMENT.md` | Slot rules, plus a trial note | Worktrunk rules | To do | No slot rules left |
+| `AGENTS.md`, `.agents/rules/hard-rules.md`, `WORKTREES.md`, `HOOKS.md`, `SESSION_ENVIRONMENT.md` | Slot rules, plus a trial note | Worktrunk rules | To do | No slot rules left |
 | Slots `1`–`5`, `wt/<n>` branches, `new-worktree.sh`, `release-slot.sh` | In use | Removed | Blocked | Every other row is `Done` or `Keep` |
 
 ## Setup (once per Mac)

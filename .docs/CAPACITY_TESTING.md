@@ -37,7 +37,7 @@ The shipped value is the *initial* default. It can change later, in either of tw
 - **The code default**, when a new measurement, new hardware or observed usage says the starting point was wrong.
 - **The value in one environment** (an env var such as `IMPORT_ROW_CONCURRENCY`), with no code deploy, for example to tune one deployed environment on its own.
 
-The register keeps the code default and the measurements. Any value deployed in an environment is kept in the private notes (`CLAUDE.local.md`, git-ignored), not in git. When either changes, update the register row and add a change-log line saying why.
+The register keeps the code default and the measurements. Any value deployed in an environment is kept in the private notes (`AGENTS.local.md`, git-ignored), not in git. When either changes, update the register row and add a change-log line saying why.
 
 ## What to record at each step
 
@@ -64,7 +64,7 @@ The register keeps the code default and the measurements. Any value deployed in 
 
 | OK | Never |
 | --- | --- |
-| A throwaway Postgres on the machine running the test (cloud: `pg_ctlcluster`, see backend/CLAUDE.md → Testing; local: the demo stack). **Read-only** load against the shared database from a dedicated instance is existing practice (the k6 ramp, PR #384): keep it short | **Write load** (imports, mutations) against the shared Neon database: the import harness inserts content rows. The existing Go `perf` examples source `.env`, which points at Neon, so for anything that writes **set `DATABASE_URL` to the throwaway DB explicitly** |
+| A throwaway Postgres on the machine running the test (cloud: `pg_ctlcluster`, see backend/AGENTS.md → Testing; local: the demo stack). **Read-only** load against the shared database from a dedicated instance is existing practice (the k6 ramp, PR #384): keep it short | **Write load** (imports, mutations) against the shared Neon database: the import harness inserts content rows. The existing Go `perf` examples source `.env`, which points at Neon, so for anything that writes **set `DATABASE_URL` to the throwaway DB explicitly** |
 | External APIs replaced by stubs with a fixed, realistic mean latency, each call's latency spread deterministically (uniform +/-50% from a hash of a stable key) so concurrent workers do not run in lockstep (write the mean and the spread down) | Real third-party APIs (quota, terms of use) |
 | An idle machine, one load run at a time | A live environment people are using |
 
@@ -98,8 +98,8 @@ Its scripts are read-only on purpose, so a write path such as import needs the G
 - [ ] The setting is configurable and validated, with a default.
 - [ ] It is observable: in-flight and waiting counts as metrics with **fixed** names. Attributes that come from request input go through `telemetry.BoundedSet`.
 - [ ] The initial default is half the measured max, and its register row says so.
-- [ ] The register row is updated in the PR (code default, measured max, the envelope the test ran in, date). A value deployed in an environment goes in the private notes (`CLAUDE.local.md`, git-ignored), not in the row.
+- [ ] The register row is updated in the PR (code default, measured max, the envelope the test ran in, date). A value deployed in an environment goes in the private notes (`AGENTS.local.md`, git-ignored), not in the row.
 
 ## Where results go
 
-[CAPACITY_REGISTER.md](CAPACITY_REGISTER.md) holds every limit with its code default and what the repo's own tests show about capacity, plus the envelope those tests ran in and a change log. Any deployed value, and the deployed process's own limits, are kept in the private notes (`CLAUDE.local.md`, git-ignored).
+[CAPACITY_REGISTER.md](CAPACITY_REGISTER.md) holds every limit with its code default and what the repo's own tests show about capacity, plus the envelope those tests ran in and a change log. Any deployed value, and the deployed process's own limits, are kept in the private notes (`AGENTS.local.md`, git-ignored).

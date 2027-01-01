@@ -60,7 +60,7 @@ in Loki.
   `{resource.service.name="perspectize-web"}`. The fetch span's children are the
   backend's `POST /graphql` → operation → resolver → SQL spans (named
   `"<VERB> <table>"`, e.g. `SELECT content`, not `gorm.Query`; see
-  `backend/CLAUDE.md`).
+  `backend/AGENTS.md`).
 - **Logs:** Explore → Loki → `{service_name="perspectize-backend"}`. Each GraphQL request
   logs one `graphql` line with `operation`, `duration_ms`, `has_errors` and
   `client_version`. A span's "Logs for this span" button jumps from Tempo to its log

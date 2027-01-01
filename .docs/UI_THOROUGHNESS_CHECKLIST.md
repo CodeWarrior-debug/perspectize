@@ -126,7 +126,7 @@ Paste this under **Test Plan** in `.github/PULL_REQUEST_TEMPLATE/feature.md` and
 |---|---|
 | **Spec / plan** (`superpowers:writing-plans`) | Add a required "Layers & surfaces" section listing §1 A–G and the §2 matrix rows the feature touches. Each ❌ becomes a plan task. |
 | **PR template** | Add the §4 block to `feature.md` and `bugfix.md`. |
-| **Claude review** (`/code-review`, `code-reviewer` agent, Claude Code Review) | Add a `REVIEW.md` rule (or a `frontend/CLAUDE.md` section) saying "For UI changes, verify each §1 layer against the diff; any list entry added in one registry but not its siblings is a blocking finding." |
+| **Claude review** (`/code-review`, `code-reviewer` agent, Claude Code Review) | Add a `REVIEW.md` rule (or a `frontend/AGENTS.md` section) saying "For UI changes, verify each §1 layer against the diff; any list entry added in one registry but not its siblings is a blocking finding." |
 | **Self-verification** (`.docs/VERIFICATION.md`) | Add to the local browser pass: resize to 375px, switch to Midnight, and toggle Loaded/All on every changed surface. |
 | **CI** | Parity tests (§3.2). |
 | **Pre-commit hook** | The hex-colour check (§3.3) — `.hooks/pre-commit`, activated per checkout via `make install-hooks`. |

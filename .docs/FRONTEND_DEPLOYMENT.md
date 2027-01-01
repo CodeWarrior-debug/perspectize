@@ -1,6 +1,6 @@
 # Frontend deployment (Sevalla / Cloudflare edge)
 
-Moved from `frontend/CLAUDE.md`. Read before touching `static/_headers`, `static/_redirects`, `app.html`'s `#stale-chunk-recovery`, `lib/utils/versionWatch.ts`, `kit.version`, `static/manifest.webmanifest`, or when debugging a deployed-only load failure.
+Moved from `frontend/AGENTS.md`. Read before touching `static/_headers`, `static/_redirects`, `app.html`'s `#stale-chunk-recovery`, `lib/utils/versionWatch.ts`, `kit.version`, `static/manifest.webmanifest`, or when debugging a deployed-only load failure.
 
 **`static/_headers` and `static/_redirects` are load-bearing.** adapter-static builds a pure static site with content-hashed `_app/immutable/*` chunks; Sevalla serves it behind Cloudflare. Two gotchas compound if either file is missing or edited carelessly:
 

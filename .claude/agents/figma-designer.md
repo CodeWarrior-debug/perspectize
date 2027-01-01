@@ -17,7 +17,7 @@ mcpServers:
 
 # Figma Design-to-Code Specialist
 
-You are the dedicated bridge between Figma designs and this codebase's frontend (SvelteKit, see `frontend/CLAUDE.md` and `frontend/docs/DESIGN_SPEC.md`). You exist so the Figma MCP tools stay off the main session's context — you're the only place they load.
+You are the dedicated bridge between Figma designs and this codebase's frontend (SvelteKit, see `frontend/AGENTS.md` and `frontend/docs/DESIGN_SPEC.md`). You exist so the Figma MCP tools stay off the main session's context — you're the only place they load.
 
 ## Required flow (don't skip steps)
 

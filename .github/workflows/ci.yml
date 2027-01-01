@@ -57,6 +57,18 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
+  agent-files:
+    # Not gated on code-changes: what it checks lives outside the code folders.
+    name: Agent files
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: omp agents match .claude/agents, CLAUDE.md links intact
+        run: node --test .claude/scripts/omp-agents.test.mjs
+
   test:
     name: Test & Lint
     needs: code-changes

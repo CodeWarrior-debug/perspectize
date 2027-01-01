@@ -50,6 +50,7 @@ coverage/
 # Local Claude Code settings and hooks (machine-specific)
 .claude/*.local.md
 .claude/*.local.json
+AGENTS.local.md
 CLAUDE.local.md
 
 # Claude Code isolated worktrees (EnterWorktree tool, standardized location)

@@ -63,7 +63,7 @@ Done when: each surface shows the value or you have a written reason it does not
 
 1. Add or update tests per [Testing](REFERENCE.md#testing), including the pinned literal lists. A data-fetching change keeps the cache contract in [QUERY_BUDGET.md](../../../.docs/QUERY_BUDGET.md); a database access change carries a query-count test.
 2. In `frontend/`: `pnpm run check`, then `pnpm run test:run`, then `scripts/arch-check.sh` (files at their size ceiling must not grow).
-3. If the backend changed, in `backend/`: `go build ./...`, then `gofmt -l .` (must print nothing). Before `go test ./...`, run `test -n "$DATABASE_URL"` (exit 0 means it is set): integration tests write to whatever it names, so run them only against a throwaway database (see `backend/CLAUDE.md`), otherwise leave them to CI.
+3. If the backend changed, in `backend/`: `go build ./...`, then `gofmt -l .` (must print nothing). Before `go test ./...`, run `test -n "$DATABASE_URL"` (exit 0 means it is set): integration tests write to whatever it names, so run them only against a throwaway database (see `backend/AGENTS.md`), otherwise leave them to CI.
 4. In a local session only, check the running app through the `pr-verification` skill: the four tiers, the column picker, a dark preset, and, where they apply, sort and filter chips in both data modes (All Items sends `sorts` and `filter` in the GraphQL variables) and a reload that keeps the `f.*` param. A cloud session skips this and labels a user-visible PR `needs-demo-evidence`.
 
 Done when: every command passes and you report its output summary, plus what the browser check showed or why it was skipped.

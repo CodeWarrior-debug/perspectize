@@ -1,6 +1,6 @@
 # Vitest Browser Mode: screenshot and video capture
 
-Moved from `frontend/CLAUDE.md`. Read before capturing screenshots or videos from `frontend/tests/browser/` (config: `frontend/vitest.config.browser.ts`).
+Moved from `frontend/AGENTS.md`. Read before capturing screenshots or videos from `frontend/tests/browser/` (config: `frontend/vitest.config.browser.ts`).
 
 - `page.screenshot({ path })` resolves the path **relative to the test file**, not against `browser.instances[].screenshotDirectory`; only an absolute path escapes `tests/browser/`.
 - `screenshotDirectory` and `attachmentsDir` (failure screenshots, `context.annotate`) are separate options. Set both, or `attachmentsDir` defaults to a stray `frontend/.vitest-attachments/`.

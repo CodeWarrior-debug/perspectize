@@ -63,7 +63,7 @@ In `backend/schema.graphql`:
    podcast: CreateContentFromPodcastInput
    ```
 3. If columns need a typed payload, add a per-type field on `Content` (as `movie`, `book`, `webPage`).
-4. Run `make graphql-gen` in `backend/`. It always ends with a colliding `schema.resolvers.go`; follow the recovery in [backend/CLAUDE.md](../../../backend/CLAUDE.md).
+4. Run `make graphql-gen` in `backend/`. It always ends with a colliding `schema.resolvers.go`; follow the recovery in [backend/AGENTS.md](../../../backend/AGENTS.md).
 
 ### Step D: Service method
 
@@ -190,7 +190,7 @@ Tests are `t.Run`/table tests; name new per-type files after the Movie ones.
 ## Verification
 
 1. `go build ./...` and `gofmt -l .` in `backend/`.
-2. `go test ./...` in `backend/`. First run `test -n "$DATABASE_URL"`. Exit 0 means it is set, and integration tests write to whatever it names: don't run `go test ./...` unless that is a throwaway database. Otherwise leave them to CI. See [backend/CLAUDE.md](../../../backend/CLAUDE.md#testing).
+2. `go test ./...` in `backend/`. First run `test -n "$DATABASE_URL"`. Exit 0 means it is set, and integration tests write to whatever it names: don't run `go test ./...` unless that is a throwaway database. Otherwise leave them to CI. See [backend/AGENTS.md](../../../backend/AGENTS.md#testing).
 3. `pnpm run test:run` in `frontend/`.
 4. Manual (local, on a throwaway database; creating rows needs the owner's OK): create through Add Content, check icon and formatting in the table.
 5. Sort by each new field, paging to page 2+ in both directions.
