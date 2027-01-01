@@ -1,4 +1,4 @@
-import type { ColDef, GridApi, ValueGetterParams, ICellRendererParams } from '@ag-grid-community/core';
+import type { ColDef, ValueGetterParams, ICellRendererParams } from '@ag-grid-community/core';
 import { ContentTypeFilter, type ContentTypeFilterModel } from '#lib/utils/contentTypeFilter.js';
 import { typeCellRenderer } from '#lib/utils/formatting.js';
 import { capitalizeContentType } from '#lib/utils/grid-config.js';
@@ -40,19 +40,4 @@ export function typesFromFilterModel(model: Record<string, unknown>): string[] {
 /** The grid filter model for the URL's types. */
 export function typeFilterModel(types: readonly string[]): { type: ContentTypeFilterModel } | null {
 	return types.length > 0 ? { type: { filterType: 'set', values: types.map((t) => t.toLowerCase()) } } : null;
-}
-
-/** Ticks the grid's type checkboxes to match the URL. */
-export function showTypeFilter<Row>(api: GridApi<Row>, types: readonly string[]): void {
-	if (typesFromFilterModel(api.getFilterModel()).join() !== types.join()) api.setFilterModel(typeFilterModel(types));
-}
-
-/** Writes a tick or untick in the grid's type checkboxes to the URL. */
-export function syncTypeFilter<Row>(
-	api: GridApi<Row>,
-	types: readonly string[],
-	onUpdateState: (patch: { types: string[] }) => void,
-): void {
-	const next = typesFromFilterModel(api.getFilterModel());
-	if ([...next].sort().join() !== [...types].sort().join()) onUpdateState({ types: next });
 }

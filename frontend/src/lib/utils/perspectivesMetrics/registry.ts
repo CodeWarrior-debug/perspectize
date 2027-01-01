@@ -234,16 +234,19 @@ export function isContested(stddevStorage: number | null | undefined, n: number)
 	return n >= 2 && stddevStorage != null && stddevStorage >= CONTESTED_STDDEV_STORAGE;
 }
 
-/** Horizontal reserve in px for the inline aggregator chip (e.g. "std dev ▾", "median ▾"). */
+/** Width the aggregator chip under a metric name needs (e.g. "std dev ▾", "median ▾"). */
 export const AGGREGATOR_CHIP_RESERVE_PX = 62;
 
 export const PERSPECTIVES_GRID_CONTAINER_WIDTH_PX = 1212;
 export const PERSPECTIVES_FIXED_COLUMNS_WIDTH_PX =
-	50 + 220 + headerMinWidth('Perspectives', { filter: false, sortable: false });
+	50 +
+	220 +
+	headerMinWidth('Type', { sortable: false }) +
+	headerMinWidth('Perspectives', { filter: false, sortable: false });
 
-/** Minimum column width in px for a metric header plus its aggregator chip. */
+/** Minimum column width in px for a metric header: the name with sort and filter, or the chip below. */
 export function metricColumnMinWidth(label: string): number {
-	return headerMinWidth(label, { filter: false, sortable: true }) + AGGREGATOR_CHIP_RESERVE_PX;
+	return Math.max(headerMinWidth(label), AGGREGATOR_CHIP_RESERVE_PX);
 }
 
 /** Total minimum grid width in px for the fixed columns plus the given metric columns. */

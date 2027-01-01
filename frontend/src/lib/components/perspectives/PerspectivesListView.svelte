@@ -19,7 +19,7 @@
 	} from '#lib/utils/perspectivesMetrics/registry.js';
 	import { breakoutTypes, rowValueRanges, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
 	import { buildBreakoutColumns } from './breakoutColumns.js';
-	import { showTypeFilter, syncTypeFilter } from './typeColumn.js';
+	import { showGridFilters, syncGridFilters } from './gridFilters.js';
 	import DrillDownBanner from './DrillDownBanner.svelte';
 	import PerspectivesListCards from './PerspectivesListCards.svelte';
 
@@ -139,7 +139,7 @@
 	]);
 
 	function breakoutColumns(optionals: readonly PerspectiveMetric[]) {
-		return buildBreakoutColumns({ optionals, onOpenDetails, viewerUserId: () => currentUserId });
+		return buildBreakoutColumns({ optionals, aggs: urlState.aggs, onOpenDetails, viewerUserId: () => currentUserId });
 	}
 
 	const gridOptions: GridOptions<PerspectivesPageRow> = {
@@ -168,15 +168,19 @@
 			onUpdateState({ pSort: sorted.colId, pDir: nextDir });
 		},
 		onFilterChanged: (e) => {
-			if (!urlState.contentId) syncTypeFilter(e.api, urlState.types, onUpdateState);
+			const types = urlState.contentId ? null : urlState.types;
+			const shown = [...DEFAULT_METRIC_COLUMNS, ...extraMetrics];
+			syncGridFilters(e.api, { types, ranges: urlState.ranges, shown }, onUpdateState);
 		},
 		...grid.options(),
 	};
 
 	$effect(() => {
 		const types = breakoutTypes(urlState) ?? [];
+		const shownRanges = ranges;
+		void extraMetrics;
 		if (!grid.ready || !grid.api) return;
-		return grid.afterFrame((api) => showTypeFilter(api, types));
+		return grid.afterFrame((api) => showGridFilters(api, types, shownRanges));
 	});
 
 	// Rebuild columns when optional dimensions change, and sync sort indicators to URL state.

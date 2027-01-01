@@ -69,7 +69,9 @@ export function buildRollupFixedColumns({
 			minWidth: 220,
 			filter: false,
 			filterValueGetter: undefined,
-			sortable: false,
+			sortable: true,
+			sortingOrder: ['asc', 'desc'],
+			comparator: () => 0,
 			cellRenderer: ({ data }: ICellRendererParams<ContentMetricsRow>) =>
 				libraryItemCellRenderer({ data: data?.content, context: { onOpenDetails } }),
 		},
