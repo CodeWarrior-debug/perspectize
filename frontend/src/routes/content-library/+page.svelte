@@ -9,11 +9,11 @@
 </script>
 
 <script lang="ts">
-	import { Input, Popover, PopoverContent, PopoverTrigger, buttonVariants } from '#lib/components/shadcn/index.js';
+	import { Input } from '#lib/components/shadcn/index.js';
 	import LazyLoadError from '#lib/components/LazyLoadError.svelte';
 	import TypePills from '#lib/components/TypePills.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
+	import SearchScopePicker from '#lib/components/SearchScopePicker.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import {
@@ -56,15 +56,6 @@
 	// Initialized from URL on mount; user typing updates this independently of URL
 	let searchInput = $state(page.url.searchParams.get('q') ?? '');
 
-	const SCOPE_LABELS: Record<SearchScopeKey, string> = {
-		title: 'Title',
-		desc: 'Description',
-		channel: 'Channel',
-		tags: 'Tags',
-		cast: 'Cast',
-		director: 'Director',
-	};
-
 	// Cast and Director are offered (and on by default) only while the type filter includes Movie.
 	const availableScopes = $derived(searchScopesFor(gridParams.filters));
 
@@ -80,22 +71,10 @@
 		}, 300);
 	}
 
-	function toggleScope(scope: SearchScopeKey) {
-		const current = gridParams.qFields;
-		const isSelected = current.includes(scope);
-		// Always leave at least one scope selected — unchecking the last one is a no-op.
-		if (isSelected && current.length === 1) return;
-		const nextFields = isSelected ? current.filter((s) => s !== scope) : [...current, scope];
-		const updated = { ...gridParams, qFields: nextFields, page: 1 };
-		const search = serializeGridParams(updated);
+	function setScopes(qFields: SearchScopeKey[]) {
+		const search = serializeGridParams({ ...gridParams, qFields, page: 1 });
 		goto(search ? `?${search}` : LIBRARY_PATH, { replace: true, reset: false });
 	}
-
-	const scopeSummary = $derived(
-		gridParams.qFields.length === availableScopes.length
-			? 'All fields'
-			: gridParams.qFields.map((s) => SCOPE_LABELS[s]).join(', '),
-	);
 </script>
 
 <main class="flex flex-col h-[calc(100vh-4rem)]">
@@ -139,29 +118,7 @@
 						class="pl-9"
 					/>
 				</div>
-				<Popover>
-					<PopoverTrigger
-						class={buttonVariants({ variant: 'outline', size: 'icon' })}
-						aria-label="Choose which fields to search ({scopeSummary})"
-						title="Search fields: {scopeSummary}"
-					>
-						<SlidersHorizontalIcon class="size-4" />
-					</PopoverTrigger>
-					<PopoverContent align="end" class="w-56 p-2">
-						<p class="text-xs font-medium text-muted-foreground px-2 pb-1">Search in</p>
-						{#each availableScopes as scope (scope)}
-							<label class="flex items-center gap-2 px-2 py-1.5 rounded-sm text-sm cursor-pointer hover:bg-accent">
-								<input
-									type="checkbox"
-									checked={gridParams.qFields.includes(scope)}
-									onchange={() => toggleScope(scope)}
-									class="size-4 accent-primary"
-								/>
-								{SCOPE_LABELS[scope]}
-							</label>
-						{/each}
-					</PopoverContent>
-				</Popover>
+				<SearchScopePicker selected={gridParams.qFields} available={availableScopes} onChange={setScopes} />
 			</div>
 		</div>
 	</div>

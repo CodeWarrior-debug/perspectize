@@ -1,7 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
 import { stripHtmlToText } from '#lib/components/perspectives/perspectiveRowRenderers.js';
-import TypeFilterPills from '#lib/components/perspectives/TypeFilterPills.svelte';
 import { keepPreviousWhen } from '#lib/queries/metrics/keepPrevious.js';
 import { parsePerspectivesUrl } from '#lib/utils/perspectivesMetrics/urlState.js';
 import { rowValueRanges } from '#lib/utils/perspectivesMetrics/urlState.js';
@@ -39,20 +37,5 @@ describe('keepPreviousWhen', () => {
 		expect(keep(previous, query({ viewerId: 'u1', scope: 'MINE' }))).toBeUndefined();
 		expect(keep(previous, query({ viewerId: 'u2', scope: 'EVERYONE' }))).toBeUndefined();
 		expect(keep(previous, undefined)).toBeUndefined();
-	});
-});
-
-describe('TypeFilterPills', () => {
-	it('shows every content type up front and marks the selected ones', () => {
-		render(TypeFilterPills, { props: { selected: ['MOVIE'], onToggle: vi.fn() } });
-		expect(screen.getByRole('button', { name: 'Movie' })).toHaveAttribute('aria-pressed', 'true');
-		expect(screen.getByRole('button', { name: 'Book' })).toHaveAttribute('aria-pressed', 'false');
-	});
-
-	it('reports the clicked type', async () => {
-		const onToggle = vi.fn();
-		render(TypeFilterPills, { props: { selected: [], onToggle } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Claim' }));
-		expect(onToggle).toHaveBeenCalledWith('CLAIM');
 	});
 });

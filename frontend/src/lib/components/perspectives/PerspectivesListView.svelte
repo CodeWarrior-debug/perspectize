@@ -1,14 +1,12 @@
 <script lang="ts">
 	import AgGridSvelte5Component from 'ag-grid-svelte5';
 	import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model';
-	import type { ColDef, GridOptions, SortChangedEvent } from '@ag-grid-community/core';
+	import type { GridOptions, SortChangedEvent } from '@ag-grid-community/core';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { usePerspectivesPage } from '#lib/queries/metrics/usePerspectivesPage.js';
 	import type { PerspectivesPageRow } from '#lib/queries/metrics/index.js';
-	import { formatDateCompact, formatDateTime } from '#lib/utils/formatting.js';
-	import { headerMinWidth } from '#lib/utils/grid-header-width.js';
 	import { LIBRARY_GRID_THEME } from '#lib/utils/grid-theme.js';
 	import { createGridHandle } from '#lib/utils/gridHandle.svelte.js';
 	import { useCardMode } from '#lib/utils/responsive.svelte.js';
@@ -20,15 +18,10 @@
 		type PerspectiveMetric,
 		type PerspectiveScope,
 	} from '#lib/utils/perspectivesMetrics/registry.js';
-	import { rowValueRanges, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+	import { breakoutTypes, rowValueRanges, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+	import { buildBreakoutColumns } from './breakoutColumns.js';
+	import { showTypeFilter, syncTypeFilter } from './typeColumn.js';
 	import PerspectivesListCards from './PerspectivesListCards.svelte';
-	import {
-		createFeelingsCellRenderer,
-		createOwnerCellRenderer,
-		createPerspectiveContentRenderer,
-		createRawMetricCellRenderer,
-		createReviewCellRenderer,
-	} from './perspectiveRowRenderers.js';
 
 	let {
 		urlState,
@@ -112,7 +105,7 @@
 		filter: {
 			scope: effectiveScope,
 			contentID: urlState.contentId ?? undefined,
-			contentTypes: urlState.types.length > 0 ? urlState.types : undefined,
+			contentTypes: breakoutTypes(urlState),
 			search: urlState.q || undefined,
 			metricRanges,
 		},
@@ -137,7 +130,7 @@
 	const rows = $derived(query.data?.perspectives.items ?? []);
 	const pageInfo = $derived(query.data?.perspectives.pageInfo);
 	const totalCount = $derived(query.data?.perspectives.totalCount ?? null);
-	const hasActiveFilters = $derived(urlState.q !== '' || urlState.types.length > 0 || ranges.length > 0);
+	const hasActiveFilters = $derived(urlState.q !== '' || breakoutTypes(urlState) !== undefined || ranges.length > 0);
 
 	const metricSortOptions = $derived<{ value: string; label: string }[]>([
 		{ value: 'UPDATED_AT', label: 'Updated' },
@@ -145,72 +138,12 @@
 		...extraMetrics.map((m) => ({ value: m, label: getMetricDefinition(m)?.label ?? m })),
 	]);
 
-	function buildColumnDefs(optionals: readonly PerspectiveMetric[]): ColDef<PerspectivesPageRow>[] {
-		const metricCol = (metric: PerspectiveMetric, extraIndex?: number): ColDef<PerspectivesPageRow> => {
-			const label = getMetricDefinition(metric)?.label ?? metric;
-			return {
-				colId: metric,
-				headerName: label,
-				sortable: true,
-				sortingOrder: ['desc', 'asc'],
-				type: 'rightAligned',
-				minWidth: headerMinWidth(label, { filter: false, sortable: true }),
-				flex: 0.7,
-				cellRenderer: createRawMetricCellRenderer(metric, extraIndex),
-			};
-		};
-
-		return [
-			{
-				colId: 'content',
-				headerName: 'Content',
-				sortable: false,
-				cellStyle: { padding: 0 },
-				minWidth: 220,
-				flex: 2,
-				cellRenderer: createPerspectiveContentRenderer(onOpenDetails),
-			},
-			{
-				colId: 'owner',
-				headerName: 'Owner',
-				sortable: false,
-				minWidth: 115,
-				flex: 0.9,
-				cellRenderer: createOwnerCellRenderer(() => currentUserId),
-			},
-			{
-				colId: 'review',
-				headerName: 'Perspective',
-				sortable: false,
-				minWidth: 210,
-				flex: 2.3,
-				cellRenderer: createReviewCellRenderer(),
-			},
-			...DEFAULT_METRIC_COLUMNS.map((m) => metricCol(m)),
-			...optionals.map((m, idx) => metricCol(m, idx)),
-			{
-				colId: 'feelings',
-				headerName: 'Feelings',
-				sortable: false,
-				minWidth: 96,
-				flex: 0.8,
-				cellRenderer: createFeelingsCellRenderer(),
-			},
-			{
-				colId: 'UPDATED_AT',
-				headerName: 'Updated',
-				sortable: true,
-				sortingOrder: ['desc', 'asc'],
-				minWidth: headerMinWidth('Updated', { filter: false, sortable: true }),
-				flex: 0.8,
-				valueGetter: (p) => (p.data ? formatDateCompact(p.data.updatedAt) : ''),
-				tooltipValueGetter: (p) => (p.data ? formatDateTime(p.data.updatedAt) : ''),
-			},
-		];
+	function breakoutColumns(optionals: readonly PerspectiveMetric[]) {
+		return buildBreakoutColumns({ optionals, onOpenDetails, viewerUserId: () => currentUserId });
 	}
 
 	const gridOptions: GridOptions<PerspectivesPageRow> = {
-		columnDefs: buildColumnDefs([]),
+		columnDefs: breakoutColumns([]),
 		pagination: false,
 		rowHeight: 54,
 		headerHeight: 36,
@@ -234,13 +167,22 @@
 			if (sorted.colId === urlState.pSort && nextDir === urlState.pDir) return;
 			onUpdateState({ pSort: sorted.colId, pDir: nextDir });
 		},
+		onFilterChanged: (e) => {
+			if (!urlState.contentId) syncTypeFilter(e.api, urlState.types, onUpdateState);
+		},
 		...grid.options(),
 	};
+
+	$effect(() => {
+		const types = breakoutTypes(urlState) ?? [];
+		if (!grid.ready || !grid.api) return;
+		return grid.afterFrame((api) => showTypeFilter(api, types));
+	});
 
 	// Rebuild columns when optional dimensions change, and sync sort indicators to URL state.
 	$effect(() => {
 		if (!grid.ready || !grid.api) return;
-		const defs = buildColumnDefs(extraMetrics);
+		const defs = breakoutColumns(extraMetrics);
 		const sortCol = urlState.pSort;
 		const sortDir = urlState.pDir === 'ASC' ? 'asc' : 'desc';
 		return grid.afterFrame((api) => {

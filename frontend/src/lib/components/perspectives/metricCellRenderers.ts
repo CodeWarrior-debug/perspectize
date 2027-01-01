@@ -1,5 +1,4 @@
 import type { ColDef, ICellRendererParams, IHeaderComp, IHeaderParams } from '@ag-grid-community/core';
-import type { ContentFilterInput } from '#lib/queries/content/index.js';
 import type { ContentMetricsArgs, ContentMetricsRow, MetricCell } from '#lib/queries/metrics/index.js';
 import {
 	displayToStorageBound,
@@ -17,7 +16,9 @@ import {
 	aggregatorFor,
 	type MetricRangeFilter,
 	type PerspectivesUrlState,
+	typeFilters,
 } from '#lib/utils/perspectivesMetrics/urlState.js';
+import { urlParamsToGraphQLFilter } from '#lib/utils/gridUrlState.js';
 import { buildRollupFixedColumns } from './rollupColumns.js';
 
 export const CONTENT_TYPE_SHORT: Record<string, string> = {
@@ -247,10 +248,7 @@ export function buildContentMetricsArgs(
 	cursorState: { after: string | null; before: string | null },
 	pageSize: number,
 ): ContentMetricsArgs {
-	const filter: ContentFilterInput = {};
-	const q = urlState.q.trim();
-	if (q) filter.search = q;
-	if (urlState.types.length > 0) filter.contentTypes = urlState.types;
+	const filter = urlParamsToGraphQLFilter(typeFilters(urlState.types), urlState.q.trim(), urlState.qFields);
 
 	const columnRanges = urlState.ranges
 		.filter((r) => r.min !== undefined || r.max !== undefined)
@@ -272,7 +270,7 @@ export function buildContentMetricsArgs(
 
 	return {
 		columns: urlState.cols.map((metric) => ({ metric: { metric }, aggregator: aggregatorFor(urlState, metric) })),
-		filter: Object.keys(filter).length > 0 ? filter : undefined,
+		filter,
 		columnRanges: columnRanges.length > 0 ? columnRanges : undefined,
 		minContributors: urlState.unrated ? 0 : 1,
 		sort,

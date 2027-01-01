@@ -10,6 +10,7 @@ import {
 	type PerspectiveMetric,
 	type PerspectiveScope,
 } from './registry';
+import { searchScopesFor, type SearchScopeKey } from '../gridUrlState';
 
 export type PerspectivesTab = 'content' | 'perspectives';
 
@@ -24,6 +25,8 @@ export interface PerspectivesUrlState {
 	scope: ContentMetricsScope;
 	pScope: PerspectiveScope | null;
 	q: string;
+	/** Which fields the rollup's search matches. */
+	qFields: SearchScopeKey[];
 	types: string[];
 	cols: PerspectiveMetric[];
 	aggs: Partial<Record<PerspectiveMetric, MetricAggregator>>;
@@ -55,7 +58,8 @@ export const DEFAULT_PERSPECTIVES_URL_STATE: PerspectivesUrlState = {
 	scope: 'EVERYONE',
 	pScope: null,
 	q: '',
-	types: [],
+	qFields: searchScopesFor({ type: 'youtube_video' }),
+	types: ['YOUTUBE_VIDEO'],
 	cols: [...DEFAULT_METRIC_COLUMNS],
 	aggs: {},
 	sort: 'QUALITY',
@@ -72,8 +76,29 @@ function parseDir(raw: string | null): 'ASC' | 'DESC' {
 	return raw?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 }
 
+/** URL value for "type filter cleared", distinct from no `types` param (the default). */
+const ALL_TYPES = 'all';
+
+/** The Library type controls' filter shape: one comma list of lowercase values. */
+export function typeFilters(types: readonly string[]): Record<string, string> {
+	return types.length > 0 ? { type: types.join(',').toLowerCase() } : {};
+}
+
+/** The type filter for single perspectives: none while one item is picked, whatever its type. */
+export function breakoutTypes(state: { types: string[]; contentId: string | null }): string[] | undefined {
+	return state.contentId || state.types.length === 0 ? undefined : state.types;
+}
+
+function parseScopes(raw: string | null, types: string[]): SearchScopeKey[] {
+	const available = searchScopesFor(typeFilters(types));
+	const picked = new Set((raw ?? '').split(','));
+	const selected = available.filter((s) => picked.has(s));
+	return selected.length > 0 ? selected : available;
+}
+
 function parseTypes(raw: string | null): string[] {
-	if (!raw) return [];
+	if (raw === ALL_TYPES) return [];
+	if (!raw) return [...DEFAULT_PERSPECTIVES_URL_STATE.types];
 	const seen = new Set<string>();
 	const out: string[] = [];
 	for (const part of raw.split(',')) {
@@ -83,7 +108,7 @@ function parseTypes(raw: string | null): string[] {
 			out.push(norm);
 		}
 	}
-	return out;
+	return out.length > 0 ? out : [...DEFAULT_PERSPECTIVES_URL_STATE.types];
 }
 
 function parseCols(raw: string | null): PerspectiveMetric[] {
@@ -152,6 +177,7 @@ export function parsePerspectivesUrl(params: URLSearchParams | string): Perspect
 	const unratedRaw = sp.get('unrated');
 	const contentId = sp.get('contentId')?.trim() || null;
 	const contentNameRaw = sp.get('contentName')?.trim() || null;
+	const types = parseTypes(sp.get('types'));
 
 	const aggs: Partial<Record<PerspectiveMetric, MetricAggregator>> = {};
 	const rangeMap = new Map<PerspectiveMetric, MetricRangeFilter>();
@@ -174,7 +200,8 @@ export function parsePerspectivesUrl(params: URLSearchParams | string): Perspect
 		scope: scopeRaw === 'MINE' ? 'MINE' : 'EVERYONE',
 		pScope: pScopeRaw === 'MINE' || pScopeRaw === 'PUBLIC' ? pScopeRaw : null,
 		q: sp.get('q') ?? '',
-		types: parseTypes(sp.get('types')),
+		qFields: parseScopes(sp.get('qf'), types),
+		types,
 		cols: parseCols(sp.get('cols')),
 		aggs,
 		sort: parseSort(sp.get('sort')),
@@ -200,7 +227,11 @@ export function serializePerspectivesParams(state: PerspectivesUrlState): URLSea
 	if (state.scope !== DEFAULT_PERSPECTIVES_URL_STATE.scope) sp.set('scope', state.scope);
 	if (state.pScope !== null) sp.set('pScope', state.pScope);
 	if (state.q !== '') sp.set('q', state.q);
-	if (state.types.length > 0) sp.set('types', state.types.join(','));
+	const types = state.types.join(',') || ALL_TYPES;
+	if (types !== DEFAULT_PERSPECTIVES_URL_STATE.types.join(',')) sp.set('types', types);
+	const scopes = searchScopesFor(typeFilters(state.types));
+	const picked = scopes.filter((s) => state.qFields.includes(s));
+	if (picked.length > 0 && picked.length < scopes.length) sp.set('qf', picked.join(','));
 	if (!isDefaultCols(state.cols)) sp.set('cols', state.cols.join(','));
 
 	for (const def of METRIC_DEFINITIONS) {
