@@ -462,12 +462,7 @@
 		anchorEl={tooltip.cellEl}
 		pinned={tooltip.pinned}
 		onEnter={() => clearTimeout(hoverCloseTimer)}
-		onLeave={() => {
-			if (!tooltip?.pinned) {
-				clearTimeout(hoverCloseTimer);
-				hoverCloseTimer = setTimeout(() => tooltip && !tooltip.pinned && (tooltip = null), 150);
-			}
-		}}
+		onLeave={scheduleHoverClose}
 		onClose={closeTooltip}
 		onDrillDown={() => {
 			const target = tooltip;
