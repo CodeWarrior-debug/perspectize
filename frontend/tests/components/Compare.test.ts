@@ -253,15 +253,14 @@ describe('Compare', () => {
 		const leftSelect = screen.getByTestId('picker-left') as HTMLSelectElement;
 		const rightSelect = screen.getByTestId('picker-right') as HTMLSelectElement;
 
-		// 3 users fetched, but only 2 have a fetched perspective. Each picker
-		// excludes the other picker's current selection, so with only 2
-		// perspective options each select shows exactly 1 option — if options
-		// were wrongly derived from the full 3-user list, each would show 2.
+		// Each picker excludes the other picker's current selection, so with 2
+		// perspectives each select shows exactly 1 option. The afterEach check that
+		// ListUsers is never sent guards where the options come from.
 		const leftValues = Array.from(leftSelect.options).map((o) => o.value);
 		const rightValues = Array.from(rightSelect.options).map((o) => o.value);
 		expect(leftValues).toHaveLength(1);
 		expect(rightValues).toHaveLength(1);
-		// Neither select ever offers user 3, who has no fetched perspective.
+		// Neither select ever offers a user id in place of a perspective id.
 		expect(leftValues).not.toContain('3');
 		expect(rightValues).not.toContain('3');
 	});

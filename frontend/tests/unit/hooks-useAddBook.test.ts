@@ -4,6 +4,7 @@ import {
 	capturedMutationOptions,
 	mockGraphqlRequest,
 	mockInvalidateQueries,
+	mockSetQueriesData,
 	mockToastError,
 	mockToastSuccess,
 	mountHook,
@@ -60,6 +61,7 @@ describe('useAddBook hook', () => {
 	it('refetches content and metrics lists (no blind prepend: find-or-create can return an existing row)', async () => {
 		const { queryKeys } = await import('#lib/queries/keys.js');
 		capturedMutationOptions.onSuccess({ createContentFromBook: { id: '1', name: 'X' } });
+		expect(mockSetQueriesData).not.toHaveBeenCalled();
 		expect(mockInvalidateQueries).toHaveBeenCalledTimes(2);
 		expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.content.lists() });
 		expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.metrics.lists() });
