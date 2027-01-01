@@ -24,11 +24,26 @@ describe('metric header template', () => {
 		}
 	});
 
-	it('puts the measure chip under the name, outside the sort target', () => {
+	it('centres the measure chip under the name, outside the sort target', () => {
 		const chip = host.querySelector('[data-agg-chip="QUALITY"]')!;
 		expect(chip.textContent).toBe('median ▾');
 		expect(chip.closest('[data-ref="eLabel"]')).toBeNull();
-		expect(host.querySelector('.ag-cell-label-container')!.nextElementSibling).toBe(chip);
+		expect(chip.parentElement!.classList.contains('items-center')).toBe(true);
+		expect(chip.parentElement!.querySelector('[data-ref="eText"]')).not.toBeNull();
+		// The arrow and funnel sit beside the pair, so they don't push the chip off centre.
+		for (const ref of ['eFilter', 'eFilterButton', 'eSortIndicator']) {
+			expect(chip.parentElement!.querySelector(`[data-ref="${ref}"]`)).toBeNull();
+		}
+	});
+
+	it('is quiet for the average and accented for any other measure', () => {
+		const chipClass = (agg: 'AVG' | 'MEDIAN') => {
+			host.innerHTML = metricHeaderTemplate('QUALITY', agg);
+			return host.querySelector('[data-agg-chip]')!.className;
+		};
+		expect(chipClass('AVG')).toContain('text-muted-foreground');
+		expect(chipClass('AVG')).toContain('border-transparent');
+		expect(chipClass('MEDIAN')).toContain('text-primary');
 	});
 });
 
