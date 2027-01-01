@@ -72,6 +72,7 @@ export function buildRollupFixedColumns({
 			sortable: true,
 			sortingOrder: ['asc', 'desc'],
 			comparator: () => 0,
+			valueGetter: ({ data }) => data?.content.displayTitle || data?.content.name,
 			cellRenderer: ({ data }: ICellRendererParams<ContentMetricsRow>) =>
 				libraryItemCellRenderer({ data: data?.content, context: { onOpenDetails } }),
 		},
@@ -83,6 +84,7 @@ export function buildRollupFixedColumns({
 			minWidth: headerMinWidth(COUNT_LABEL, { filter: false, sortable: false }),
 			width: headerMinWidth(COUNT_LABEL, { filter: false, sortable: false }),
 			sortable: false,
+			valueGetter: ({ data }) => data?.contributors,
 			cellRenderer: countCellRenderer(onDrillDown),
 		},
 	];

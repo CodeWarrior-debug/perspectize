@@ -5,7 +5,7 @@ import {
 	filterableMetrics,
 	gridFilterModel,
 	rangesFromFilterModel,
-	sortFromColumnState,
+	sortsFromColumnState,
 } from '#lib/components/perspectives/gridFilters.js';
 import { metricHeaderTemplate } from '#lib/components/perspectives/metricHeader.js';
 import { DEFAULT_PERSPECTIVES_URL_STATE } from '#lib/utils/perspectivesMetrics/urlState.js';
@@ -79,11 +79,18 @@ describe('grid filters and URL ranges', () => {
 	});
 });
 
-describe('header sort to URL', () => {
-	it('maps the Item column to the title sort', () => {
-		expect(sortFromColumnState([{ colId: 'item', sort: 'asc' }])).toEqual({ sort: 'NAME', dir: 'ASC' });
-		expect(sortFromColumnState([{ colId: 'QUALITY', sort: 'desc' }])).toEqual({ sort: 'QUALITY', dir: 'DESC' });
-		expect(sortFromColumnState([{ colId: 'QUALITY', sort: null }])).toBeNull();
+describe('header sort order', () => {
+	it('follows the sort index, not the column order', () => {
+		expect(
+			sortsFromColumnState([
+				{ colId: 'item', sort: 'asc', sortIndex: 1 },
+				{ colId: 'QUALITY', sort: 'desc', sortIndex: 0 },
+				{ colId: 'owner', sort: null },
+			]),
+		).toEqual([
+			{ col: 'QUALITY', dir: 'desc' },
+			{ col: 'item', dir: 'asc' },
+		]);
 	});
 });
 
