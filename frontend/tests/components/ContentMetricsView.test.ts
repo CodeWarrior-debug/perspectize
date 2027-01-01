@@ -163,3 +163,34 @@ describe('ContentMetricsView measures dialog Apply', () => {
 		expect(cbs.onUpdateState).toHaveBeenCalledWith(expect.objectContaining({ ranges: [], aggs: {} }));
 	});
 });
+
+describe('ContentMetricsView sign-in prompt', () => {
+	const prompt = 'Sign in to see your own ratings by content';
+
+	it('does not ask a signed-in viewer to sign in while Me is still loading', () => {
+		authState.isLoaded = true;
+		authState.userId = 'user_1';
+		render(ContentMetricsView, {
+			props: { ...callbacks(), urlState: stateWith({ scope: 'MINE' }), viewerId: null },
+		});
+		expect(screen.queryByText(prompt)).toBeNull();
+	});
+
+	it('asks a signed-out viewer to sign in on Mine', () => {
+		authState.isLoaded = true;
+		authState.userId = null;
+		render(ContentMetricsView, {
+			props: { ...callbacks(), urlState: stateWith({ scope: 'MINE' }), viewerId: null },
+		});
+		expect(screen.getByText(prompt)).toBeInTheDocument();
+	});
+
+	it('waits for auth before deciding the viewer is signed out', () => {
+		authState.isLoaded = false;
+		authState.userId = null;
+		render(ContentMetricsView, {
+			props: { ...callbacks(), urlState: stateWith({ scope: 'MINE' }), viewerId: null },
+		});
+		expect(screen.queryByText(prompt)).toBeNull();
+	});
+});
