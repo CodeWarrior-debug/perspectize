@@ -24,7 +24,11 @@
 	import AddFieldSearch from '#lib/components/AddFieldSearch.svelte';
 	import { hasReviewContent, reviewPreviewText } from '#lib/utils/reviewContent.js';
 	import type { FieldDef } from '#lib/components/AddFieldSearch.svelte';
-	import { usePerspectiveSave, type PerspectiveFormValues } from '#lib/queries/perspectives/usePerspectiveSave.js';
+	import {
+		usePerspectiveSave,
+		isPerspectiveFormEmpty,
+		type PerspectiveFormValues,
+	} from '#lib/queries/perspectives/usePerspectiveSave.js';
 	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
 	import FeelWheel, { type Feeling } from '#lib/components/FeelWheel.svelte';
 
@@ -100,6 +104,9 @@
 	// Comment (rich text HTML)
 	let comment = $state('');
 	let commentExpanded = $state(false);
+
+	// The "About perspectives" hint, opened by click or tap so it is not hover-only.
+	let infoOpen = $state(false);
 
 	// Dynamic fields — tracks which rating fields are shown
 	// Single source of truth: STANDARD_DIMENSIONS in comparePerspectives.ts (also used
@@ -225,6 +232,21 @@
 	const restoredFromDraft = $derived(draft.restored);
 	const isPending = $derived(saver.status.busy);
 
+	// The form the submit handler sends, kept reactive so Save can read it: a button that
+	// saves nothing is disabled before the click, not explained after it.
+	const formValues = $derived<PerspectiveFormValues>({
+		quality,
+		agreement,
+		importance,
+		confidence,
+		like: likeValue,
+		comment,
+		dynamicValues,
+		feelings,
+		isPrivate,
+	});
+	const saveDisabled = $derived(!readOnly && isPerspectiveFormEmpty(formValues));
+
 	// Closing the popover within the debounce window must not lose the last edits.
 	onDestroy(() => draft.flush());
 
@@ -274,17 +296,7 @@
 	function handleSubmit(e: Event) {
 		e.preventDefault();
 		if (readOnly) return;
-		const form: PerspectiveFormValues = {
-			quality,
-			agreement,
-			importance,
-			confidence,
-			like: likeValue,
-			comment,
-			dynamicValues,
-			feelings,
-			isPrivate,
-		};
+		const form: PerspectiveFormValues = formValues;
 		// Close at once rather than waiting for the server: the cache is already patched, so the
 		// change is on screen. A failed save offers Retry from the module's error handling.
 		if (saver.save(form, existingPerspective, { onSaved: onSuccess }) === 'sent') onClose();
@@ -307,18 +319,26 @@
 					type="button"
 					class="p-1 rounded-full text-muted-foreground hover:opacity-70 transition-opacity"
 					aria-label="About perspectives"
+					aria-expanded={infoOpen}
+					onclick={() => (infoOpen = !infoOpen)}
 				>
 					<InfoIcon class="size-4" />
 				</button>
+				<!-- Hover for a pointer, click or tap for touch and keyboard: a hint nobody can
+				     reach on a phone is not a hint. -->
 				<div
 					class="absolute left-1/2 -translate-x-1/2 top-full mt-2 px-3 py-2 rounded-lg shadow-xl text-xs w-56 text-center z-[100] bg-foreground text-background opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity"
+					class:opacity-100={infoOpen}
 				>
 					Add as much or as little as you like
 					<div class="absolute left-1/2 -translate-x-1/2 -top-1 w-2 h-2 rotate-45 bg-foreground"></div>
 				</div>
 			</div>
 		</div>
-		<p class="font-slot-cell text-[13px] font-serif text-muted-foreground text-center mt-0.5 line-clamp-1 max-w-full">
+		<p
+			class="font-slot-cell text-[13px] font-serif text-muted-foreground text-center mt-0.5 line-clamp-1 max-w-full"
+			title={contentName}
+		>
 			{contentName}
 		</p>
 		{#if readOnly && byline}
@@ -377,7 +397,7 @@
 							<button
 								type="button"
 								onclick={() => (feelWheelOpen = true)}
-								class="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border py-2 text-sm text-muted-foreground hover:opacity-70 sm:hidden"
+								class="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border py-2 text-sm text-muted-foreground hover:opacity-70"
 							>
 								<span class="text-base leading-none">🙂</span>
 								Add a feeling
@@ -388,10 +408,7 @@
 					<!-- Always mounted (one instance): wide screens show it beside the ratings,
 					     narrow screens show it below them only once it has been opened. -->
 					<div
-						class={[
-							'rounded-md border border-border p-3 sm:w-[346px] sm:shrink-0',
-							!feelWheelOpen && 'hidden sm:block',
-						]}
+						class={['rounded-md border border-border p-3 sm:w-[346px] sm:shrink-0', !feelWheelOpen && 'hidden']}
 						data-testid="feel-wheel-column"
 					>
 						<FeelWheel bind:value={feelings} {readOnly} />
@@ -406,7 +423,9 @@
 				>
 					<div class="flex flex-col">
 						<Label for="perspective-private">Private</Label>
-						<span class="text-xs text-muted-foreground">Only you can see private perspectives</span>
+						<span class="text-xs text-muted-foreground">
+							{isPrivate ? 'Only you can see this perspective' : 'Anyone on Perspectize can read this'}
+						</span>
 					</div>
 					{#if !readOnly}
 						<Switch id="perspective-private" bind:checked={isPrivate} aria-label="Private" />
@@ -417,19 +436,25 @@
 
 		<!-- Action buttons — extra bottom padding on mobile for home indicator -->
 		<div
-			class="shrink-0 flex gap-2.5 px-5 border-t border-border bg-background"
+			class="shrink-0 flex flex-col gap-2 px-5 border-t border-border bg-background"
 			style="padding-top: 14px; padding-bottom: {mobile ? 'calc(22px + env(safe-area-inset-bottom))' : '14px'};"
 		>
-			<PerspectiveActions
-				{readOnly}
-				{canDelete}
-				bind:confirmingDelete
-				{isPending}
-				deleting={saver.status.deleting}
-				{isEditMode}
-				onDelete={handleDelete}
-				{onClose}
-			/>
+			{#if saveDisabled}
+				<p class="text-xs text-muted-foreground text-center">Add a rating, a feeling or a comment to save</p>
+			{/if}
+			<div class="flex gap-2.5">
+				<PerspectiveActions
+					{readOnly}
+					{canDelete}
+					{saveDisabled}
+					bind:confirmingDelete
+					{isPending}
+					deleting={saver.status.deleting}
+					{isEditMode}
+					onDelete={handleDelete}
+					{onClose}
+				/>
+			</div>
 		</div>
 	</form>
 {/snippet}

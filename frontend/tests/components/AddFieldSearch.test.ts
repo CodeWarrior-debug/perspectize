@@ -36,6 +36,26 @@ describe('AddFieldSearch Enter key', () => {
 		expect(onAdd).not.toHaveBeenCalled();
 	});
 
+	it('highlights the row Enter will take, and the arrow keys move that highlight', async () => {
+		const { onAdd, input } = setup();
+		await fireEvent.input(input, { target: { value: 'r' } });
+		const rows = () =>
+			screen
+				.getAllByRole('button')
+				.filter((b) => /^(Originality|Clarity|Entertainment|Rigor|Relevance)/.test(b.textContent.trim()));
+		const highlighted = (i: number) => rows()[i].className.split(' ').includes('bg-accent');
+		expect(highlighted(0)).toBe(true);
+		expect(highlighted(1)).toBe(false);
+
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		expect(highlighted(1)).toBe(true);
+		expect(highlighted(0)).toBe(false);
+
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		expect(onAdd).toHaveBeenCalledTimes(1);
+		expect(onAdd.mock.calls[0][0]).toMatchObject({ key: 'clarity' });
+	});
+
 	it('ignores other keys', async () => {
 		const { onAdd, input } = setup();
 		await fireEvent.input(input, { target: { value: 'clar' } });
