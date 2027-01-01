@@ -77,7 +77,7 @@ type connectOptions struct {
 	tracer pgx.QueryTracer
 }
 
-// WithTracer attaches a pgx tracer to every connection (see StatementCounter).
+// WithTracer attaches a pgx tracer to every connection (the round-trip tests count statements with one).
 func WithTracer(t pgx.QueryTracer) Option {
 	return func(o *connectOptions) { o.tracer = t }
 }

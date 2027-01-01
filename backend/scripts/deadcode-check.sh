@@ -32,6 +32,22 @@ if grep -qvE '^[^|]+ \| [^ ]+$' "$current"; then
 	exit 2
 fi
 
+# .deadcode-allow.txt: "file | func | reason" for functions that only tests call on purpose (test
+# seams and test helpers). An entry without a reason, or that is no longer a finding, fails.
+allow=.deadcode-allow.txt
+allowed="$(mktemp)"
+trap 'rm -f "$raw" "$current" "$before" "$allowed"' EXIT
+if [ -f "$allow" ]; then
+	if grep -vE '^(#.*)?$' "$allow" | grep -qvE '^[^|]+ \| [^ |]+ \| [^ ].*$'; then
+		echo "FAIL every line of $allow needs: file | func | reason"
+		exit 2
+	fi
+	grep -vE '^(#.*)?$' "$allow" | sed -E 's/^([^|]+ \| [^ |]+) \| .*$/\1/' | sort >"$allowed"
+fi
+unused="$(comm -23 "$allowed" "$current")"
+comm -23 "$current" "$allowed" >"$before"
+cp "$before" "$current"
+
 if [ "${1:-}" = "--update" ]; then
 	cp "$current" "$baseline"
 	echo "baseline written: $(wc -l <"$baseline" | tr -d ' ') known dead functions"
@@ -51,6 +67,11 @@ fi
 if [ -n "$stale" ]; then
 	echo "FAIL stale baseline entries; run backend/scripts/deadcode-check.sh --update:"
 	echo "$stale"
+	status=1
+fi
+if [ -n "$unused" ]; then
+	echo "FAIL $allow lists functions that are no longer findings; delete these lines:"
+	echo "$unused"
 	status=1
 fi
 # Skipped while origin/main has no baseline (the change that introduces it).

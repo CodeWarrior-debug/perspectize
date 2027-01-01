@@ -31,6 +31,22 @@ expect "stale baseline entry fails" 1
 echo 'panic: boom' >"$out"
 expect "unreadable output fails" 2
 
+allow="$tmp/backend/.deadcode-allow.txt"
+: >"$out"
+expect "update empties the baseline" 0 --update
+expect "empty baseline and no findings passes" 0
+echo 'a.go:1:6: unreachable func: Seam' >"$out"
+printf '# seams\na.go | Seam | tests inject the clock\n' >"$allow"
+expect "allowed function passes" 0
+echo 'a.go | Seam' >"$allow"
+expect "allow entry without a reason fails" 2
+echo 'a.go | Seam | tests inject the clock' >"$allow"
+: >"$out"
+expect "stale allow entry fails" 1
+rm "$allow"
+echo 'a.go:1:6: unreachable func: Old' >"$out"
+expect "update restores the baseline" 0 --update
+
 # With a baseline on origin/main, a line added to it fails even when it matches the code.
 git -C "$tmp" add -A
 git -C "$tmp" -c user.name=t -c user.email=t@example.com commit -qm base

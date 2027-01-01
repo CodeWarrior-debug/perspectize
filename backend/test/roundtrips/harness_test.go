@@ -81,7 +81,7 @@ func (noWikidata) GetWikipediaURL(context.Context, string) (string, error) { ret
 type harness struct {
 	t       *testing.T
 	db      *gorm.DB
-	counter *database.StatementCounter
+	counter *statementCounter
 	handler http.Handler
 
 	userRepo    *postgres.GormUserRepository
@@ -125,7 +125,7 @@ func newHarnessWithPool(t *testing.T, pool database.PoolConfig) *harness {
 		t.Skip("DATABASE_URL not set; skipping round-trip tests")
 	}
 
-	counter := &database.StatementCounter{}
+	counter := &statementCounter{}
 	db, err := database.ConnectGORM(dsn, pool, database.WithTracer(counter))
 	require.NoError(t, err)
 	require.NoError(t, database.PingGORM(context.Background(), db))
