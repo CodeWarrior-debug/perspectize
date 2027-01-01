@@ -64,6 +64,10 @@ const VALID_CONTENT_TYPES = new Set([
 const VALID_CONTENT_SORT_FIELDS = new Set(['CREATED_AT', 'NAME', 'UPDATED_AT']);
 const VALID_PERSPECTIVE_SORT_FIELDS = new Set(['UPDATED_AT', 'CREATED_AT']);
 
+/** Columns only the loaded rows can be sorted by; valid in Loaded mode alone. */
+const LOADED_SORT_COLS = new Set(['contributors']);
+const LOADED_PSORT_COLS = new Set(['content', 'owner', 'review', 'feelings']);
+
 export const DEFAULT_PERSPECTIVES_URL_STATE: PerspectivesUrlState = {
 	tab: 'content',
 	scope: 'EVERYONE',
@@ -147,16 +151,18 @@ function parseCols(raw: string | null): PerspectiveMetric[] {
 	return out.length > 0 ? out : [...DEFAULT_METRIC_COLUMNS];
 }
 
-function parseSort(raw: string | null): string {
+function parseSort(raw: string | null, loaded: boolean): string {
 	if (raw === NO_SORT) return '';
+	if (loaded && raw && LOADED_SORT_COLS.has(raw)) return raw;
 	if (!raw) return DEFAULT_PERSPECTIVES_URL_STATE.sort;
 	const norm = raw.trim().toUpperCase();
 	if (VALID_CONTENT_SORT_FIELDS.has(norm) || isNonFeelingMetric(norm)) return norm;
 	return DEFAULT_PERSPECTIVES_URL_STATE.sort;
 }
 
-function parsePSort(raw: string | null): string {
+function parsePSort(raw: string | null, loaded: boolean): string {
 	if (raw === NO_SORT) return '';
+	if (loaded && raw && LOADED_PSORT_COLS.has(raw)) return raw;
 	if (!raw) return DEFAULT_PERSPECTIVES_URL_STATE.pSort;
 	const norm = raw.trim().toUpperCase();
 	if (VALID_PERSPECTIVE_SORT_FIELDS.has(norm) || isNonFeelingMetric(norm)) return norm;
@@ -228,9 +234,9 @@ export function parsePerspectivesUrl(params: URLSearchParams | string): Perspect
 		types,
 		cols: parseCols(sp.get('cols')),
 		aggs,
-		sort: parseSort(sp.get('sort')),
+		sort: parseSort(sp.get('sort'), sp.get('mode') === 'loaded'),
 		dir: parseDir(sp.get('dir')),
-		pSort: parsePSort(sp.get('pSort')),
+		pSort: parsePSort(sp.get('pSort'), sp.get('mode') === 'loaded'),
 		pDir: parseDir(sp.get('pDir')),
 		ranges: [...rangeMap.values()],
 		unrated: unratedRaw === '1' || unratedRaw === 'true',

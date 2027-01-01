@@ -106,6 +106,7 @@ export function buildBreakoutColumns({
 			flex: 0.8,
 			valueGetter: (p) => p.data?.updatedAt,
 			valueFormatter: ({ value }) => (value ? formatDateCompact(value) : ''),
+			filterValueGetter: (p) => (p.data ? formatDateCompact(p.data.updatedAt) : ''),
 			tooltipValueGetter: (p) => (p.data ? formatDateTime(p.data.updatedAt) : ''),
 		},
 	];
