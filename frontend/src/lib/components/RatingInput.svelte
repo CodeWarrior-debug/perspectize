@@ -249,7 +249,7 @@
 				<button
 					type="button"
 					onclick={clearRating}
-					class="absolute -top-2 -left-3 flex items-center justify-center transition-opacity hover:opacity-70 text-destructive"
+					class="absolute -top-[14px] -left-[18px] flex size-6 items-center justify-center transition-opacity hover:opacity-70 text-destructive"
 					aria-label="Clear {label} rating"
 				>
 					<XIcon class="size-3" strokeWidth={1.25} />
