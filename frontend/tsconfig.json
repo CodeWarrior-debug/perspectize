@@ -16,7 +16,6 @@
 		// Mirrors package.json "imports". svelte-check resolves .svelte modules through
 		// tsconfig `paths` only, so without this every '#lib/...svelte' import is `any`.
 		"paths": {
-			"#lib": ["./src/lib/index.ts"],
 			"#lib/*": ["./src/lib/*"]
 		}
 	}

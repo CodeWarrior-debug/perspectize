@@ -77,14 +77,6 @@ export function binRows<T extends { value: number }>(rows: T[], binCount: number
 	return out;
 }
 
-/** Equal-width bins over [min, max]; the max value lands in the last bin. */
-export function histogram(values: number[], binCount: number): Bin[] {
-	return binRows(
-		values.map((value) => ({ value })),
-		binCount,
-	).map((b) => b.bin);
-}
-
 export function frequencyPoints(bins: Bin[]): Point[] {
 	return bins.map((b) => ({ x: (b.lo + b.hi) / 2, y: b.count }));
 }

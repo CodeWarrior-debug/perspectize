@@ -180,25 +180,9 @@ export function perspectiveQuery(id: number) {
 
 **Important:** TanStack Query v6 requires **thunk syntax** (functions) for reactivity with Svelte 5 runes.
 
-## Forms (TanStack Form)
+## Forms
 
-Form logic lives in component files (not separate utilities):
-
-```svelte
-<script lang="ts">
-	import { createForm } from '@tanstack/svelte-form';
-
-	const form = createForm(() => ({
-		defaultValues: {
-			claim: '',
-			quality: 50,
-		},
-		onSubmit: async ({ value }) => {
-			// Submit logic
-		},
-	}));
-</script>
-```
+Form state is plain `$state` in the component that renders the form; there is no form library.
 
 ## TypeScript Types
 

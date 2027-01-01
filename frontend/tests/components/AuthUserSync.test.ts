@@ -4,16 +4,7 @@ import { render } from '@testing-library/svelte';
 import { reactiveClerk } from './authUserSyncClerk.svelte';
 import AuthUserSync from '#lib/components/AuthUserSync.svelte';
 
-const {
-	mockSetSelectedUserId,
-	mockClearUserSelection,
-	mockEvictUserScopedQueries,
-	mockQueryClient,
-	mockClerkContext,
-	mockQueryState,
-} = vi.hoisted(() => ({
-	mockSetSelectedUserId: vi.fn(),
-	mockClearUserSelection: vi.fn(),
+const { mockEvictUserScopedQueries, mockQueryClient, mockClerkContext, mockQueryState } = vi.hoisted(() => ({
 	mockEvictUserScopedQueries: vi.fn(),
 	mockQueryClient: { name: 'queryClient' },
 	mockClerkContext: {
@@ -58,11 +49,6 @@ vi.mock('#lib/queries/users/index.js', () => ({
 	ME: 'mock-me-query',
 }));
 
-vi.mock('#lib/stores/userSelection.svelte.js', () => ({
-	setSelectedUserId: (...args: unknown[]) => mockSetSelectedUserId(...args),
-	clearUserSelection: () => mockClearUserSelection(),
-}));
-
 describe('AuthUserSync', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -77,35 +63,29 @@ describe('AuthUserSync', () => {
 		mockQueryState.data = null;
 	});
 
-	it('does not sync while Clerk is still loading', () => {
+	it('does nothing while Clerk is still loading', () => {
 		mockClerkContext.isLoaded = false;
 		mockClerkContext.auth.userId = null;
 		render(AuthUserSync);
 		expect(mockEvictUserScopedQueries).not.toHaveBeenCalled();
-		expect(mockSetSelectedUserId).not.toHaveBeenCalled();
-		expect(mockClearUserSelection).not.toHaveBeenCalled();
 	});
 
-	it('on initial sign-in, syncs selected user without clearing the cache (siblings may already be fetching)', () => {
+	it('on initial sign-in, does not clear the cache (siblings may already be fetching)', () => {
 		mockClerkContext.isLoaded = true;
 		mockClerkContext.auth.userId = 'clerk_user_123';
 		mockQueryState.data = { me: { id: '5', username: 'alice' } };
 		render(AuthUserSync);
 		expect(mockEvictUserScopedQueries).not.toHaveBeenCalled();
-		expect(mockSetSelectedUserId).toHaveBeenCalledWith(5);
-		expect(mockClearUserSelection).not.toHaveBeenCalled();
 	});
 
-	it('on initial signed-out load, does not clear the cache but clears user selection', () => {
+	it('on initial signed-out load, does not clear the cache', () => {
 		mockClerkContext.isLoaded = true;
 		mockClerkContext.auth.userId = null;
 		render(AuthUserSync);
 		expect(mockEvictUserScopedQueries).not.toHaveBeenCalled();
-		expect(mockClearUserSelection).toHaveBeenCalledTimes(1);
-		expect(mockSetSelectedUserId).not.toHaveBeenCalled();
 	});
 
-	it('on a later sign-out, clears query cache and clears user selection', () => {
+	it('on a later sign-out, clears the query cache', () => {
 		reactiveClerk.auth.userId = 'clerk_user_A';
 		useReactive = true;
 		render(AuthUserSync);
@@ -115,22 +95,19 @@ describe('AuthUserSync', () => {
 		flushSync();
 		expect(mockEvictUserScopedQueries).toHaveBeenCalledTimes(1);
 		expect(mockEvictUserScopedQueries).toHaveBeenCalledWith(mockQueryClient);
-		expect(mockClearUserSelection).toHaveBeenCalledTimes(1);
 	});
 
-	it('account switch in place: clears the cache and re-syncs for the new user', () => {
+	it('account switch in place: clears the cache', () => {
 		reactiveClerk.auth.userId = 'clerk_user_A';
 		useReactive = true;
 		mockQueryState.data = { me: { id: '1', username: 'alice' } };
 		render(AuthUserSync);
-		expect(mockSetSelectedUserId).toHaveBeenCalledWith(1);
 		expect(mockEvictUserScopedQueries).not.toHaveBeenCalled();
 
 		mockQueryState.data = { me: { id: '2', username: 'bob' } };
 		reactiveClerk.auth.userId = 'clerk_user_B';
 		flushSync();
 		expect(mockEvictUserScopedQueries).toHaveBeenCalledTimes(1);
-		expect(mockSetSelectedUserId).toHaveBeenCalledWith(2);
 	});
 
 	it('constructs the me query with a clerk-scoped key, 5 minute staleTime, and enabled when signed in', () => {

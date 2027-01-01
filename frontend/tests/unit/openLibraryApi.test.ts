@@ -14,12 +14,12 @@ import {
 	BOOK_TRENDING_STALE_TIME,
 	fetchTrendingBooks,
 	lookupBookByIsbn,
-	openLibraryCoverUrl,
 	openLibraryKeys,
 	searchBooks,
 	type BookSearchPage,
 	type BookSearchResult,
 } from '#lib/services/openLibraryApi.js';
+import { openLibraryCoverUrl } from '#lib/utils/bookFormatting';
 
 const eastOfEden: BookSearchResult = {
 	workKey: 'OL23166W',

@@ -399,10 +399,8 @@ describe('ContentLibrary', () => {
 		}
 	});
 
-	// Regression: the +/glasses affordance is driven by a per-user perspectives
-	// query. It must key off the Clerk-derived `me` id, not the legacy
-	// `userSelection` store (which lags and left the query permanently disabled,
-	// so the glasses icon never appeared even after a perspective was saved).
+	// The +/glasses affordance is driven by a per-user perspectives query, which
+	// must key off the Clerk-derived `me` id or the glasses icon never appears.
 	it('queries the current user’s perspectives using the Clerk-derived me id', async () => {
 		clerkState.isLoaded = true;
 		clerkState.auth.userId = 'user_clerk_abc';

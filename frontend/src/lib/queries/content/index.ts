@@ -16,18 +16,14 @@ export {
 	ONBOARDING_COACH_CONTENT,
 } from './listQueries';
 export type {
-	DiscoverLibraryItem,
 	DiscoverLibraryResponse,
-	OwnedContentIdsItem,
 	OwnedContentIdsResponse,
 	OnboardingCoachContentItem,
 	OnboardingCoachContentResponse,
-	ComparePickerContentItem,
 	ListComparableContentResponse,
-	ContentPickerItem,
 	ContentPickerResponse,
 } from './listQueries';
-export { libraryListRequest, cursorsAfterPage, LIBRARY_LIST_STALE_TIME_MS, LOADED_MODE_FIRST } from './libraryList';
+export { libraryListRequest } from './libraryList';
 
 // Values the API returns in Content.contentType (a String, not a GraphQL enum).
 export type ContentType = 'YOUTUBE_VIDEO' | 'CLAIM' | 'BIBLE_PASSAGE' | 'MOVIE' | 'BOOK' | 'WEB_PAGE' | 'WEBSITE';
@@ -169,11 +165,6 @@ export interface ContentResponse {
 		};
 		totalCount: number;
 	};
-}
-
-export interface ContentSortInput {
-	field: string; // ContentSortBy enum value
-	order: 'ASC' | 'DESC';
 }
 
 export interface CreateContentResponse {

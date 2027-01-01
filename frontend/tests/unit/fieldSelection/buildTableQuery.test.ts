@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildTableQuery,
 	columnFragment,
-	fieldSetCovers,
 	type TableQueryShape,
 } from '#lib/queries/fieldSelection/index.js';
+import { fieldSetCovers } from '#lib/queries/fieldSelection/buildTableQuery.js';
 import { validateAgainstSchema } from '../../helpers/schemaValidation';
 
 // validateAgainstSchema reads backend/*.graphql, outside frontend/, so this folder is

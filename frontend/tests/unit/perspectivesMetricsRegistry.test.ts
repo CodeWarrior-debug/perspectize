@@ -4,22 +4,15 @@ import {
 	AGGREGATOR_DEFINITIONS,
 	CONTESTED_STDDEV_STORAGE,
 	DEFAULT_METRIC_COLUMNS,
-	LOW_SAMPLE_THRESHOLD,
-	MAX_COLUMNS,
 	MAX_GATHER_ALL_COLUMNS,
 	METRIC_DEFINITIONS,
-	PERSPECTIVES_FIXED_COLUMNS_WIDTH_PX,
-	PERSPECTIVES_GRID_CONTAINER_WIDTH_PX,
 	displayToStorageBound,
-	fitsPerspectivesGridBudget,
 	formatMetricValue,
 	formatRating,
 	getAggregatorDefinition,
 	getMetricDefinition,
 	isContested,
 	metricColumnMinWidth,
-	perspectivesGridMinWidth,
-	storageToDisplayBound,
 } from '#lib/utils/perspectivesMetrics/registry.js';
 import {
 	DEFAULT_PERSPECTIVES_URL_STATE,
@@ -63,9 +56,7 @@ describe('perspectivesMetrics registry', () => {
 	it('defines expected constants and 6 aggregators (no SUM)', () => {
 		expect(DEFAULT_METRIC_COLUMNS).toEqual(['QUALITY', 'AGREEMENT', 'IMPORTANCE', 'CONFIDENCE']);
 		expect(MAX_GATHER_ALL_COLUMNS).toBe(8);
-		expect(MAX_COLUMNS).toBe(12);
 		expect(CONTESTED_STDDEV_STORAGE).toBe(2500);
-		expect(LOW_SAMPLE_THRESHOLD).toBe(3);
 
 		expect(AGGREGATOR_DEFINITIONS).toHaveLength(6);
 		expect(AGGREGATOR_DEFINITIONS.map((a) => a.aggregator)).toEqual(['AVG', 'MEDIAN', 'COUNT', 'STDDEV', 'MIN', 'MAX']);
@@ -94,13 +85,10 @@ describe('perspectivesMetrics registry', () => {
 
 	it('converts display and storage bounds without scaling COUNT', () => {
 		expect(displayToStorageBound('COUNT', 5)).toBe(5);
-		expect(storageToDisplayBound('COUNT', 5)).toBe(5);
 
 		expect(displayToStorageBound('AVG', 7.5)).toBe(7500);
 		expect(displayToStorageBound('MEDIAN', 6.25)).toBe(6250);
 		expect(displayToStorageBound('STDDEV', 2.5)).toBe(2500);
-		expect(storageToDisplayBound('AVG', 7500)).toBe(7.5);
-		expect(storageToDisplayBound('STDDEV', 2500)).toBe(2.5);
 	});
 
 	it('detects contested spreads only when n >= 2 and stddev >= 2500', () => {
@@ -114,17 +102,20 @@ describe('perspectivesMetrics registry', () => {
 	});
 
 	it('keeps default 4 metric columns + Perspectize(48) + Item(240) + Type(110) within 1212px', () => {
-		expect(PERSPECTIVES_FIXED_COLUMNS_WIDTH_PX).toBe(
-			50 +
-				220 +
-				headerMinWidth('Type', { sortable: false }) +
-				headerMinWidth('Perspectives', { filter: false, sortable: false }),
-		);
 		for (const def of METRIC_DEFINITIONS) {
 			expect(metricColumnMinWidth(def.label)).toBe(Math.max(headerMinWidth(def.label), AGGREGATOR_CHIP_RESERVE_PX));
 		}
-		expect(perspectivesGridMinWidth(DEFAULT_METRIC_COLUMNS)).toBeLessThanOrEqual(PERSPECTIVES_GRID_CONTAINER_WIDTH_PX);
-		expect(fitsPerspectivesGridBudget(DEFAULT_METRIC_COLUMNS)).toBe(true);
+		// Perspectize, Item, Type and Perspectives, then the default metrics.
+		const fixed =
+			50 +
+			220 +
+			headerMinWidth('Type', { sortable: false }) +
+			headerMinWidth('Perspectives', { filter: false, sortable: false });
+		const total = DEFAULT_METRIC_COLUMNS.reduce(
+			(sum, metric) => sum + metricColumnMinWidth(getMetricDefinition(metric)!.label),
+			fixed,
+		);
+		expect(total).toBeLessThanOrEqual(1212);
 	});
 });
 

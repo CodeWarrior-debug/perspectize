@@ -1,7 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import ColumnChart from '#lib/components/charts/ColumnChart.svelte';
-import { histogram, topBottom } from '#lib/utils/columnStats';
+import { binRows, topBottom } from '#lib/utils/columnStats';
+
+/** The bins alone, without their member rows. */
+const histogram = (values: number[], binCount: number) =>
+	binRows(
+		values.map((value) => ({ value })),
+		binCount,
+	).map((b) => b.bin);
 import { CHART_TYPES, CHART_TYPE_LABELS, type ChartType } from '#lib/utils/columnCharts';
 
 const values = [1, 2, 2, 3, 4, 5, 6, 8, 9, 10, 15, 40];

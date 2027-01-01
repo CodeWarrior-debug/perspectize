@@ -3,8 +3,6 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
 	AGGREGATOR_DEFINITIONS,
-	LOW_SAMPLE_THRESHOLD,
-	MAX_COLUMNS,
 	MAX_GATHER_ALL_COLUMNS,
 	METRIC_DEFINITIONS,
 } from '#lib/utils/perspectivesMetrics/registry.js';
@@ -53,8 +51,6 @@ describe('perspectivesMetrics backend sync', () => {
 	});
 
 	it('matches backend policy constants', () => {
-		expect(LOW_SAMPLE_THRESHOLD).toBe(extractGoConstNumber('LowSampleThreshold'));
-		expect(MAX_COLUMNS).toBe(extractGoConstNumber('MaxMetricColumns'));
 		expect(MAX_GATHER_ALL_COLUMNS).toBe(extractGoConstNumber('MaxGatherAllColumns'));
 	});
 

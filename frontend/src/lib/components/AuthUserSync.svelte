@@ -3,14 +3,14 @@
 	import { queryClient } from '#lib/queries/client.js';
 	import { evictAllExceptViewerIndependentQueries } from '#lib/queries/account/index.js';
 	import { useMe } from '#lib/queries/users/useMe.svelte.js';
-	import { setSelectedUserId, clearUserSelection } from '#lib/stores/userSelection.svelte.js';
 
 	const auth = useAuthState();
-	const meState = useMe();
+	// Fetches `me` as soon as auth resolves, for every reader of the shared key.
+	useMe();
 
 	const clerkUserId = $derived(auth.userId);
 
-	// Tracks the last clerkUserId we reacted to, so we only clear/resync on an
+	// Tracks the last clerkUserId we reacted to, so we only evict on an
 	// actual transition (sign-in, sign-out, or account switch on a shared
 	// device) — not on every unrelated re-render.
 	let lastSyncedClerkUserId: string | null | undefined = undefined;
@@ -28,15 +28,5 @@
 		// evicting then would detach queries siblings already started (demo mode has
 		// auth loaded at mount, so they'd never recover).
 		if (!isInitialResolution) evictAllExceptViewerIndependentQueries(queryClient);
-
-		if (currentId === null) {
-			clearUserSelection();
-		}
-	});
-
-	$effect(() => {
-		if (auth.isLoaded && clerkUserId && meState.me) {
-			setSelectedUserId(parseInt(meState.me.id, 10));
-		}
 	});
 </script>

@@ -6,7 +6,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { hashKey } from '@tanstack/svelte-query';
-import { libraryListRequest, cursorsAfterPage, LOADED_MODE_FIRST } from '#lib/queries/content/index.js';
+import { libraryListRequest } from '#lib/queries/content/index.js';
+import { cursorsAfterPage, LOADED_MODE_FIRST } from '#lib/queries/content/libraryList.js';
 import { queryKeys } from '#lib/queries/keys.js';
 import {
 	ALL_SEARCH_SCOPES,

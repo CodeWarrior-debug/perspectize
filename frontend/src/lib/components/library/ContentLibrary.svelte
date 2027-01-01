@@ -182,11 +182,8 @@
 	const responsiveTier = $derived(responsive.current);
 	const isMobile = $derived(responsiveTier === 'xs' || responsiveTier === 'sm');
 
-	// Current user for the perspectives query — derived straight from the Clerk
-	// session (`me`), NOT the legacy `userSelection` store, which is only ever a
-	// lagging mirror of `me.id` maintained by AuthUserSync and is null during the
-	// ClerkLoaded → me-query → effect settle window. Reading `me` directly means
-	// the +/glasses affordance reflects the signed-in user as soon as `me` resolves.
+	// Current user for the perspectives query, read straight from `me` so the
+	// +/glasses affordance reflects the signed-in user as soon as `me` resolves.
 	const currentUserId = $derived(meCtx.me ? parseInt(meCtx.me.id, 10) : null);
 
 	// The user's perspectives — used to determine +/glasses icon per row
