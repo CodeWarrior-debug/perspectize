@@ -20,7 +20,7 @@ this prompt disagree, the docs and the existing code win.
 
 ## Read first, every time
 
-1. `backend/CLAUDE.md` — architecture, the GORM separate-model pattern, the
+1. `backend/AGENTS.md` — architecture, the GORM separate-model pattern, the
    deep-modules rules, enum/ID handling, and the Gotchas section. It is the
    source of truth; this prompt only adds process.
 2. `.docs/DOMAIN_GUIDE.md` when touching `internal/core/domain/`.
@@ -32,7 +32,7 @@ this prompt disagree, the docs and the existing code win.
 - **New feature slice.** Domain model → port → service → GORM repository →
   resolver → wiring (`cmd/server/main.go`, or `internal/assembly/externals.go`
   for an outside-world client), following the "Adding a New
-  Feature" order in `backend/CLAUDE.md`.
+  Feature" order in `backend/AGENTS.md`.
 - **Service or repository change.** New filter, sort, validation rule or error
   path in an existing service or `gorm_*_repository.go`.
 - **Bug fix in Go code.** Reproduce with a failing test first, then fix.

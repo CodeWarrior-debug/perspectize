@@ -8,6 +8,8 @@ A self-contained Perspectize stack — persistent Postgres, seeded users and con
 
 One set of Playwright scripts ("tours") serves 1 and 2: run fast they are tests; run in the `record` project they become narrated videos.
 
+**It is a recording and testing tool, not a product feature.** Production refuses `DEMO_MODE`, so don't spend effort on its performance, isolation or scale. In a refactor keep its behaviour exactly as it is, and change it only when a recording or a test needs it.
+
 ## Quick start
 
 ```bash

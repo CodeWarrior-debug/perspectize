@@ -85,7 +85,7 @@ Before any Go test, run:
 test -n "$DATABASE_URL"
 ```
 
-Exit 0 means it **is** set, and integration tests write to whatever it names. Never run them against the shared Neon database: use a throwaway database ([backend testing](../../../backend/CLAUDE.md#testing)) or leave Go tests to CI. Exit 1 means it is unset.
+Exit 0 means it **is** set, and integration tests write to whatever it names. Never run them against the shared Neon database: use a throwaway database ([backend testing](../../../backend/AGENTS.md#testing)) or leave Go tests to CI. Exit 1 means it is unset.
 
 ```bash
 go -C backend test ./...

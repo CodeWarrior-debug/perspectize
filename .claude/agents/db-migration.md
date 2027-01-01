@@ -59,7 +59,7 @@ fine without an index; say so rather than adding one "just in case".
 
 ## Process
 
-1. Read `backend/CLAUDE.md` → **Migrations** (numbering and rollout rules).
+1. Read `backend/AGENTS.md` → **Migrations** (numbering and rollout rules).
 2. Find the next free number: `ls backend/migrations | tail -5`. Then check
    in-flight branches for a collision:
    `git log --all --oneline -- 'backend/migrations/*'`. If another branch

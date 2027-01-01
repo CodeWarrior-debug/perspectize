@@ -16,7 +16,7 @@ A content type is a `contentType` value on the one `Content` table, with type-sp
 ## Rules for the whole job
 
 - **PR label:** label the spec PR and every PR of the first implementation `new-content-type` ([PR_WORKFLOW.md](../../../.docs/PR_WORKFLOW.md#new-content-type-label)), including each PR of a multi-PR implementation.
-- **Migrations are written and reviewed only, never applied.** `DATABASE_URL` is the shared database: never run `make migrate-*` ([backend/CLAUDE.md](../../../backend/CLAUDE.md) covers numbering).
+- **Migrations are written and reviewed only, never applied.** `DATABASE_URL` is the shared database: never run `make migrate-*` ([backend/AGENTS.md](../../../backend/AGENTS.md) covers numbering).
 - Add Content is the single entry point. A type never gets its own header button or popover.
 
 ## Phase 1: Spec

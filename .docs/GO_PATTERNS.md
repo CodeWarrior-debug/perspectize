@@ -1,7 +1,7 @@
 # Go Patterns
 
 Error handling and DB query patterns, taken from the current code. The ORM is
-**GORM + pgx** (see `backend/CLAUDE.md` → ORM); there is no sqlx.
+**GORM + pgx** (see `backend/AGENTS.md` → ORM); there is no sqlx.
 
 ## Error Handling
 
@@ -74,4 +74,4 @@ err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 ```
 
 Pagination with `gorm-cursor-paginator`: check both the returned `err` **and**
-`pageResult.Error` (see `backend/CLAUDE.md` → ORM, issue #327).
+`pageResult.Error` (see `backend/AGENTS.md` → ORM, issue #327).

@@ -1,6 +1,6 @@
 # Planning & Execution Workflow
 
-Details behind the two-line summary in the root [CLAUDE.md](../CLAUDE.md).
+Details behind the two-line summary in the root [AGENTS.md](../AGENTS.md).
 
 **Primary workflow: obra/superpowers** (plugin enabled in `.claude/settings.json`). Use `superpowers:writing-plans` (or its brainstorming/spec-writing counterparts) for planning, and `superpowers:executing-plans` / `superpowers:subagent-driven-development` for execution. Plans and specs live in `docs/superpowers/plans/` and `docs/superpowers/specs/` — see `docs/superpowers/plans/2026-08-15-clerk-derived-user-identity-plan.md` for the established format (plan header names the required execution sub-skill, links its spec, checkbox-tracked (`- [ ]`) tasks).
 

@@ -5,15 +5,15 @@ description: Use when pushing a finished Perspectize branch, opening its pull re
 
 # Open a Perspectize PR
 
-When to open one: [PR autonomy](../../../CLAUDE.md#github--repository-management). Whether this session is cloud or local: [session environment](../../../.docs/SESSION_ENVIRONMENT.md).
+When to open one: [PR autonomy](../../../AGENTS.md#github--repository-management). Whether this session is cloud or local: [session environment](../../../.docs/SESSION_ENVIRONMENT.md).
 
 Run each command as its own Bash call. Work from your task branch's checkout.
 
 ## 1. Self-verify
 
-Run the relevant subset of [Self-Verification](../../../CLAUDE.md#self-verification-mandatory) and report the output summary.
+Run the relevant subset of [Self-Verification](../../../.agents/rules/self-verification.md) and report the output summary.
 
-Check the branch with `git branch --show-current`: it follows [Branch Naming](../../../CLAUDE.md#branch-naming) and is neither `main` nor `wt/<n>`. Compare with `git diff origin/main...HEAD`.
+Check the branch with `git branch --show-current`: it follows [Branch Naming](../../../AGENTS.md#branch-naming) and is neither `main` nor `wt/<n>`. Compare with `git diff origin/main...HEAD`.
 
 For a frontend PR assembled out of order, read the preview rule under [CI](../../../.docs/PR_WORKFLOW.md#ci) before the first push.
 

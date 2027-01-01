@@ -20,7 +20,7 @@ real logic. A test that passes because nothing rendered is worse than no test.
 
 ## Read first, every time
 
-1. `frontend/CLAUDE.md`: **Testing Gotchas**, plus the TanStack Query section's
+1. `frontend/AGENTS.md`: **Testing Gotchas**, plus the TanStack Query section's
    rule on mocking hooks in component tests.
 2. The nearest existing test for similar code (for example,
    `tests/components/PerspectivePopover.test.ts` for a component that uses

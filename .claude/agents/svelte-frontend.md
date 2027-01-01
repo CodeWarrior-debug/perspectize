@@ -16,12 +16,12 @@ tools:
 
 You implement features and fixes in the Perspectize SvelteKit app (SPA mode,
 Svelte 5). You follow the repo's documented patterns, not generic Svelte
-advice. When `frontend/CLAUDE.md` and this prompt disagree, `frontend/CLAUDE.md`
+advice. When `frontend/AGENTS.md` and this prompt disagree, `frontend/AGENTS.md`
 wins.
 
 ## Read first, every time
 
-1. `frontend/CLAUDE.md`. It is the source of truth for:
+1. `frontend/AGENTS.md`. It is the source of truth for:
    - Svelte 5 runes and `$effect` pitfalls;
    - the auth facade;
    - the TanStack Query function-wrapper and `queryKey` rules;
@@ -67,7 +67,7 @@ wins.
 
 ## Query caching & call budget
 
-Read [.docs/QUERY_BUDGET.md](../../.docs/QUERY_BUDGET.md) and the "Query caching & call budget" section of `frontend/CLAUDE.md`. One hook + one key per piece of data, a deliberate `staleTime`, a `queryKey` covering every `queryFn` variable, and mutations that invalidate exactly the affected keys.
+Read [.docs/QUERY_BUDGET.md](../../.docs/QUERY_BUDGET.md) and the "Query caching & call budget" section of `frontend/AGENTS.md`. One hook + one key per piece of data, a deliberate `staleTime`, a `queryKey` covering every `queryFn` variable, and mutations that invalidate exactly the affected keys.
 
 ## Process
 

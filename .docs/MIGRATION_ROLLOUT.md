@@ -1,6 +1,6 @@
 # Migration rollout (applying a migration to a real database)
 
-Writing a migration is covered in `backend/CLAUDE.md` → Migrations and `.claude/agents/db-migration.md`. This page is the other half: **applying** one to the shared Neon database. It is a manual, human step. Nothing on Sevalla or in CI runs migrations. Production is the Neon `production` branch (the database moved from Sevalla to Neon on 2026-10-06, #540), so every apply is a production apply.
+Writing a migration is covered in `backend/AGENTS.md` → Migrations and `.claude/agents/db-migration.md`. This page is the other half: **applying** one to the shared Neon database. It is a manual, human step. Nothing on Sevalla or in CI runs migrations. Production is the Neon `production` branch (the database moved from Sevalla to Neon on 2026-10-06, #540), so every apply is a production apply.
 
 **Do not trust the backend's local env file to say where you are pointing.** It can be stale: after the cutover it still held the old Sevalla database's address (a `*.sevalla.app` host, kept only as a temporary rollback). Always fetch the production connection string explicitly (step 2) and pass it to `make` as `DB_URL`, so the target is the one you just checked.
 

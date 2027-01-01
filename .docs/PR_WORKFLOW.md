@@ -1,6 +1,6 @@
 # PR & Issue Workflow
 
-Procedures for labelling and merging PRs, and for issues. To push a branch and open or update its PR, use the [open-pr skill](../.claude/skills/open-pr/SKILL.md). The always-on rules (PR autonomy, cloud vs. local, verification gate) stay in the root [CLAUDE.md](../CLAUDE.md).
+Procedures for labelling and merging PRs, and for issues. To push a branch and open or update its PR, use the [open-pr skill](../.claude/skills/open-pr/SKILL.md). The always-on rules (PR autonomy, cloud vs. local, verification gate) stay in the root [AGENTS.md](../AGENTS.md).
 
 ## `gh` commands
 
@@ -30,7 +30,7 @@ gh api repos/CodeWarrior-debug/perspectize/pulls/123/comments
 
 1. Push and open the PR immediately.
 2. While CI runs for the first time, run `/revise-claude-md`.
-3. **CRITICAL** learning → commit the CLAUDE.md/doc edit on the PR branch.
+3. **CRITICAL** learning → commit the AGENTS.md/doc edit on the PR branch.
 4. Anything else → put it in the PR body under **Session Learnings** (the section in every PR template). The `monthly-maintenance` routine collects these from merged PR bodies (step 3b).
 
 **CRITICAL means exactly this** (the only definition; other docs link here): a learning that corrects a rule which would cause **data loss**, a **security problem**, or a **failing CI**. Everything else is non-critical, however useful. If the PR has no learnings, write "None" under the heading.
@@ -128,7 +128,7 @@ Two independent labels on every issue say how much human supervision the work ne
 
 ## Migration labels
 
-Migrations are never applied automatically (see `backend/CLAUDE.md` → Migrations): someone runs `migrate up` by hand against each environment (procedure: [MIGRATION_ROLLOUT.md](MIGRATION_ROLLOUT.md)), before the PR merges when the migration is additive. These labels track that, so a merged PR with a pending migration can't be forgotten.
+Migrations are never applied automatically (see `backend/AGENTS.md` → Migrations): someone runs `migrate up` by hand against each environment (procedure: [MIGRATION_ROLLOUT.md](MIGRATION_ROLLOUT.md)), before the PR merges when the migration is additive. These labels track that, so a merged PR with a pending migration can't be forgotten.
 
 | Label | Put it on | Take it off |
 |-------|-----------|-------------|
@@ -149,6 +149,10 @@ Migrations are never applied automatically (see `backend/CLAUDE.md` → Migratio
 - **Cost:** no AI tokens and no secrets. It's plain JavaScript on the run's built-in `GITHUB_TOKEN`, about 10 seconds of Actions time per run.
 - **Adding a label by hand** (e.g. `migrations-applied`): `gh api repos/CodeWarrior-debug/perspectize/issues/<n>/labels -f "labels[]=migrations-applied"`. In a cloud session, use the GitHub MCP `issue_write` tool; its `labels` field replaces the whole set, so pass the existing labels too.
 
+## Labels on merged PRs
+
+**Leave them alone.** Don't audit, strip or swap labels on merged PRs, and don't report them as work. What has been applied to the database is the record of a migration rollout; the one label change after a merge is the `migrations-applied` swap, made as part of the rollout itself.
+
 ## Merge preferences
 
 ```bash
@@ -160,6 +164,17 @@ gh pr merge 123 --squash --delete-branch --admin
 - `--admin` — Bypass branch protection when needed
 
 **After every merge, local `main` must be synced in the same turn.** The `sync-main-after-merge.sh` PostToolUse hook does it after `gh pr merge` and the merge API ([HOOKS.md](HOOKS.md)); read its message, and when it says it skipped, or a merge happened some other way (the GitHub UI, another machine), do it by hand: `git -C <main checkout> fetch origin`, then `git -C <main checkout> merge --ff-only origin/main`. Skip only when that checkout holds uncommitted edits to a file the merge changed (`git diff --name-only main origin/main` against `git status --short`), and say so. For a stacked merge the hook syncs after each PR; the last sync is the one that counts. Never commit to local `main`: it diverges from `origin/main` and every later `--ff-only` fails. Finish the worktree slot too (WORKTREES.md → Finishing).
+
+### Long-running integration branches
+
+For PRs stacked into an integration branch instead of `main`:
+
+- **Merge each one with a merge commit** (`--merge`), never `--squash`: a squash rewrites the commits the next PR in the stack carries, which then conflicts. **Squash only the integration branch itself when it goes to `main`.**
+- **Before merging, read the PR's base** (`gh api repos/CodeWarrior-debug/perspectize/pulls/<n> --jq .base.ref`). Retarget dependents to the integration branch first, and keep the base branch until they are.
+- **After merging, check where it landed:** the merge commit has two parents, and the new files are on the integration branch (`git ls-tree -r --name-only origin/<integration>`). A "merged" PR can land on the wrong branch. Fix that with a new PR, not by rewriting history.
+- **Evidence goes in the PR body before the merge**, captured from the branch's final code.
+- **No checks is normal** for a PR that touches no `frontend/**` file: `ci.yml` runs only for PRs into `main`.
+- `git merge-tree --write-tree <base> <head>` trial-merges without touching a checkout.
 
 ### Stacked PRs (GitHub stacks)
 

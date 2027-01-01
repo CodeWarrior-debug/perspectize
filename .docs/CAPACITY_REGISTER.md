@@ -2,7 +2,7 @@
 
 Current limits and settings next to what we know about the capacity behind them. Update the row in the same PR as any change to a limit. Cite a setting by its symbol and file, not a line number: line numbers go stale with the next edit to the file. How to measure a limit: [CAPACITY_TESTING.md](CAPACITY_TESTING.md).
 
-Last updated: **2026-12-05**. **Environment-specific figures are not kept in git:** the deployed process's CPU and memory limits, database compute and storage, which variables are overridden and to what, and observed traffic and usage live in private notes (`CLAUDE.local.md`, git-ignored). This register holds code defaults, results from the repo's own tests, and estimates.
+Last updated: **2026-12-05**. **Environment-specific figures are not kept in git:** the deployed process's CPU and memory limits, database compute and storage, which variables are overridden and to what, and observed traffic and usage live in private notes (`AGENTS.local.md`, git-ignored). This register holds code defaults, results from the repo's own tests, and estimates.
 
 **A measured-and-halved value is an initial default, not a fixed rule.** It can change later in two ways: the **code default** (new measurement, new hardware, new deployed limits) or the **value in one environment** (an env var, no code deploy). The register records the code default; a deployed value that differs belongs in the private notes. Change either, then update the row and add a line to the change log.
 

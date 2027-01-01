@@ -59,4 +59,4 @@ Either way, the Neon role `neondb_owner` and database `neondb` must exist on the
 
 - [MIGRATION_ROLLOUT.md](MIGRATION_ROLLOUT.md): applying a migration to production (manual, one at a time)
 - [PR_WORKFLOW.md](PR_WORKFLOW.md): migration labels
-- `backend/CLAUDE.md` → Migrations
+- `backend/AGENTS.md` → Migrations

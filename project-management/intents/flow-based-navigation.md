@@ -27,7 +27,7 @@ The app really has three kinds of activity, and the nav hides them:
 
 - Every signed-in and signed-out user: the header appears on every page.
 - `frontend/src/lib/components/Header.svelte` (`navLinks`, `isActive`) and whatever new sub-navigation is added.
-- `frontend/CLAUDE.md` → UI conventions: "Nav labels are one word … name new top-level pages with a one-word verb" will need restating in terms of flows.
+- `frontend/AGENTS.md` → UI conventions: "Nav labels are one word … name new top-level pages with a one-word verb" will need restating in terms of flows.
 - Routes: `/discover`, `/import`, `/import/[id]`, `/content-library` (`LIBRARY_PATH`), `/compare`, `/plan`. `/messages` exists but is not in the nav today.
 
 ## Constraints
