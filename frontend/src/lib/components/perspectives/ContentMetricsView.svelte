@@ -20,7 +20,7 @@
 	import { aggregatorFor, typeFilters, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
 	import ColumnRelevanceCallout from '#lib/components/ColumnRelevanceCallout.svelte';
 	import { showColumnRelevanceCallout } from '#lib/utils/grid-config.js';
-	import { showTypeFilter, syncTypeFilter } from './typeColumn.js';
+	import { showGridFilters, sortFromColumnState, syncGridFilters } from './gridFilters.js';
 	import ContentMetricsCards from './ContentMetricsCards.svelte';
 	import ContentMetricsEmpty from './ContentMetricsEmpty.svelte';
 	import MeasuresPickerDialog from './MeasuresPickerDialog.svelte';
@@ -216,7 +216,6 @@
 	}
 
 	onDestroy(closeTooltip);
-
 	$effect(() => {
 		void rows;
 		closeTooltip();
@@ -227,8 +226,6 @@
 			urlState: shown,
 			onOpenDetails,
 			onDrillDown,
-			onToggleSort: handleToggleMetricSort,
-			onOpenAggregatorMenu: handleOpenAggregatorMenu,
 		});
 	}
 
@@ -236,7 +233,12 @@
 		columnDefs: currentColDefs(),
 		defaultColDef: { resizable: true },
 		rowHeight: 54,
-		headerHeight: 38,
+		headerHeight: 52,
+		suppressMultiSort: true,
+		onSortChanged: (e) => {
+			const next = sortFromColumnState(e.api.getColumnState());
+			if (next && (next.sort !== urlState.sort || next.dir !== urlState.dir)) onUpdateState(next);
+		},
 		suppressMovableColumns: false,
 		domLayout: 'normal',
 		suppressNoRowsOverlay: true,
@@ -246,7 +248,7 @@
 		onCellMouseOut: handleCellMouseOut,
 		onCellClicked: handleCellClicked,
 		onBodyScroll: () => closeTooltip(),
-		onFilterChanged: (e) => syncTypeFilter(e.api, urlState.types, onUpdateState),
+		onFilterChanged: (e) => syncGridFilters(e.api, { ...urlState, shown: urlState.cols }, onUpdateState),
 		...grid.options(),
 	};
 
@@ -266,17 +268,24 @@
 	});
 
 	$effect(() => {
-		const types = urlState.types;
+		const { types, ranges, sort, dir } = urlState;
+		void columnStateKey;
 		if (!grid.ready || !grid.api) return;
-		return grid.afterFrame((api) => showTypeFilter(api, types));
+		return grid.afterFrame((api) => {
+			showGridFilters(api, types, ranges);
+			const colId = sort === 'NAME' ? 'item' : sort;
+			api.applyColumnState({ state: [{ colId, sort: dir === 'ASC' ? 'asc' : 'desc' }], defaultState: { sort: null } });
+		});
 	});
+
+	function handleHeaderChip(e: MouseEvent) {
+		const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-agg-chip]');
+		if (chip) handleOpenAggregatorMenu(chip.dataset.aggChip as PerspectiveMetric, chip.getBoundingClientRect());
+	}
 
 	const filterChips = $derived(buildContentFilterChips(urlState, onUpdateState));
 	const hasActiveFilters = $derived(filterChips.length > 0);
 	const clearAllFilters = () => onUpdateState({ q: '', types: [], ranges: [], unrated: false });
-	const handleCloseMeasures = () => {
-		onCloseMeasures();
-	};
 	const sortOptions = $derived([
 		...urlState.cols.map((m) => ({ value: m, label: getMetricDefinition(m)?.label ?? m })),
 		{ value: 'CREATED_AT', label: 'Date added' },
@@ -402,7 +411,9 @@
 		<div
 			data-testid="perspectives-metrics-grid"
 			class="activity-grid flex-1 min-h-0 transition-opacity {query.isPlaceholderData ? 'opacity-60' : ''}"
-			style="--ag-row-height: 54px; --ag-header-height: 38px;"
+			style="--ag-row-height: 54px; --ag-header-height: 52px;"
+			role="presentation"
+			onclick={handleHeaderChip}
 		>
 			<AgGridSvelte5Component {gridOptions} rowData={rows} theme={LIBRARY_GRID_THEME} {modules} />
 		</div>
@@ -484,6 +495,6 @@
 <MeasuresPickerDialog
 	open={measuresOpen}
 	{urlState}
-	onClose={handleCloseMeasures}
+	onClose={onCloseMeasures}
 	onApply={(patch) => onUpdateState(patch)}
 />
