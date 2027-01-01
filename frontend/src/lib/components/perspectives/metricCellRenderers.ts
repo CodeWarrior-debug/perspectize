@@ -111,10 +111,10 @@ export function createMetricCellRenderer(options: MetricCellRendererOptions) {
 		const cell = params.data?.cells?.[idx] ?? null;
 
 		const container = document.createElement('div');
-		container.className = 'flex flex-col justify-center items-end h-full w-full py-1 font-sans';
+		container.className = 'flex flex-col justify-center items-center h-full w-full py-1 font-sans';
 
 		const topLine = document.createElement('div');
-		topLine.className = 'flex items-center justify-end gap-1 leading-tight';
+		topLine.className = 'flex items-center justify-center gap-1 leading-tight';
 
 		const contested = Boolean(cell && isContested(cell.all?.stddev, cell.n) && scope === 'EVERYONE');
 		if (contested) {
@@ -138,7 +138,7 @@ export function createMetricCellRenderer(options: MetricCellRendererOptions) {
 
 		if (showBar && cell) {
 			const bottomLine = document.createElement('div');
-			bottomLine.className = 'flex items-center justify-end gap-1.5 mt-0.5 leading-none';
+			bottomLine.className = 'flex items-center justify-center gap-1.5 mt-0.5 leading-none';
 			bottomLine.appendChild(createSpreadBar(cell, contested));
 			container.appendChild(bottomLine);
 		}
@@ -213,7 +213,6 @@ export function buildContentMetricsColumnDefs(opts: {
 			headerName: label,
 			minWidth: metricColumnMinWidth(label),
 			flex: 1,
-			type: 'rightAligned',
 			sortable: true,
 			sortingOrder: ['desc', 'asc'],
 			// In All mode the server orders the rows; the grid only has to agree.
