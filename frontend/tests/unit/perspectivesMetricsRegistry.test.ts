@@ -158,6 +158,10 @@ describe('perspectivesMetrics urlState', () => {
 			unrated: true,
 			contentId: '42',
 			contentName: 'Inception',
+			mode: 'loaded',
+			size: 50,
+			then: [{ col: 'item', dir: 'asc' }],
+			hide: ['owner'],
 		};
 
 		const url = serializePerspectivesUrl(state);

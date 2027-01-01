@@ -18,6 +18,7 @@ import {
 	type PerspectivesUrlState,
 	typeFilters,
 } from '#lib/utils/perspectivesMetrics/urlState.js';
+import { LOADED_MODE_FIRST } from '#lib/queries/content/libraryList.js';
 import { urlParamsToGraphQLFilter } from '#lib/utils/gridUrlState.js';
 import { NUMBER_RANGE_FILTER } from './gridFilters.js';
 import { metricHeaderTemplate } from './metricHeader.js';
@@ -154,7 +155,10 @@ export function buildContentMetricsArgs(
 ): ContentMetricsArgs {
 	const filter = urlParamsToGraphQLFilter(typeFilters(urlState.types), urlState.q.trim(), urlState.qFields);
 
+	// Loaded mode filters the shown columns in the grid; a hidden one can only be filtered here.
+	const loaded = urlState.mode === 'loaded';
 	const columnRanges = urlState.ranges
+		.filter((r) => !loaded || !urlState.cols.includes(r.metric))
 		.filter((r) => r.min !== undefined || r.max !== undefined)
 		.map((r) => {
 			const agg = aggregatorFor(urlState, r.metric);
@@ -165,12 +169,15 @@ export function buildContentMetricsArgs(
 			};
 		});
 
-	const sort = isNonFeelingMetric(urlState.sort)
-		? {
-				column: { metric: { metric: urlState.sort }, aggregator: aggregatorFor(urlState, urlState.sort) },
-				order: urlState.dir,
-			}
-		: { contentField: urlState.sort, order: urlState.dir };
+	const sort =
+		loaded || !urlState.sort
+			? { contentField: 'UPDATED_AT', order: 'DESC' as const }
+			: isNonFeelingMetric(urlState.sort)
+				? {
+						column: { metric: { metric: urlState.sort }, aggregator: aggregatorFor(urlState, urlState.sort) },
+						order: urlState.dir,
+					}
+				: { contentField: urlState.sort, order: urlState.dir };
 
 	return {
 		columns: urlState.cols.map((metric) => ({ metric: { metric }, aggregator: aggregatorFor(urlState, metric) })),
@@ -178,9 +185,11 @@ export function buildContentMetricsArgs(
 		columnRanges: columnRanges.length > 0 ? columnRanges : undefined,
 		minContributors: urlState.unrated ? 0 : 1,
 		sort,
-		...(cursorState.before
-			? { last: pageSize, before: cursorState.before }
-			: { first: pageSize, ...(cursorState.after ? { after: cursorState.after } : {}) }),
+		...(loaded
+			? { first: LOADED_MODE_FIRST }
+			: cursorState.before
+				? { last: pageSize, before: cursorState.before }
+				: { first: pageSize, ...(cursorState.after ? { after: cursorState.after } : {}) }),
 		includeTotalCount: true,
 		scope: urlState.scope,
 		gatherAll: true,
@@ -205,7 +214,7 @@ export function buildContentMetricsColumnDefs(opts: {
 			type: 'rightAligned',
 			sortable: true,
 			sortingOrder: ['desc', 'asc'],
-			// The server orders and filters the rows; the grid only has to agree.
+			// In All mode the server orders the rows; the grid only has to agree.
 			comparator: () => 0,
 			...NUMBER_RANGE_FILTER,
 			headerComponentParams: { template: metricHeaderTemplate(metric, agg) },
@@ -213,6 +222,7 @@ export function buildContentMetricsColumnDefs(opts: {
 				const value = data?.cells[idx]?.value;
 				return value == null ? null : value / displayToStorageBound(aggregatorFor(urlState, metric), 1);
 			},
+			valueFormatter: ({ value }) => (value == null ? '' : formatMetricValue(agg, displayToStorageBound(agg, value))),
 			cellRenderer: createMetricCellRenderer({
 				columnIndex: idx,
 				aggregator: () => aggregatorFor(urlState, metric),

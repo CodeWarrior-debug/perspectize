@@ -11,15 +11,29 @@
 	import { useCardMode } from '#lib/utils/responsive.svelte.js';
 	import {
 		DEFAULT_METRIC_COLUMNS,
-		displayToStorageBound,
 		getMetricDefinition,
-		isNonFeelingMetric,
 		type PerspectiveMetric,
 		type PerspectiveScope,
 	} from '#lib/utils/perspectivesMetrics/registry.js';
-	import { breakoutTypes, rowValueRanges, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+	import {
+		breakoutTypes,
+		rowValueRanges,
+		typeFilters,
+		type PerspectivesUrlState,
+	} from '#lib/utils/perspectivesMetrics/urlState.js';
 	import { buildBreakoutColumns } from './breakoutColumns.js';
-	import { filterableMetrics, showGridFilters, syncGridFilters } from './gridFilters.js';
+	import {
+		filterableMetrics,
+		showGridFilters,
+		showSorts,
+		sortsFromColumnState,
+		syncGridFilters,
+	} from './gridFilters.js';
+	import ColumnRelevanceCallout from '#lib/components/ColumnRelevanceCallout.svelte';
+	import { showColumnRelevanceCallout } from '#lib/utils/grid-config.js';
+	import { createPaging } from './paging.svelte.js';
+	import PerspectivesFooter from './PerspectivesFooter.svelte';
+	import { breakoutMetrics, buildPerspectivesArgs, sortList, sortPatch, withMode } from './tableState.js';
 	import DrillDownBanner from './DrillDownBanner.svelte';
 	import PerspectivesListCards from './PerspectivesListCards.svelte';
 
@@ -43,73 +57,34 @@
 		onOpenPerspective: (row: PerspectivesPageRow) => void;
 	} = $props();
 
-	const PAGE_SIZE = 25;
 	const cardModeQuery = useCardMode();
 	const cardMode = $derived(cardModeQuery.current);
 	const grid = createGridHandle<PerspectivesPageRow>();
 	const modules = [ClientSideRowModelModule];
 	const theme = LIBRARY_GRID_THEME.withParams({ rowHeight: 54, headerHeight: 36 });
 
-	// Cursor pagination state; resets whenever filters, sort, or scope change.
-	let cursorState = $state<{ after?: string | null; before?: string | null }>({});
+	const paging = createPaging();
+	let shownCount = $state(0);
+	let exporting = $state(false);
+	let columnsOpen = $state(false);
+	// Card mode has no grid to sort or filter with, so the server does both there.
+	const requestState = $derived(cardMode ? { ...urlState, mode: 'all' as const, then: [] } : urlState);
+	const loaded = $derived(requestState.mode === 'loaded');
 
-	const queryResetKey = $derived(
-		JSON.stringify({
-			effectiveScope,
-			contentId: urlState.contentId,
-			types: urlState.types,
-			q: urlState.q,
-			ranges: urlState.ranges,
-			pSort: urlState.pSort,
-			pDir: urlState.pDir,
-		}),
-	);
-
-	let lastResetKey = '';
+	// Any change to what is asked for starts again at page 1.
+	const criteria = $derived(JSON.stringify(buildPerspectivesArgs(requestState, effectiveScope, { after: null })));
+	let lastCriteria = '';
 	$effect(() => {
-		const key = queryResetKey;
-		if (lastResetKey && lastResetKey !== key) {
-			cursorState = {};
-		}
-		lastResetKey = key;
+		if (lastCriteria !== '' && criteria !== lastCriteria) paging.reset();
+		lastCriteria = criteria;
 	});
 
 	const requestedExtras = $derived(
 		urlState.cols.filter((m): m is PerspectiveMetric => getMetricDefinition(m)?.kind === 'OPTIONAL'),
 	);
-
 	const ranges = $derived(rowValueRanges(urlState));
-	const metricRanges = $derived(
-		ranges.length > 0
-			? ranges.map((r) => ({
-					metric: { metric: r.metric },
-					...(r.min !== undefined ? { min: displayToStorageBound('AVG', r.min) } : {}),
-					...(r.max !== undefined ? { max: displayToStorageBound('AVG', r.max) } : {}),
-				}))
-			: undefined,
-	);
-
-	const isMetricSort = $derived(isNonFeelingMetric(urlState.pSort));
-
-	const query = usePerspectivesPage(() => ({
-		...(cursorState.before
-			? { last: PAGE_SIZE, before: cursorState.before }
-			: { first: PAGE_SIZE, after: cursorState.after ?? undefined }),
-		sortBy: isMetricSort ? 'UPDATED_AT' : urlState.pSort === 'CREATED_AT' ? 'CREATED_AT' : 'UPDATED_AT',
-		sortOrder: isMetricSort ? 'DESC' : urlState.pDir,
-		metricSort: isMetricSort
-			? { metric: { metric: urlState.pSort as PerspectiveMetric }, order: urlState.pDir }
-			: undefined,
-		extraMetrics: requestedExtras.map((metric) => ({ metric })),
-		includeTotalCount: true,
-		filter: {
-			scope: effectiveScope,
-			contentID: urlState.contentId ?? undefined,
-			contentTypes: breakoutTypes(urlState),
-			search: urlState.q || undefined,
-			metricRanges,
-		},
-	}));
+	const query = usePerspectivesPage(() => buildPerspectivesArgs(requestState, effectiveScope, { after: paging.after }));
+	$effect(() => paging.record(query.data?.perspectives.pageInfo, query.isPlaceholderData));
 
 	function removeRange(metric: PerspectiveMetric) {
 		onUpdateState({ ranges: urlState.ranges.filter((r) => r.metric !== metric) });
@@ -128,7 +103,6 @@
 	});
 
 	const rows = $derived(query.data?.perspectives.items ?? []);
-	const pageInfo = $derived(query.data?.perspectives.pageInfo);
 	const totalCount = $derived(query.data?.perspectives.totalCount ?? null);
 	const hasActiveFilters = $derived(urlState.q !== '' || breakoutTypes(urlState) !== undefined || ranges.length > 0);
 
@@ -139,7 +113,13 @@
 	]);
 
 	function breakoutColumns(optionals: readonly PerspectiveMetric[]) {
-		return buildBreakoutColumns({ optionals, aggs: urlState.aggs, onOpenDetails, viewerUserId: () => currentUserId });
+		const defs = buildBreakoutColumns({
+			optionals,
+			aggs: urlState.aggs,
+			onOpenDetails,
+			viewerUserId: () => currentUserId,
+		});
+		return withMode(defs, loaded).map((def) => ({ ...def, hide: urlState.hide.includes(def.colId ?? '') }));
 	}
 
 	const gridOptions: GridOptions<PerspectivesPageRow> = {
@@ -161,15 +141,14 @@
 			if (event.data && !(event.colDef.colId === 'content' && event.data.content)) onOpenPerspective(event.data);
 		},
 		onSortChanged: (event: SortChangedEvent) => {
-			const sorted = event.api.getColumnState().find((c) => c.sort);
-			if (!sorted || !sorted.colId) return;
-			const nextDir = sorted.sort === 'asc' ? 'ASC' : 'DESC';
-			if (sorted.colId === urlState.pSort && nextDir === urlState.pDir) return;
-			onUpdateState({ pSort: sorted.colId, pDir: nextDir });
+			const next = sortsFromColumnState(event.api.getColumnState());
+			if (JSON.stringify(next) !== JSON.stringify(sortList(urlState))) onUpdateState(sortPatch(urlState, next));
 		},
+		onModelUpdated: (e) => (shownCount = e.api.getDisplayedRowCount()),
 		onFilterChanged: (e) => {
 			const types = urlState.contentId ? null : urlState.types;
 			const shown = filterableMetrics([...DEFAULT_METRIC_COLUMNS, ...extraMetrics], urlState.aggs);
+			shownCount = e.api.getDisplayedRowCount();
 			syncGridFilters(e.api, { types, ranges: urlState.ranges, shown }, onUpdateState);
 		},
 		...grid.options(),
@@ -178,23 +157,22 @@
 	$effect(() => {
 		const types = breakoutTypes(urlState) ?? [];
 		const shownRanges = ranges;
+		const keepOthers = loaded;
 		void extraMetrics;
 		if (!grid.ready || !grid.api) return;
-		return grid.afterFrame((api) => showGridFilters(api, types, shownRanges));
+		return grid.afterFrame((api) => showGridFilters(api, types, shownRanges, keepOthers));
 	});
 
 	// Rebuild columns when optional dimensions change, and sync sort indicators to URL state.
 	$effect(() => {
 		if (!grid.ready || !grid.api) return;
 		const defs = breakoutColumns(extraMetrics);
-		const sortCol = urlState.pSort;
-		const sortDir = urlState.pDir === 'ASC' ? 'asc' : 'desc';
+		const sorts = sortList(urlState);
+		const multi = loaded;
 		return grid.afterFrame((api) => {
+			api.setGridOption('suppressMultiSort', !multi);
 			api.setGridOption('columnDefs', defs);
-			api.applyColumnState({
-				state: [{ colId: sortCol, sort: sortDir }],
-				defaultState: { sort: null },
-			});
+			showSorts(api, sorts);
 			api.sizeColumnsToFit();
 		});
 	});
@@ -217,17 +195,13 @@
 		return () => observer.disconnect();
 	});
 
-	function handleNextPage() {
-		if (pageInfo?.hasNextPage && pageInfo.endCursor) {
-			cursorState = { after: pageInfo.endCursor };
-		}
-	}
-
-	function handlePrevPage() {
-		if (pageInfo?.hasPreviousPage && pageInfo.startCursor) {
-			cursorState = { before: pageInfo.startCursor };
-		}
-	}
+	const columnChoices = $derived([
+		...['owner', 'review'].map((colId) => ({ colId, label: colId === 'owner' ? 'Owner' : 'Perspective' })),
+		{ colId: 'type', label: 'Type' },
+		...breakoutMetrics(extraMetrics).map((m) => ({ colId: m as string, label: getMetricDefinition(m)?.label ?? m })),
+		{ colId: 'feelings', label: 'Feelings' },
+		{ colId: 'UPDATED_AT', label: 'Updated' },
+	]);
 </script>
 
 <div class="flex flex-col h-full gap-0">
@@ -239,6 +213,14 @@
 			onBack={onBackToContent}
 			onClear={() => onUpdateState({ contentId: null, contentName: null })}
 			{onOpenDetails}
+		/>
+	{/if}
+
+	{#if !cardMode && !urlState.contentId && showColumnRelevanceCallout(typeFilters(urlState.types).type)}
+		<ColumnRelevanceCallout
+			disabled={!grid.ready}
+			onPickType={() => grid.api?.showColumnFilter('type')}
+			onChooseColumns={() => (columnsOpen = true)}
 		/>
 	{/if}
 
@@ -364,11 +346,14 @@
 				{/if}
 			</div>
 		</div>
-	{:else if cardMode}
+	{:else if cardMode && !exporting}
 		<div class="flex-1 min-h-0 overflow-y-auto" aria-busy={query.isPlaceholderData}>
 			<PerspectivesListCards {rows} {currentUserId} {extraMetrics} {onOpenDetails} {onOpenPerspective} />
 		</div>
 	{:else}
+		{#if loaded && shownCount === 0}
+			<p class="shrink-0 px-4 py-2 text-sm text-muted-foreground">No loaded rows match the column filters.</p>
+		{/if}
 		<div
 			bind:this={gridContainer}
 			data-testid="perspectives-grid-container"
@@ -380,34 +365,18 @@
 		</div>
 	{/if}
 
-	<!-- Bottom pagination bar -->
-	<div
-		class="shrink-0 flex items-center justify-between gap-2 pl-3 pr-20 md:pl-4 md:pr-20 py-1.5 border-t border-border text-xs md:text-sm"
-	>
-		<div class="text-muted-foreground whitespace-nowrap">
-			{#if totalCount !== null}
-				{totalCount} {totalCount === 1 ? 'perspective' : 'perspectives'}
-			{:else}
-				{rows.length} shown
-			{/if}
-		</div>
-		<div class="flex items-center gap-2">
-			<button
-				type="button"
-				onclick={handlePrevPage}
-				disabled={query.isPlaceholderData || !pageInfo?.hasPreviousPage || !pageInfo?.startCursor}
-				class="px-3 py-1 text-xs md:text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
-			>
-				Previous
-			</button>
-			<button
-				type="button"
-				onclick={handleNextPage}
-				disabled={query.isPlaceholderData || !pageInfo?.hasNextPage || !pageInfo?.endCursor}
-				class="px-3 py-1 text-xs md:text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
-			>
-				Next
-			</button>
-		</div>
-	</div>
+	<PerspectivesFooter
+		{urlState}
+		{onUpdateState}
+		{grid}
+		{paging}
+		total={totalCount}
+		shownCount={cardMode ? rows.length : shownCount}
+		{cardMode}
+		loading={query.isPending || query.isPlaceholderData}
+		onColumns={cardMode ? undefined : () => (columnsOpen = true)}
+		{columnChoices}
+		bind:columnsOpen
+		bind:exporting
+	/>
 </div>
