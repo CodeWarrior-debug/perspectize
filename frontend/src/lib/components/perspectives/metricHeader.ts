@@ -18,7 +18,7 @@ export function metricHeaderTemplate(metric: string, aggregator: MetricAggregato
 				<span data-ref="eText" class="ag-header-cell-text"></span>
 			</div>
 			<button type="button" data-agg-chip="${metric}" aria-label="Change ${metric.toLowerCase()} measure (${label})"
-				class="rounded border border-transparent px-1.5 py-0.5 text-[10px] font-medium lowercase leading-none hover:border-border focus-visible:border-border cursor-pointer ${tone}">${chip} ▾</button>
+				class="rounded border border-border/60 px-1.5 py-0.5 text-[10px] font-medium lowercase leading-none hover:border-border focus-visible:border-border cursor-pointer ${tone}">${chip} ▾</button>
 		</div>
 	</div>`;
 }
