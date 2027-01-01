@@ -96,6 +96,8 @@ export interface ContentMetricsContentRef {
 	channelTitle: string | null;
 	publishedAt: string | null;
 	displayTitle: string | null;
+	verseStartID?: number | null;
+	verseEndID?: number | null;
 	privacy: 'PUBLIC' | 'PRIVATE';
 	movie: Record<string, unknown> | null;
 	book: Record<string, unknown> | null;
@@ -156,6 +158,8 @@ export interface PerspectivesPageContentRef {
 	contentType: string;
 	channelTitle: string | null;
 	displayTitle: string | null;
+	verseStartID?: number | null;
+	verseEndID?: number | null;
 	privacy: 'PUBLIC' | 'PRIVATE';
 	movie: Record<string, unknown> | null;
 	book: Record<string, unknown> | null;
@@ -256,6 +260,8 @@ export const LIST_CONTENT_METRICS = gql`
 					channelTitle
 					publishedAt
 					displayTitle
+					verseStartID
+					verseEndID
 					privacy
 					movie
 					book
@@ -341,6 +347,8 @@ export const LIST_PERSPECTIVES_PAGE = gql`
 					contentType
 					channelTitle
 					displayTitle
+					verseStartID
+					verseEndID
 					privacy
 					movie
 					book

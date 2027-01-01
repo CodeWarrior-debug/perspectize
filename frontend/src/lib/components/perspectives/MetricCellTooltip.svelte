@@ -172,9 +172,7 @@
 	{/if}
 
 	{#if cell.lowSample && cell.n > 0 && scope === 'EVERYONE'}
-		<div class="mt-1 text-[11px] italic text-muted-foreground">
-			Small sample (fewer than 3 contributors)
-		</div>
+		<div class="mt-1 text-[11px] italic text-muted-foreground">Small sample (fewer than 3 contributors)</div>
 	{/if}
 
 	<dl class="mt-2.5 pt-2 border-t border-border space-y-1 tabular-nums">

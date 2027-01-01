@@ -67,14 +67,7 @@ describe('perspectivesMetrics registry', () => {
 		expect(LOW_SAMPLE_THRESHOLD).toBe(3);
 
 		expect(AGGREGATOR_DEFINITIONS).toHaveLength(6);
-		expect(AGGREGATOR_DEFINITIONS.map((a) => a.aggregator)).toEqual([
-			'AVG',
-			'MEDIAN',
-			'COUNT',
-			'STDDEV',
-			'MIN',
-			'MAX',
-		]);
+		expect(AGGREGATOR_DEFINITIONS.map((a) => a.aggregator)).toEqual(['AVG', 'MEDIAN', 'COUNT', 'STDDEV', 'MIN', 'MAX']);
 		expect(getAggregatorDefinition('AVG').chip).toBe('avg');
 		expect(getAggregatorDefinition('STDDEV').chip).toBe('std dev');
 		expect(getAggregatorDefinition('COUNT').unit).toBe('count');
@@ -120,7 +113,9 @@ describe('perspectivesMetrics registry', () => {
 	});
 
 	it('keeps default 4 metric columns + Perspectize(48) + Item(240) + Type(110) within 1212px', () => {
-		expect(PERSPECTIVES_FIXED_COLUMNS_WIDTH_PX).toBe(48 + 240 + 110);
+		expect(PERSPECTIVES_FIXED_COLUMNS_WIDTH_PX).toBe(
+			50 + 220 + headerMinWidth('Perspectives', { filter: false, sortable: false }),
+		);
 		for (const def of METRIC_DEFINITIONS) {
 			expect(metricColumnMinWidth(def.label)).toBe(
 				headerMinWidth(def.label, { filter: false, sortable: true }) + AGGREGATOR_CHIP_RESERVE_PX,

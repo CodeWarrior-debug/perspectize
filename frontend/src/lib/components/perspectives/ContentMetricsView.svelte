@@ -53,7 +53,7 @@
 		urlState: PerspectivesUrlState;
 		viewerId: string | null;
 		onUpdateState: (patch: Partial<PerspectivesUrlState>) => void;
-		onDrillDown: (contentId: string, contentName: string) => void;
+		onDrillDown: (row: ContentMetricsRow) => void;
 		onOpenDetails: (contentId: string) => void;
 		onOpenPerspective: (contentId: string, contentName: string, minePerspectiveId: string | null) => void;
 		measuresOpen: boolean;
@@ -197,6 +197,11 @@
 	}
 
 	function handleCellClicked(e: CellClickedEvent<ContentMetricsRow>) {
+		if (e.colDef.colId === 'perspectize' && e.data) {
+			const { content, minePerspectiveID } = e.data;
+			onOpenPerspective(content.id, content.displayTitle || content.name, minePerspectiveID);
+			return;
+		}
 		const ctx = cellContext(e);
 		if (!ctx) return;
 		clearTimeout(hoverOpenTimer);
@@ -214,7 +219,6 @@
 	function currentColDefs() {
 		return buildContentMetricsColumnDefs({
 			urlState: shown,
-			onOpenPerspective,
 			onOpenDetails,
 			onDrillDown,
 			onToggleSort: handleToggleMetricSort,
@@ -477,7 +481,7 @@
 		onDrillDown={() => {
 			const target = tooltip;
 			closeTooltip();
-			if (target) onDrillDown(target.row.content.id, target.row.content.displayTitle || target.row.content.name);
+			if (target) onDrillDown(target.row);
 		}}
 	/>
 {/if}

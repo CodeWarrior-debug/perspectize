@@ -213,7 +213,7 @@ describe('MetricHeaderComponent', () => {
 });
 
 describe('createMetricCellRenderer', () => {
-	it('renders normal AVG rating (7500 -> 7.5), sample n, and spread bar in EVERYONE scope', () => {
+	it('renders normal AVG rating (7500 -> 7.5), spread bar in EVERYONE scope', () => {
 		const renderer = createMetricCellRenderer({
 			columnIndex: 0,
 			aggregator: 'AVG',
@@ -223,7 +223,7 @@ describe('createMetricCellRenderer', () => {
 		const el = renderer(makeCellParams(row));
 
 		expect(el.textContent).toContain('7.5');
-		expect(el.textContent).toContain('n 5');
+		expect(el.textContent).not.toContain('n 5');
 		expect(el.querySelector('[aria-hidden="true"]')).not.toBeNull();
 		expect(el.querySelector('[aria-label="Contested ratings"]')).toBeNull();
 	});
@@ -253,7 +253,7 @@ describe('createMetricCellRenderer', () => {
 		expect(nullCellEl.querySelector('svg')).toBeNull();
 	});
 
-	it('shows the value for lowSample=true (n=2) with small-sample title hint and no privacy lock', () => {
+	it('shows the value for lowSample=true (n=2) without a sample count and no privacy lock', () => {
 		const renderer = createMetricCellRenderer({
 			columnIndex: 0,
 			aggregator: 'AVG',
@@ -270,9 +270,7 @@ describe('createMetricCellRenderer', () => {
 		const el = renderer(makeCellParams(row));
 
 		expect(el.textContent).toContain('6.2');
-		expect(el.textContent).toContain('n 2');
-		const nBadge = Array.from(el.querySelectorAll('span')).find((s) => s.textContent === 'n 2');
-		expect(nBadge?.title).toBe('Small sample (<3)');
+		expect(el.textContent).not.toContain('n 2');
 		expect(el.querySelector('svg')).toBeNull();
 	});
 

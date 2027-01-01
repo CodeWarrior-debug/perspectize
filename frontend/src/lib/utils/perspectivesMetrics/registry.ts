@@ -238,7 +238,8 @@ export function isContested(stddevStorage: number | null | undefined, n: number)
 export const AGGREGATOR_CHIP_RESERVE_PX = 62;
 
 export const PERSPECTIVES_GRID_CONTAINER_WIDTH_PX = 1212;
-export const PERSPECTIVES_FIXED_COLUMNS_WIDTH_PX = 48 + 240 + 110;
+export const PERSPECTIVES_FIXED_COLUMNS_WIDTH_PX =
+	50 + 220 + headerMinWidth('Perspectives', { filter: false, sortable: false });
 
 /** Minimum column width in px for a metric header plus its aggregator chip. */
 export function metricColumnMinWidth(label: string): number {
@@ -246,9 +247,7 @@ export function metricColumnMinWidth(label: string): number {
 }
 
 /** Total minimum grid width in px for the fixed columns plus the given metric columns. */
-export function perspectivesGridMinWidth(
-	metrics: readonly NonFeelingMetric[] = DEFAULT_METRIC_COLUMNS,
-): number {
+export function perspectivesGridMinWidth(metrics: readonly NonFeelingMetric[] = DEFAULT_METRIC_COLUMNS): number {
 	return metrics.reduce((sum, metric) => {
 		const def = getMetricDefinition(metric);
 		return sum + metricColumnMinWidth(def?.label ?? metric);
@@ -256,8 +255,6 @@ export function perspectivesGridMinWidth(
 }
 
 /** True when the fixed columns plus the given metrics fit inside the 1212px grid container. */
-export function fitsPerspectivesGridBudget(
-	metrics: readonly NonFeelingMetric[] = DEFAULT_METRIC_COLUMNS,
-): boolean {
+export function fitsPerspectivesGridBudget(metrics: readonly NonFeelingMetric[] = DEFAULT_METRIC_COLUMNS): boolean {
 	return perspectivesGridMinWidth(metrics) <= PERSPECTIVES_GRID_CONTAINER_WIDTH_PX;
 }

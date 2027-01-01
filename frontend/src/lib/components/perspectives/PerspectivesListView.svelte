@@ -165,6 +165,7 @@
 				colId: 'content',
 				headerName: 'Content',
 				sortable: false,
+				cellStyle: { padding: 0 },
 				minWidth: 220,
 				flex: 2,
 				cellRenderer: createPerspectiveContentRenderer(onOpenDetails),
@@ -222,8 +223,9 @@
 		},
 		getRowId: (p) => p.data.id,
 		postSortRows: () => {},
-		onRowClicked: (event) => {
-			if (event.data) onOpenPerspective(event.data);
+		// The Item cell has its own click (details), so the row opens from the other cells.
+		onCellClicked: (event) => {
+			if (event.data && !(event.colDef.colId === 'content' && event.data.content)) onOpenPerspective(event.data);
 		},
 		onSortChanged: (event: SortChangedEvent) => {
 			const sorted = event.api.getColumnState().find((c) => c.sort);

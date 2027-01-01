@@ -155,9 +155,7 @@
 		return { errors, parsed, hasErrors: Object.keys(errors).length > 0 };
 	});
 
-	const hasAnyRange = $derived(
-		Object.values(draftRanges).some((r) => r.min.trim() !== '' || r.max.trim() !== ''),
-	);
+	const hasAnyRange = $derived(Object.values(draftRanges).some((r) => r.min.trim() !== '' || r.max.trim() !== ''));
 
 	function handleApply() {
 		if (rangeValidation.hasErrors) return;
@@ -175,7 +173,12 @@
 	}
 </script>
 
-<Dialog {open} onOpenChange={(next) => { if (!next) onClose(); }}>
+<Dialog
+	{open}
+	onOpenChange={(next) => {
+		if (!next) onClose();
+	}}
+>
 	<DialogContent class="max-w-2xl font-sans">
 		<DialogHeader>
 			<DialogTitle>Measures &amp; Filters</DialogTitle>
@@ -210,7 +213,8 @@
 		<div class="max-h-[55vh] overflow-y-auto divide-y divide-border/60 pr-1">
 			{#each METRIC_DEFINITIONS as def (def.metric)}
 				{@const selected = draftCols.includes(def.metric)}
-				{@const disableToggle = (!selected && draftCols.length >= MAX_GATHER_ALL_COLUMNS) || (selected && draftCols.length <= 1)}
+				{@const disableToggle =
+					(!selected && draftCols.length >= MAX_GATHER_ALL_COLUMNS) || (selected && draftCols.length <= 1)}
 				{@const agg = activeAgg(def.metric)}
 				{@const unit = getAggregatorDefinition(agg).unit}
 				{@const range = draftRanges[def.metric] ?? { min: '', max: '' }}
@@ -280,9 +284,7 @@
 		</div>
 
 		<DialogFooter class="flex items-center justify-between gap-2 pt-2 border-t border-border sm:justify-between">
-			<Button type="button" variant="outline" size="sm" onclick={resetDefaults}>
-				Reset to defaults
-			</Button>
+			<Button type="button" variant="outline" size="sm" onclick={resetDefaults}>Reset to defaults</Button>
 			<div class="flex items-center gap-2">
 				<Button type="button" variant="outline" onclick={onClose}>Cancel</Button>
 				<Button type="button" onclick={handleApply} disabled={rangeValidation.hasErrors}>Apply</Button>

@@ -13,7 +13,12 @@ import {
 	type MetricAggregator,
 	type PerspectiveMetric,
 } from '#lib/utils/perspectivesMetrics/registry.js';
-import { aggregatorFor, type MetricRangeFilter, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+import {
+	aggregatorFor,
+	type MetricRangeFilter,
+	type PerspectivesUrlState,
+} from '#lib/utils/perspectivesMetrics/urlState.js';
+import { buildRollupFixedColumns } from './rollupColumns.js';
 
 export const CONTENT_TYPE_SHORT: Record<string, string> = {
 	YOUTUBE_VIDEO: 'YT',
@@ -184,7 +189,7 @@ export interface MetricCellRendererOptions {
 	scope: ContentMetricsScope | (() => ContentMetricsScope);
 }
 
-/** Creates an AG Grid cell renderer for a metric column with value, contested flag, spread bar, and sample n. */
+/** Creates an AG Grid cell renderer for a metric column with value, contested flag and spread bar. */
 export function createMetricCellRenderer(options: MetricCellRendererOptions) {
 	return (
 		params: ICellRendererParams<ContentMetricsRow> & {
@@ -224,134 +229,14 @@ export function createMetricCellRenderer(options: MetricCellRendererOptions) {
 		const showBar = Boolean(
 			cell && scope === 'EVERYONE' && cell.n >= 2 && cell.all?.min != null && cell.all?.max != null,
 		);
-		const showSampleCount = Boolean(cell && agg !== 'COUNT' && cell.n > 0);
 
-		if (showBar || showSampleCount) {
+		if (showBar && cell) {
 			const bottomLine = document.createElement('div');
 			bottomLine.className = 'flex items-center justify-end gap-1.5 mt-0.5 leading-none';
-			if (showBar && cell) bottomLine.appendChild(createSpreadBar(cell, contested));
-			if (showSampleCount && cell) {
-				const nEl = document.createElement('span');
-				nEl.textContent = `n ${cell.n}`;
-				nEl.className = cell.lowSample
-					? 'font-sans text-[10px] tabular-nums italic text-muted-foreground/70'
-					: 'font-sans text-[10px] tabular-nums text-muted-foreground';
-				if (cell.lowSample) nEl.title = 'Small sample (<3)';
-				bottomLine.appendChild(nEl);
-			}
+			bottomLine.appendChild(createSpreadBar(cell, contested));
 			container.appendChild(bottomLine);
 		}
 
-		return container;
-	};
-}
-
-export interface ItemCellRendererOptions {
-	onOpenDetails: (contentId: string) => void;
-	onDrillDown: (contentId: string, contentName: string) => void;
-}
-
-/** Creates an AG Grid cell renderer for the Item column: type badge, title, and perspective drill-down. */
-export function createItemCellRenderer(options: ItemCellRendererOptions) {
-	return (params: ICellRendererParams<ContentMetricsRow>): HTMLElement => {
-		const row = params.data;
-		const container = document.createElement('div');
-		container.className = 'flex flex-col justify-center h-full w-full min-w-0 py-1 font-sans';
-		if (!row) return container;
-
-		const { content, contributors, minePerspectiveID } = row;
-		const displayTitle = content.displayTitle || content.name;
-
-		const topRow = document.createElement('div');
-		topRow.className = 'flex items-center gap-2 min-w-0';
-
-		const badge = document.createElement('span');
-		badge.textContent = CONTENT_TYPE_SHORT[content.contentType] ?? content.contentType.slice(0, 2).toUpperCase();
-		badge.className =
-			'shrink-0 inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-sans font-semibold tracking-wide bg-muted text-foreground border border-border leading-none';
-
-		const titleBtn = document.createElement('button');
-		titleBtn.type = 'button';
-		titleBtn.textContent = displayTitle;
-		titleBtn.className =
-			'font-medium text-foreground hover:text-primary truncate text-left text-[13px] leading-snug cursor-pointer min-w-0 flex-1';
-		titleBtn.addEventListener('click', (e) => {
-			e.stopPropagation();
-			options.onOpenDetails(content.id);
-		});
-
-		topRow.appendChild(badge);
-		topRow.appendChild(titleBtn);
-		container.appendChild(topRow);
-
-		const subLine = document.createElement('div');
-		subLine.className = 'flex items-center gap-1.5 text-[11px] font-sans text-muted-foreground leading-tight mt-0.5 min-w-0';
-
-		const typeLabel = document.createElement('span');
-		typeLabel.textContent = CONTENT_TYPE_LABEL[content.contentType] ?? content.contentType;
-		typeLabel.className = 'shrink-0';
-		subLine.appendChild(typeLabel);
-
-		const dot = document.createElement('span');
-		dot.textContent = '·';
-		dot.className = 'shrink-0 text-muted-foreground/60';
-		dot.setAttribute('aria-hidden', 'true');
-		subLine.appendChild(dot);
-
-		if (contributors === 0 && !minePerspectiveID) {
-			const emptyBtn = document.createElement('button');
-			emptyBtn.type = 'button';
-			emptyBtn.disabled = true;
-			emptyBtn.textContent = 'No perspectives yet';
-			emptyBtn.className = 'text-muted-foreground/70 truncate cursor-default';
-			subLine.appendChild(emptyBtn);
-		} else {
-			const drillBtn = document.createElement('button');
-			drillBtn.type = 'button';
-			drillBtn.textContent =
-				contributors > 0
-					? `${contributors} ${contributors === 1 ? 'perspective' : 'perspectives'} ›`
-					: 'Your perspective ›';
-			drillBtn.className = 'text-muted-foreground hover:text-primary transition-colors truncate cursor-pointer';
-			drillBtn.addEventListener('click', (e) => {
-				e.stopPropagation();
-				options.onDrillDown(content.id, displayTitle);
-			});
-			subLine.appendChild(drillBtn);
-		}
-
-		container.appendChild(subLine);
-		return container;
-	};
-}
-
-export interface PerspectizeCellRendererOptions {
-	onOpenPerspective: (contentId: string, contentName: string, minePerspectiveId: string | null) => void;
-}
-
-/** Creates an AG Grid cell renderer for the Perspectize action column (+ or filled dot). */
-export function createPerspectizeCellRenderer(options: PerspectizeCellRendererOptions) {
-	return (params: ICellRendererParams<ContentMetricsRow>): HTMLElement => {
-		const row = params.data;
-		const container = document.createElement('div');
-		container.className = 'flex items-center justify-center h-full w-full font-sans';
-		if (!row) return container;
-
-		const hasMine = row.minePerspectiveID != null;
-		const btn = document.createElement('button');
-		btn.type = 'button';
-		btn.textContent = hasMine ? '◉' : '+';
-		btn.setAttribute('aria-label', hasMine ? 'Edit your perspective' : 'Add perspective');
-		btn.title = hasMine ? 'Edit your perspective' : 'Add perspective';
-		btn.className = hasMine
-			? 'inline-flex items-center justify-center size-7 rounded-full border border-primary/40 bg-primary/15 text-primary text-sm leading-none hover:bg-primary/25 transition-colors cursor-pointer'
-			: 'inline-flex items-center justify-center size-7 rounded-full border border-transparent text-muted-foreground hover:text-foreground hover:bg-muted text-base font-medium leading-none transition-colors cursor-pointer';
-		btn.addEventListener('click', (e) => {
-			e.stopPropagation();
-			options.onOpenPerspective(row.content.id, row.content.displayTitle || row.content.name, row.minePerspectiveID);
-		});
-
-		container.appendChild(btn);
 		return container;
 	};
 }
@@ -379,7 +264,10 @@ export function buildContentMetricsArgs(
 		});
 
 	const sort = isNonFeelingMetric(urlState.sort)
-		? { column: { metric: { metric: urlState.sort }, aggregator: aggregatorFor(urlState, urlState.sort) }, order: urlState.dir }
+		? {
+				column: { metric: { metric: urlState.sort }, aggregator: aggregatorFor(urlState, urlState.sort) },
+				order: urlState.dir,
+			}
 		: { contentField: urlState.sort, order: urlState.dir };
 
 	return {
@@ -400,36 +288,12 @@ export function buildContentMetricsArgs(
 /** Builds the AG Grid column definitions for the Content Metrics grid. */
 export function buildContentMetricsColumnDefs(opts: {
 	urlState: PerspectivesUrlState;
-	onOpenPerspective: (contentId: string, contentName: string, minePerspectiveId: string | null) => void;
 	onOpenDetails: (contentId: string) => void;
-	onDrillDown: (contentId: string, contentName: string) => void;
+	onDrillDown: (row: ContentMetricsRow) => void;
 	onToggleSort: (metric: PerspectiveMetric) => void;
 	onOpenAggregatorMenu: (metric: PerspectiveMetric, anchorRect: DOMRect) => void;
 }): ColDef<ContentMetricsRow>[] {
-	const { urlState, onOpenPerspective, onOpenDetails, onDrillDown, onToggleSort, onOpenAggregatorMenu } = opts;
-	const fixedCols: ColDef<ContentMetricsRow>[] = [
-		{
-			colId: 'perspectize',
-			headerName: '',
-			width: 48,
-			minWidth: 48,
-			maxWidth: 48,
-			pinned: 'left',
-			sortable: false,
-			resizable: false,
-			cellRenderer: createPerspectizeCellRenderer({ onOpenPerspective }),
-		},
-		{
-			colId: 'item',
-			headerName: 'Item',
-			minWidth: 240,
-			flex: 2,
-			pinned: 'left',
-			sortable: false,
-			cellRenderer: createItemCellRenderer({ onOpenDetails, onDrillDown }),
-		},
-	];
-
+	const { urlState, onOpenDetails, onDrillDown, onToggleSort, onOpenAggregatorMenu } = opts;
 	const metricCols: ColDef<ContentMetricsRow>[] = urlState.cols.map((metric, idx) => {
 		const label = getMetricDefinition(metric)?.label ?? metric;
 		const agg = aggregatorFor(urlState, metric);
@@ -451,7 +315,7 @@ export function buildContentMetricsColumnDefs(opts: {
 		};
 	});
 
-	return [...fixedCols, ...metricCols];
+	return [...buildRollupFixedColumns({ onOpenDetails, onDrillDown }), ...metricCols];
 }
 
 function formatRangeChip(r: MetricRangeFilter, urlState: PerspectivesUrlState): string {
