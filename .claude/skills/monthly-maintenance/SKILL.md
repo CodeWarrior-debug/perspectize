@@ -62,6 +62,11 @@ The run log lives in [ROUTINES.md](../../../ROUTINES.md) at the repo root — re
    - Triage the output in one PR: delete the dead code, or add a deliberate keep to the tool's ignore list with a reason. Never keep code alive by adding a test caller.
    - Both tools are report-only and there is no CI job; this step is the only enforcement. Record the counts (backend functions, frontend unused files/exports) in the routine's PR body.
 
+6c. **Audit the instruction files.**
+   - Invoke the `custom-claude-improver` skill with the Skill tool. Run it every time: `/revise-claude-md` captures session learnings and does not replace it.
+   - Put its scores, instruction counts and recommendations in the routine's PR body. Edit instruction files only on the user's approval, queued with the other end-of-run decisions.
+   - If the skill is not listed in the session, record that in the routine's Comments.
+
 7. **Measure app bundle size and speed.**
    - `pnpm run build` in `frontend/` (static adapter → output in `frontend/build/`).
    - Record total size of `frontend/build/` (`du -sk frontend/build`) and of the client JS/CSS in `frontend/build/_app/immutable/` (raw and gzipped: e.g. `find frontend/build/_app/immutable -name '*.js' -exec cat {} + | wc -c` and the same piped through `gzip -c | wc -c`; repeat for `*.css`).
