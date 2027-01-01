@@ -105,7 +105,7 @@ A field the mobile card list shows belongs in `LIBRARY_BASE`, not in a column fr
 | `minWidth` | Raises the floor, for cell content | `publishDate` |
 | `maxWidth` | Caps a flex column; keep it at or above the floor | `views` |
 
-The Library page is capped at `max-w-screen-xl`, leaving a 1212px grid. Every column's floor is `headerMinWidth` (`utils/grid-header-width.ts`: the measured label plus padding, sort arrow and funnel); an explicit `minWidth` can only raise it. A column in a default set counts against the 1212px budget, which `library-columns.test.ts` checks ("the default sets fit the 1212px grid") for the general and claim sets at `lg`, Movie at `lg`, and Book at `md` and `lg`. The Webpage set is not checked: sum it yourself. See the "Column minimum widths" gotcha in [frontend/AGENTS.md](../../../frontend/AGENTS.md).
+The Library page is capped at `max-w-screen-xl`, leaving a 1212px grid. Every column's floor is `headerMinWidth` (`utils/grid-header-width.ts`: the measured label plus padding, sort arrow and funnel); an explicit `minWidth` can only raise it. A column in a default set counts against the 1212px budget, which `library-columns.test.ts` checks ("the default sets fit the 1212px grid") for the general and claim sets at `lg`, Movie at `lg`, and Book at `md` and `lg`. The Webpage set is not checked: sum it yourself. See the "Column minimum widths" gotcha in [frontend/docs/AG_GRID.md](../../../frontend/docs/AG_GRID.md).
 
 ## Decision 4: renderer or formatter?
 
@@ -119,7 +119,7 @@ The Library page is capped at `max-w-screen-xl`, leaving a 1212px grid. Every co
 | Computed from several fields | `valueGetter` | `durationValueGetter`, `vsBudgetValueGetter` |
 | Rich HTML (images, links, icons) | `cellRenderer` returning an `HTMLElement` | `typeCellRenderer`, `categoryCellRenderer`, `channelCellRenderer`, `libraryItemCellRenderer` |
 
-A renderer that sets `style.color` or `style.cssText` must use `var(--color-*)`, never hex (the "Grid colours come from theme tokens" gotcha in [frontend/AGENTS.md](../../../frontend/AGENTS.md)). `grid-theme.ts` is unit-tested to contain no raw colours, but renderer inline styles are not covered by that test, so check them against a dark preset.
+A renderer that sets `style.color` or `style.cssText` must use `var(--color-*)`, never hex (the "Grid colours come from theme tokens" gotcha in [frontend/docs/AG_GRID.md](../../../frontend/docs/AG_GRID.md)). `grid-theme.ts` is unit-tested to contain no raw colours, but renderer inline styles are not covered by that test, so check them against a dark preset.
 
 A new formatter, value getter or renderer goes in the type's formatting module or a new file beside it (as `utils/channelCellRenderer.ts` does), with tests. `formatting.ts` has a size ceiling: see below.
 
