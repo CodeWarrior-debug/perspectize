@@ -3,6 +3,7 @@ import {
 	MAX_GATHER_ALL_COLUMNS,
 	METRIC_DEFINITIONS,
 	getAggregatorDefinition,
+	isBoundOnScale,
 	isMetricAggregator,
 	isNonFeelingMetric,
 	type ContentMetricsScope,
@@ -286,8 +287,7 @@ export function serializePerspectivesParams(state: PerspectivesUrlState): URLSea
 
 	const rangeByMetric = new Map<PerspectiveMetric, MetricRangeFilter>();
 	for (const r of state.ranges) {
-		const fit = fitRangeToAggregator(r, aggregatorFor(state, r.metric));
-		if (fit) rangeByMetric.set(r.metric, fit);
+		if (r.min !== undefined || r.max !== undefined) rangeByMetric.set(r.metric, r);
 	}
 	for (const def of METRIC_DEFINITIONS) {
 		const r = rangeByMetric.get(def.metric);
@@ -326,10 +326,8 @@ export function fitRangeToAggregator(range: MetricRangeFilter, agg: MetricAggreg
 	const { min, max } = range;
 	if (min === undefined && max === undefined) return null;
 	const unit = getAggregatorDefinition(agg).unit;
-	const onScale = (bound: number) =>
-		unit === 'count' ? Number.isInteger(bound) && bound >= 0 : bound >= 0 && bound <= 10;
-	if (min !== undefined && !onScale(min)) return null;
-	if (max !== undefined && !onScale(max)) return null;
+	if (min !== undefined && !isBoundOnScale(unit, min)) return null;
+	if (max !== undefined && !isBoundOnScale(unit, max)) return null;
 	if (min !== undefined && max !== undefined && min > max) return null;
 	return { ...range };
 }

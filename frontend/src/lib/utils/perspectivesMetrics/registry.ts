@@ -206,6 +206,11 @@ export function getAggregatorDefinition(agg: MetricAggregator): AggregatorDefini
 	return AGGREGATOR_MAP.get(agg)!;
 }
 
+/** Whether a filter bound is on its unit's scale: ratings 0-10, counts whole and not negative. */
+export function isBoundOnScale(unit: AggregatorDefinition['unit'], value: number): boolean {
+	return unit === 'count' ? Number.isInteger(value) && value >= 0 : value >= 0 && value <= 10;
+}
+
 /** Formats a single 0-10000 storage rating on the 0.0-10.0 display scale. */
 export function formatRating(storage: number): string {
 	return (storage / 1000).toFixed(1);

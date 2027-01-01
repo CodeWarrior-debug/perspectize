@@ -15,6 +15,7 @@
 		MAX_GATHER_ALL_COLUMNS,
 		METRIC_DEFINITIONS,
 		getAggregatorDefinition,
+		isBoundOnScale,
 		type MetricAggregator,
 		type PerspectiveMetric,
 	} from '#lib/utils/perspectivesMetrics/registry.js';
@@ -66,6 +67,14 @@
 		return draftAggs[metric] ?? 'AVG';
 	}
 
+	/** A count and a rating mean different things, so a range typed in one unit goes when the measure switches to the other. */
+	function dropRangeOnUnitChange(metric: PerspectiveMetric, next: MetricAggregator) {
+		if (getAggregatorDefinition(activeAgg(metric)).unit === getAggregatorDefinition(next).unit) return;
+		const ranges = { ...draftRanges };
+		delete ranges[metric];
+		draftRanges = ranges;
+	}
+
 	function toggleMetric(metric: PerspectiveMetric, checked: boolean) {
 		if (checked) {
 			if (draftCols.includes(metric) || draftCols.length >= MAX_GATHER_ALL_COLUMNS) return;
@@ -77,6 +86,7 @@
 	}
 
 	function setMetricAgg(metric: PerspectiveMetric, agg: MetricAggregator) {
+		dropRangeOnUnitChange(metric, agg);
 		const next = { ...draftAggs };
 		if (agg === 'AVG') {
 			delete next[metric];
@@ -91,6 +101,7 @@
 		const agg = value as MetricAggregator;
 		const next: Partial<Record<PerspectiveMetric, MetricAggregator>> = { ...draftAggs };
 		for (const metric of draftCols) {
+			dropRangeOnUnitChange(metric, agg);
 			if (agg === 'AVG') delete next[metric];
 			else next[metric] = agg;
 		}
@@ -126,10 +137,7 @@
 		const trimmed = raw.trim();
 		if (trimmed === '') return undefined;
 		const num = Number(trimmed);
-		if (!Number.isFinite(num) || num < 0) return null;
-		if (unit === 'rating' && num > 10) return null;
-		if (unit === 'count' && !Number.isInteger(num)) return null;
-		return num;
+		return Number.isFinite(num) && isBoundOnScale(unit, num) ? num : null;
 	}
 
 	const rangeValidation = $derived.by(() => {
