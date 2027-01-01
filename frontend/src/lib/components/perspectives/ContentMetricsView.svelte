@@ -7,6 +7,7 @@
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { ContentMetricsRow, MetricCell } from '#lib/queries/metrics/index.js';
+	import { useAuthState } from '#lib/auth/useAuthState.js';
 	import { useContentMetrics } from '#lib/queries/metrics/useContentMetrics.js';
 	import { LIBRARY_GRID_THEME } from '#lib/utils/grid-theme.js';
 	import { createGridHandle } from '#lib/utils/gridHandle.svelte.js';
@@ -93,7 +94,9 @@
 		lastCriteria = criteria;
 	});
 
-	const isSignedOutMine = $derived(urlState.scope === 'MINE' && !viewerId);
+	const auth = useAuthState();
+	// Asks for sign-in only once auth has settled, so a signed-in viewer never sees it while Me loads.
+	const isSignedOutMine = $derived(urlState.scope === 'MINE' && auth.isLoaded && auth.userId === null);
 	const metricsArgs = $derived(
 		buildContentMetricsArgs(requestState, { after: paging.after, before: null }, urlState.size),
 	);
