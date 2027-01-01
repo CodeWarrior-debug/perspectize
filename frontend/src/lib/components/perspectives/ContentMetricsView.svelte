@@ -20,7 +20,10 @@
 	import { aggregatorFor, typeFilters, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
 	import ColumnRelevanceCallout from '#lib/components/ColumnRelevanceCallout.svelte';
 	import { showColumnRelevanceCallout } from '#lib/utils/grid-config.js';
-	import { showGridFilters, sortFromColumnState, syncGridFilters } from './gridFilters.js';
+	import { showGridFilters, showSorts, sortsFromColumnState, syncGridFilters } from './gridFilters.js';
+	import { createPaging } from './paging.svelte.js';
+	import PerspectivesFooter from './PerspectivesFooter.svelte';
+	import { sortList, sortPatch, withMode } from './tableState.js';
 	import ContentMetricsCards from './ContentMetricsCards.svelte';
 	import ContentMetricsEmpty from './ContentMetricsEmpty.svelte';
 	import MeasuresPickerDialog from './MeasuresPickerDialog.svelte';
@@ -41,8 +44,6 @@
 		cellEl: HTMLElement | null;
 		pinned: boolean;
 	}
-
-	const PAGE_SIZE = 25;
 
 	let {
 		urlState,
@@ -70,34 +71,27 @@
 	const cardMode = $derived(card.current);
 	const grid = createGridHandle<ContentMetricsRow>();
 	const modules = [ClientSideRowModelModule];
-	let cursorState = $state<{ after: string | null; before: string | null }>({ after: null, before: null });
+	const paging = createPaging();
+	let shownCount = $state(0);
+	let exporting = $state(false);
+	// Card mode has no grid to sort or filter with, so the server does both there.
+	const requestState = $derived(cardMode ? { ...urlState, mode: 'all' as const, then: [] } : urlState);
+	const loaded = $derived(requestState.mode === 'loaded');
 
-	// Reset cursor pagination whenever filter, sort, scope, columns, aggregators, ranges, or viewer change.
-	const queryCriteriaSignature = $derived(
-		JSON.stringify({
-			scope: urlState.scope,
-			q: urlState.q,
-			types: urlState.types,
-			cols: urlState.cols,
-			aggs: urlState.aggs,
-			sort: urlState.sort,
-			dir: urlState.dir,
-			ranges: urlState.ranges,
-			unrated: urlState.unrated,
-			viewerId,
-		}),
+	// Any change to what is asked for starts again at page 1.
+	const criteria = $derived(
+		JSON.stringify([buildContentMetricsArgs(requestState, { after: null, before: null }, urlState.size), viewerId]),
 	);
-	let lastCriteriaSignature = '';
+	let lastCriteria = '';
 	$effect(() => {
-		const sig = queryCriteriaSignature;
-		if (lastCriteriaSignature !== '' && sig !== lastCriteriaSignature) {
-			cursorState = { after: null, before: null };
-		}
-		lastCriteriaSignature = sig;
+		if (lastCriteria !== '' && criteria !== lastCriteria) paging.reset();
+		lastCriteria = criteria;
 	});
 
 	const isSignedOutMine = $derived(urlState.scope === 'MINE' && !viewerId);
-	const metricsArgs = $derived(buildContentMetricsArgs(urlState, cursorState, PAGE_SIZE));
+	const metricsArgs = $derived(
+		buildContentMetricsArgs(requestState, { after: paging.after, before: null }, urlState.size),
+	);
 	const query = useContentMetrics(
 		() => metricsArgs,
 		() => !isSignedOutMine,
@@ -111,7 +105,7 @@
 
 	const pageData = $derived(query.data?.contentMetrics);
 	const rows = $derived<ContentMetricsRow[]>(pageData?.items ?? []);
-	const pageInfo = $derived(pageData?.pageInfo);
+	$effect(() => paging.record(pageData?.pageInfo, query.isPlaceholderData));
 	const totalCount = $derived(pageData?.totalCount ?? null);
 
 	let aggMenu = $state<{ metric: PerspectiveMetric; anchorRect: DOMRect } | null>(null);
@@ -138,11 +132,8 @@
 	}
 
 	function handleToggleMetricSort(metric: PerspectiveMetric) {
-		if (urlState.sort === metric) {
-			onUpdateState({ dir: urlState.dir === 'DESC' ? 'ASC' : 'DESC' });
-		} else {
-			onUpdateState({ sort: metric, dir: 'DESC' });
-		}
+		const dir = urlState.sort === metric && urlState.dir === 'DESC' ? 'asc' : 'desc';
+		onUpdateState(sortPatch(urlState, [{ col: metric, dir }]));
 	}
 
 	let tooltip = $state<TooltipState | null>(null);
@@ -222,11 +213,8 @@
 	});
 
 	function currentColDefs() {
-		return buildContentMetricsColumnDefs({
-			urlState: shown,
-			onOpenDetails,
-			onDrillDown,
-		});
+		const defs = buildContentMetricsColumnDefs({ urlState: shown, onOpenDetails, onDrillDown });
+		return withMode(defs, loaded);
 	}
 
 	const gridOptions: GridOptions<ContentMetricsRow> = {
@@ -236,31 +224,34 @@
 		headerHeight: 52,
 		suppressMultiSort: true,
 		onSortChanged: (e) => {
-			const next = sortFromColumnState(e.api.getColumnState());
-			if (next && (next.sort !== urlState.sort || next.dir !== urlState.dir)) onUpdateState(next);
+			const next = sortsFromColumnState(e.api.getColumnState());
+			if (JSON.stringify(next) !== JSON.stringify(sortList(urlState))) onUpdateState(sortPatch(urlState, next));
 		},
+		onModelUpdated: (e) => (shownCount = e.api.getDisplayedRowCount()),
 		suppressMovableColumns: false,
 		domLayout: 'normal',
-		suppressNoRowsOverlay: true,
 		suppressCellFocus: true,
+		suppressNoRowsOverlay: true,
 		getRowId: (params) => params.data.content.id,
 		onCellMouseOver: handleCellMouseOver,
 		onCellMouseOut: handleCellMouseOut,
 		onCellClicked: handleCellClicked,
 		onBodyScroll: () => closeTooltip(),
-		onFilterChanged: (e) => syncGridFilters(e.api, { ...urlState, shown: urlState.cols }, onUpdateState),
+		onFilterChanged: (e) => {
+			shownCount = e.api.getDisplayedRowCount();
+			syncGridFilters(e.api, { ...urlState, shown: urlState.cols }, onUpdateState);
+		},
 		...grid.options(),
 	};
 
-	const columnStateKey = $derived(
-		JSON.stringify({ cols: shown.cols, aggs: shown.aggs, sort: shown.sort, dir: shown.dir, scope: shown.scope }),
-	);
+	const columnStateKey = $derived(JSON.stringify([shown.cols, shown.aggs, shown.sort, shown.dir, shown.scope, loaded]));
 
 	$effect(() => {
 		void columnStateKey;
 		if (!grid.ready || !grid.api) return;
 		const nextCols = currentColDefs();
 		return grid.afterFrame((api) => {
+			api.setGridOption('suppressMultiSort', !loaded);
 			api.setGridOption('columnDefs', nextCols);
 			api.refreshHeader();
 			api.refreshCells({ force: true });
@@ -268,13 +259,14 @@
 	});
 
 	$effect(() => {
-		const { types, ranges, sort, dir } = urlState;
+		const { types, ranges } = urlState;
+		const sorts = sortList(urlState);
+		const keepOthers = loaded;
 		void columnStateKey;
 		if (!grid.ready || !grid.api) return;
 		return grid.afterFrame((api) => {
-			showGridFilters(api, types, ranges);
-			const colId = sort === 'NAME' ? 'item' : sort;
-			api.applyColumnState({ state: [{ colId, sort: dir === 'ASC' ? 'asc' : 'desc' }], defaultState: { sort: null } });
+			showGridFilters(api, types, ranges, keepOthers);
+			showSorts(api, sorts);
 		});
 	});
 
@@ -325,7 +317,7 @@
 		/>
 	{/if}
 
-	{#if cardMode}
+	{#if cardMode && !exporting}
 		<div
 			class="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border bg-background text-xs"
 		>
@@ -392,7 +384,7 @@
 			onIncludeUnrated={() => onUpdateState({ unrated: true })}
 			onClearFilters={clearAllFilters}
 		/>
-	{:else if cardMode}
+	{:else if cardMode && !exporting}
 		<div class="flex-1 min-h-0 overflow-y-auto">
 			<ContentMetricsCards
 				{rows}
@@ -419,41 +411,18 @@
 		</div>
 	{/if}
 
-	<div
-		class="shrink-0 flex items-center justify-between gap-3 pl-4 pr-20 py-2 border-t border-border bg-background text-xs"
-	>
-		<div class="text-muted-foreground tabular-nums">
-			{#if isSignedOutMine}
-				0 items
-			{:else if totalCount !== null}
-				{totalCount} {totalCount === 1 ? 'item' : 'items'}
-			{:else}
-				{rows.length} {rows.length === 1 ? 'item' : 'items'}
-			{/if}
-		</div>
-		<div class="flex items-center gap-2">
-			<button
-				type="button"
-				disabled={!pageInfo?.hasPreviousPage || query.isPending || query.isPlaceholderData || isSignedOutMine}
-				onclick={() =>
-					pageInfo?.hasPreviousPage &&
-					pageInfo.startCursor &&
-					(cursorState = { after: null, before: pageInfo.startCursor })}
-				class="rounded-md border border-input bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-			>
-				Previous
-			</button>
-			<button
-				type="button"
-				disabled={!pageInfo?.hasNextPage || query.isPending || query.isPlaceholderData || isSignedOutMine}
-				onclick={() =>
-					pageInfo?.hasNextPage && pageInfo.endCursor && (cursorState = { after: pageInfo.endCursor, before: null })}
-				class="rounded-md border border-input bg-background px-3 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-			>
-				Next
-			</button>
-		</div>
-	</div>
+	<PerspectivesFooter
+		{urlState}
+		{onUpdateState}
+		{grid}
+		{paging}
+		total={isSignedOutMine ? 0 : totalCount}
+		shownCount={cardMode ? rows.length : shownCount}
+		{cardMode}
+		loading={query.isPending || query.isPlaceholderData}
+		onColumns={onOpenMeasures}
+		bind:exporting
+	/>
 </div>
 
 {#if aggMenu}
