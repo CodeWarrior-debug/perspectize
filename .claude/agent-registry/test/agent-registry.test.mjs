@@ -13,6 +13,7 @@ import {
 	canonicalPath,
 	commandTargets,
 	findCheckout,
+	isAgentName,
 	isClaudeCli,
 	isWriteCommand,
 	mergeHooks,
@@ -141,10 +142,61 @@ test('a first write claims the checkout; another live session is denied there', 
 
 	const denied = write('B', wts[0], path.join(wts[0], 'y.txt'), b);
 	assert.equal(denied.hookSpecificOutput.permissionDecision, 'deny');
-	assert.match(denied.hookSpecificOutput.permissionDecisionReason, /claimed by another live Claude session/);
+	assert.match(denied.hookSpecificOutput.permissionDecisionReason, /claimed by another live agent session/);
 
 	assert.equal(write('B', wts[1], path.join(wts[1], 'y.txt'), b), null, 'a free worktree is fine');
 	assert.equal(write('A', wts[0], path.join(wts[0], 'z.txt'), a), null, 'the owner keeps writing');
+});
+
+test('sessions in one live process share its claims (omp subagents have ids of their own)', () => {
+	const { root, wts } = makeRepo('same-process');
+	run(['init'], { cwd: root });
+	const omp = liveProcess();
+	write('PARENT', wts[0], path.join(wts[0], 'x'), omp);
+	assert.equal(write('SUBAGENT', wts[0], path.join(wts[0], 'y'), omp), null, 'the subagent may write');
+	assert.deepEqual(claims(root).map((c) => c.session), ['PARENT'], 'the checkout still has one owner');
+
+	const ctx = (session, pid) =>
+		hook('session-start', { session_id: session, cwd: wts[0], source: 'startup' }, pid).hookSpecificOutput.additionalContext;
+	assert.doesNotMatch(ctx('SUBAGENT', omp), /WARNING/);
+	const other = liveProcess();
+	assert.match(ctx('OTHER', other), /WARNING: this checkout/);
+	assert.equal(write('OTHER', wts[0], path.join(wts[0], 'z'), other).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('two sessions whose process is unknown do not count as one', () => {
+	const { root, wts } = makeRepo('unknown-process');
+	run(['init'], { cwd: root });
+	// Not a live process, so neither session has a live owner to share.
+	const gone = deadPid();
+	write('A', wts[0], path.join(wts[0], 'x'), gone);
+	write('B', wts[0], path.join(wts[0], 'y'), gone);
+	assert.deepEqual(claims(root).map((c) => c.session), ['B']);
+});
+
+test('a hook run by omp records the omp process, so its claim holds', (t) => {
+	if (process.platform === 'win32') return t.skip('needs a symlinked node');
+	// `omp-checked` is the name the guard launcher starts omp under.
+	for (const name of ['omp', 'omp-checked']) {
+		const { root, wts } = makeRepo(`real-${name}`);
+		run(['init'], { cwd: root });
+		const bin = path.join(tmp, `bin-${name}`);
+		fs.mkdirSync(bin);
+		fs.symlinkSync(process.execPath, path.join(bin, name));
+		const input = JSON.stringify({
+			session_id: 'OMP',
+			cwd: wts[0],
+			tool_name: 'Write',
+			tool_input: { file_path: path.join(wts[0], 'x') },
+		});
+		const runHook = `require('child_process').execFileSync(${JSON.stringify(process.execPath)},
+			${JSON.stringify([SCRIPT, 'hook', 'pre-tool-use'])}, { input: ${JSON.stringify(input)} }); console.log(process.pid)`;
+		const pid = execFileSync(path.join(bin, name), ['-e', runHook], {
+			env: { ...process.env, AGENT_REGISTRY_TEST_PID: '', CLAUDE_PROJECT_DIR: '', CLAUDE_CODE_REMOTE: '' },
+			encoding: 'utf8',
+		});
+		assert.deepEqual(claims(root).map((c) => [c.session, c.pid, c.pidName]), [['OMP', Number(pid), name]]);
+	}
 });
 
 test("a dead session's claim is taken over, not obeyed", () => {
@@ -263,6 +315,11 @@ test('git worktree add does not claim the checkout that will contain the new wor
 	// An existing path named elsewhere in the same command is still a target.
 	const here = os.tmpdir();
 	assert.deepEqual(commandTargets(`git -C ${here} worktree add ${dest}`, '/cwd'), ['/cwd', here]);
+});
+
+test('isAgentName knows Claude Code and omp, and nothing that merely looks like them', () => {
+	for (const name of ['claude', 'claude.exe', 'omp', 'omp.exe', 'omp-checked']) assert.equal(isAgentName(name), true, name);
+	for (const name of ['node', 'zsh', 'romp', 'omp-stats', 'claude-helper', '']) assert.equal(isAgentName(name), false, name);
 });
 
 test('isClaudeCli spots the Claude CLI, not scripts under a .claude folder', () => {
