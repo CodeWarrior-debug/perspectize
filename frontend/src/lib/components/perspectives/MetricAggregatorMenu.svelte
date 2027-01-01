@@ -29,6 +29,12 @@
 	const metricDef = $derived(getMetricDefinition(metric));
 	const currentDef = $derived(getAggregatorDefinition(current));
 
+	/** The chip that opens this menu toggles it on click, so its own press must not close it first. */
+	function isChipFor(target: EventTarget | null, chipMetric: PerspectiveMetric): boolean {
+		const chip = target instanceof Element ? target.closest<HTMLElement>('[data-agg-chip]') : null;
+		return chip?.dataset.aggChip === chipMetric;
+	}
+
 	const position = $derived.by(() => {
 		if (!anchorRect) return { left: 16, top: 16 };
 		const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
@@ -53,7 +59,7 @@
 			}
 		}
 		function handleMouseDown(e: MouseEvent) {
-			if (menuEl && !menuEl.contains(e.target as Node)) {
+			if (menuEl && !menuEl.contains(e.target as Node) && !isChipFor(e.target, metric)) {
 				onClose();
 			}
 		}

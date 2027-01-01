@@ -4,11 +4,7 @@ import ContentMetricsCards from '#lib/components/perspectives/ContentMetricsCard
 import MetricAggregatorMenu from '#lib/components/perspectives/MetricAggregatorMenu.svelte';
 import MetricCellTooltip from '#lib/components/perspectives/MetricCellTooltip.svelte';
 import PerspectivesListCards from '#lib/components/perspectives/PerspectivesListCards.svelte';
-import type {
-	ContentMetricsRow,
-	MetricCell,
-	PerspectivesPageRow,
-} from '#lib/queries/metrics/index.js';
+import type { ContentMetricsRow, MetricCell, PerspectivesPageRow } from '#lib/queries/metrics/index.js';
 
 function makeRect(): DOMRect {
 	return {
@@ -145,9 +141,65 @@ describe('MetricAggregatorMenu', () => {
 		await fireEvent.keyDown(document, { key: 'Escape' });
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
+
+	it('leaves the chip that opened it to its own click, and closes on any other outside press', async () => {
+		const onClose = vi.fn();
+		const chip = document.createElement('button');
+		chip.dataset.aggChip = 'QUALITY';
+		document.body.append(chip);
+
+		render(MetricAggregatorMenu, {
+			props: {
+				metric: 'QUALITY',
+				current: 'AVG',
+				anchorRect: makeRect(),
+				onSelect: vi.fn(),
+				onApplyAll: vi.fn(),
+				onClose,
+			},
+		});
+
+		await fireEvent.mouseDown(chip);
+		expect(onClose).not.toHaveBeenCalled();
+
+		await fireEvent.mouseDown(document.body);
+		expect(onClose).toHaveBeenCalledTimes(1);
+		chip.remove();
+	});
 });
 
 describe('MetricCellTooltip', () => {
+	it('leaves the cell it is pinned to to its own click, and closes on any other outside press', async () => {
+		const onClose = vi.fn();
+		const cellEl = document.createElement('div');
+		cellEl.className = 'ag-cell';
+		document.body.append(cellEl);
+
+		render(MetricCellTooltip, {
+			props: {
+				row: makeContentRow(),
+				metric: 'QUALITY',
+				aggregator: 'AVG',
+				cell: makeCell(),
+				scope: 'EVERYONE',
+				anchorRect: makeRect(),
+				anchorEl: cellEl,
+				pinned: true,
+				onEnter: vi.fn(),
+				onLeave: vi.fn(),
+				onClose,
+				onDrillDown: vi.fn(),
+			},
+		});
+
+		await fireEvent.mouseDown(cellEl);
+		expect(onClose).not.toHaveBeenCalled();
+
+		await fireEvent.mouseDown(document.body);
+		expect(onClose).toHaveBeenCalledTimes(1);
+		cellEl.remove();
+	});
+
 	it('renders gatherAll aggregates, Mine under EVERYONE scope, contested & small-sample notes, and drill-down', async () => {
 		const onDrillDown = vi.fn();
 		const row = makeContentRow();
@@ -231,9 +283,7 @@ describe('ContentMetricsCards', () => {
 		const tileButtons = within(card)
 			.getAllByRole('button')
 			.filter((btn) =>
-				['Confidence', 'Quality', 'Agreement', 'Importance'].some((label) =>
-					btn.textContent?.includes(label),
-				),
+				['Confidence', 'Quality', 'Agreement', 'Importance'].some((label) => btn.textContent?.includes(label)),
 			);
 		expect(tileButtons).toHaveLength(3);
 		expect(tileButtons[0].textContent).toContain('Confidence');
