@@ -1,5 +1,5 @@
 import type { ColumnState, GridApi } from '@ag-grid-community/core';
-import type { PerspectiveMetric } from '#lib/utils/perspectivesMetrics/registry.js';
+import type { MetricAggregator, PerspectiveMetric } from '#lib/utils/perspectivesMetrics/registry.js';
 import type { MetricRangeFilter, PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
 import { typeFilterModel, typesFromFilterModel } from './typeColumn.js';
 
@@ -20,6 +20,14 @@ export const NUMBER_RANGE_FILTER = {
 		debounceMs: 500,
 	},
 } as const;
+
+/** The metrics a single rating can be filtered on: a count or spread describes a group of them. */
+export function filterableMetrics(
+	metrics: readonly PerspectiveMetric[],
+	aggs: Partial<Record<PerspectiveMetric, MetricAggregator>>,
+): PerspectiveMetric[] {
+	return metrics.filter((m) => !['COUNT', 'STDDEV'].includes(aggs[m] ?? 'AVG'));
+}
 
 function numberModel({ min, max }: MetricRangeFilter): NumberModel | null {
 	if (min !== undefined && max !== undefined)

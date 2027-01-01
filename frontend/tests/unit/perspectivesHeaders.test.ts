@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildContentMetricsColumnDefs } from '#lib/components/perspectives/metricCellRenderers.js';
 import { buildBreakoutColumns } from '#lib/components/perspectives/breakoutColumns.js';
 import {
+	filterableMetrics,
 	gridFilterModel,
 	rangesFromFilterModel,
 	sortFromColumnState,
@@ -83,5 +84,23 @@ describe('header sort to URL', () => {
 		expect(sortFromColumnState([{ colId: 'item', sort: 'asc' }])).toEqual({ sort: 'NAME', dir: 'ASC' });
 		expect(sortFromColumnState([{ colId: 'QUALITY', sort: 'desc' }])).toEqual({ sort: 'QUALITY', dir: 'DESC' });
 		expect(sortFromColumnState([{ colId: 'QUALITY', sort: null }])).toBeNull();
+	});
+});
+
+describe('breakout keeps the server’s order and the URL’s ranges', () => {
+	const cols = (aggs = {}) =>
+		buildBreakoutColumns({ optionals: [], aggs, onOpenDetails: vi.fn(), viewerUserId: () => null });
+
+	it('never re-sorts rows on the client', () => {
+		for (const col of cols().filter((c) => c.sortable)) {
+			expect((col.comparator as (a: unknown, b: unknown) => number)(2, 1)).toBe(0);
+		}
+	});
+
+	it('keeps a count or spread range the grid has no filter for', () => {
+		const shown = filterableMetrics(['QUALITY', 'AGREEMENT', 'IMPORTANCE'], { QUALITY: 'COUNT', AGREEMENT: 'STDDEV' });
+		expect(shown).toEqual(['IMPORTANCE']);
+		const ranges = [{ metric: 'QUALITY' as const, min: 3 }];
+		expect(rangesFromFilterModel({}, shown, ranges)).toEqual(ranges);
 	});
 });

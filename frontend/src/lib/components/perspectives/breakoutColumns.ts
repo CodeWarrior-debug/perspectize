@@ -16,7 +16,7 @@ import {
 	createReviewCellRenderer,
 	getRowMetricValue,
 } from './perspectiveRowRenderers.js';
-import { NUMBER_RANGE_FILTER } from './gridFilters.js';
+import { filterableMetrics, NUMBER_RANGE_FILTER } from './gridFilters.js';
 import { buildTypeColumn } from './typeColumn.js';
 
 export function buildBreakoutColumns({
@@ -38,8 +38,10 @@ export function buildBreakoutColumns({
 			headerName: label,
 			sortable: true,
 			sortingOrder: ['desc', 'asc'],
+			// The server orders the rows.
+			comparator: () => 0,
 			type: 'rightAligned',
-			...(['COUNT', 'STDDEV'].includes(aggs[metric] ?? 'AVG') ? { filter: false } : NUMBER_RANGE_FILTER),
+			...(filterableMetrics([metric], aggs).length === 0 ? { filter: false } : NUMBER_RANGE_FILTER),
 			valueGetter: ({ data }) => {
 				const value = data ? getRowMetricValue(data, metric, extraIndex) : null;
 				return value == null ? null : value / 1000;
@@ -91,6 +93,7 @@ export function buildBreakoutColumns({
 			colId: 'UPDATED_AT',
 			headerName: 'Updated',
 			sortable: true,
+			comparator: () => 0,
 			sortingOrder: ['desc', 'asc'],
 			minWidth: headerMinWidth('Updated', { filter: false, sortable: true }),
 			flex: 0.8,
