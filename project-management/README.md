@@ -82,3 +82,5 @@ The convention is new. Start an intent by copying [`intents/_template.md`](inten
 | [Editing judge](intents/editing-judge.md) | draft |
 | [Website and webpage classification with IAB Content Taxonomy 3.2](intents/web-iab-content-taxonomy.md) | draft |
 | [Website section content type](intents/website-section-content-type.md) | draft |
+| [Wikidata-backed claim attribution and authority cache](intents/claim-wikidata-attribution.md) | draft |
+| [Wikidata software entity-resolution bridge (official websites & AlternativeTo)](intents/software-wikidata-resolution-bridge.md) | draft |
