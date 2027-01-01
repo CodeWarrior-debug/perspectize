@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		Dialog,
 		DialogContent,
@@ -17,24 +18,24 @@
 		open?: boolean;
 		/** Called with the chosen options when Print is clicked; the dialog then closes. */
 		onPrint: (opts: { title: string; spacing: PrintSpacing }) => void;
+		defaultTitle?: string;
 	}
 
-	let { open = $bindable(false), onPrint }: Props = $props();
+	let { open = $bindable(false), onPrint, defaultTitle = 'Library' }: Props = $props();
 
-	const DEFAULT_TITLE = 'Library';
 	const SPACING_OPTIONS: { value: PrintSpacing; label: string }[] = [
 		{ value: 'compact', label: 'Compact' },
 		{ value: 'standard', label: 'Standard' },
 		{ value: 'roomy', label: 'Roomy' },
 	];
 
-	let title = $state(DEFAULT_TITLE);
+	let title = $state(untrack(() => defaultTitle));
 	let spacing = $state<PrintSpacing>('standard');
 
 	// Each opening starts from the defaults, not the previous session's choices.
 	$effect(() => {
 		if (open) {
-			title = DEFAULT_TITLE;
+			title = untrack(() => defaultTitle);
 			spacing = 'standard';
 		}
 	});

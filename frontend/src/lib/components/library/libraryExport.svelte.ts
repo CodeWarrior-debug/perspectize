@@ -26,10 +26,15 @@ export interface PrintList {
 export function createLibraryExport({
 	grid,
 	normalDomLayout,
+	read,
+	fileName,
 }: {
-	grid: GridHandle<ContentItem>;
+	grid: Pick<GridHandle<ContentItem>, 'api' | 'live'>;
 	/** The grid's resting layout; a print run restores this, not a fixed value. */
 	normalDomLayout: () => 'autoHeight' | 'normal';
+	/** Another table's columns and file name; the Library's by default. */
+	read?: typeof readExportTable;
+	fileName?: (now: Date) => string;
 }) {
 	let printingAsSeen = $state(false);
 	let printOptionsOpen = $state(false);
@@ -59,12 +64,14 @@ export function createLibraryExport({
 
 		downloadCsv() {
 			const api = exportApi();
-			if (api) downloadWithToast(() => downloadLibraryCsv(api));
+			if (api)
+				downloadWithToast(() => (read ? downloadLibraryCsv(api, new Date(), read, fileName) : downloadLibraryCsv(api)));
 		},
 
 		copy() {
 			const api = exportApi();
-			if (api) void copyWithToast(() => copyLibraryTable(api));
+			if (api)
+				void copyWithToast(() => (read ? copyLibraryTable(api, navigator.clipboard, read) : copyLibraryTable(api)));
 		},
 
 		async printAsSeen() {
@@ -95,7 +102,7 @@ export function createLibraryExport({
 			const api = grid.api;
 			if (!api) return;
 			try {
-				const table = readExportTable(api as unknown as ExportGridApi, 'print');
+				const table = (read ?? readExportTable)(api as unknown as ExportGridApi, 'print');
 				await runPrint('list', {
 					before: async () => {
 						printList = { table, title, spacing };

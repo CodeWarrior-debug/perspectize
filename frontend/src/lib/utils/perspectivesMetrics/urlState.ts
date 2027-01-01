@@ -10,7 +10,7 @@ import {
 	type PerspectiveMetric,
 	type PerspectiveScope,
 } from './registry';
-import { searchScopesFor, type SearchScopeKey } from '../gridUrlState';
+import { searchScopesFor, type DataMode, type SearchScopeKey, type SortSpec } from '../gridUrlState';
 
 export type PerspectivesTab = 'content' | 'perspectives';
 
@@ -38,7 +38,18 @@ export interface PerspectivesUrlState {
 	unrated: boolean;
 	contentId: string | null;
 	contentName: string | null;
+	/** 'all' asks the server to sort and filter; 'loaded' does both on the rows fetched. */
+	mode: DataMode;
+	size: number;
+	/** Sorts after the primary one; Loaded mode only. */
+	then: SortSpec[];
+	/** Breakout columns the reader has hidden. */
+	hide: string[];
 }
+
+export const PAGE_SIZES = [10, 25, 50];
+/** URL value for "sorting cleared", distinct from no param (the default sort). */
+const NO_SORT = 'none';
 
 const VALID_CONTENT_TYPES = new Set([
 	'YOUTUBE_VIDEO',
@@ -70,7 +81,18 @@ export const DEFAULT_PERSPECTIVES_URL_STATE: PerspectivesUrlState = {
 	unrated: false,
 	contentId: null,
 	contentName: null,
+	mode: 'all',
+	size: 25,
+	then: [],
+	hide: [],
 };
+
+function parseThen(raw: string | null): SortSpec[] {
+	return (raw ?? '').split(',').flatMap((part) => {
+		const [col, dir] = part.split('.');
+		return col && (dir === 'asc' || dir === 'desc') ? [{ col, dir }] : [];
+	});
+}
 
 function parseDir(raw: string | null): 'ASC' | 'DESC' {
 	return raw?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
@@ -126,6 +148,7 @@ function parseCols(raw: string | null): PerspectiveMetric[] {
 }
 
 function parseSort(raw: string | null): string {
+	if (raw === NO_SORT) return '';
 	if (!raw) return DEFAULT_PERSPECTIVES_URL_STATE.sort;
 	const norm = raw.trim().toUpperCase();
 	if (VALID_CONTENT_SORT_FIELDS.has(norm) || isNonFeelingMetric(norm)) return norm;
@@ -133,6 +156,7 @@ function parseSort(raw: string | null): string {
 }
 
 function parsePSort(raw: string | null): string {
+	if (raw === NO_SORT) return '';
 	if (!raw) return DEFAULT_PERSPECTIVES_URL_STATE.pSort;
 	const norm = raw.trim().toUpperCase();
 	if (VALID_PERSPECTIVE_SORT_FIELDS.has(norm) || isNonFeelingMetric(norm)) return norm;
@@ -212,6 +236,10 @@ export function parsePerspectivesUrl(params: URLSearchParams | string): Perspect
 		unrated: unratedRaw === '1' || unratedRaw === 'true',
 		contentId,
 		contentName: contentId ? contentNameRaw : null,
+		mode: sp.get('mode') === 'loaded' ? 'loaded' : 'all',
+		size: PAGE_SIZES.includes(Number(sp.get('size'))) ? Number(sp.get('size')) : DEFAULT_PERSPECTIVES_URL_STATE.size,
+		then: parseThen(sp.get('then')),
+		hide: sp.get('hide')?.split(',').filter(Boolean) ?? [],
 	};
 }
 
@@ -239,9 +267,9 @@ export function serializePerspectivesParams(state: PerspectivesUrlState): URLSea
 		if (agg && agg !== 'AVG') sp.set(`agg.${def.metric}`, agg);
 	}
 
-	if (state.sort !== DEFAULT_PERSPECTIVES_URL_STATE.sort) sp.set('sort', state.sort);
+	if (state.sort !== DEFAULT_PERSPECTIVES_URL_STATE.sort) sp.set('sort', state.sort || NO_SORT);
 	if (state.dir !== DEFAULT_PERSPECTIVES_URL_STATE.dir) sp.set('dir', state.dir);
-	if (state.pSort !== DEFAULT_PERSPECTIVES_URL_STATE.pSort) sp.set('pSort', state.pSort);
+	if (state.pSort !== DEFAULT_PERSPECTIVES_URL_STATE.pSort) sp.set('pSort', state.pSort || NO_SORT);
 	if (state.pDir !== DEFAULT_PERSPECTIVES_URL_STATE.pDir) sp.set('pDir', state.pDir);
 
 	const rangeByMetric = new Map<PerspectiveMetric, MetricRangeFilter>();
@@ -254,6 +282,10 @@ export function serializePerspectivesParams(state: PerspectivesUrlState): URLSea
 	}
 
 	if (state.unrated) sp.set('unrated', '1');
+	if (state.mode !== DEFAULT_PERSPECTIVES_URL_STATE.mode) sp.set('mode', state.mode);
+	if (state.size !== DEFAULT_PERSPECTIVES_URL_STATE.size) sp.set('size', String(state.size));
+	if (state.then.length > 0) sp.set('then', state.then.map((s) => `${s.col}.${s.dir}`).join(','));
+	if (state.hide.length > 0) sp.set('hide', state.hide.join(','));
 	if (state.contentId) {
 		sp.set('contentId', state.contentId);
 		if (state.contentName) sp.set('contentName', state.contentName);
