@@ -42,7 +42,7 @@ describe('metric header template', () => {
 			return host.querySelector('[data-agg-chip]')!.className;
 		};
 		expect(chipClass('AVG')).toContain('text-muted-foreground');
-		expect(chipClass('AVG')).toContain('border-transparent');
+		expect(chipClass('AVG')).toContain('border-border/60');
 		expect(chipClass('MEDIAN')).toContain('text-primary');
 	});
 });
