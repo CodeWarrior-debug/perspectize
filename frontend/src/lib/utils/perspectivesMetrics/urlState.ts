@@ -2,6 +2,7 @@ import {
 	DEFAULT_METRIC_COLUMNS,
 	MAX_GATHER_ALL_COLUMNS,
 	METRIC_DEFINITIONS,
+	getAggregatorDefinition,
 	isMetricAggregator,
 	isNonFeelingMetric,
 	type ContentMetricsScope,
@@ -225,6 +226,11 @@ export function parsePerspectivesUrl(params: URLSearchParams | string): Perspect
 		}
 	}
 
+	const fittedRanges = [...rangeMap.values()].flatMap((r) => {
+		const fit = fitRangeToAggregator(r, aggregatorFor({ aggs }, r.metric));
+		return fit ? [fit] : [];
+	});
+
 	return {
 		tab: tabRaw === 'perspectives' ? 'perspectives' : 'content',
 		scope: scopeRaw === 'MINE' ? 'MINE' : 'EVERYONE',
@@ -238,7 +244,7 @@ export function parsePerspectivesUrl(params: URLSearchParams | string): Perspect
 		dir: parseDir(sp.get('dir')),
 		pSort: parsePSort(sp.get('pSort'), sp.get('mode') === 'loaded'),
 		pDir: parseDir(sp.get('pDir')),
-		ranges: [...rangeMap.values()],
+		ranges: fittedRanges,
 		unrated: unratedRaw === '1' || unratedRaw === 'true',
 		contentId,
 		contentName: contentId ? contentNameRaw : null,
@@ -280,7 +286,8 @@ export function serializePerspectivesParams(state: PerspectivesUrlState): URLSea
 
 	const rangeByMetric = new Map<PerspectiveMetric, MetricRangeFilter>();
 	for (const r of state.ranges) {
-		if (r.min !== undefined || r.max !== undefined) rangeByMetric.set(r.metric, r);
+		const fit = fitRangeToAggregator(r, aggregatorFor(state, r.metric));
+		if (fit) rangeByMetric.set(r.metric, fit);
 	}
 	for (const def of METRIC_DEFINITIONS) {
 		const r = rangeByMetric.get(def.metric);
@@ -309,6 +316,35 @@ export function serializePerspectivesUrl(state: PerspectivesUrlState): string {
 /** Returns the active aggregator for a metric column, defaulting to AVG. */
 export function aggregatorFor(state: Pick<PerspectivesUrlState, 'aggs'>, metric: PerspectiveMetric): MetricAggregator {
 	return state.aggs[metric] ?? 'AVG';
+}
+
+/**
+ * The range as the aggregator can filter it, or null when nothing is left. Ratings sit on 0-10;
+ * counts are whole and not negative. Every bound is checked, so one bad bound drops the range.
+ */
+export function fitRangeToAggregator(range: MetricRangeFilter, agg: MetricAggregator): MetricRangeFilter | null {
+	const { min, max } = range;
+	if (min === undefined && max === undefined) return null;
+	const unit = getAggregatorDefinition(agg).unit;
+	const onScale = (bound: number) =>
+		unit === 'count' ? Number.isInteger(bound) && bound >= 0 : bound >= 0 && bound <= 10;
+	if (min !== undefined && !onScale(min)) return null;
+	if (max !== undefined && !onScale(max)) return null;
+	if (min !== undefined && max !== undefined && min > max) return null;
+	return { ...range };
+}
+
+/**
+ * The ranges that survive new aggregators. A range is kept only while its metric stays on the
+ * same unit: a count bound read as a rating (or back) means something else.
+ */
+export function rangesAfterAggregatorChange(
+	state: Pick<PerspectivesUrlState, 'aggs' | 'ranges'>,
+	nextAggs: PerspectivesUrlState['aggs'],
+): MetricRangeFilter[] {
+	const unitOf = (aggs: PerspectivesUrlState['aggs'], metric: PerspectiveMetric) =>
+		getAggregatorDefinition(aggregatorFor({ aggs }, metric)).unit;
+	return state.ranges.filter((r) => unitOf(state.aggs, r.metric) === unitOf(nextAggs, r.metric));
 }
 
 /**
