@@ -2,7 +2,6 @@
 	import { onDestroy } from 'svelte';
 	import { useSheetHistory } from '#lib/utils/sheetHistory.svelte.js';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import InfoIcon from '@lucide/svelte/icons/info';
 	import {
 		Dialog,
 		DialogContent,
@@ -21,6 +20,7 @@
 	import CommentsEditor from '#lib/components/CommentsEditor.svelte';
 	import SafeHtml from '#lib/components/SafeHtml.svelte';
 	import PerspectiveActions from '#lib/components/PerspectiveActions.svelte';
+	import PerspectiveEditorHeader from '#lib/components/PerspectiveEditorHeader.svelte';
 	import AddFieldSearch from '#lib/components/AddFieldSearch.svelte';
 	import { hasReviewContent, reviewPreviewText } from '#lib/utils/reviewContent.js';
 	import type { FieldDef } from '#lib/components/AddFieldSearch.svelte';
@@ -104,9 +104,6 @@
 	// Comment (rich text HTML)
 	let comment = $state('');
 	let commentExpanded = $state(false);
-
-	// The "About perspectives" hint, opened by click or tap so it is not hover-only.
-	let infoOpen = $state(false);
 
 	// Dynamic fields — tracks which rating fields are shown
 	// Single source of truth: STANDARD_DIMENSIONS in comparePerspectives.ts (also used
@@ -304,47 +301,7 @@
 </script>
 
 {#snippet modalBody(mobile: boolean)}
-	<!-- Header -->
-	<div class="shrink-0 px-5 pt-4 pb-3 border-b border-border relative">
-		{#if mobile}
-			<!-- Grabber handle -->
-			<div class="flex justify-center pb-2">
-				<div class="w-9 h-1 rounded-full bg-foreground/20"></div>
-			</div>
-		{/if}
-		<div class="flex items-center justify-center gap-2">
-			<h2 class="text-lg font-semibold text-center tracking-tight">{dialogName}</h2>
-			<div class={['relative group', readOnly && 'hidden']}>
-				<button
-					type="button"
-					class="p-1 rounded-full text-muted-foreground hover:opacity-70 transition-opacity"
-					aria-label="About perspectives"
-					aria-expanded={infoOpen}
-					onclick={() => (infoOpen = !infoOpen)}
-				>
-					<InfoIcon class="size-4" />
-				</button>
-				<!-- Hover for a pointer, click or tap for touch and keyboard: a hint nobody can
-				     reach on a phone is not a hint. -->
-				<div
-					class="absolute left-1/2 -translate-x-1/2 top-full mt-2 px-3 py-2 rounded-lg shadow-xl text-xs w-56 text-center z-[100] bg-foreground text-background opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity"
-					class:opacity-100={infoOpen}
-				>
-					Add as much or as little as you like
-					<div class="absolute left-1/2 -translate-x-1/2 -top-1 w-2 h-2 rotate-45 bg-foreground"></div>
-				</div>
-			</div>
-		</div>
-		<p
-			class="font-slot-cell text-[13px] font-serif text-muted-foreground text-center mt-0.5 line-clamp-1 max-w-full"
-			title={contentName}
-		>
-			{contentName}
-		</p>
-		{#if readOnly && byline}
-			<p class="text-xs text-muted-foreground text-center">{byline}</p>
-		{/if}
-	</div>
+	<PerspectiveEditorHeader {mobile} {readOnly} {dialogName} {contentName} {byline} />
 
 	<!-- Desktop pins the comment rows under the header. On mobile they live inside the
 	     scroll area below, so an expanded editor can never squeeze the Save button out. -->

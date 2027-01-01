@@ -787,6 +787,24 @@ describe('PerspectivePopover component', () => {
 		});
 	});
 
+	describe('about hint', () => {
+		it('opens on click, so it is reachable without a pointer that hovers', async () => {
+			renderPopover({ existingPerspective: null });
+			await tick();
+			const button = screen.getByLabelText('About perspectives');
+			const tip = screen.getByText('Add as much or as little as you like');
+			expect(button).toHaveAttribute('aria-expanded', 'false');
+			expect(tip.className.split(' ')).not.toContain('opacity-100');
+
+			await fireEvent.click(button);
+			expect(button).toHaveAttribute('aria-expanded', 'true');
+			expect(tip.className.split(' ')).toContain('opacity-100');
+
+			await fireEvent.click(button);
+			expect(button).toHaveAttribute('aria-expanded', 'false');
+		});
+	});
+
 	describe('Save button state', () => {
 		const hint = () => screen.queryByText('Add a rating, a feeling or a comment to save');
 
