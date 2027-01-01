@@ -1,0 +1,131 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/svelte';
+import AgGridSvelte5Component from 'ag-grid-svelte5';
+import ContentMetricsView from '#lib/components/perspectives/ContentMetricsView.svelte';
+import type { ContentMetricsRow, MetricCell } from '#lib/queries/metrics/index.js';
+import { DEFAULT_PERSPECTIVES_URL_STATE, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+
+const authState = vi.hoisted(() => ({ isLoaded: true, userId: 'user_1' as string | null }));
+const metrics = vi.hoisted(() => ({ rows: [] as unknown[], placeholder: true }));
+
+vi.mock('ag-grid-svelte5', () => ({
+	default: vi.fn(() => ({ $$: {}, $set: vi.fn(), $on: vi.fn(), $destroy: vi.fn() })),
+}));
+vi.mock('#lib/auth/useAuthState.js', () => ({ useAuthState: () => authState }));
+vi.mock('#lib/utils/responsive.svelte.js', () => ({ useCardMode: () => ({ current: false }) }));
+vi.mock('#lib/queries/metrics/useContentMetrics.js', () => ({
+	useContentMetrics: () => ({
+		data: { contentMetrics: { items: metrics.rows, pageInfo: undefined, totalCount: metrics.rows.length } },
+		isPending: false,
+		isError: false,
+		isPlaceholderData: metrics.placeholder,
+		refetch: vi.fn(),
+	}),
+}));
+
+function makeCell(value: number): MetricCell {
+	return { value, n: 6, lowSample: false, mine: null, all: null } as MetricCell;
+}
+
+function makeRow(cells: MetricCell[]): ContentMetricsRow {
+	return {
+		contributors: 6,
+		minePerspectiveID: null,
+		minePrivacy: null,
+		cells,
+		content: {
+			id: '42',
+			name: 'Gödel, Escher, Bach',
+			displayTitle: 'Gödel, Escher, Bach',
+			contentType: 'BOOK',
+		},
+	} as unknown as ContentMetricsRow;
+}
+
+function stateWith(patch: Partial<PerspectivesUrlState>): PerspectivesUrlState {
+	return { ...DEFAULT_PERSPECTIVES_URL_STATE, ...patch };
+}
+
+function callbacks() {
+	return {
+		onUpdateState: vi.fn(),
+		onDrillDown: vi.fn(),
+		onOpenDetails: vi.fn(),
+		onOpenPerspective: vi.fn(),
+		measuresOpen: false,
+		onOpenMeasures: vi.fn(),
+		onCloseMeasures: vi.fn(),
+	};
+}
+
+/** The grid options the view last handed to AG Grid (captured through its mocked component). */
+function lastGridOptions() {
+	const calls = vi.mocked(AgGridSvelte5Component).mock.calls;
+	const props = calls[calls.length - 1]?.[1] as { gridOptions: Record<string, (...args: never[]) => unknown> };
+	return props.gridOptions;
+}
+
+beforeEach(() => {
+	authState.isLoaded = true;
+	authState.userId = 'user_1';
+	metrics.placeholder = true;
+	metrics.rows = [makeRow([makeCell(7400), makeCell(2000)])];
+	vi.mocked(AgGridSvelte5Component).mockClear();
+});
+
+afterEach(() => {
+	document.body.replaceChildren();
+});
+
+describe('ContentMetricsView while new columns load', () => {
+	it('keeps the range of a measure just added, which the grid has not drawn yet', async () => {
+		const cbs = callbacks();
+		const before = stateWith({ cols: ['QUALITY', 'AGREEMENT'] });
+		const { rerender } = render(ContentMetricsView, {
+			props: { ...cbs, urlState: before, viewerId: 'v1' },
+		});
+
+		// The rows still on screen are for the old columns; the URL already asks for CLARITY.
+		const added = stateWith({
+			cols: ['QUALITY', 'AGREEMENT', 'CLARITY'],
+			ranges: [{ metric: 'CLARITY', min: 5 }],
+		});
+		await rerender({ ...cbs, urlState: added, viewerId: 'v1' });
+
+		const gridOptions = lastGridOptions();
+		await (gridOptions.onFilterChanged as (e: unknown) => void)({
+			api: {
+				getDisplayedRowCount: () => 1,
+				getFilterModel: () => ({ type: { filterType: 'set', values: ['youtube_video'] } }),
+			},
+		});
+
+		const rangePatches = cbs.onUpdateState.mock.calls.map(([patch]) => patch).filter((p) => 'ranges' in p);
+		expect(rangePatches).toEqual([]);
+	});
+
+	it('reads the cell, and the aggregator, of the column on screen', async () => {
+		const cbs = callbacks();
+		const { rerender } = render(ContentMetricsView, {
+			props: { ...cbs, urlState: stateWith({ cols: ['QUALITY', 'AGREEMENT'] }), viewerId: 'v1' },
+		});
+		await rerender({
+			...cbs,
+			urlState: stateWith({ cols: ['AGREEMENT', 'QUALITY'], aggs: { QUALITY: 'MAX' } }),
+			viewerId: 'v1',
+		});
+
+		const cellEl = document.createElement('div');
+		cellEl.className = 'ag-cell';
+		document.body.append(cellEl);
+		const row = metrics.rows[0] as ContentMetricsRow;
+		await (lastGridOptions().onCellClicked as (e: unknown) => void)({
+			colDef: { colId: 'QUALITY' },
+			data: row,
+			event: { target: cellEl },
+		});
+
+		const dialog = screen.getByRole('dialog', { name: 'Quality details' });
+		expect(dialog).toHaveTextContent('Average Quality: 7.4');
+	});
+});

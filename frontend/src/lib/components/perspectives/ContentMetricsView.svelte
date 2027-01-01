@@ -161,7 +161,7 @@
 	function cellContext(event: { data?: ContentMetricsRow; colDef?: { colId?: string }; event?: Event | null }) {
 		const colId = event.colDef?.colId;
 		if (!colId || !isNonFeelingMetric(colId) || !event.data) return null;
-		const idx = urlState.cols.indexOf(colId);
+		const idx = shown.cols.indexOf(colId);
 		const cell = idx >= 0 ? event.data.cells[idx] : undefined;
 		const cellEl = (event.event?.target as HTMLElement | null)?.closest<HTMLElement>('.ag-cell') ?? null;
 		return cell && cellEl ? { row: event.data, metric: colId, cell, cellEl } : null;
@@ -171,7 +171,7 @@
 		return {
 			row: ctx.row,
 			metric: ctx.metric,
-			aggregator: aggregatorFor(urlState, ctx.metric),
+			aggregator: aggregatorFor(shown, ctx.metric),
 			cell: ctx.cell,
 			anchorRect: ctx.cellEl.getBoundingClientRect(),
 			cellEl: ctx.cellEl,
@@ -246,7 +246,7 @@
 		onBodyScroll: () => closeTooltip(),
 		onFilterChanged: (e) => {
 			shownCount = e.api.getDisplayedRowCount();
-			syncGridFilters(e.api, { ...urlState, shown: urlState.cols }, onUpdateState);
+			syncGridFilters(e.api, { ...urlState, shown: shown.cols, aggs: shown.aggs }, onUpdateState);
 		},
 		...grid.options(),
 	};
@@ -454,7 +454,7 @@
 		metric={tooltip.metric}
 		aggregator={tooltip.aggregator}
 		cell={tooltip.cell}
-		scope={urlState.scope}
+		scope={shown.scope}
 		anchorRect={tooltip.anchorRect}
 		pinned={tooltip.pinned}
 		onEnter={() => clearTimeout(hoverCloseTimer)}
