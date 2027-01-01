@@ -37,7 +37,7 @@ import {
 } from '#lib/utils/webPage.js';
 import type { WebPageRole } from '#lib/queries/content/index.js';
 import { TIP } from './tooltips';
-import { numberRangeFields, parseSetValue, textField, type ContentFilterInput } from './filterCodec';
+import { dateRangeFields, numberRangeFields, parseSetValue, textField, type ContentFilterInput } from './filterCodec';
 import type { LibraryColumn } from './definition';
 
 /** Known web role set values: lowercased in the URL; the server gets the enum name, and rejects anything else. */
@@ -209,8 +209,7 @@ export const readersColumn: LibraryColumn = {
 	},
 };
 
-// Webpage columns. Site and Published show from sm and md up. Site, Published and Author are
-// client-only filters until the server fields land (see the PR's follow-up note).
+// Webpage columns. Site and Published show from sm and md up.
 export const webSiteColumn: LibraryColumn = {
 	colId: 'webSite',
 	label: 'Site',
@@ -220,7 +219,7 @@ export const webSiteColumn: LibraryColumn = {
 		key: 'site',
 		kind: 'text',
 		client: (row) => lowerOrNull(webPageSite(row)),
-		clientOnly: true,
+		server: textField('webPageSiteContains'),
 	},
 	views: { webpage: 'sm' },
 	tooltip: TIP.webSite,
@@ -245,7 +244,7 @@ export const webPublishedColumn: LibraryColumn = {
 		key: 'webdate',
 		kind: 'date',
 		client: (row) => webPagePublished(row),
-		clientOnly: true,
+		server: dateRangeFields('publishedAfter', 'publishedBefore'),
 	},
 	views: { webpage: 'md' },
 	tooltip: TIP.webPublished,
@@ -289,7 +288,7 @@ export const webAuthorColumn: LibraryColumn = {
 		key: 'webauthor',
 		kind: 'text',
 		client: (row) => lowerOrNull(webPageAuthor(row)),
-		clientOnly: true,
+		server: textField('webPageAuthorContains'),
 	},
 	tooltip: TIP.webAuthor,
 	grid: {

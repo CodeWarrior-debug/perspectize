@@ -9,6 +9,9 @@ import type { WebPageRole } from '#lib/queries/content/index.js';
 export interface ContentFilterInput {
 	/** Webpage rows only: a label containing this, ignoring case. */
 	webPageLabel?: string;
+	/** Webpage rows only; case-insensitive contains. */
+	webPageSiteContains?: string;
+	webPageAuthorContains?: string;
 	contentType?: string;
 	contentTypes?: string[];
 	/** Webpage rows only; any of the listed roles matches (OR). Other content types never match. */
@@ -130,4 +133,15 @@ export function dateRangeFields(
 /** GraphQL field for a plain text filter (contains / exact, decided by the server field). */
 export function textField(field: keyof ContentFilterInput): (value: string) => Partial<ContentFilterInput> {
 	return (value) => ({ [field]: value });
+}
+
+/**
+ * Adds one column's fields to the filter. Two columns can bound the same published date (Date and
+ * the Webpage Published), so a repeated bound keeps the narrower one: filters combine with AND.
+ */
+export function mergeFilterFields(target: ContentFilterInput, fields: Partial<ContentFilterInput>): void {
+	const { publishedAfter: after, publishedBefore: before } = target;
+	Object.assign(target, fields);
+	if (after && after > (target.publishedAfter ?? '')) target.publishedAfter = after;
+	if (before && before < (target.publishedBefore ?? before)) target.publishedBefore = before;
 }

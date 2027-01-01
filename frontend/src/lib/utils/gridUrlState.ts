@@ -15,7 +15,7 @@ import {
 	libraryColumn,
 	type ContentFilterInput,
 } from './libraryColumns/index';
-import { parseSetValue } from './libraryColumns/filterCodec';
+import { mergeFilterFields, parseSetValue } from './libraryColumns/filterCodec';
 import { CONTENT_TYPE_OPTIONS, PERSON_FILTER_KEY, parsePersonFilter } from './grid-config';
 
 // ---------------------------------------------------------------------------
@@ -463,7 +463,7 @@ export function urlParamsToGraphQLFilter(
 
 		const colId = FILTER_KEY_TO_COL[filterKey];
 		const server = colId ? libraryColumn(colId)?.filter?.server : undefined;
-		if (server) Object.assign(result, server(value));
+		if (server) mergeFilterFields(result, server(value));
 	}
 
 	return Object.keys(result).length > 0 ? result : undefined;

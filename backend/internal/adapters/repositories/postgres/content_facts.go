@@ -76,7 +76,9 @@ func applyFactFilters(query *gorm.DB, f *domain.ContentFilter) *gorm.DB {
 		query = query.Where(factText(domain.ContentFactPublishedAt)+" <= ?", *f.PublishedBefore)
 	}
 	if f.WebPageSiteContains != nil {
-		query = query.Where(factText(domain.ContentFactSiteName)+" ILIKE ?", "%"+*f.WebPageSiteContains+"%")
+		// A page that declares no site name is shown (and so matched) by its domain.
+		site := "COALESCE(NULLIF(" + factText(domain.ContentFactSiteName) + ", ''), response->>'domain')"
+		query = query.Where("content_type = '"+storedContentType(domain.ContentTypeWebPage)+"' AND "+site+" ILIKE ?", "%"+*f.WebPageSiteContains+"%")
 	}
 	if f.WebPageAuthorContains != nil {
 		query = query.Where(factText(domain.ContentFactAuthor)+" ILIKE ?", "%"+*f.WebPageAuthorContains+"%")

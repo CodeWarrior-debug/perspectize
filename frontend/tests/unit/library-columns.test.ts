@@ -73,12 +73,8 @@ describe('column definitions', () => {
 		}
 	});
 
-	it('the client-only filters are the Webpage Site, Published and Author (until the server fields ship)', () => {
-		expect(
-			LIBRARY_COLUMNS.filter((c) => c.filter?.clientOnly)
-				.map((c) => c.colId)
-				.sort(),
-		).toEqual(['webAuthor', 'webPublished', 'webSite']);
+	it('no filter is client-only, so All Items mode applies every one', () => {
+		expect(LIBRARY_COLUMNS.filter((c) => c.filter?.clientOnly).map((c) => c.colId)).toEqual([]);
 	});
 
 	it('Released has a server sort (RELEASE_DATE) and is not client-only', () => {
