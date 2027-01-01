@@ -127,6 +127,7 @@ ESLint (`eslint.config.js`, architecture rules only) and dependency-cruiser (`.d
 
 - **Known violations** are in `eslint-suppressions.json` and `.dependency-cruiser-known-violations.json`; **files over 500 lines** have a ceiling in `.size-ceilings.txt` (tests exempt). All three may only shrink. Never add to them or suppress a rule to get green; fix the code.
 - **Off-limits:** don't add lines to a file listed in `.size-ceilings.txt` (e.g. `ContentLibrary.svelte`, `formatting.ts`) or to a file with an entry in `eslint-suppressions.json`. Put new code in a new file beside it and import it.
+- **Dead code fails CI** (`scripts/deadcode-check.sh`, knip): a file, export or dependency needs a non-test user. Keeps go in `knip.jsonc` with a reason.
 - After fixing a baselined violation run `scripts/arch-check.sh --update` and commit the smaller baselines.
 
 ## Self-Verification (Chrome DevTools MCP)

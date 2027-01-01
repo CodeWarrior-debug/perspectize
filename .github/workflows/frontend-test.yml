@@ -55,6 +55,13 @@ jobs:
         working-directory: frontend
         run: scripts/arch-check.sh
 
+      # An unused file, export or dependency fails here (CODING_STANDARDS.md -> Dead code).
+      - name: Dead code
+        working-directory: frontend
+        run: |
+          scripts/test-deadcode-check.sh
+          scripts/deadcode-check.sh
+
       # Chunk grouping can pull the editor into first load with no import changing, so only the build shows it.
       - name: Build
         working-directory: frontend

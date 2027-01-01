@@ -134,6 +134,7 @@ Backend subagents: `go-backend`, `graphql-designer`, `db-migration`, `code-revie
 
 - **Baselined violations** are in `.arch-baseline.txt`; **files over 500 lines** have a ceiling in `.size-ceilings.txt` (tests exempt). Both may only shrink. Never add a line to either to make a check pass; fix the code.
 - **Off-limits:** don't add code to a file listed in `.size-ceilings.txt` or to one named in `.arch-baseline.txt`. Put new code in a new file in the same package (a new `_<topic>.go` beside it).
+- **Dead code fails CI** (`scripts/deadcode-check.sh`): a function needs a non-test caller. Only a test seam or test helper may be kept, with a reason, in `.deadcode-allow.txt`.
 - After fixing a baselined violation run `scripts/arch-check.sh --update` and commit the smaller baseline.
 ## Self-Verification
 
