@@ -28,6 +28,7 @@
 	} from '#lib/utils/perspectivesMetrics/urlState.js';
 	import ContentMetricsView from './ContentMetricsView.svelte';
 	import PerspectivesListView from './PerspectivesListView.svelte';
+	import PerspectiveViewDialog from './PerspectiveViewDialog.svelte';
 
 	const auth = useAuthState();
 	const meCtx = useMe();
@@ -49,6 +50,8 @@
 	let popoverContentId = $state<number | null>(null);
 	let popoverContentName = $state('');
 	let popoverExistingPerspective = $state<PerspectiveItem | null>(null);
+
+	let viewedRow = $state.raw<PerspectivesPageRow | null>(null);
 
 	const viewerPerspectives = useViewerPerspectives(() => currentUserId);
 	const perspectivesByContentId = $derived(viewerPerspectives.byContent);
@@ -169,9 +172,7 @@
 			openOwnPerspectiveEditor(row.contentID, name, toPerspectiveItem(row));
 			return;
 		}
-		if (row.contentID) {
-			handleOpenDetails(row.contentID);
-		}
+		viewedRow = row;
 	}
 
 	function handleAddPerspectiveFromDetails(content: { id: string; name: string; displayTitle?: string | null }) {
@@ -378,6 +379,8 @@
 		<LazyLoadError what="the perspective editor" floating />
 	{/await}
 {/if}
+
+<PerspectiveViewDialog row={viewedRow} onClose={() => (viewedRow = null)} onOpenDetails={handleOpenDetails} />
 
 <ContentDetailsModal
 	content={detailsContent}
