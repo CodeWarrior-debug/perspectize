@@ -1095,6 +1095,33 @@
 	letter-spacing: 0.06em;
 }
 
+/* Perspectives grids: the funnel stays beside "Type" instead of drifting to the column's far edge. */
+.perspectives-grid .ag-header-cell[col-id='type'] .ag-cell-label-container {
+	justify-content: flex-end; /* the container is row-reverse, so this packs to the left */
+	gap: 4px;
+}
+.perspectives-grid .ag-header-cell[col-id='type'] .ag-header-cell-label {
+	flex: 0 1 auto;
+}
+
+/* With measure chips on a second line, every heading's first line sits at the same height. */
+.chip-headers .ag-header-cell {
+	align-items: flex-start;
+	padding-top: 7px;
+}
+/* Two classes deeper than the grid theme's own centring rule. */
+.activity-grid.chip-headers .ag-header-cell .ag-header-cell-comp-wrapper {
+	align-items: flex-start;
+}
+.chip-headers .ag-cell-label-container {
+	height: 16px;
+}
+.chip-headers .chip-header .ag-header-cell-label,
+.chip-headers .chip-header .ag-header-icon,
+.chip-headers .chip-header ag-sort-indicator {
+	height: 16px;
+}
+
 /* Hover bar — drawn on AG Grid's own hover overlay so it sits on top of the opaque hover colour. */
 .ag-row-hover:not(.ag-full-width-row)::before {
 	box-shadow: inset 3px 0 0 var(--color-row-accent);
