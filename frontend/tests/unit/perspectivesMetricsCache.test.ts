@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { hashKey, type QueryClient } from '@tanstack/svelte-query';
 import { queryKeys } from '#lib/queries/keys.js';
-import { METRICS_STALE_TIME_MS, type ContentMetricsArgs, type PerspectivesPageArgs } from '#lib/queries/metrics/index.js';
+import {
+	METRICS_STALE_TIME_MS,
+	type ContentMetricsArgs,
+	type PerspectivesPageArgs,
+} from '#lib/queries/metrics/index.js';
 import { contentMetricsQueryKey, useContentMetrics } from '#lib/queries/metrics/useContentMetrics.js';
 import { perspectivesPageQueryKey, usePerspectivesPage } from '#lib/queries/metrics/usePerspectivesPage.js';
 import {

@@ -127,7 +127,10 @@
 				{#if feelings.length > 0}
 					<div class="flex items-center gap-1">
 						{#each feelings.slice(0, 4) as feeling, i (i)}
-							<span class="text-sm leading-none" title={`${feeling.label ?? feeling.emoji} · ${formatRating(feeling.intensity)}`}>
+							<span
+								class="text-sm leading-none"
+								title={`${feeling.label ?? feeling.emoji} · ${formatRating(feeling.intensity)}`}
+							>
 								{feeling.emoji}
 							</span>
 						{/each}

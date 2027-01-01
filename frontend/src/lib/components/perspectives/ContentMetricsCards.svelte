@@ -37,7 +37,7 @@
 		onSortByMetric: (metric: PerspectiveMetric) => void;
 		onChangeAggregator: (metric: PerspectiveMetric, agg: MetricAggregator) => void;
 		onOpenDetails: (contentId: string) => void;
-		onDrillDown: (contentId: string, contentName: string) => void;
+		onDrillDown: (row: ContentMetricsRow) => void;
 		onOpenPerspective: (contentId: string, contentName: string, minePerspectiveId: string | null) => void;
 	} = $props();
 
@@ -57,7 +57,7 @@
 		const row = rows.find((r) => r.content.id === sheetTarget!.contentId);
 		if (!row) return null;
 		const idx = cols.indexOf(sheetTarget.metric);
-		const cell = idx >= 0 ? row.cells[idx] ?? null : null;
+		const cell = idx >= 0 ? (row.cells[idx] ?? null) : null;
 		return { row, metric: sheetTarget.metric, cell };
 	});
 
@@ -123,7 +123,9 @@
 			<div class="flex items-start justify-between gap-2.5">
 				<div class="min-w-0 flex-1 space-y-1">
 					<div class="flex items-center gap-2 min-w-0">
-						<span class="shrink-0 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-muted text-foreground border border-border">
+						<span
+							class="shrink-0 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold bg-muted text-foreground border border-border"
+						>
 							{CONTENT_TYPE_SHORT[row.content.contentType] ?? row.content.contentType.slice(0, 2).toUpperCase()}
 						</span>
 						<span class="text-[11px] text-muted-foreground truncate">
@@ -154,12 +156,14 @@
 			<div class="grid grid-cols-3 gap-2">
 				{#each orderedTileMetrics as metric (metric)}
 					{@const idx = cols.indexOf(metric)}
-					{@const cell = idx >= 0 ? row.cells[idx] ?? null : null}
+					{@const cell = idx >= 0 ? (row.cells[idx] ?? null) : null}
 					{@const agg = aggFor(metric)}
 					{@const def = getMetricDefinition(metric)}
 					{@const aggDef = getAggregatorDefinition(agg)}
 					{@const contested = Boolean(cell && isContested(cell.all?.stddev, cell.n) && scope === 'EVERYONE')}
-					{@const showBar = Boolean(cell && scope === 'EVERYONE' && cell.n >= 2 && cell.all?.min != null && cell.all?.max != null)}
+					{@const showBar = Boolean(
+						cell && scope === 'EVERYONE' && cell.n >= 2 && cell.all?.min != null && cell.all?.max != null,
+					)}
 					<button
 						type="button"
 						onclick={() => (sheetTarget = { contentId: row.content.id, metric })}
@@ -176,7 +180,11 @@
 								{#if contested}
 									<FlagIcon class="size-3 shrink-0 text-rating-neutral" aria-label="Contested ratings" />
 								{/if}
-								<span class="text-sm font-semibold tabular-nums {cell?.value != null ? 'text-foreground' : 'text-muted-foreground'}">
+								<span
+									class="text-sm font-semibold tabular-nums {cell?.value != null
+										? 'text-foreground'
+										: 'text-muted-foreground'}"
+								>
 									{formatMetricValue(agg, cell?.value)}
 								</span>
 							</span>
@@ -200,14 +208,6 @@
 							{:else}
 								<span></span>
 							{/if}
-							{#if cell && agg !== 'COUNT' && cell.n > 0}
-								<span
-									class="text-[10px] tabular-nums {cell.lowSample ? 'italic text-muted-foreground/70' : 'text-muted-foreground'}"
-									title={cell.lowSample ? 'Small sample (<3)' : undefined}
-								>
-									n {cell.n}
-								</span>
-							{/if}
 						</div>
 					</button>
 				{/each}
@@ -216,7 +216,9 @@
 			<div class="flex items-center justify-between gap-2 pt-1 border-t border-border/60 text-xs">
 				<div>
 					{#if contestedRow}
-						<span class="inline-flex items-center gap-1 rounded-full border border-rating-neutral/30 bg-rating-neutral/10 px-2 py-0.5 text-[11px] font-medium text-rating-neutral">
+						<span
+							class="inline-flex items-center gap-1 rounded-full border border-rating-neutral/30 bg-rating-neutral/10 px-2 py-0.5 text-[11px] font-medium text-rating-neutral"
+						>
 							<FlagIcon class="size-3" aria-hidden="true" />
 							Contested
 						</span>
@@ -228,7 +230,7 @@
 				{:else}
 					<button
 						type="button"
-						onclick={() => onDrillDown(row.content.id, title)}
+						onclick={() => onDrillDown(row)}
 						class="font-medium text-muted-foreground hover:text-primary transition-colors cursor-pointer"
 					>
 						{row.contributors > 0
@@ -287,7 +289,9 @@
 		{/if}
 
 		{#if cell}
-			<dl class="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg border border-border bg-muted/30 p-3 text-xs tabular-nums">
+			<dl
+				class="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg border border-border bg-muted/30 p-3 text-xs tabular-nums"
+			>
 				<div class="flex justify-between gap-2">
 					<dt class="text-muted-foreground">Rated by</dt>
 					<dd class="font-medium text-foreground">
@@ -312,9 +316,7 @@
 		{/if}
 
 		<div class="space-y-1.5">
-			<div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-				Change measure
-			</div>
+			<div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Change measure</div>
 			<div class="flex flex-wrap gap-1.5">
 				{#each AGGREGATOR_DEFINITIONS as a (a.aggregator)}
 					{@const active = a.aggregator === agg}
@@ -346,7 +348,7 @@
 			<button
 				type="button"
 				onclick={() => {
-					onDrillDown(row.content.id, title);
+					onDrillDown(row);
 					sheetTarget = null;
 				}}
 				class="inline-flex items-center rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 cursor-pointer"

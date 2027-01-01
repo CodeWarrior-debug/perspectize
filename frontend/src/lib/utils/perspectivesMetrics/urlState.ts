@@ -249,3 +249,32 @@ export function aggregatorFor(state: Pick<PerspectivesUrlState, 'aggs'>, metric:
 export function rowValueRanges(state: Pick<PerspectivesUrlState, 'aggs' | 'ranges'>): MetricRangeFilter[] {
 	return state.ranges.filter((r) => !['COUNT', 'STDDEV'].includes(aggregatorFor(state, r.metric)));
 }
+
+/** The parts of a rollup row a drill-down reads. */
+export interface DrillDownRow {
+	contributors: number;
+	minePrivacy: 'PUBLIC' | 'PRIVATE' | null;
+	content: { id: string; name: string; displayTitle?: string | null };
+}
+
+/**
+ * Opens a row's perspectives: Public, unless the only one to show is the viewer's private one.
+ * `contributors` counts public perspectives under Everyone, and the viewer's own under Mine.
+ */
+export function drillDownPatch(row: DrillDownRow, scope: ContentMetricsScope): Partial<PerspectivesUrlState> {
+	const onlyOwnPrivate = row.minePrivacy === 'PRIVATE' && row.contributors <= (scope === 'MINE' ? 1 : 0);
+	return {
+		tab: 'perspectives',
+		contentId: row.content.id,
+		contentName: row.content.displayTitle || row.content.name,
+		pScope: onlyOwnPrivate ? 'MINE' : 'PUBLIC',
+		q: '',
+	};
+}
+
+export const BACK_TO_CONTENT_PATCH: Partial<PerspectivesUrlState> = {
+	tab: 'content',
+	contentId: null,
+	contentName: null,
+	pScope: null,
+};

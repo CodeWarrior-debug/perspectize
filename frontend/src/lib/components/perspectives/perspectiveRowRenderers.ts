@@ -3,6 +3,7 @@ import type { PerspectivesPageContentRef, PerspectivesPageRow } from '#lib/queri
 import { authorCellText } from '#lib/utils/bookFormatting.js';
 import { EMPTY_VALUE } from '#lib/utils/emptyValue.js';
 import { movieResponse } from '#lib/utils/movieFormatting.js';
+import { libraryItemCellRenderer } from '#lib/utils/libraryItemCellRenderer.js';
 import { formatRating, type PerspectiveMetric } from '#lib/utils/perspectivesMetrics/registry.js';
 import { webPageSite } from '#lib/utils/webPage.js';
 
@@ -112,54 +113,16 @@ function createLockIconSvg(): SVGSVGElement {
 	return svg;
 }
 
-/** AG Grid cell renderer for the Content column: type badge, clickable title, and creator/type subline. */
+/** The Content column: the Library's Item cell for the row's content, or a label when there is none. */
 export function createPerspectiveContentRenderer(onOpenDetails: (contentId: string) => void) {
 	return (params: { data?: PerspectivesPageRow }): HTMLElement | string => {
 		const row = params.data;
 		if (!row) return '';
-		const meta = perspectiveContentMeta(row.content);
-
-		const wrap = document.createElement('div');
-		wrap.className = 'flex flex-col justify-center h-full w-full min-w-0 py-1 leading-snug whitespace-normal';
-
-		const top = document.createElement('div');
-		top.className = 'flex items-center gap-1.5 min-w-0';
-
-		const badge = document.createElement('span');
-		badge.className =
-			'shrink-0 inline-flex items-center leading-none rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground';
-		badge.textContent = meta.typeLabel;
-		top.appendChild(badge);
-
-		if (row.content?.id) {
-			const btn = document.createElement('button');
-			btn.type = 'button';
-			btn.className =
-				'min-w-0 truncate text-left font-serif font-slot-cell text-[13px] leading-snug font-medium text-foreground hover:underline decoration-primary/40 cursor-pointer';
-			btn.textContent = meta.title;
-			btn.title = meta.title;
-			btn.addEventListener('click', (e) => {
-				e.stopPropagation();
-				onOpenDetails(row.content!.id);
-			});
-			top.appendChild(btn);
-		} else {
-			const span = document.createElement('span');
-			span.className = 'min-w-0 truncate text-[13px] leading-snug font-medium text-muted-foreground';
-			span.textContent = meta.title;
-			top.appendChild(span);
-		}
-
-		wrap.appendChild(top);
-
-		if (meta.subline) {
-			const sub = document.createElement('div');
-			sub.className = 'mt-0.5 truncate text-[11px] leading-tight text-muted-foreground';
-			sub.textContent = meta.subline;
-			wrap.appendChild(sub);
-		}
-
-		return wrap;
+		if (row.content) return libraryItemCellRenderer({ data: row.content, context: { onOpenDetails } });
+		const span = document.createElement('span');
+		span.className = 'text-[13px] text-muted-foreground';
+		span.textContent = perspectiveContentMeta(null).title;
+		return span;
 	};
 }
 

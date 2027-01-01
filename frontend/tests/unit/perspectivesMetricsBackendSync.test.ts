@@ -28,16 +28,12 @@ describe('perspectivesMetrics backend sync', () => {
 			...goSource.matchAll(/PerspectiveMetric\w+\s+PerspectiveMetric\s*=\s*"([A-Z_]+)"/g),
 		].map((m) => m[1]);
 		expect(metricConstMatches).toContain('FEELING');
-		expect(metricConstMatches.filter((m) => m !== 'FEELING')).toEqual(
-			METRIC_DEFINITIONS.map((d) => d.metric),
-		);
+		expect(metricConstMatches.filter((m) => m !== 'FEELING')).toEqual(METRIC_DEFINITIONS.map((d) => d.metric));
 
 		const standardEntries = [
 			...goSource.matchAll(/PerspectiveMetric\w+:\s*standardMetricDef\(PerspectiveMetric(\w+)\)/g),
 		].map((m) => m[1].toUpperCase());
-		expect(standardEntries).toEqual(
-			METRIC_DEFINITIONS.filter((d) => d.kind === 'STANDARD').map((d) => d.metric),
-		);
+		expect(standardEntries).toEqual(METRIC_DEFINITIONS.filter((d) => d.kind === 'STANDARD').map((d) => d.metric));
 
 		const optionalEntries = [
 			...goSource.matchAll(/PerspectiveMetric\w+:\s*optionalMetricDef\(PerspectiveMetric(\w+),\s*"([^"]+)"\)/g),

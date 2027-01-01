@@ -255,7 +255,7 @@ describe('ContentMetricsCards', () => {
 		await fireEvent.click(tileButtons[1]);
 		const reopened = screen.getByRole('dialog', { name: 'Quality details' });
 		await fireEvent.click(within(reopened).getByRole('button', { name: 'See perspectives →' }));
-		expect(onDrillDown).toHaveBeenCalledWith('42', 'Gödel, Escher, Bach');
+		expect(onDrillDown).toHaveBeenCalledWith(expect.objectContaining({ contributors: 6 }));
 	});
 });
 

@@ -14,6 +14,8 @@
 	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
 	import { useMe } from '#lib/queries/users/useMe.svelte.js';
 	import {
+		BACK_TO_CONTENT_PATCH,
+		drillDownPatch,
 		parsePerspectivesUrl,
 		serializePerspectivesUrl,
 		type PerspectivesUrlState,
@@ -81,15 +83,13 @@
 		updateState({ types: next });
 	}
 
-	function handleDrillDown(target: ContentMetricsRow | string, maybeName?: string) {
-		const contentId = typeof target === 'string' ? target : target.content.id;
-		const contentName =
-			typeof target === 'string' ? (maybeName ?? null) : target.content.displayTitle || target.content.name;
-		updateState({ tab: 'perspectives', contentId, contentName });
+	function handleDrillDown(row: ContentMetricsRow) {
+		clearTimeout(searchTimer);
+		updateState(drillDownPatch(row, urlState.scope));
 	}
 
 	function handleBackToContent() {
-		updateState({ tab: 'content', contentId: null, contentName: null });
+		updateState(BACK_TO_CONTENT_PATCH);
 	}
 
 	function handleOpenDetails(contentId: string) {
@@ -177,7 +177,7 @@
 							type="button"
 							role="tab"
 							aria-selected={urlState.tab === 'content'}
-							onclick={() => updateState({ tab: 'content', contentId: null, contentName: null })}
+							onclick={handleBackToContent}
 							class="px-3 py-1 text-xs sm:text-sm font-medium rounded-sm transition-colors {urlState.tab === 'content'
 								? 'bg-background text-foreground shadow-xs'
 								: 'text-muted-foreground hover:text-foreground'}"
