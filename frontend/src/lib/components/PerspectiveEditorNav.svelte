@@ -87,8 +87,7 @@
 			     sits only on the current chip - a row of identical dots marks nothing - and keeps its
 			     box when it is not shown, so the chips stay the same height. -->
 			{#if !vertical}
-				<span class={['size-1.5 rounded-full', selected ? 'bg-primary' : 'bg-transparent']} aria-hidden="true"
-				></span>
+				<span class={['size-1.5 rounded-full', selected ? 'bg-primary' : 'bg-transparent']} aria-hidden="true"></span>
 			{/if}
 			<span class="min-w-0 {vertical ? 'flex-1' : ''}">
 				<span class="block truncate text-sm {selected ? 'font-semibold' : 'font-medium'}">{section.label}</span>
