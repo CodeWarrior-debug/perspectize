@@ -32,12 +32,28 @@ Status values: `Done`, `Ready` (built, unproven in real use), `To do`, `Blocked`
 | Agent registry claims | Blocks writes to a claimed checkout | Same; it does not recognise `wt done` as a write | To do | Decide whether `wt done` must respect claims |
 | Verification slot | One at a time (Chrome, `:5173`) | Same | Keep | n/a |
 | `worktree-guard.sh` | Denies `git worktree add` elsewhere | Same | Keep | n/a |
-| `enter-worktree-guard.sh` | Allows only a `path` under `.claude/worktrees/` | Same rule, message without slots | To do | Message reworded |
-| `finish-checklist.sh`, `worktree-report.sh` | Written for slots | Written for `wt` | To do | Rewritten, tests pass |
-| `AGENTS.md`, `.agents/rules/hard-rules.md`, `WORKTREES.md`, `HOOKS.md`, `SESSION_ENVIRONMENT.md` | Slot rules | Worktrunk rules, slots as fallback | To do | No slot rules left |
-| Run the flow from omp | Untested | `wt new`, `cd`, `wt done` | To do | One throwaway task done from omp |
-| Subagents | Work in a slot | A `wt` worktree | To do | A subagent commits in one while the main checkout is claimed |
+| `enter-worktree-guard.sh` | Allows only a `path` under `.claude/worktrees/` | Same rule, message points to `wt new` | Done | Message reworded |
+| `finish-checklist.sh`, `worktree-report.sh` | Written for slots | Handle both `wt` worktrees and slots | Done | Updated, tests pass |
+| `AGENTS.md`, `.agents/rules/hard-rules.md`, `WORKTREES.md`, `HOOKS.md`, `SESSION_ENVIRONMENT.md` | Slot rules | Worktrunk rules, slots as fallback | Done | `wt` is the documented default |
+| Run the flow from omp | `omp -p` is blocked at approval | `wt new`, `cd`, `wt done` | Blocked | One throwaway task done from omp |
+| Subagents | Work in a slot | A `wt` worktree | To do | A subagent commits in one while the main checkout is claimed (create and stage tried, commit not) |
 | Slots `1`–`5`, `wt/<n>` branches, `new-worktree.sh`, `release-slot.sh` | In use | Removed | Blocked | Every other row is `Done` or `Keep` |
+
+## Trial results, 2027-01-01
+
+Run from a Claude Code subagent while another session had claimed the main checkout:
+
+- `wt -C <main checkout> new <branch>` worked, including the copy hook.
+- A `cd` into the new worktree did not persist in the subagent. Writing by absolute path and `git -C <worktree>` worked.
+- `wt done` on a never-pushed branch was refused by the `pre-remove` check, as designed. The empty worktree was removed with `git worktree remove` and `git branch -d`.
+- The same check will refuse `wt done` once a merge has deleted origin's branch. Use those two commands then (`-D` after a squash merge).
+
+From `omp -p` (read-only task, default approvals):
+
+- The worktree rule loaded.
+- `wt --version` and `cd` needed approval, which print mode cannot give. Bare `pwd` ran.
+- omp has no `EnterWorktree` or `ExitWorktree`, so `cd` is its only way in, and whether it persists is untested.
+- An interactive omp session was not tried.
 
 ## Setup (once per Mac)
 
