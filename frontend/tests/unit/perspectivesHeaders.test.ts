@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from 'vitest';
+import { buildContentMetricsColumnDefs } from '#lib/components/perspectives/metricCellRenderers.js';
+import { buildBreakoutColumns } from '#lib/components/perspectives/breakoutColumns.js';
+import {
+	gridFilterModel,
+	rangesFromFilterModel,
+	sortFromColumnState,
+} from '#lib/components/perspectives/gridFilters.js';
+import { metricHeaderTemplate } from '#lib/components/perspectives/metricHeader.js';
+import { DEFAULT_PERSPECTIVES_URL_STATE } from '#lib/utils/perspectivesMetrics/urlState.js';
+
+const handlers = { onOpenDetails: vi.fn(), onDrillDown: vi.fn() };
+const rollup = (patch = {}) =>
+	buildContentMetricsColumnDefs({ urlState: { ...DEFAULT_PERSPECTIVES_URL_STATE, ...patch }, ...handlers });
+
+describe('metric header template', () => {
+	const host = document.createElement('div');
+	host.innerHTML = metricHeaderTemplate('QUALITY', 'MEDIAN');
+
+	it('keeps the stock sort and filter parts', () => {
+		for (const ref of ['eLabel', 'eText', 'eFilter', 'eFilterButton', 'eSortIndicator']) {
+			expect(host.querySelector(`[data-ref="${ref}"]`)).not.toBeNull();
+		}
+	});
+
+	it('puts the measure chip under the name, outside the sort target', () => {
+		const chip = host.querySelector('[data-agg-chip="QUALITY"]')!;
+		expect(chip.textContent).toBe('median ▾');
+		expect(chip.closest('[data-ref="eLabel"]')).toBeNull();
+		expect(host.querySelector('.ag-cell-label-container')!.nextElementSibling).toBe(chip);
+	});
+});
+
+describe('rollup metric columns', () => {
+	it('sort and filter in display units, leaving the order to the server', () => {
+		const col = rollup({ aggs: { AGREEMENT: 'COUNT' } }).find((c) => c.colId === 'QUALITY')!;
+		expect(col.sortable).toBe(true);
+		expect(col.filter).toBe('agNumberColumnFilter');
+		expect((col.comparator as (a: number, b: number) => number)(1, 2)).toBe(0);
+		const value = col.valueGetter as (p: unknown) => number | null;
+		expect(value({ data: { cells: [{ value: 7500 }] } })).toBe(7.5);
+		expect(value({ data: { cells: [null] } })).toBeNull();
+		const count = rollup({ aggs: { AGREEMENT: 'COUNT' } }).find((c) => c.colId === 'AGREEMENT')!;
+		expect((count.valueGetter as (p: unknown) => number)({ data: { cells: [null, { value: 3 }] } })).toBe(3);
+	});
+});
+
+describe('breakout metric columns', () => {
+	const build = (aggs = {}) =>
+		buildBreakoutColumns({ optionals: [], aggs, onOpenDetails: vi.fn(), viewerUserId: () => null });
+
+	it('filter single ratings, except where the measure is a count or spread', () => {
+		expect(build().find((c) => c.colId === 'QUALITY')!.filter).toBe('agNumberColumnFilter');
+		expect(build({ QUALITY: 'COUNT' }).find((c) => c.colId === 'QUALITY')!.filter).toBe(false);
+	});
+});
+
+describe('grid filters and URL ranges', () => {
+	const ranges = [
+		{ metric: 'QUALITY' as const, min: 7 },
+		{ metric: 'AGREEMENT' as const, max: 5 },
+		{ metric: 'IMPORTANCE' as const, min: 2, max: 8 },
+	];
+
+	it('round-trips at-least, at-most and range', () => {
+		const model = gridFilterModel(['MOVIE'], ranges)!;
+		expect(model.QUALITY).toEqual({ filterType: 'number', type: 'greaterThanOrEqual', filter: 7 });
+		expect(model.type).toEqual({ filterType: 'set', values: ['movie'] });
+		expect(rangesFromFilterModel(model, ['QUALITY', 'AGREEMENT', 'IMPORTANCE'], [])).toEqual(ranges);
+	});
+
+	it('removes a cleared range but keeps ranges on columns not shown', () => {
+		expect(rangesFromFilterModel({}, ['QUALITY'], ranges)).toEqual(ranges.slice(1));
+	});
+
+	it('is null with nothing to filter', () => {
+		expect(gridFilterModel([], [])).toBeNull();
+	});
+});
+
+describe('header sort to URL', () => {
+	it('maps the Item column to the title sort', () => {
+		expect(sortFromColumnState([{ colId: 'item', sort: 'asc' }])).toEqual({ sort: 'NAME', dir: 'ASC' });
+		expect(sortFromColumnState([{ colId: 'QUALITY', sort: 'desc' }])).toEqual({ sort: 'QUALITY', dir: 'DESC' });
+		expect(sortFromColumnState([{ colId: 'QUALITY', sort: null }])).toBeNull();
+	});
+});

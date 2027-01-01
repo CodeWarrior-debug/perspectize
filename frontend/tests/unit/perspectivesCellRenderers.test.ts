@@ -1,11 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ICellRendererParams } from '@ag-grid-community/core';
 import {
-	MetricHeaderComponent,
 	buildContentFilterChips,
 	buildContentMetricsArgs,
 	createMetricCellRenderer,
-	type MetricHeaderParams,
 } from '#lib/components/perspectives/metricCellRenderers.js';
 import {
 	createOwnerCellRenderer,
@@ -15,20 +13,6 @@ import {
 } from '#lib/components/perspectives/perspectiveRowRenderers.js';
 import type { ContentMetricsRow, MetricCell, PerspectivesPageRow } from '#lib/queries/metrics/index.js';
 import { DEFAULT_PERSPECTIVES_URL_STATE, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
-
-function makeRect(): DOMRect {
-	return {
-		x: 100,
-		y: 40,
-		left: 100,
-		top: 40,
-		right: 180,
-		bottom: 64,
-		width: 80,
-		height: 24,
-		toJSON: () => ({}),
-	} as DOMRect;
-}
 
 function makeContentRow(cells: MetricCell[], overrides: Partial<ContentMetricsRow> = {}): ContentMetricsRow {
 	return {
@@ -116,101 +100,6 @@ function makePerspectiveRow(overrides: Partial<PerspectivesPageRow> = {}): Persp
 		...overrides,
 	};
 }
-
-describe('MetricHeaderComponent', () => {
-	afterEach(() => {
-		document.body.replaceChildren();
-		vi.restoreAllMocks();
-	});
-
-	function makeHeaderParams(overrides: Partial<MetricHeaderParams> = {}): MetricHeaderParams {
-		return {
-			metric: 'QUALITY',
-			label: 'Quality',
-			aggregator: 'AVG',
-			sortDir: 'DESC',
-			...overrides,
-		} as unknown as MetricHeaderParams;
-	}
-
-	function createHeader(overrides: Partial<MetricHeaderParams> = {}) {
-		const onToggleSort = vi.fn();
-		const onOpenAggregatorMenu = vi.fn();
-		const header = new MetricHeaderComponent();
-		const params = makeHeaderParams({
-			onToggleSort,
-			onOpenAggregatorMenu,
-			...overrides,
-		});
-		header.init(params);
-		const gui = header.getGui();
-		document.body.appendChild(gui);
-		return { header, gui, onToggleSort, onOpenAggregatorMenu };
-	}
-
-	it('initializes DOM with uppercase label, active sort arrow, and aggregator chip', () => {
-		const { gui } = createHeader({ sortDir: 'DESC', aggregator: 'MEDIAN' });
-		const labelBtn = gui.querySelector<HTMLButtonElement>('button[aria-label="Sort by Quality"]');
-		const chipBtn = gui.querySelector<HTMLButtonElement>('button[aria-label^="Change quality measure"]');
-
-		expect(labelBtn).not.toBeNull();
-		expect(labelBtn?.textContent).toContain('QUALITY');
-		expect(labelBtn?.textContent).toContain('↓');
-		expect(chipBtn?.textContent).toBe('median ▾');
-	});
-
-	it('triggers sort callback on label click and opens aggregator menu on chip click without sorting', () => {
-		const { gui, onToggleSort, onOpenAggregatorMenu } = createHeader();
-		const labelBtn = gui.querySelector<HTMLButtonElement>('button[aria-label="Sort by Quality"]')!;
-		const chipBtn = gui.querySelector<HTMLButtonElement>('button[aria-label^="Change quality measure"]')!;
-		vi.spyOn(chipBtn, 'getBoundingClientRect').mockReturnValue(makeRect());
-
-		labelBtn.click();
-		expect(onToggleSort).toHaveBeenCalledTimes(1);
-		expect(onToggleSort).toHaveBeenCalledWith('QUALITY');
-		expect(onOpenAggregatorMenu).not.toHaveBeenCalled();
-
-		onToggleSort.mockClear();
-		chipBtn.click();
-		expect(onOpenAggregatorMenu).toHaveBeenCalledTimes(1);
-		expect(onOpenAggregatorMenu.mock.calls[0][0]).toBe('QUALITY');
-		expect(onToggleSort).not.toHaveBeenCalled();
-	});
-
-	it('refresh updates sort arrow and aggregator chip label', () => {
-		const { header, gui, onToggleSort, onOpenAggregatorMenu } = createHeader({
-			sortDir: 'DESC',
-			aggregator: 'AVG',
-		});
-
-		const refreshed = header.refresh(
-			makeHeaderParams({
-				aggregator: 'STDDEV',
-				sortDir: 'ASC',
-				onToggleSort,
-				onOpenAggregatorMenu,
-			}),
-		);
-		expect(refreshed).toBe(true);
-
-		const labelBtn = gui.querySelector<HTMLButtonElement>('button[aria-label="Sort by Quality"]')!;
-		const chipBtn = gui.querySelector<HTMLButtonElement>('button[aria-label^="Change quality measure"]')!;
-		expect(labelBtn.textContent).toContain('↑');
-		expect(chipBtn.textContent).toBe('std dev ▾');
-
-		header.refresh(
-			makeHeaderParams({
-				aggregator: 'COUNT',
-				sortDir: null,
-				onToggleSort,
-				onOpenAggregatorMenu,
-			}),
-		);
-		expect(labelBtn.textContent).not.toContain('↑');
-		expect(labelBtn.textContent).not.toContain('↓');
-		expect(chipBtn.textContent).toBe('count ▾');
-	});
-});
 
 describe('createMetricCellRenderer', () => {
 	it('renders normal AVG rating (7500 -> 7.5), spread bar in EVERYONE scope', () => {
