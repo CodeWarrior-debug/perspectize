@@ -170,6 +170,38 @@ describe('eviction: useDeletePerspective.onSuccess evicts exactly what changed',
 	});
 });
 
+describe.each([
+	{
+		hook: 'useCreateClaim',
+		load: () => import('#lib/queries/content/useCreateClaim.js').then((m) => m.useCreateClaim),
+		succeed: (o: any) => o.onSuccess({ createClaim: { id: '1' } }),
+	},
+	{
+		hook: 'useOpenPassage',
+		load: () => import('#lib/queries/content/useOpenPassage.js').then((m) => m.useOpenPassage),
+		succeed: (o: any) => o.onSuccess({ createContentFromPassage: null }),
+	},
+	{
+		hook: 'useSetPrimaryCategory',
+		load: () => import('#lib/queries/categories/useSetPrimaryCategory.js').then((m) => m.useSetPrimaryCategory),
+		succeed: (o: any) => o.onSuccess({ setPrimaryCategory: null }),
+	},
+])('eviction: $hook.onSuccess evicts the content and metrics lists, nothing else', ({ load, succeed }) => {
+	it("invalidates both grids' lists and leaves details and unrelated caches alone", async () => {
+		const affected = [queryKeys.content.list({ fields: '', first: 50 }), queryKeys.metrics.list({ columns: [] })];
+		const unrelated = [queryKeys.content.detail('3'), queryKeys.users.list()];
+		for (const k of [...affected, ...unrelated]) seed(client, k);
+
+		const useHook = await load();
+		useHook();
+		await succeed(capturedDeleteOptions);
+
+		const outcome = invalidationOutcome(client, [...affected, ...unrelated]);
+		expect(outcome.invalidated).toEqual(affected);
+		expect(outcome.untouched).toEqual(unrelated);
+	});
+});
+
 describe('eviction: useSetPassageDisplayTitle.onSuccess patches in place, evicts nothing', () => {
 	it('updates only that passage in cached lists/rows and invalidates no entry', async () => {
 		const listKey = queryKeys.content.list({ fields: '', first: 50 });

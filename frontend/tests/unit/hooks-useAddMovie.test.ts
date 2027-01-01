@@ -64,9 +64,12 @@ describe('useAddMovie hook', () => {
 		expect(mockToastSuccess).toHaveBeenCalledWith('Added: movie', { action: undefined });
 	});
 
-	it('refetches content lists (no blind prepend: find-or-create can return an existing row)', () => {
+	it('refetches content and metrics lists (no blind prepend: find-or-create can return an existing row)', async () => {
+		const { queryKeys } = await import('#lib/queries/keys.js');
 		capturedMutationOptions.onSuccess({ createContentFromMovie: { id: '1', name: 'X' } });
-		expect(mockInvalidateQueries).toHaveBeenCalledTimes(1);
+		expect(mockInvalidateQueries).toHaveBeenCalledTimes(2);
+		expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.content.lists() });
+		expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.metrics.lists() });
 	});
 
 	describe('onError', () => {

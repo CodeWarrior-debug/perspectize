@@ -47,6 +47,7 @@ export function useUpdateSourceData() {
 				queryKey: queryKeys.content.lists(),
 				refetchType: 'none',
 			});
+			queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 		},
 		onError: (err: Error) => {
 			console.error('[UpdateSourceData] mutation failed:', err);

@@ -73,7 +73,7 @@ Real, demo-fixture and unconfigured adapters are chosen in one place: `backend/i
 - Sevalla: backend application and frontend static site, path-filtered deploys (`backend/**`, `frontend/**`); the frontend site also builds PR previews
 
 **CI Pipeline:**
-- GitHub Actions (`.github/workflows/`): `ci.yml` (Go build/test/gofmt, demo E2E, Codecov upload), `frontend-test.yml` (svelte-check, unit, browser), `codeql.yml`, `trivy.yml`, `mutation.yml`, `migration-labels.yml`, `neon-preview-branch.yml`, `tag-main.yml`
+- GitHub Actions (`.github/workflows/`): `ci.yml` (Go build/test/gofmt, demo E2E), `frontend-test.yml` (svelte-check, unit, browser), `codeql.yml`, `trivy.yml`, `mutation.yml`, `migration-labels.yml`, `neon-preview-branch.yml`, `tag-main.yml`
 - `claude.yml` - comment-triggered `anthropics/claude-code-action@v1`
 - Dependabot: gomod, npm, github-actions, docker (`.github/dependabot.yml`)
 

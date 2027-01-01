@@ -81,6 +81,7 @@ function prependRow(old: ContentResponse | undefined, row: ContentItem): Content
  *   stale too.
  */
 export function evictAfterContentCreated(queryClient: QueryClient, created?: ContentItem | null): void {
+	queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 	if (!created) {
 		queryClient.invalidateQueries({ queryKey: LISTS_KEY });
 		return;

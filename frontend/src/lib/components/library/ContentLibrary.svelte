@@ -35,6 +35,7 @@
 	import { useCardMode, useResponsiveTier } from '#lib/utils/responsive.svelte.js';
 	import { useMe } from '#lib/queries/users/useMe.svelte.js';
 	import ColumnPickerDialog from '#lib/components/ColumnPickerDialog.svelte';
+	import TableFooter from '#lib/components/TableFooter.svelte';
 	import ExportMenu from '#lib/components/ExportMenu.svelte';
 	import PrintListView from '#lib/components/PrintListView.svelte';
 	import PrintOptionsDialog from '#lib/components/PrintOptionsDialog.svelte';
@@ -44,13 +45,9 @@
 	import { defaultLayout, loadLayout, planColumnSwitch } from '#lib/utils/columnLayouts.js';
 	import { applyLayout, createLibraryColumnChooser } from '#lib/components/library/libraryColumnChooser.svelte.js';
 	import SortPickerDialog from '#lib/components/SortPickerDialog.svelte';
-	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
-	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import CellPopover, { type PopoverState } from '#lib/components/CellPopover.svelte';
 	import { buildPopoverState, createHoverController } from '#lib/utils/tooltipHover.js';
 	import { onDestroy } from 'svelte';
-	import ListXIcon from '@lucide/svelte/icons/list-x';
-	import DataModeToggle from '#lib/components/DataModeToggle.svelte';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import LibraryEmptyState from '#lib/components/library/LibraryEmptyState.svelte';
 	import ColumnRelevanceCallout from '#lib/components/ColumnRelevanceCallout.svelte';
@@ -645,51 +642,24 @@
 		/>
 	{/if}
 
-	<!-- Manual Pagination Controls -->
-	<div
-		class="shrink-0 flex flex-col md:flex-row items-start md:items-center justify-between gap-2 md:gap-0 px-2 md:pl-4 md:pr-20 py-1 border-t border-border text-xs md:text-sm"
+	<TableFooter
+		total={totalCount}
+		{mode}
+		loadedCount={loadedItemsCount}
+		onMode={(next) => view.setMode(next)}
+		onColumns={cardMode ? undefined : () => (chooser.open = true)}
+		columnsDisabled={!gridReady}
+		onEditSorts={() => (sortPickerOpen = true)}
+		onClearSorts={handleClearSorts}
+		hasSort={hasActiveSort}
+		{pageSize}
+		onPageSize={(size) => view.setPageSize(size)}
+		{pageNum}
+		pageCount={view.pageCount(totalCount)}
+		onPrev={() => view.prevPage()}
+		onNext={() => view.nextPage(totalCount)}
 	>
-		<div class="flex flex-wrap items-center gap-2 md:gap-4">
-			<div class="whitespace-nowrap text-muted-foreground">
-				{totalCount} total
-			</div>
-			<!-- Data Mode Toggle -->
-			<DataModeToggle {mode} loadedCount={loadedItemsCount} onToggle={(next) => view.setMode(next)} />
-			{#if !cardMode}
-				<button
-					type="button"
-					aria-label="Choose columns"
-					onclick={() => (chooser.open = true)}
-					disabled={!gridReady}
-					class="inline-flex items-center gap-1.5 px-2 py-1 text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
-				>
-					<SlidersHorizontalIcon class="size-4" />
-					<span class="hidden md:inline">Columns</span>
-				</button>
-			{/if}
-			<!-- Sort controls — shown on mobile too (unlike Columns): the picker doesn't
-			     depend on AG Grid, and the mobile card list sorts through the view state
-			     (cardRows), so there's no grid-readiness gate here. -->
-			<button
-				type="button"
-				aria-label="Edit sorts"
-				title="Or shift-click column headers to sort by multiple columns"
-				onclick={() => (sortPickerOpen = true)}
-				class="inline-flex items-center gap-1.5 px-2 py-1 text-sm border border-input rounded-md bg-background hover:bg-accent"
-			>
-				<ArrowUpDownIcon class="size-4" />
-				<span class="hidden md:inline">Edit sorts</span>
-			</button>
-			<button
-				type="button"
-				aria-label="Clear sorts"
-				onclick={handleClearSorts}
-				disabled={!hasActiveSort}
-				class="inline-flex items-center gap-1.5 px-2 py-1 text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
-			>
-				<ListXIcon class="size-4" />
-				<span class="hidden md:inline">Clear sorts</span>
-			</button>
+		{#snippet exports()}
 			{#if !cardMode}
 				<ExportMenu
 					disabled={exportDisabled}
@@ -699,45 +669,8 @@
 					onPrintAsList={() => (exporter.printOptionsOpen = true)}
 				/>
 			{/if}
-			{#if mode === 'all'}
-				<div class="hidden md:flex items-center gap-2">
-					<label for="pageSize" class="text-muted-foreground">Page size:</label>
-					<select
-						id="pageSize"
-						value={pageSize}
-						onchange={(e) => view.setPageSize(Number(e.currentTarget.value))}
-						class="px-2 py-1 text-sm border border-input rounded-md bg-background"
-					>
-						<option value={10}>10</option>
-						<option value={25}>25</option>
-						<option value={50}>50</option>
-					</select>
-				</div>
-			{/if}
-		</div>
-
-		{#if mode === 'all'}
-			<div class="flex items-center gap-2">
-				<button
-					onclick={() => view.prevPage()}
-					disabled={pageNum <= 1}
-					class="px-3 py-1 text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
-				>
-					<span class="hidden sm:inline">Previous</span><span class="sm:hidden">&lt;</span>
-				</button>
-				<span class="text-muted-foreground">
-					Page {pageNum} of {view.pageCount(totalCount) || 1}
-				</span>
-				<button
-					onclick={() => view.nextPage(totalCount)}
-					disabled={pageNum >= view.pageCount(totalCount)}
-					class="px-3 py-1 text-sm border border-input rounded-md bg-background hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
-				>
-					<span class="hidden sm:inline">Next</span><span class="sm:hidden">&gt;</span>
-				</button>
-			</div>
-		{/if}
-	</div>
+		{/snippet}
+	</TableFooter>
 </div>
 
 <!-- Perspective create/edit modal — rendered outside the grid for correct portal behavior.

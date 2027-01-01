@@ -15,6 +15,7 @@ export function useCreateClaim() {
 			toast.success('Claim saved');
 			// Invalidate content lists so the new claim row appears in the Activity table
 			queryClient.invalidateQueries({ queryKey: queryKeys.content.lists() });
+			queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 		},
 		onError: (err: Error) => {
 			const message = err.message.toLowerCase();

@@ -163,6 +163,8 @@
 		slot.appendChild(node);
 		node.classList.remove('px-3', 'border-b', 'bg-muted/30');
 		node.classList.add('px-2');
+		// The row now lives outside this component's markup, so take it out with the component.
+		return { destroy: () => node.remove() };
 	}
 </script>
 

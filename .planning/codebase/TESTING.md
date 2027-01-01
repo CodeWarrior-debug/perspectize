@@ -118,7 +118,7 @@ preloadLazy(() => import('#lib/queries/content/useAddMovie.js'));
 ## Coverage
 
 **Requirements:**
-- Backend: no threshold; `-coverpkg=./internal/...,./pkg/...`; CI uploads to Codecov without failing on upload errors.
+- Backend: no threshold; `-coverpkg=./internal/...,./pkg/...`; CI collects no coverage.
 - Frontend (enforced by the CI `unit` job): lines 80, functions 75, branches 75, statements 80. Excludes include `src/routes/**`, `shadcn/**`, `components/library/ContentLibrary.svelte`, `theme/ColorWheel.svelte`, `tests/helpers/**`, configs.
 
 **Mutation testing:**

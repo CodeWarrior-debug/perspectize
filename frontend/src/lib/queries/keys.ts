@@ -116,8 +116,16 @@ export const queryKeys = {
 		// ListPerspectivesByContentResponse -- also PerspectiveItem rows.
 		byContentLists: () => [...queryKeys.perspectives.lists(), 'byContent'] as const,
 		listByContent: (contentId: number) => [...queryKeys.perspectives.byContentLists(), { contentId }] as const,
+		byQueryLists: () => [...queryKeys.perspectives.lists(), 'byQuery'] as const,
+		listByQuery: (filters: Record<string, unknown>) => [...queryKeys.perspectives.byQueryLists(), filters] as const,
 		details: () => [...queryKeys.perspectives.all(), 'detail'] as const,
 		detail: (id: string) => [...queryKeys.perspectives.details(), id] as const,
+	},
+
+	metrics: {
+		all: () => [...queryKeys.all, 'metrics'] as const,
+		lists: () => [...queryKeys.metrics.all(), 'list'] as const,
+		list: (filters: Record<string, unknown>) => [...queryKeys.metrics.lists(), filters] as const,
 	},
 
 	// User todos ("Plan"). `list(filters)` takes the exact variables useUserTodos

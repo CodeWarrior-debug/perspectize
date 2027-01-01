@@ -89,21 +89,23 @@ describe('setImportItemLabelsOnSuccess', () => {
 	const list = [...queryKeys.content.lists(), { sort: 'name' }];
 	// Every content detail goes stale: the result carries counts, not the ids of the pages changed.
 	const detail = queryKeys.content.row('12');
+	// The contentMetrics grid shows the same rows, so it goes stale with them.
+	const metrics = queryKeys.metrics.list({ columns: [] });
 	const unrelated = [queryKeys.imports.detail('4'), queryKeys.imports.lists()];
 
 	const outcome = async (pagesUpdated: number) => {
 		const client = makeClient();
-		const keys = [sheet, list, detail, ...unrelated];
+		const keys = [sheet, list, detail, metrics, ...unrelated];
 		keys.forEach((key) => seed(client, key));
 		await setImportItemLabelsOnSuccess(client, '3', pagesUpdated);
 		return invalidationOutcome(client, keys);
 	};
 
 	it('refetches only the sheet when no page changed', async () => {
-		expect(await outcome(0)).toEqual({ invalidated: [sheet], untouched: [list, detail, ...unrelated] });
+		expect(await outcome(0)).toEqual({ invalidated: [sheet], untouched: [list, detail, metrics, ...unrelated] });
 	});
 
-	it('also evicts library lists and details when pages changed', async () => {
-		expect(await outcome(2)).toEqual({ invalidated: [sheet, list, detail], untouched: unrelated });
+	it('also evicts library lists, the metrics grid and details when pages changed', async () => {
+		expect(await outcome(2)).toEqual({ invalidated: [sheet, list, detail, metrics], untouched: unrelated });
 	});
 });
