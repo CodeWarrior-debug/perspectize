@@ -1,5 +1,10 @@
 import type { ColumnState, GridApi } from '@ag-grid-community/core';
-import type { MetricAggregator, PerspectiveMetric } from '#lib/utils/perspectivesMetrics/registry.js';
+import {
+	isNonFeelingMetric,
+	type MetricAggregator,
+	type PerspectiveMetric,
+} from '#lib/utils/perspectivesMetrics/registry.js';
+import type { SortSpec } from '#lib/utils/gridUrlState.js';
 import type { MetricRangeFilter, PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
 import { typeFilterModel, typesFromFilterModel } from './typeColumn.js';
 
@@ -78,8 +83,12 @@ export function showGridFilters<Row>(
 	api: GridApi<Row>,
 	types: readonly string[],
 	ranges: readonly MetricRangeFilter[],
+	/** Loaded mode: filters the URL doesn't hold (owner, feelings…) stay. */
+	keepOthers = false,
 ): void {
-	const wanted = gridFilterModel(types, ranges);
+	const others = Object.entries(api.getFilterModel()).filter(([key]) => key !== 'type' && !isNonFeelingMetric(key));
+	const model = { ...(keepOthers ? Object.fromEntries(others) : {}), ...gridFilterModel(types, ranges) };
+	const wanted = Object.keys(model).length > 0 ? model : null;
 	const order = (m: object) => JSON.stringify(Object.entries(m).sort(([a], [b]) => a.localeCompare(b)));
 	if (order(api.getFilterModel()) !== order(wanted ?? {})) api.setFilterModel(wanted);
 }
@@ -105,9 +114,18 @@ export function syncGridFilters<Row>(
 	if (Object.keys(patch).length > 0) onUpdateState(patch);
 }
 
-/** The rollup's URL sort for a header click. The Item column sorts by title. */
-export function sortFromColumnState(state: ColumnState[]): { sort: string; dir: 'ASC' | 'DESC' } | null {
-	const sorted = state.find((c) => c.sort);
-	if (!sorted?.colId) return null;
-	return { sort: sorted.colId === 'item' ? 'NAME' : sorted.colId, dir: sorted.sort === 'asc' ? 'ASC' : 'DESC' };
+/** The grid's sorts after a header click, in priority order. */
+export function sortsFromColumnState(state: ColumnState[]): SortSpec[] {
+	return state
+		.filter((c) => c.sort)
+		.sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0))
+		.map((c) => ({ col: c.colId, dir: c.sort === 'asc' ? 'asc' : 'desc' }));
+}
+
+/** Shows `sorts` on the grid's headers. */
+export function showSorts<Row>(api: GridApi<Row>, sorts: readonly SortSpec[]): void {
+	api.applyColumnState({
+		state: sorts.map((s, sortIndex) => ({ colId: s.col, sort: s.dir, sortIndex })),
+		defaultState: { sort: null },
+	});
 }
