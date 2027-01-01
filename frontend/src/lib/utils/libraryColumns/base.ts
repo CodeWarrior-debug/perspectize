@@ -25,6 +25,7 @@ export const LIBRARY_BASE = columnFragment(`
 			precision
 		}
 		viewCount
+		sourceDataExpired
 		likeCount
 		channelTitle
 		webPage

@@ -67,6 +67,7 @@ const newRow = {
 	lengthUnits: 'seconds',
 	lengthDisplay: { source: 'youtube', precision: 'exact' },
 	viewCount: 10,
+	sourceDataExpired: false,
 	likeCount: 2,
 	channelTitle: 'A channel',
 	channelId: 'UC1',

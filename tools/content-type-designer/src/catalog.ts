@@ -2043,6 +2043,7 @@ export const LIBRARY_BASE_FIELDS: readonly string[] = [
   'lengthUnits',
   'lengthDisplay',
   'viewCount',
+  'sourceDataExpired',
   'likeCount',
   'channelTitle',
   'webPage',

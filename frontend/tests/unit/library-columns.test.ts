@@ -163,6 +163,23 @@ describe('grid ColDefs', () => {
 		}
 	});
 
+	it.each(['views', 'likes'])('%s is never too narrow for the aged-out placeholder', (colId) => {
+		// "Refresh to view" in the italic cell font is about 89px, plus 16px of cell padding and border.
+		expect(colDef(colId).minWidth).toBeGreaterThanOrEqual(105);
+	});
+
+	it.each(['views', 'likes'])('%s shows the placeholder for an aged-out row and stays right-aligned', (colId) => {
+		const def = colDef(colId);
+		const format = def.valueFormatter as (p: unknown) => string;
+		const classes = def.cellClass as (p: unknown) => string[];
+		const aged = { value: null, data: { sourceDataExpired: true } };
+		expect(format(aged)).toBe('Refresh to view');
+		expect(classes(aged)).toEqual(['ag-right-aligned-cell', 'text-muted-foreground', 'italic']);
+		const fresh = { value: 1300000, data: { sourceDataExpired: false } };
+		expect(format(fresh)).toBe('1.3 M');
+		expect(classes(fresh)).toEqual(['ag-right-aligned-cell']);
+	});
+
 	it('the default sets fit the 1212px grid', () => {
 		expect(totalMinWidth(defaultColumnVisibility('lg', 'general').visible)).toBeLessThanOrEqual(LIBRARY_GRID_WIDTH);
 		expect(totalMinWidth(defaultColumnVisibility('lg', 'claim', 'claim').visible)).toBeLessThanOrEqual(

@@ -21,6 +21,10 @@
 		extractVideoIdFromUrl,
 		getSourceDataCooldown,
 	} from '#lib/utils/formatting.js';
+	import SourceCountTiles from '#lib/components/sourceData/SourceCountTiles.svelte';
+	import SourceDataHint from '#lib/components/sourceData/SourceDataHint.svelte';
+	import { SOURCE_DATA_REFRESH_LABEL, sourceDataCellState } from '#lib/utils/sourceDataExpiry.js';
+	import { useAuthState } from '#lib/auth/useAuthState.js';
 	import { useUpdateSourceData } from '#lib/queries/content/useUpdateSourceData.js';
 	import { useContentAggregates } from '#lib/queries/content/useContentAggregates.js';
 	import { ratingToDisplay } from '#lib/utils/ratings.js';
@@ -41,7 +45,7 @@
 	import PassageLinks from '#lib/components/PassageLinks.svelte';
 	import { useSetPassageDisplayTitle } from '#lib/queries/bible/useSetPassageDisplayTitle.js';
 	import AddToPlanButton from '#lib/components/plan/AddToPlanButton.svelte';
-	import TypeGlyph from '#lib/components/contentTypes/TypeGlyph.svelte';
+	import WebsiteImage from '#lib/components/webpage/WebsiteImage.svelte';
 
 	interface ModalContent {
 		id: string;
@@ -51,6 +55,7 @@
 		contentType?: string;
 		primaryCategory?: { label: string; wikipediaUrl?: string | null } | null;
 		viewCount: number | null;
+		sourceDataExpired?: boolean;
 		likeCount: number | null;
 		length: number | null;
 		lengthUnits: string | null;
@@ -67,7 +72,7 @@
 		movie?: unknown;
 		// BOOK rows only: the shaped Open Library payload selected by the Library list / GET_CONTENT_DETAILS.
 		book?: unknown;
-		// WEB_PAGE rows: the shaped list payload (site, published, roles, og image).
+		// WEB_PAGE and WEBSITE rows: the shaped list payload (site and images; pages add published and roles).
 		webPage?: WebPageListMeta | null;
 		// The WEBSITE a page is filed under; set by the details query (absent on list rows).
 		parentContent?: { id: string; name: string; url: string | null } | null;
@@ -155,11 +160,23 @@
 	// that's explained upfront instead of a "success" toast that changes
 	// nothing. See getSourceDataCooldown's doc comment for why this is a UX
 	// estimate, not the actual enforcement.
+	// An aged-out row is always refreshable: its updatedAt can be recent from an
+	// unrelated edit, which must not keep its numbers hidden behind the cooldown.
 	const cooldown = $derived(
-		content && descriptor.refreshable ? getSourceDataCooldown(content.updatedAt) : { active: false, remainingMs: 0 },
+		content && descriptor.refreshable && !content.sourceDataExpired
+			? getSourceDataCooldown(content.updatedAt)
+			: { active: false, remainingMs: 0 },
 	);
 
 	const updateSourceData = useUpdateSourceData();
+	const auth = useAuthState();
+	const sourceState = $derived(
+		sourceDataCellState({
+			expired: content?.sourceDataExpired,
+			signedIn: !!auth.userId,
+			refreshing: updateSourceData.isPending,
+		}),
+	);
 
 	// Lazy-loaded for the open content only (see useContentAggregates). Pending is also true while disabled, hence the gate.
 	const aggregatesQuery = useContentAggregates(() => (open ? (content?.id ?? null) : null));
@@ -293,10 +310,7 @@
 									<MessageSquareTextIcon data-icon="claim" class="size-8" />
 								</div>
 							{:else if isWebsite}
-								<!-- A website has no image of its own, so its type icon fills the box, as a claim's does. -->
-								<div class="flex h-full w-full items-center justify-center text-primary">
-									<TypeGlyph icon={descriptor.icon} class="size-8" />
-								</div>
+								<WebsiteImage row={content} />
 							{:else if descriptor.isVideo && thumbSrc}
 								<img
 									src={thumbSrc}
@@ -384,22 +398,7 @@
 						<WebPageTiles row={withWebPageDetails(content)} loading={webPageState === 'loading'} />
 					{:else if !isPassage}
 						{#if descriptor.isVideo}
-							<div class="rounded-lg border border-border bg-muted px-3 py-2.5">
-								<div class="text-[11px] tracking-wide text-muted-foreground uppercase">Views</div>
-								<div
-									class="mt-0.5 font-slot-cell font-[family-name:var(--font-family-serif)] text-[15px] font-bold text-foreground"
-								>
-									{formatCount(content.viewCount)}
-								</div>
-							</div>
-							<div class="rounded-lg border border-border bg-muted px-3 py-2.5">
-								<div class="text-[11px] tracking-wide text-muted-foreground uppercase">Likes</div>
-								<div
-									class="mt-0.5 font-slot-cell font-[family-name:var(--font-family-serif)] text-[15px] font-bold text-foreground"
-								>
-									{formatCount(content.likeCount)}
-								</div>
-							</div>
+							<SourceCountTiles viewCount={content.viewCount} likeCount={content.likeCount} state={sourceState} />
 							<div class="rounded-lg border border-border bg-muted px-3 py-2.5">
 								<div class="text-[11px] tracking-wide text-muted-foreground uppercase">Duration</div>
 								<div
@@ -482,7 +481,7 @@
 						{#if descriptor.refreshable}
 							<button
 								type="button"
-								disabled={updateSourceData.isPending || cooldown.active}
+								disabled={updateSourceData.isPending || cooldown.active || sourceState === 'expired-signed-out'}
 								onclick={handleUpdateSourceData}
 								class="{MODAL_ACTION_CLASS} grow basis-36"
 							>
@@ -492,10 +491,11 @@
 								{:else}
 									<RefreshCwIcon />
 								{/if}
-								Update source data
+								{content.sourceDataExpired ? SOURCE_DATA_REFRESH_LABEL : 'Update source data'}
 							</button>
 						{/if}
 					</div>
+					{#if descriptor.refreshable}<SourceDataHint state={sourceState} />{/if}
 					{#if descriptor.refreshable && cooldown.active}
 						<div class="mt-1.5 text-[11px] text-muted-foreground">
 							This was updated recently. Check back in {formatRemainingTime(cooldown.remainingMs)} to refresh again.

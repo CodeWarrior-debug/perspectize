@@ -1,4 +1,5 @@
 import type { CellCtx, ColTooltipSpec } from '#lib/utils/tooltipSpec.js';
+import { SOURCE_DATA_EXPIRED_GRID_HINT } from '#lib/utils/sourceDataExpiry.js';
 import {
 	authorValueGetter,
 	bookAuthors,
@@ -52,11 +53,13 @@ export const TIP = {
 		copyValue: (c: CellCtx) => durationValueGetter({ data: c.data }),
 	},
 	views: {
-		text: (c: CellCtx) => formatCountExact(c.data?.viewCount ?? null),
+		text: (c: CellCtx) =>
+			c.data?.sourceDataExpired ? SOURCE_DATA_EXPIRED_GRID_HINT : formatCountExact(c.data?.viewCount ?? null),
 		copyValue: (c: CellCtx) => c.data?.viewCount,
 	},
 	likes: {
-		text: (c: CellCtx) => formatCountExact(c.data?.likeCount ?? null),
+		text: (c: CellCtx) =>
+			c.data?.sourceDataExpired ? SOURCE_DATA_EXPIRED_GRID_HINT : formatCountExact(c.data?.likeCount ?? null),
 		copyValue: (c: CellCtx) => c.data?.likeCount,
 	},
 	tags: { mode: 'multi', emptyText: 'No tags', items: (c: CellCtx) => contentTags(c.data) ?? [] },

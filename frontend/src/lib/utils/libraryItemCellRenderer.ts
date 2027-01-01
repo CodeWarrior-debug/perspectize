@@ -10,6 +10,7 @@ import {
 	bibleIconLabelLines,
 } from './icons';
 import { passageIconLabels } from './bible';
+import { webImageCandidates } from './webPage';
 
 /**
  * Every Item-cell image sits in one fixed slot (40 wide, 42 tall = the poster
@@ -216,35 +217,21 @@ function renderBookCell(opts: {
 	return cell;
 }
 
-/** `/favicon.ico` on the page's own origin, or null when the URL is not http(s). */
-function originFavicon(url: string | null): string | null {
-	if (!url) return null;
-	try {
-		const u = new URL(url);
-		if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-		return `${u.origin}/favicon.ico`;
-	} catch {
-		return null;
-	}
-}
-
 /**
- * Webpage variant of the Item cell: a picture in the fixed slot (no play overlay: a page is not a
- * video), the page title beside it. The picture is the page's preview image when it has one, else
- * the site's icon. Pages saved by an import carry no stored icon, so the icon falls back to
- * `/favicon.ico` on the page's origin. A failed preview image drops to the icon; a failed icon
- * leaves the slot blank. Images load without a referrer, like the Add dialog's preview image.
+ * The Item cell for a webpage or a website: a picture in the fixed slot (no play overlay: neither
+ * is a video), the title beside it. The picture is the preview image when there is one, else the
+ * site's icon, moving on when one fails to load. When none is left the slot shows `fallbackSvg`,
+ * or stays blank without one. Images load without a referrer, like the Add dialog's preview image.
  */
 function renderWebPageCell(opts: {
 	id: string | number;
 	name: string;
 	url: string | null;
-	imageUrl: string | null;
-	faviconUrl: string | null;
+	webPage?: { imageUrl?: string | null; faviconUrl: string | null } | null;
+	fallbackSvg?: string;
 	onOpenDetails?: (contentId: string) => void;
 }): HTMLElement {
-	const { id, name, url, imageUrl, onOpenDetails } = opts;
-	const faviconUrl = opts.faviconUrl ?? originFavicon(url);
+	const { id, name, url, webPage, fallbackSvg, onOpenDetails } = opts;
 
 	const cell = document.createElement('div');
 	cell.className = 'group/cell flex h-full w-full items-center gap-2 px-2.5 py-[3px] cursor-pointer';
@@ -258,33 +245,24 @@ function renderWebPageCell(opts: {
 		if (url) window.open(url, '_blank', 'noopener,noreferrer');
 	});
 
-	const showFavicon = () => {
-		if (!faviconUrl) return;
-		const icon = document.createElement('img');
-		icon.src = faviconUrl;
-		icon.alt = '';
-		icon.referrerPolicy = 'no-referrer';
-		icon.loading = 'lazy';
-		icon.className = 'h-4 w-4 object-contain';
-		icon.onerror = () => icon.remove();
-		tile.appendChild(icon);
-	};
-
-	if (imageUrl) {
+	const show = ([next, ...rest]: ReturnType<typeof webImageCandidates>) => {
+		if (!next) {
+			if (fallbackSvg) tile.innerHTML = fallbackSvg;
+			return;
+		}
 		const img = document.createElement('img');
-		img.src = imageUrl;
+		img.src = next.src;
 		img.alt = '';
 		img.referrerPolicy = 'no-referrer';
 		img.loading = 'lazy';
-		img.className = 'h-full w-full object-cover';
+		img.className = next.isIcon ? 'h-4 w-4 object-contain' : 'h-full w-full object-cover';
 		img.onerror = () => {
 			img.remove();
-			showFavicon();
+			show(rest);
 		};
 		tile.appendChild(img);
-	} else {
-		showFavicon();
-	}
+	};
+	show(webImageCandidates(url, webPage));
 
 	const title = document.createElement('div');
 	title.dataset.testid = 'item-title';
@@ -337,14 +315,12 @@ export function libraryItemCellRenderer(params: LibraryItemCellRendererParams): 
 	const descriptor = descriptorFor(contentType);
 
 	if (contentType === 'WEB_PAGE') {
-		return renderWebPageCell({
-			id,
-			name,
-			url,
-			imageUrl: webPage?.imageUrl ?? null,
-			faviconUrl: webPage?.faviconUrl ?? null,
-			onOpenDetails,
-		});
+		return renderWebPageCell({ id, name, url, webPage, onOpenDetails });
+	}
+
+	if (contentType === 'WEBSITE' && descriptor.icon.kind === 'outline') {
+		const fallbackSvg = `<svg class="size-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${descriptor.icon.d}"/></svg>`;
+		return renderWebPageCell({ id, name, url, webPage, fallbackSvg, onOpenDetails });
 	}
 
 	if (contentType === 'BIBLE_PASSAGE') {
@@ -405,7 +381,7 @@ export function libraryItemCellRenderer(params: LibraryItemCellRendererParams): 
 		'line-clamp-2 min-w-0 flex-1 whitespace-normal text-left font-slot-cell font-[family-name:var(--font-family-serif)] text-[13px] leading-[1.5] text-foreground decoration-primary/30 group-hover/cell:underline';
 	title.textContent = name;
 
-	// A type that is not a video (a claim, a website) has no thumbnail to play, so its title takes the whole cell.
+	// A type that is not a video (a claim) has no thumbnail to play, so its title takes the whole cell.
 	if (descriptor.isVideo) cell.appendChild(thumbSlot(thumbWrap));
 	cell.appendChild(title);
 
