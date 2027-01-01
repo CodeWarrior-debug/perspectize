@@ -42,7 +42,7 @@ export function usePerspectivesPage(args: () => PerspectivesPageArgs, enabled: (
 		const currentArgs = args();
 		const variables = perspectivesPageVariables(currentArgs);
 		return {
-			queryKey: queryKeys.perspectives.listByQuery({ ...variables, viewerId: auth.userId ?? 'anonymous' }),
+			queryKey: perspectivesPageQueryKey(currentArgs, auth.userId ?? null),
 			queryFn: () => graphqlRequest<PerspectivesPageResponse>(LIST_PERSPECTIVES_PAGE, variables),
 			staleTime: METRICS_STALE_TIME_MS,
 			placeholderData: keepPreviousWhen({

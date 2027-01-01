@@ -44,7 +44,7 @@ export function useContentMetrics(args: () => ContentMetricsArgs, enabled: () =>
 		const currentArgs = args();
 		const variables = contentMetricsVariables(currentArgs);
 		return {
-			queryKey: queryKeys.metrics.list({ ...variables, viewerId: auth.userId ?? 'anonymous' }),
+			queryKey: contentMetricsQueryKey(currentArgs, auth.userId ?? null),
 			queryFn: () => graphqlRequest<ContentMetricsResponse>(LIST_CONTENT_METRICS, variables),
 			staleTime: METRICS_STALE_TIME_MS,
 			placeholderData: keepPreviousWhen({ viewerId: auth.userId ?? 'anonymous', scope: variables.scope }),
