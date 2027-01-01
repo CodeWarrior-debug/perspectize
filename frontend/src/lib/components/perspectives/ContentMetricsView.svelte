@@ -17,7 +17,12 @@
 		type MetricAggregator,
 		type PerspectiveMetric,
 	} from '#lib/utils/perspectivesMetrics/registry.js';
-	import { aggregatorFor, typeFilters, type PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+	import {
+		aggregatorFor,
+		rangesAfterAggregatorChange,
+		typeFilters,
+		type PerspectivesUrlState,
+	} from '#lib/utils/perspectivesMetrics/urlState.js';
 	import ColumnRelevanceCallout from '#lib/components/ColumnRelevanceCallout.svelte';
 	import { showColumnRelevanceCallout } from '#lib/utils/grid-config.js';
 	import { showGridFilters, showSorts, sortsFromColumnState, syncGridFilters } from './gridFilters.js';
@@ -119,7 +124,7 @@
 		if (agg === 'AVG') delete next[metric];
 		else next[metric] = agg;
 		aggMenu = null;
-		onUpdateState({ aggs: next });
+		onUpdateState({ aggs: next, ranges: rangesAfterAggregatorChange(urlState, next) });
 	}
 
 	function handleApplyAllAggregators(agg: MetricAggregator) {
@@ -128,7 +133,7 @@
 			for (const col of urlState.cols) next[col] = agg;
 		}
 		aggMenu = null;
-		onUpdateState({ aggs: next });
+		onUpdateState({ aggs: next, ranges: rangesAfterAggregatorChange(urlState, next) });
 	}
 
 	function handleToggleMetricSort(metric: PerspectiveMetric) {

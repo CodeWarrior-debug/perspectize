@@ -25,6 +25,7 @@ import {
 	DEFAULT_PERSPECTIVES_URL_STATE,
 	aggregatorFor,
 	parsePerspectivesUrl,
+	rangesAfterAggregatorChange,
 	serializePerspectivesParams,
 	serializePerspectivesUrl,
 	type PerspectivesUrlState,
@@ -215,6 +216,34 @@ describe('perspectivesMetrics urlState', () => {
 		expect(parsed.sort).toBe('QUALITY');
 		expect(parsed.pSort).toBe('CREATED_AT');
 		expect(parsed.dir).toBe('DESC');
+	});
+
+	it('drops range bounds off their aggregator scale, whichever parameter comes first', () => {
+		const parsed = parsePerspectivesUrl(
+			new URLSearchParams(
+				'r.QUALITY=20..&agg.QUALITY=COUNT&r.AGREEMENT=50..&r.DEPTH=-1..3&r.CLARITY=2.5..&agg.CLARITY=COUNT&r.IMPORTANCE=0..10',
+			),
+		);
+		expect(parsed.ranges).toEqual([
+			{ metric: 'QUALITY', min: 20 },
+			{ metric: 'IMPORTANCE', min: 0, max: 10 },
+		]);
+	});
+
+	it('keeps a range only while its aggregator stays on the same unit', () => {
+		const state = {
+			aggs: { QUALITY: 'COUNT', CLARITY: 'MEDIAN' } as const,
+			ranges: [
+				{ metric: 'QUALITY' as const, min: 20 },
+				{ metric: 'CLARITY' as const, min: 6 },
+				{ metric: 'DEPTH' as const, max: 5 },
+			],
+		};
+		// QUALITY goes COUNT -> AVG (unit flips, range goes); CLARITY MEDIAN -> AVG stays a rating.
+		expect(rangesAfterAggregatorChange(state, { CLARITY: 'MEDIAN' })).toEqual([
+			{ metric: 'CLARITY', min: 6 },
+			{ metric: 'DEPTH', max: 5 },
+		]);
 	});
 
 	it('falls back to DEFAULT_METRIC_COLUMNS when cols has only invalid entries', () => {

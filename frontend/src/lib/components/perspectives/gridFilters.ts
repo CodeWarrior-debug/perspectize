@@ -5,7 +5,12 @@ import {
 	type PerspectiveMetric,
 } from '#lib/utils/perspectivesMetrics/registry.js';
 import type { SortSpec } from '#lib/utils/gridUrlState.js';
-import type { MetricRangeFilter, PerspectivesUrlState } from '#lib/utils/perspectivesMetrics/urlState.js';
+import {
+	aggregatorFor,
+	fitRangeToAggregator,
+	type MetricRangeFilter,
+	type PerspectivesUrlState,
+} from '#lib/utils/perspectivesMetrics/urlState.js';
 import { typeFilterModel, typesFromFilterModel } from './typeColumn.js';
 
 interface NumberModel {
@@ -100,6 +105,8 @@ export function syncGridFilters<Row>(
 		types: readonly string[] | null;
 		ranges: readonly MetricRangeFilter[];
 		shown: readonly PerspectiveMetric[];
+		/** Sets the scale a typed bound is checked against; unset means plain AVG ratings. */
+		aggs?: Partial<Record<PerspectiveMetric, MetricAggregator>>;
 	},
 	onUpdateState: (patch: Partial<PerspectivesUrlState>) => void,
 ): void {
@@ -109,7 +116,11 @@ export function syncGridFilters<Row>(
 		const types = typesFromFilterModel(model);
 		if ([...types].sort().join() !== [...current.types].sort().join()) patch.types = types;
 	}
-	const ranges = rangesFromFilterModel(model, current.shown, current.ranges);
+	const aggs = current.aggs ?? {};
+	const ranges = rangesFromFilterModel(model, current.shown, current.ranges).flatMap((r) => {
+		const fit = fitRangeToAggregator(r, aggregatorFor({ aggs }, r.metric));
+		return fit ? [fit] : [];
+	});
 	if (signature(ranges) !== signature(current.ranges)) patch.ranges = ranges;
 	if (Object.keys(patch).length > 0) onUpdateState(patch);
 }
