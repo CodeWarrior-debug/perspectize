@@ -10,24 +10,19 @@ overrides:
   js-cookie: ^3.0.8
   cookie: ^0.7.2
   '@sveltejs/kit>cookie': ^2.0.1
-  serialize-javascript: ^7.1.0
   brace-expansion: ^5.0.12
   picomatch: ^4.0.4
   vitest>picomatch: ^4.0.5
-  '@xmldom/xmldom': ^0.9.12
   ws: ^8.23.0
   esbuild: ^0.28.2
   prosemirror-transform: 1.12.0
   fast-uri: ^3.1.9
-  undici: ^7.24.0
-  devalue: ^5.9.2
   qs: ^6.16.1
   basic-ftp: ^6.2.1
   ip-address: ^10.7.4
   body-parser: ^1.20.9
   chromium-bidi>zod: ^4.6.6
   mutation-server-protocol>zod: ^4.6.6
-  tmp: ^0.2.6
   source-map-js: ^1.2.2
 
 importers:
@@ -2516,8 +2511,9 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  devalue@5.9.4:
-    resolution: {integrity: sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg==}
+  devalue@6.0.4:
+    resolution: {integrity: sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA==}
+    engines: {node: '>=18'}
 
   devtools-protocol@0.0.1756183:
     resolution: {integrity: sha512-ZRO5szxXXxeeNmZUfcbfsOan1hXrnluXbFxyYUDUeXrEGn1uUEgMueLfqzOPgWHHiMj0/j67OufnzNY366ccpQ==}
@@ -4212,9 +4208,9 @@ packages:
   undici-types@7.16.0:
     resolution: {integrity: sha512-Zz+aZWSj8LE6zoxD+xrjh4VfkIG8Ya6LvYkZqtUQGJPZjYl53ypCaUwWqo7eI0x66KBGeRo+mlBEkMSeSZ38Nw==}
 
-  undici@7.30.1:
-    resolution: {integrity: sha512-03KrMbjIFDWQR5RNPrSw3bd1r12JpyFQl9/yxjUbJtqkjmllqC5lFjZh6ujeuJCKr8EOQvRW872Oy/az+nLYxg==}
-    engines: {node: '>=20.18.1'}
+  undici@8.14.1:
+    resolution: {integrity: sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ==}
+    engines: {node: '>=22.19.0'}
 
   unicorn-magic@0.3.0:
     resolution: {integrity: sha512-+QBBXBCvifc56fsbuxZQ6Sic3wqqc3WWaqxs58gvJrcOuN83HGTCwz3oS5phzU9LthRNE9VrJCFCLUgHeeFnfA==}
@@ -4945,7 +4941,7 @@ snapshots:
     dependencies:
       ansis: 4.4.0
       tar: 8.2.3
-      undici: 7.30.1
+      undici: 8.14.1
 
   '@grafana/faro-core@2.18.0':
     dependencies:
@@ -5640,7 +5636,7 @@ snapshots:
       '@standard-schema/spec': 1.1.0
       '@sveltejs/vite-plugin-svelte': 7.4.0(svelte@5.64.0(@typescript-eslint/types@8.79.0))(vite@8.4.6(@types/node@25.2.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.50.0)(yaml@2.9.1))
       cookie: 2.0.2
-      devalue: 5.9.4
+      devalue: 6.0.4
       esm-env: 1.2.2
       magic-string: 1.4.5
       mrmime: 2.0.1
@@ -6612,7 +6608,7 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  devalue@5.9.4: {}
+  devalue@6.0.4: {}
 
   devtools-protocol@0.0.1756183: {}
 
@@ -7278,7 +7274,7 @@ snapshots:
       parse5-parser-stream: 8.1.1
       saxes: 6.0.0
       tough-cookie: 6.1.1
-      undici: 7.30.1
+      undici: 8.14.1
       w3c-xmlserializer: 6.0.0
       webidl-conversions: 8.0.1
       whatwg-mimetype: 5.0.0
@@ -8247,7 +8243,7 @@ snapshots:
       '@sveltejs/acorn-typescript': 1.0.13(acorn@8.19.0)
       '@types/estree': 1.0.9
       acorn: 8.19.0
-      devalue: 5.9.4
+      devalue: 6.0.4
       esm-env: 1.2.2
       esrap: 2.4.2(@typescript-eslint/types@8.79.0)
       is-reference: 3.0.3
@@ -8399,7 +8395,7 @@ snapshots:
 
   undici-types@7.16.0: {}
 
-  undici@7.30.1: {}
+  undici@8.14.1: {}
 
   unicorn-magic@0.3.0: {}
 
