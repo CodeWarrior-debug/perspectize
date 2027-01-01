@@ -31,6 +31,7 @@ export function useOpenPassage() {
 			const id = data?.createContentFromPassage?.id;
 			// The row may be brand new, so lists must refetch before it can show up there.
 			queryClient.invalidateQueries({ queryKey: queryKeys.content.lists() });
+			queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 			if (id) goto(libraryContentHref(id));
 		},
 		onError: (err: Error) => {

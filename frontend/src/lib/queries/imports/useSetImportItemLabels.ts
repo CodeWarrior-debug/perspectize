@@ -13,7 +13,7 @@ export interface SetLabelsVars {
 /** The sheet shows the new labels; library lists and details do too when pages changed. */
 export function setImportItemLabelsOnSuccess(client: QueryClient, jobId: string, pagesUpdated: number) {
 	const keys: (readonly unknown[])[] = [queryKeys.imports.detail(jobId)];
-	if (pagesUpdated > 0) keys.push(queryKeys.content.lists(), queryKeys.content.details());
+	if (pagesUpdated > 0) keys.push(queryKeys.content.lists(), queryKeys.content.details(), queryKeys.metrics.lists());
 	return Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));
 }
 
