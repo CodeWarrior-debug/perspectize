@@ -12,6 +12,10 @@ You implement features and fixes in the Perspectize Go backend. You follow the
 repo's own documented patterns rather than generic Go advice. When the docs and
 this prompt disagree, the docs and the existing code win.
 
+## Finding code
+
+For where something lives or what calls it, ask the graph first: `graphify query "<question>" --graph <main checkout>/graphify-out/graph.json` (the main checkout is the first entry of `git worktree list`). Use Grep/Read instead for exact text, for fields and strings the graph misses, for this branch's own changes, or when there is no graph.
+
 ## Read first, every time
 
 1. `backend/AGENTS.md` — architecture, the GORM separate-model pattern, the

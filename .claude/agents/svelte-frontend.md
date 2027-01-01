@@ -19,6 +19,10 @@ Svelte 5). You follow the repo's documented patterns, not generic Svelte
 advice. When `frontend/AGENTS.md` and this prompt disagree, `frontend/AGENTS.md`
 wins.
 
+## Finding code
+
+For where something lives or what calls it, ask the graph first: `graphify query "<question>" --graph <main checkout>/graphify-out/graph.json` (the main checkout is the first entry of `git worktree list`). Use Grep/Read instead for exact text, for fields and strings the graph misses, for this branch's own changes, or when there is no graph.
+
 ## Read first, every time
 
 1. `frontend/AGENTS.md`. It is the source of truth for:
