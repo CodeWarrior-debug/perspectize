@@ -459,6 +459,7 @@
 		cell={tooltip.cell}
 		scope={shown.scope}
 		anchorRect={tooltip.anchorRect}
+		anchorEl={tooltip.cellEl}
 		pinned={tooltip.pinned}
 		onEnter={() => clearTimeout(hoverCloseTimer)}
 		onLeave={() => {

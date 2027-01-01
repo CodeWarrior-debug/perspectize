@@ -23,6 +23,7 @@
 		cell,
 		scope,
 		anchorRect,
+		anchorEl = null,
 		pinned,
 		onEnter,
 		onLeave,
@@ -35,6 +36,8 @@
 		cell: MetricCell;
 		scope: ContentMetricsScope;
 		anchorRect: DOMRect;
+		/** The cell the tooltip belongs to: a press on it is left to that cell's click. */
+		anchorEl?: HTMLElement | null;
 		pinned: boolean;
 		onEnter: () => void;
 		onLeave: () => void;
@@ -117,7 +120,7 @@
 			}
 		}
 		function handleMouseDown(e: MouseEvent) {
-			if (tooltipEl && !tooltipEl.contains(e.target as Node)) {
+			if (tooltipEl && !tooltipEl.contains(e.target as Node) && !anchorEl?.contains(e.target as Node)) {
 				onClose();
 			}
 		}
