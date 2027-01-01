@@ -1,43 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { preloadLazy } from '../helpers/warmUp';
+import {
+	capturedMutationOptions,
+	mockInvalidateQueries,
+	mockSetQueriesData,
+	mockToastError,
+	mockToastSuccess,
+	mockToastWarning,
+	mountHook,
+} from '../helpers/mutationMocks';
 
-const { mockMutate, mockInvalidateQueries, mockSetQueriesData, mockToastSuccess, mockToastError, mockToastWarning } =
-	vi.hoisted(() => ({
-		mockMutate: vi.fn(),
-		mockInvalidateQueries: vi.fn(),
-		mockSetQueriesData: vi.fn(),
-		mockToastSuccess: vi.fn(),
-		mockToastError: vi.fn(),
-		mockToastWarning: vi.fn(),
-	}));
-
-let capturedMutationOptions: any;
-
-vi.mock('@tanstack/svelte-query', () => ({
-	createMutation: vi.fn((optionsFn: () => any) => {
-		capturedMutationOptions = optionsFn();
-		return {
-			mutate: mockMutate,
-			isPending: false,
-		};
-	}),
-	useQueryClient: vi.fn(() => ({
-		invalidateQueries: mockInvalidateQueries,
-		setQueriesData: mockSetQueriesData,
-	})),
-}));
-
-vi.mock('svelte-sonner', () => ({
-	toast: {
-		success: mockToastSuccess,
-		error: mockToastError,
-		warning: mockToastWarning,
-	},
-}));
-
-vi.mock('#lib/queries/client.js', () => ({
-	graphqlRequest: vi.fn(),
-}));
+vi.mock('@tanstack/svelte-query', async () => (await import('../helpers/mutationMocks')).svelteQueryMock);
+vi.mock('svelte-sonner', async () => (await import('../helpers/mutationMocks')).sonnerMock);
+vi.mock('#lib/queries/client.js', async () => (await import('../helpers/mutationMocks')).clientMock);
 
 // The tests import these inside their bodies; load them once up front so the first
 // test doesn't pay the module transform, which balloons under full-suite load (#728).
@@ -47,12 +22,7 @@ preloadLazy(
 );
 
 describe('useAddVideo hook', () => {
-	beforeEach(async () => {
-		vi.clearAllMocks();
-		capturedMutationOptions = undefined;
-		const { useAddVideo } = await import('#lib/queries/content/useAddVideo.js');
-		useAddVideo();
-	});
+	beforeEach(() => mountHook(async () => (await import('#lib/queries/content/useAddVideo.js')).useAddVideo));
 
 	describe('onSuccess cache update callback', () => {
 		it('inserts new item at top of existing cache data', () => {

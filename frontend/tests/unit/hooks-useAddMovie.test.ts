@@ -1,28 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { preloadLazy } from '../helpers/warmUp';
+import {
+	capturedMutationOptions,
+	mockGraphqlRequest,
+	mockInvalidateQueries,
+	mockToastError,
+	mockToastSuccess,
+	mountHook,
+} from '../helpers/mutationMocks';
 
-const { mockInvalidateQueries, mockToastSuccess, mockToastError, mockGraphqlRequest } = vi.hoisted(() => ({
-	mockInvalidateQueries: vi.fn(),
-	mockToastSuccess: vi.fn(),
-	mockToastError: vi.fn(),
-	mockGraphqlRequest: vi.fn(),
-}));
-
-let capturedMutationOptions: any;
-
-vi.mock('@tanstack/svelte-query', () => ({
-	createMutation: vi.fn((optionsFn: () => any) => {
-		capturedMutationOptions = optionsFn();
-		return { mutate: vi.fn(), isPending: false };
-	}),
-	useQueryClient: vi.fn(() => ({ invalidateQueries: mockInvalidateQueries })),
-}));
-
-vi.mock('svelte-sonner', () => ({
-	toast: { success: mockToastSuccess, error: mockToastError },
-}));
-
-vi.mock('#lib/queries/client.js', () => ({ graphqlRequest: mockGraphqlRequest }));
+vi.mock('@tanstack/svelte-query', async () => (await import('../helpers/mutationMocks')).svelteQueryMock);
+vi.mock('svelte-sonner', async () => (await import('../helpers/mutationMocks')).sonnerMock);
+vi.mock('#lib/queries/client.js', async () => (await import('../helpers/mutationMocks')).clientMock);
 
 // The tests import these inside their bodies; load them once up front so the first
 // test doesn't pay the module transform, which balloons under full-suite load (#728).
@@ -33,12 +22,7 @@ preloadLazy(
 );
 
 describe('useAddMovie hook', () => {
-	beforeEach(async () => {
-		vi.clearAllMocks();
-		capturedMutationOptions = undefined;
-		const { useAddMovie } = await import('#lib/queries/content/useAddMovie.js');
-		useAddMovie();
-	});
+	beforeEach(() => mountHook(async () => (await import('#lib/queries/content/useAddMovie.js')).useAddMovie));
 
 	it('sends the url through the authenticated graphqlRequest wrapper', async () => {
 		mockGraphqlRequest.mockResolvedValue({});
