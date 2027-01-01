@@ -221,7 +221,7 @@
 		columnDefs: currentColDefs(),
 		defaultColDef: { resizable: true },
 		rowHeight: 54,
-		headerHeight: 52,
+		headerHeight: 46,
 		suppressMultiSort: true,
 		onSortChanged: (e) => {
 			// Sorts the page applies itself also raise this, and would write over the URL.
@@ -407,8 +407,10 @@
 		{/if}
 		<div
 			data-testid="perspectives-metrics-grid"
-			class="activity-grid flex-1 min-h-0 transition-opacity {query.isPlaceholderData ? 'opacity-60' : ''}"
-			style="--ag-row-height: 54px; --ag-header-height: 52px;"
+			class="activity-grid perspectives-grid chip-headers flex-1 min-h-0 transition-opacity {query.isPlaceholderData
+				? 'opacity-60'
+				: ''}"
+			style="--ag-row-height: 54px; --ag-header-height: 46px;"
 			role="presentation"
 			onclick={handleHeaderChip}
 		>
