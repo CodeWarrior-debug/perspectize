@@ -96,9 +96,15 @@ describe('client sorting', () => {
 		expect(withMode(cols, false)).toEqual(cols);
 	});
 
-	it('makes room for the arrow and funnel a Loaded column gains', () => {
-		const [col] = withMode([{ colId: 'UPDATED_AT', headerName: 'Updated', minWidth: 10 }], true);
-		expect(col.minWidth).toBe(headerMinWidth('Updated'));
+	it('widens the count column for its arrow and funnel, but no breakout column', () => {
+		const [count, updated] = withMode(
+			[
+				{ colId: 'contributors', headerName: 'Perspectives', minWidth: 10 },
+				{ colId: 'UPDATED_AT', headerName: 'Updated', minWidth: 10 },
+			],
+			true,
+		);
+		expect([count.minWidth, updated.minWidth]).toEqual([headerMinWidth('Perspectives'), 10]);
 	});
 
 	it('sorts in Loaded with blanks last either way, and filters text columns', () => {
