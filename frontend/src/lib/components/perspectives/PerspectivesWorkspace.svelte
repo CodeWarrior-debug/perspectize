@@ -7,6 +7,9 @@
 	import { useAuthState } from '#lib/auth/useAuthState.js';
 	import ContentDetailsModal from '#lib/components/ContentDetailsModal.svelte';
 	import LazyLoadError from '#lib/components/LazyLoadError.svelte';
+	import SearchScopePicker from '#lib/components/SearchScopePicker.svelte';
+	import TypePills from '#lib/components/TypePills.svelte';
+	import { searchScopesFor } from '#lib/utils/gridUrlState.js';
 	import { Input } from '#lib/components/shadcn/index.js';
 	import { useContentDetails } from '#lib/queries/content/useContentDetails.js';
 	import type { ContentMetricsRow, PerspectivesPageRow } from '#lib/queries/metrics/index.js';
@@ -18,11 +21,11 @@
 		drillDownPatch,
 		parsePerspectivesUrl,
 		serializePerspectivesUrl,
+		typeFilters,
 		type PerspectivesUrlState,
 	} from '#lib/utils/perspectivesMetrics/urlState.js';
 	import ContentMetricsView from './ContentMetricsView.svelte';
 	import PerspectivesListView from './PerspectivesListView.svelte';
-	import TypeFilterPills from './TypeFilterPills.svelte';
 
 	const auth = useAuthState();
 	const meCtx = useMe();
@@ -77,11 +80,7 @@
 		}, 300);
 	}
 
-	function toggleContentType(type: string) {
-		const has = urlState.types.includes(type);
-		const next = has ? urlState.types.filter((t) => t !== type) : [...urlState.types, type];
-		updateState({ types: next });
-	}
+	const showOnlyType = (value: string) => updateState({ types: [value.toUpperCase()] });
 
 	function handleDrillDown(row: ContentMetricsRow) {
 		clearTimeout(searchTimer);
@@ -255,12 +254,19 @@
 						/>
 						<Input
 							type="text"
-							placeholder={urlState.tab === 'content' ? 'Search content...' : 'Search perspectives...'}
+							placeholder={urlState.tab === 'content' ? 'Search content...' : 'Search reviews and titles...'}
 							value={searchInput}
 							oninput={(e) => handleSearchInput(e.currentTarget.value)}
 							class="pl-9"
 						/>
 					</div>
+					{#if urlState.tab === 'content'}
+						<SearchScopePicker
+							selected={urlState.qFields}
+							available={searchScopesFor(typeFilters(urlState.types))}
+							onChange={(qFields) => updateState({ qFields })}
+						/>
+					{/if}
 				</div>
 
 				{#if urlState.tab === 'content'}
@@ -287,9 +293,17 @@
 				{/if}
 			</div>
 
-			<TypeFilterPills selected={urlState.types} onToggle={toggleContentType} />
+			{#if urlState.tab === 'content' || !urlState.contentId}
+				<TypePills filters={typeFilters(urlState.types)} onSelect={showOnlyType} />
+			{/if}
 		</div>
 	</div>
+
+	<!-- The rollup's column callout moves itself here, above the card's top-right corner. -->
+	<div
+		id="activity-callout-slot"
+		class="w-full max-w-screen-xl mx-auto px-4 md:px-6 lg:px-8 flex justify-end empty:hidden"
+	></div>
 
 	<!-- Grid / Card Container -->
 	<div class="flex-1 min-h-0 w-full max-w-screen-xl mx-auto px-4 md:px-6 lg:px-8 pb-4">
@@ -303,6 +317,7 @@
 					onOpenDetails={handleOpenDetails}
 					onOpenPerspective={handleOpenContentPerspective}
 					{measuresOpen}
+					onOpenMeasures={() => (measuresOpen = true)}
 					onCloseMeasures={() => (measuresOpen = false)}
 				/>
 			{:else}
