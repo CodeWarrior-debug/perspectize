@@ -87,9 +87,8 @@
 				<Button type="button" size="sm" disabled={close.isPending} onclick={() => setClosed(true)}>Close import</Button>
 				<Button type="button" size="sm" variant="outline" onclick={() => (confirmingClose = false)}>Cancel</Button>
 			{:else}
-				<Button type="button" size="sm" variant="outline" onclick={() => (confirmingClose = true)}>
-					Close import…
-				</Button>
+				<Button type="button" size="sm" variant="outline" onclick={() => (confirmingClose = true)}>Close import…</Button
+				>
 			{/if}
 		{/if}
 	</div>

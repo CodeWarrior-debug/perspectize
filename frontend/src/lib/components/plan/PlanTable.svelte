@@ -124,13 +124,11 @@
 		// A frame later: column APIs throw when called straight from grid ready (see gridHandle).
 		return grid.afterFrame((api) => {
 			// Client sorts on these columns need fields that can be omitted from the list query.
-			const hiddenClientSorts = api
-				.getColumnState()
-				.flatMap(({ colId, sort }) =>
-					sort && (colId === 'comments' || colId === 'startDate' || colId === 'endDate') && !shown.has(colId)
-						? [{ colId, sort: null }]
-						: [],
-				);
+			const hiddenClientSorts = api.getColumnState().flatMap(({ colId, sort }) =>
+				sort && (colId === 'comments' || colId === 'startDate' || colId === 'endDate') && !shown.has(colId)
+					? [{ colId, sort: null }]
+					: [],
+			);
 			if (hiddenClientSorts.length) api.applyColumnState({ state: hiddenClientSorts });
 			api.setColumnsVisible(
 				PLAN_COL_IDS.filter((id) => shown.has(id)),

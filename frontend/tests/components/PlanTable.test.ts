@@ -124,12 +124,7 @@ describe('PlanTable', () => {
 
 		it.each(['comments', 'startDate', 'endDate'])('clears an active client sort when %s is hidden', async (colId) => {
 			const { rerender } = renderTable();
-			const api = fakeApi({
-				getColumnState: () => [
-					{ colId, sort: 'asc' },
-					{ colId: 'dueDate', sort: 'desc' },
-				],
-			});
+			const api = fakeApi({ getColumnState: () => [{ colId, sort: 'asc' }, { colId: 'dueDate', sort: 'desc' }] });
 			gridOption('onGridReady')({ api });
 			await tick();
 			await vi.advanceTimersByTimeAsync(50);

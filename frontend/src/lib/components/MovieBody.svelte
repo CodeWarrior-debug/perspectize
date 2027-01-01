@@ -26,10 +26,8 @@
 						href={`https://www.themoviedb.org/person/${person.id}`}
 						target="_blank"
 						rel="noopener noreferrer"
-						class="font-semibold text-primary hover:underline"
+						class="font-semibold text-primary hover:underline">{person.name}</a
 					>
-						{person.name}
-					</a>
 					{#if person.role === 'director'}
 						<span class="text-muted-foreground">· Director</span>
 					{:else if person.character}

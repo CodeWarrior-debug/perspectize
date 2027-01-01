@@ -183,7 +183,9 @@
 					<RatingInput
 						label="Intensity"
 						name="feeling-{f.emoji}-intensity"
-						bind:value={() => (touched.includes(f.emoji) ? f.intensity : null), (v) => updateIntensity(f.emoji, v)}
+						bind:value={
+							() => (readOnly || touched.includes(f.emoji) ? f.intensity : null), (v) => updateIntensity(f.emoji, v)
+						}
 						compact
 						trackWidth={110}
 						{readOnly}

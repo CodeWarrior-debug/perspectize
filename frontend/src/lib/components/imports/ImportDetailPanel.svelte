@@ -163,9 +163,9 @@
 					<ol class="flex max-h-48 flex-col gap-0.5 overflow-y-auto text-sm">
 						{#each d.chapters as ch (ch.startSeconds)}
 							<li class="grid grid-cols-[4rem_1fr] gap-2">
-								<span class="text-muted-foreground font-mono tabular-nums">
-									{formatDurationSeconds(ch.startSeconds)}
-								</span>
+								<span class="text-muted-foreground font-mono tabular-nums"
+									>{formatDurationSeconds(ch.startSeconds)}</span
+								>
 								<span>{ch.title}</span>
 							</li>
 						{/each}

@@ -267,9 +267,8 @@
 								{/if}
 								<span
 									class="rounded border border-border px-1 py-px text-[10px] leading-none whitespace-nowrap text-muted-foreground"
+									>{CATEGORY_LABEL[row.entry.category]}</span
 								>
-									{CATEGORY_LABEL[row.entry.category]}
-								</span>
 							</div>
 						{/if}
 						{#if isCurrent(row)}<span class="flex-none text-xs text-primary" aria-label="current">✓</span>{/if}

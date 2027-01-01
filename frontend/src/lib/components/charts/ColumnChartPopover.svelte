@@ -77,10 +77,8 @@
 							class="rounded-full border px-2 py-0.5 text-xs {t === type
 								? 'bg-primary text-primary-foreground border-primary'
 								: 'border-border bg-secondary text-secondary-foreground hover:bg-accent'}"
-							onclick={() => (picked = t)}
+							onclick={() => (picked = t)}>{CHART_TYPE_LABELS[t]}</button
 						>
-							{CHART_TYPE_LABELS[t]}
-						</button>
 					{/each}
 				</div>
 				<p class="text-muted-foreground mb-2 text-xs">{chartCaption(type, label, noun)}</p>

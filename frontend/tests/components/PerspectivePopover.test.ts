@@ -1641,6 +1641,7 @@ describe("PerspectivePopover read-only (someone else's perspective)", () => {
 		expect(dialog).toHaveTextContent('made my day');
 		expect(screen.getByRole('spinbutton', { name: 'Quality rating' })).toHaveValue(9);
 		expect(screen.getByRole('spinbutton', { name: 'Clarity rating' })).toHaveValue(6.5);
+		expect(screen.getByRole('spinbutton', { name: 'Intensity rating' })).toHaveValue(8);
 		expect(screen.queryByText('MY OWN DRAFT')).toBeNull();
 		expect(mocks.mockLoadDraft).not.toHaveBeenCalled();
 	});

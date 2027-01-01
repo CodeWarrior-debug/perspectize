@@ -39,10 +39,8 @@
 						if (isModifiedClick(e)) return;
 						e.preventDefault();
 						(props.onclick as ((e: MouseEvent) => void) | undefined)?.(e);
-					}}
+					}}>{text}</a
 				>
-					{text}
-				</a>
 			{/snippet}
 		</PopoverTrigger>
 		<PopoverPrimitive.Portal>
@@ -50,17 +48,13 @@
 				<button
 					type="button"
 					class="rounded px-3 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-					onclick={openInNewTab}
+					onclick={openInNewTab}>Open in new tab</button
 				>
-					Open in new tab
-				</button>
 				<button
 					type="button"
 					class="rounded px-3 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-					onclick={goThere}
+					onclick={goThere}>Go there</button
 				>
-					Go there
-				</button>
 			</PopoverContent>
 		</PopoverPrimitive.Portal>
 	</Popover>

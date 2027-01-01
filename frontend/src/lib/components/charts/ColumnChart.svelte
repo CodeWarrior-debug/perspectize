@@ -374,9 +374,9 @@
 					stroke-opacity="0.2"
 					stroke-width="1"
 				/>
-				<text x={PAD.l - 4} y={t.y + 3} font-size="9" text-anchor="end" fill="var(--color-muted-foreground)">
-					{t.text}
-				</text>
+				<text x={PAD.l - 4} y={t.y + 3} font-size="9" text-anchor="end" fill="var(--color-muted-foreground)"
+					>{t.text}</text
+				>
 			{/each}
 		{/if}
 		<line x1={PAD.l} x2={W - PAD.r} y1={baseY} y2={baseY} stroke="var(--color-muted-foreground)" stroke-width="1" />
