@@ -125,9 +125,13 @@ export function settleCreate(
 	queryClient.invalidateQueries({ queryKey: queryKeys.perspectives.byQueryLists() });
 }
 
-/** Marks every perspective list stale. Used when a response has an unexpected shape. */
+/**
+ * Marks every perspective list, and every perspective detail, stale. Used when a response has an
+ * unexpected shape, so the row id is not known and every cached row is marked.
+ */
 export function invalidateAllPerspectiveLists(queryClient: QueryClient): void {
 	queryClient.invalidateQueries({ queryKey: queryKeys.perspectives.lists() });
+	queryClient.invalidateQueries({ queryKey: queryKeys.perspectives.details() });
 	queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 }
 
@@ -177,6 +181,7 @@ export function settleUpdate(queryClient: QueryClient, updated: PerspectiveItem)
 		queryClient.setQueriesData<ListPerspectivesByUserResponse>(f, swap);
 	}
 	markRowListsStale(queryClient, updated.contentID);
+	queryClient.invalidateQueries({ queryKey: queryKeys.perspectives.detail(updated.id) });
 	if (updated.contentID) {
 		queryClient.invalidateQueries({ queryKey: queryKeys.content.detail(updated.contentID) });
 	}
