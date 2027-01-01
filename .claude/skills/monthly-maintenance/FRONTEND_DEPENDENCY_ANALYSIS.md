@@ -10,11 +10,11 @@ Only packages where `ncu` reports a newer version are listed. Everything else in
 
 ## Applied this run (2027-01 routine)
 
-`ncu --target minor`: `@tanstack/svelte-query` 6.4.15, `bits-ui` 2.24.5, `tailwind-variants` 4.2.2, `@lucide/svelte` 1.98.0, `@stryker-mutator/*` 10.3.0, `@typescript-eslint/parser` 8.79.0, `graphql` 16.16.0, `jscpd` 5.5.0, `knip` 6.59.0, `svelte` 5.64.0. `minimatch` refreshed in the lockfile. `pnpm run check` 0 errors; unit tests 5130 passed, 15 skipped.
+`ncu --target minor`: `@tanstack/svelte-query` 6.4.15, `bits-ui` 2.24.5, `tailwind-variants` 4.2.2, `@lucide/svelte` 1.98.0, `@stryker-mutator/*` 10.3.0, `@typescript-eslint/parser` 8.79.0, `graphql` 16.16.0, `jscpd` 5.5.0, `knip` 6.59.0, `svelte` 5.64.0. The `prosemirror-transform: 1.12.0` exact pin stays: without it 1.14.0 resolves, a second `prosemirror-model` loads and the Quote button test in `CommentsEditor.test.ts` fails. `pnpm run check` 0 errors; unit tests 5130 passed, 15 skipped.
 
 Held: `@typescript/native` stays on `~7.0.2`. With 7.1.2, `svelte-check` fails until the tsconfig declares `contentMappers` and `@sveltejs/ts-content-mapper` is installed; that is its own PR.
 
-`pnpm audit` still reports `tar` 7.5.24 (patched only in 8.x; reached through `@grafana/faro-rollup-plugin`, dev only), and `minimatch`, `terser` and `@isaacs/nonrecursive-glob-match` findings.
+`pnpm audit` still reports `tar` 7.5.24 (patched only in 8.x; reached through `@grafana/faro-rollup-plugin`, dev only), and `minimatch` (11.0.5 via `@typescript-eslint`, fixed in 11.0.7), `terser` and `@isaacs/nonrecursive-glob-match` findings.
 
 ## Major updates (need review)
 

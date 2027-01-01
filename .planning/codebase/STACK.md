@@ -6,7 +6,7 @@
 
 **Primary:**
 - Go 1.27.2 (`backend/go.mod`) - GraphQL API server, background sweeps, and seed tools (`backend/cmd/server`, `backend/cmd/seed-demo`, `backend/cmd/seed-bible`)
-- TypeScript ^6.0.3 (`frontend/package.json`; `@typescript/native` = `npm:typescript@^7.0.2` runs `svelte-check --tsgo`) - SvelteKit frontend in `frontend/src`
+- TypeScript ^6.0.3 (`frontend/package.json`; `@typescript/native` = `npm:typescript@~7.0.2` runs `svelte-check --tsgo`) - SvelteKit frontend in `frontend/src`
 
 **Secondary:**
 - Svelte 5 components (`.svelte`, runes only) in `frontend/src`
@@ -34,15 +34,15 @@
 - gqlgen v0.17.98 - schema-first GraphQL server (`backend/gqlgen.yml`, generated code under `backend/internal/adapters/graphql/generated/`)
 - chi v5.5.0 + `go-chi/cors` v1.2.2 + `go-chi/httprate` v0.16.1 - routing, CORS, per-IP rate limiting (middleware stack in `backend/internal/server/api.go`)
 - `coder/websocket` v1.8.17 - GraphQL subscriptions and realtime (`backend/internal/server/websocket_auth.go`, `backend/internal/adapters/realtime/`)
-- GORM v1.31.2 + `gorm.io/driver/postgres` v1.6.3 on `jackc/pgx/v5` v5.14.0 - data access (`backend/internal/adapters/repositories/postgres`, cached wrappers in `repositories/cached`)
+- GORM v1.31.2 + `gorm.io/driver/postgres` v1.6.3 on `jackc/pgx/v5` v5.14.1 - data access (`backend/internal/adapters/repositories/postgres`, cached wrappers in `repositories/cached`)
 - `pilagod/gorm-cursor-paginator/v2` v2.7.0 (pagination); `vikstrous/dataloadgen` v0.0.10 (`backend/internal/adapters/graphql/dataloader`)
 - `unrolled/secure` v1.18.0 - security headers; `microcosm-cc/bluemonday` v1.0.27 - HTML sanitization
 
 **Core (frontend):**
 - SvelteKit ~3.7.0 (`@sveltejs/kit`) with `@sveltejs/adapter-static` (SPA, `ssr = false`). Kit options are in `sveltekit({...})` in `frontend/vite.config.ts`; there is no `svelte.config.js`. Public env vars must be declared in `frontend/src/env.ts` (Kit 3 substitutes only those in `app.html`).
-- Svelte ^5.63.0 (runes only), `svelte-check` ^4.8.2
+- Svelte ^5.64.0 (runes only), `svelte-check` ^4.8.2
 - Tailwind CSS ^4.3.5 (`@tailwindcss/vite`), `tailwind-variants` ^4.2.1, `tailwind-merge` ^3.7.3
-- bits-ui ^2.24.3, vaul-svelte 1.0.0-next.7, `@lucide/svelte` ^1.96.0, svelte-sonner ^1.2.3, clsx ^2.1.1
+- bits-ui ^2.24.5, vaul-svelte 1.0.0-next.7, `@lucide/svelte` ^1.98.0, svelte-sonner ^1.2.3, clsx ^2.1.1
 - TanStack Svelte Query ^6.4.13 and TanStack Svelte Form ^1.33.6
 - AG Grid Community 32.3.9 (`@ag-grid-community/*`) + `ag-grid-svelte5` ^1.0.3
 - TipTap 3.35.x (`@tiptap/*`, rich text), DOMPurify ^3.5.2, culori ^4.0.2 and `@jaames/iro` ^5.5.2 (color)
@@ -62,7 +62,7 @@
 
 **Build/Dev/Lint:**
 - Vite ^8.4.6 (`frontend/vite.config.ts`), `@grafana/faro-rollup-plugin` 0.13.3 (opt-in sourcemap upload, `frontend/scripts/faro-sourcemaps.ts`)
-- ESLint ^10.17.0 with `typescript-eslint` parser and `svelte-eslint-parser` (`frontend/eslint.config.js`); dependency-cruiser ^18.9.1 (`frontend/.dependency-cruiser.cjs`); knip ^6.58.0 (`frontend/knip.json`)
+- ESLint ^10.17.0 with `typescript-eslint` parser and `svelte-eslint-parser` (`frontend/eslint.config.js`); dependency-cruiser ^18.9.1 (`frontend/.dependency-cruiser.cjs`); knip ^6.59.0 (`frontend/knip.json`)
 - Prettier ^3.10.3 + prettier-plugin-svelte ^4.2.0 (`frontend/.prettierrc`); gofmt for Go
 - `air` (live reload, `backend/.air.toml`), gqlgen, golangci-lint (`backend/.golangci.yml`), go-arch-lint (`backend/.go-arch-lint.yml`)
 - Make: root `Makefile`, `backend/Makefile`; git hooks in `.hooks/`
@@ -74,7 +74,7 @@
 **Critical:**
 - `github.com/clerk/clerk-sdk-go/v2` v2.12.0 and `svelte-clerk` ^1.3.0 - authentication (see INTEGRATIONS.md)
 - `github.com/svix/svix-webhooks` v1.99.1 - verifies Clerk webhook signatures
-- `gorm.io/gorm` v1.31.2 + `jackc/pgx/v5` v5.14.0 - all database access
+- `gorm.io/gorm` v1.31.2 + `jackc/pgx/v5` v5.14.1 - all database access
 - `github.com/ravilushqa/otelgqlgen` v0.19.0 and `go.opentelemetry.io/otel` v1.48.0 (with OTLP HTTP exporters) - tracing and metrics
 - `@grafana/faro-web-sdk` and `@grafana/faro-web-tracing` 2.18.0 - browser RUM (`frontend/src/lib/telemetry.ts`)
 
