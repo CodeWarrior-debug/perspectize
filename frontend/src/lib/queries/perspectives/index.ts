@@ -134,6 +134,21 @@ export const LIST_PERSPECTIVES_BY_USER = gql`
 	}
 `;
 
+export interface PerspectiveByIdResponse {
+	/** Nullable on the server: an unknown id, or another viewer's private row, reads as null. */
+	perspectiveByID: PerspectiveItem | null;
+}
+
+// One perspective by id, for the editor to open an older row the viewer's capped list omits.
+export const PERSPECTIVE_BY_ID = gql`
+	${PERSPECTIVE_FIELDS}
+	query PerspectiveByID($id: ID!) {
+		perspectiveByID(id: $id) {
+			...PerspectiveFields
+		}
+	}
+`;
+
 export interface ListPerspectivesByContentResponse {
 	perspectives: {
 		// `user` comes from the server on fetch; rows patched in by the

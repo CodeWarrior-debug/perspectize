@@ -148,6 +148,20 @@ describe('perspective cache story: create -> update -> delete (real QueryClient)
 		expect(patched.review).toBe('<p>kept</p>');
 	});
 
+	it('update: the edited perspective detail is evicted, other perspective details are not', async () => {
+		const client = makeClient();
+		seedWorld(client);
+		const saved = row({ id: '501' });
+		client.setQueryData(queryKeys.perspectives.detail('501'), saved);
+		client.setQueryData(queryKeys.perspectives.detail('502'), row({ id: '502' }));
+
+		await optimisticUpdate(client, { id: 501, quality: null });
+		settleUpdate(client, { ...saved, quality: null });
+
+		expect(isInvalidated(client, queryKeys.perspectives.detail('501'))).toBe(true);
+		expect(isInvalidated(client, queryKeys.perspectives.detail('502'))).toBe(false);
+	});
+
 	it('delete: the row leaves every row list and the perspective and content are evicted', async () => {
 		const client = makeClient();
 		seedWorld(client);

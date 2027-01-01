@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
+	import { toast } from 'svelte-sonner';
 	import { useAuthState } from '#lib/auth/useAuthState.js';
 	import ContentDetailsModal from '#lib/components/ContentDetailsModal.svelte';
 	import LazyLoadError from '#lib/components/LazyLoadError.svelte';
@@ -14,6 +15,7 @@
 	import { useContentDetails } from '#lib/queries/content/useContentDetails.js';
 	import type { ContentMetricsRow, PerspectivesPageRow } from '#lib/queries/metrics/index.js';
 	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
+	import { useFetchPerspective } from '#lib/queries/perspectives/useFetchPerspective.js';
 	import { useViewerPerspectives } from '#lib/queries/perspectives/viewerPerspectives.js';
 	import { useMe } from '#lib/queries/users/useMe.svelte.js';
 	import {
@@ -50,6 +52,7 @@
 
 	const viewerPerspectives = useViewerPerspectives(() => currentUserId);
 	const perspectivesByContentId = $derived(viewerPerspectives.byContent);
+	const fetchPerspective = useFetchPerspective();
 
 	function updateState(patch: Partial<PerspectivesUrlState>) {
 		const next: PerspectivesUrlState = { ...urlState, ...patch };
@@ -95,22 +98,46 @@
 		detailsContentId = contentId;
 	}
 
-	function openOwnPerspectiveEditor(contentId: string, contentName: string, existing?: PerspectiveItem | null) {
+	/** Bumped on every open, so a slow lookup for an earlier click cannot open over a later one. */
+	let editorOpenId = 0;
+
+	function showEditor(contentId: string, contentName: string, existing: PerspectiveItem | null) {
 		popoverContentId = Number(contentId);
 		popoverContentName = contentName;
-		popoverExistingPerspective = existing ?? perspectivesByContentId.get(contentId)?.[0] ?? null;
+		popoverExistingPerspective = existing;
 		popoverOpen = true;
 	}
 
-	function handleOpenContentPerspective(
-		target: ContentMetricsRow | string,
-		maybeName?: string,
-		_minePerspectiveId?: string | null,
-	) {
-		const contentId = typeof target === 'string' ? target : target.content.id;
-		const contentName =
-			typeof target === 'string' ? (maybeName ?? '') : target.content.displayTitle || target.content.name;
-		openOwnPerspectiveEditor(contentId, contentName);
+	function openOwnPerspectiveEditor(contentId: string, contentName: string, existing?: PerspectiveItem | null) {
+		editorOpenId += 1;
+		showEditor(contentId, contentName, existing ?? perspectivesByContentId.get(contentId)?.[0] ?? null);
+	}
+
+	/**
+	 * Opens on the perspective the server names. It can be older than the viewer's listed page, so
+	 * the editor waits for the row: a blank create form would fail the save as a duplicate.
+	 */
+	async function openMinePerspective(contentId: string, contentName: string, minePerspectiveId: string) {
+		editorOpenId += 1;
+		const openId = editorOpenId;
+		const listed = perspectivesByContentId.get(contentId)?.find((p) => p.id === minePerspectiveId);
+		if (listed) {
+			showEditor(contentId, contentName, listed);
+			return;
+		}
+		try {
+			const fetched = await fetchPerspective(minePerspectiveId);
+			if (openId !== editorOpenId) return;
+			if (fetched) showEditor(contentId, contentName, fetched);
+			else toast.error("Couldn't open that perspective");
+		} catch {
+			if (openId === editorOpenId) toast.error("Couldn't open that perspective");
+		}
+	}
+
+	function handleOpenContentPerspective(contentId: string, contentName: string, minePerspectiveId: string | null) {
+		if (minePerspectiveId) void openMinePerspective(contentId, contentName, minePerspectiveId);
+		else openOwnPerspectiveEditor(contentId, contentName);
 	}
 
 	function toPerspectiveItem(row: PerspectivesPageRow): PerspectiveItem {
