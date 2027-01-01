@@ -83,9 +83,11 @@
 						: 'border-border',
 			]}
 		>
-			<!-- The current section is marked by shape and weight as well as colour. -->
+			<!-- The current section is marked by shape and weight as well as colour. On a phone the dot
+			     sits only on the current chip - a row of identical dots marks nothing - and keeps its
+			     box when it is not shown, so the chips stay the same height. -->
 			{#if !vertical}
-				<span class={['size-1.5 rounded-full', selected ? 'bg-primary' : 'bg-muted-foreground/40']} aria-hidden="true"
+				<span class={['size-1.5 rounded-full', selected ? 'bg-primary' : 'bg-transparent']} aria-hidden="true"
 				></span>
 			{/if}
 			<span class="min-w-0 {vertical ? 'flex-1' : ''}">

@@ -173,7 +173,7 @@
 							<button
 								type="button"
 								onclick={() => removeFeeling(f.emoji)}
-								class="text-muted-foreground hover:opacity-70"
+								class="flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:opacity-70"
 								aria-label="Remove {f.label}"
 							>
 								<XIcon class="size-3.5" />
