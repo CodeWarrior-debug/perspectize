@@ -110,6 +110,11 @@
 		draftRanges = {};
 	}
 
+	function hasRangeDraft(metric: string): boolean {
+		const entry = draftRanges[metric];
+		return !!entry && (entry.min.trim() !== '' || entry.max.trim() !== '');
+	}
+
 	function resetDefaults() {
 		draftCols = [...DEFAULT_METRIC_COLUMNS];
 		draftAggs = {};
@@ -164,10 +169,19 @@
 			const agg = draftAggs[metric];
 			if (agg && agg !== 'AVG') cleanAggs[metric] = agg;
 		}
+		// A breakout measure has no inputs here, but its range still filters the rows. Keep it,
+		// with its aggregator, unless the reader cleared it.
+		const carried = urlState.ranges.filter(
+			(r) => !urlState.cols.includes(r.metric) && !draftCols.includes(r.metric) && hasRangeDraft(r.metric),
+		);
+		for (const r of carried) {
+			const agg = draftAggs[r.metric];
+			if (agg && agg !== 'AVG') cleanAggs[r.metric] = agg;
+		}
 		onApply({
 			cols: [...draftCols],
 			aggs: cleanAggs,
-			ranges: rangeValidation.parsed,
+			ranges: [...rangeValidation.parsed, ...carried],
 		});
 		onClose();
 	}

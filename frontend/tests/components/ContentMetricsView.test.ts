@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import AgGridSvelte5Component from 'ag-grid-svelte5';
 import ContentMetricsView from '#lib/components/perspectives/ContentMetricsView.svelte';
 import type { ContentMetricsRow, MetricCell } from '#lib/queries/metrics/index.js';
@@ -127,5 +127,39 @@ describe('ContentMetricsView while new columns load', () => {
 
 		const dialog = screen.getByRole('dialog', { name: 'Quality details' });
 		expect(dialog).toHaveTextContent('Average Quality: 7.4');
+	});
+});
+
+describe('ContentMetricsView measures dialog Apply', () => {
+	// CLARITY is a breakout measure: not a rollup column, so the dialog has no input for its range.
+	const breakoutRange = stateWith({
+		cols: ['QUALITY', 'AGREEMENT'],
+		aggs: { CLARITY: 'COUNT' },
+		ranges: [{ metric: 'CLARITY', min: 3 }],
+	});
+
+	it('keeps a range on a metric outside the rollup columns, with its aggregator', async () => {
+		const cbs = callbacks();
+		render(ContentMetricsView, {
+			props: { ...cbs, urlState: breakoutRange, viewerId: 'v1', measuresOpen: true },
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+		expect(cbs.onUpdateState).toHaveBeenCalledWith(
+			expect.objectContaining({ ranges: [{ metric: 'CLARITY', min: 3 }], aggs: { CLARITY: 'COUNT' } }),
+		);
+	});
+
+	it('drops that range when the reader clears ranges', async () => {
+		const cbs = callbacks();
+		render(ContentMetricsView, {
+			props: { ...cbs, urlState: breakoutRange, viewerId: 'v1', measuresOpen: true },
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear ranges' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+		expect(cbs.onUpdateState).toHaveBeenCalledWith(expect.objectContaining({ ranges: [], aggs: {} }));
 	});
 });
