@@ -1,18 +1,28 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { preloadLazy } from '../helpers/warmUp';
-import {
-	capturedMutationOptions,
-	mockGraphqlRequest,
-	mockInvalidateQueries,
-	mockSetQueriesData,
-	mockToastError,
-	mockToastSuccess,
-	mountHook,
-} from '../helpers/mutationMocks';
 
-vi.mock('@tanstack/svelte-query', async () => (await import('../helpers/mutationMocks')).svelteQueryMock);
-vi.mock('svelte-sonner', async () => (await import('../helpers/mutationMocks')).sonnerMock);
-vi.mock('#lib/queries/client.js', async () => (await import('../helpers/mutationMocks')).clientMock);
+const { mockInvalidateQueries, mockToastSuccess, mockToastError, mockGraphqlRequest } = vi.hoisted(() => ({
+	mockInvalidateQueries: vi.fn(),
+	mockToastSuccess: vi.fn(),
+	mockToastError: vi.fn(),
+	mockGraphqlRequest: vi.fn(),
+}));
+
+let capturedMutationOptions: any;
+
+vi.mock('@tanstack/svelte-query', () => ({
+	createMutation: vi.fn((optionsFn: () => any) => {
+		capturedMutationOptions = optionsFn();
+		return { mutate: vi.fn(), isPending: false };
+	}),
+	useQueryClient: vi.fn(() => ({ invalidateQueries: mockInvalidateQueries })),
+}));
+
+vi.mock('svelte-sonner', () => ({
+	toast: { success: mockToastSuccess, error: mockToastError },
+}));
+
+vi.mock('#lib/queries/client.js', () => ({ graphqlRequest: mockGraphqlRequest }));
 
 // The tests import these inside their bodies; load them once up front so the first
 // test doesn't pay the module transform, which balloons under full-suite load (#728).
@@ -23,7 +33,12 @@ preloadLazy(
 );
 
 describe('useAddBook hook', () => {
-	beforeEach(() => mountHook(async () => (await import('#lib/queries/content/useAddBook.js')).useAddBook));
+	beforeEach(async () => {
+		vi.clearAllMocks();
+		capturedMutationOptions = undefined;
+		const { useAddBook } = await import('#lib/queries/content/useAddBook.js');
+		useAddBook();
+	});
 
 	it('sends the url through the authenticated graphqlRequest wrapper', async () => {
 		mockGraphqlRequest.mockResolvedValue({});
@@ -61,7 +76,6 @@ describe('useAddBook hook', () => {
 	it('refetches content and metrics lists (no blind prepend: find-or-create can return an existing row)', async () => {
 		const { queryKeys } = await import('#lib/queries/keys.js');
 		capturedMutationOptions.onSuccess({ createContentFromBook: { id: '1', name: 'X' } });
-		expect(mockSetQueriesData).not.toHaveBeenCalled();
 		expect(mockInvalidateQueries).toHaveBeenCalledTimes(2);
 		expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.content.lists() });
 		expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.metrics.lists() });

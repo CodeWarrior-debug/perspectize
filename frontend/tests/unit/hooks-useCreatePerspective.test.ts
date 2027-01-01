@@ -1,21 +1,55 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { preloadLazy } from '../helpers/warmUp';
-import {
-	capturedMutationOptions,
-	mockCancelQueries,
-	mockGetQueriesData,
-	mockInvalidateQueries,
-	mockMutate,
-	mockSetQueriesData,
-	mockSetQueryData,
-	mockToastError,
-	mockToastSuccess,
-	mountHook,
-} from '../helpers/mutationMocks';
 
-vi.mock('@tanstack/svelte-query', async () => (await import('../helpers/mutationMocks')).svelteQueryMock);
-vi.mock('svelte-sonner', async () => (await import('../helpers/mutationMocks')).sonnerMock);
-vi.mock('#lib/queries/client.js', async () => (await import('../helpers/mutationMocks')).clientMock);
+const {
+	mockMutate,
+	mockInvalidateQueries,
+	mockSetQueriesData,
+	mockGetQueriesData,
+	mockCancelQueries,
+	mockSetQueryData,
+	mockToastSuccess,
+	mockToastError,
+} = vi.hoisted(() => ({
+	mockMutate: vi.fn(),
+	mockInvalidateQueries: vi.fn(),
+	mockSetQueriesData: vi.fn(),
+	mockGetQueriesData: vi.fn(() => [] as unknown[]),
+	mockCancelQueries: vi.fn(() => Promise.resolve()),
+	mockSetQueryData: vi.fn(),
+	mockToastSuccess: vi.fn(),
+	mockToastError: vi.fn(),
+}));
+
+let capturedMutationOptions: any;
+
+vi.mock('@tanstack/svelte-query', () => ({
+	createMutation: vi.fn((optionsFn: () => any) => {
+		capturedMutationOptions = optionsFn();
+		return {
+			mutate: mockMutate,
+			isPending: false,
+		};
+	}),
+	useQueryClient: vi.fn(() => ({
+		invalidateQueries: mockInvalidateQueries,
+		setQueriesData: mockSetQueriesData,
+		getQueriesData: mockGetQueriesData,
+		cancelQueries: mockCancelQueries,
+		setQueryData: mockSetQueryData,
+	})),
+}));
+
+vi.mock('svelte-sonner', () => ({
+	toast: {
+		success: mockToastSuccess,
+		error: mockToastError,
+	},
+}));
+
+vi.mock('#lib/queries/client.js', () => ({
+	graphqlRequest: vi.fn(),
+}));
 
 // The tests import these inside their bodies; load them once up front so the first
 // test doesn't pay the module transform, which balloons under full-suite load (#728).
@@ -26,9 +60,12 @@ preloadLazy(
 );
 
 describe('useCreatePerspective hook', () => {
-	beforeEach(() =>
-		mountHook(async () => (await import('#lib/queries/perspectives/useCreatePerspective.js')).useCreatePerspective),
-	);
+	beforeEach(async () => {
+		vi.clearAllMocks();
+		capturedMutationOptions = undefined;
+		const { useCreatePerspective } = await import('#lib/queries/perspectives/useCreatePerspective.js');
+		useCreatePerspective();
+	});
 
 	describe('hook initialization', () => {
 		it('returns a mutation object with mutate method', async () => {
@@ -269,9 +306,7 @@ describe('useCreatePerspective hook', () => {
 		});
 
 		it('a typed refusal shows its owner message once, with no Retry action', () => {
-			const err = new Error('access denied: you can only modify your own perspectives') as Error & {
-				response: unknown;
-			};
+			const err = new Error('access denied: you can only modify your own perspectives') as Error & { response: unknown };
 			err.response = { errors: [{ message: err.message, extensions: { code: 'FORBIDDEN' } }] };
 			capturedMutationOptions.onError(err, { userID: 42, contentID: 10, quality: 7500 });
 			expect(mockToastError).toHaveBeenCalledWith('You can only change your own perspectives');
