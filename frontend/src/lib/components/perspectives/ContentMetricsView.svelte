@@ -249,7 +249,8 @@
 		onBodyScroll: () => closeTooltip(),
 		onFilterChanged: (e) => {
 			shownCount = e.api.getDisplayedRowCount();
-			syncGridFilters(e.api, { ...urlState, shown: shown.cols }, onUpdateState);
+			// Filters the page sets on the grid, and filters of columns leaving it, report 'api'; they are not edits.
+			if (e.source !== 'api') syncGridFilters(e.api, { ...urlState, shown: shown.cols }, onUpdateState);
 		},
 		...grid.options(),
 	};

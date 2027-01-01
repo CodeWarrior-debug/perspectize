@@ -107,6 +107,27 @@ describe('ContentMetricsView while new columns load', () => {
 		expect(rangePatches).toEqual([]);
 	});
 
+	it('does not write filter changes the grid makes on its own back to the URL', async () => {
+		metrics.placeholder = false;
+		const cbs = callbacks();
+		const { rerender } = render(ContentMetricsView, {
+			props: { ...cbs, urlState: stateWith({ cols: ['QUALITY', 'AGREEMENT'] }), viewerId: 'v1' },
+		});
+		await rerender({
+			...cbs,
+			urlState: stateWith({ cols: ['QUALITY', 'AGREEMENT', 'CLARITY'], ranges: [{ metric: 'CLARITY', min: 5 }] }),
+			viewerId: 'v1',
+		});
+
+		// The grid has just drawn CLARITY but not yet applied its filter.
+		await (lastGridOptions().onFilterChanged as (e: unknown) => void)({
+			source: 'api',
+			api: { getDisplayedRowCount: () => 1, getFilterModel: () => ({}) },
+		});
+
+		expect(cbs.onUpdateState).not.toHaveBeenCalled();
+	});
+
 	it('reads the cell, and the aggregator, of the column on screen', async () => {
 		const cbs = callbacks();
 		const { rerender } = render(ContentMetricsView, {
