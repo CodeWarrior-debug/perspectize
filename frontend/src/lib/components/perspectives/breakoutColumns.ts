@@ -24,12 +24,15 @@ import { buildTypeColumn } from './typeColumn.js';
 export function buildBreakoutColumns({
 	optionals,
 	aggs,
+	drilledIn = false,
 	onOpenDetails,
 	viewerUserId,
 }: {
 	optionals: readonly PerspectiveMetric[];
 	/** A count or spread measure has no meaning for one rating, so its column has no filter. */
 	aggs: Partial<Record<PerspectiveMetric, MetricAggregator>>;
+	/** One item's ratings, named by the banner above the grid, so its own column is left out. */
+	drilledIn?: boolean;
 	onOpenDetails: (contentId: string) => void;
 	viewerUserId: () => number | null;
 }): ColDef<PerspectivesPageRow>[] {
@@ -55,7 +58,7 @@ export function buildBreakoutColumns({
 		};
 	};
 
-	return [
+	const columns: ColDef<PerspectivesPageRow>[] = [
 		{
 			colId: 'content',
 			headerName: 'Content',
@@ -110,4 +113,5 @@ export function buildBreakoutColumns({
 			tooltipValueGetter: (p) => (p.data ? formatDateTime(p.data.updatedAt) : ''),
 		},
 	];
+	return drilledIn ? columns.filter((c) => c.colId !== 'content') : columns;
 }

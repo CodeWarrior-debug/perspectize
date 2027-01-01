@@ -116,6 +116,7 @@
 		const defs = buildBreakoutColumns({
 			optionals,
 			aggs: urlState.aggs,
+			drilledIn: urlState.contentId !== null,
 			onOpenDetails,
 			viewerUserId: () => currentUserId,
 		});

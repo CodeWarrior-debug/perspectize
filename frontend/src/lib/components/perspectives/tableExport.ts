@@ -19,8 +19,10 @@ export function exportPerspectives(
 	api: ExportGridApi,
 	mode: ExportMode,
 	aggs: Partial<Record<PerspectiveMetric, MetricAggregator>>,
+	/** Columns the grid leaves out that the file still needs, ahead of the shown ones. */
+	leading: ExportColumn[] = [],
 ): ExportTable {
-	const columns: ExportColumn[] = [];
+	const columns: ExportColumn[] = [...leading];
 	for (const col of api.getAllDisplayedColumns()) {
 		const colId = col.getColId();
 		const name = col.getColDef().headerName;
