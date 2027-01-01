@@ -59,10 +59,13 @@ function callbacks() {
 }
 
 /** The grid options the view last handed to AG Grid (captured through its mocked component). */
-function lastGridOptions() {
-	const calls = vi.mocked(AgGridSvelte5Component).mock.calls;
-	const props = calls[calls.length - 1]?.[1] as { gridOptions: Record<string, (...args: never[]) => unknown> };
-	return props.gridOptions;
+function lastGridOptions(): Record<string, (...args: never[]) => unknown> {
+	const calls = vi.mocked(AgGridSvelte5Component).mock.calls as unknown as Array<
+		[unknown, { gridOptions: Record<string, (...args: never[]) => unknown> }]
+	>;
+	const last = calls.at(-1);
+	if (!last) throw new Error('AG Grid was not rendered');
+	return last[1].gridOptions;
 }
 
 beforeEach(() => {
