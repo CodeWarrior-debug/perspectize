@@ -44,7 +44,7 @@ The run log lives in [ROUTINES.md](../../../ROUTINES.md) at the repo root — re
    - Tests: `python3 -I -m unittest discover -s .claude/skills/monthly-maintenance -p "test_harvest_prs.py"` (local fixtures, no GitHub calls).
 
 4. **Update graphify.**
-   - `graphify update .` in the main checkout (AST-only refresh, no API cost) to keep the shared knowledge graph current.
+   - `graphify update .` in the main checkout (AST-only refresh, no API cost) to keep the shared knowledge graph current. Set `GRAPHIFY_NO_BACKUP=1` to skip dated copies. A pipx install needs `pipx inject graphifyy tree-sitter-sql` or `.sql` files add nothing; a new `.graphifyignore` entry also drops its existing nodes.
 
 5. **Re-run `gsd:map-codebase`.**
    - Invoke the `gsd:map-codebase` command/skill to refresh `.planning/codebase/` docs.
@@ -71,12 +71,12 @@ The run log lives in [ROUTINES.md](../../../ROUTINES.md) at the repo root — re
    - `pnpm run build` in `frontend/` (static adapter → output in `frontend/build/`).
    - Record total size of `frontend/build/` (`du -sk frontend/build`) and of the client JS/CSS in `frontend/build/_app/immutable/` (raw and gzipped: e.g. `find frontend/build/_app/immutable -name '*.js' -exec cat {} + | wc -c` and the same piped through `gzip -c | wc -c`; repeat for `*.css`).
    - List the 5 largest chunks (`find frontend/build/_app/immutable -type f -exec du -k {} + | sort -rn | head -5`) and name what's in them (AG Grid, TanStack, Clerk, etc.) so growth is attributable.
-   - Compare against the previous month's row in [ROUTINES.md](../../../ROUTINES.md) (Bundle column); flag any >10% growth in total or gzipped JS for the user.
+   - Compare against the previous month's row in [ROUTINES.md](../../../ROUTINES.md) (Bundle column); flag any >10% growth in total or gzipped JS for the user. Compare gzip numbers only when both builds were measured the same way.
    - Optional backend: size of the compiled server binary (`go build -o /tmp/server ./cmd/server` in `backend/`, then `ls -l`), recorded but not compared unless it jumps notably.
    - **Speed (Lighthouse):** with the build in place, run `pnpm run perf:lighthouse` in `frontend/` (3 runs per route, config in `lighthouserc.cjs`). Report the median performance score, FCP, LCP, TBT, and CLS for `/` and `/discover`, pulled from `frontend/perf/lighthouse/results/*-report.json`. Flag a performance score drop of 5+ points or LCP growth of 15%+ against last month. `/messages` is auth-gated, so it only measures the logged-out view. In a cloud/root container Chrome refuses to start without `--no-sandbox`: run `CHROME_PATH=/opt/pw-browsers/chromium-1194/chrome-linux/chrome pnpm exec lhci autorun --collect.settings.chromeFlags="--no-sandbox --headless=new" --collect.url=http://localhost:4173/ --collect.url=http://localhost:4173/discover` instead. Numbers from a cloud container are only comparable to other cloud-container runs.
    - Cloud Lighthouse shortcut: `pnpm exec vite preview --port 4173` in the background, then `lhci collect --url=... --settings.chromeFlags="--no-sandbox --headless=new"`. Don't `pkill -f "vite preview"` in the same Bash call (it kills the shell); delete `frontend/.lighthouseci` afterward.
    - Cloud limitation: `git push origin --delete` returns 403 through the proxy, so remote merged-branch deletion (step 2) must be deferred to a local session.
-   - Backend latency (k6, `backend/perf/k6/`) needs a running server plus database, so it is local-only; note it as skipped in a cloud run.
+   - Backend latency (k6, `backend/perf/k6/`) needs a running server plus database, so it is local-only; note it as skipped in a cloud run. Never start that local server against production: startup recovery writes to the database.
 
 8. **Count files, lines of code and tokens.**
    - Run `python3 .claude/skills/monthly-maintenance/codebase-metrics.py --md` (drop `--md` for plain text). It reports files, lines, bytes and estimated tokens (bytes/4) for the repo total, `backend/`, `frontend/`, `.claude/` and every other top-level folder, using `git ls-files` and excluding lockfiles, generated code, binaries and bulk data (`*.tsv`). Add folders to `FOLDERS` in the script when they become worth tracking.

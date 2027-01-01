@@ -191,3 +191,9 @@ Also test any frontend GraphQL queries (`src/lib/queries/*.ts`) against the live
 ## 4. Evidence Capture
 
 What to capture, widths, naming, checking, upload and embedding: [EVIDENCE.md](../.claude/skills/pr-verification/EVIDENCE.md).
+
+## Checking Faro events and response sizes locally
+
+- The CSP allows `connect-src` only to `*.grafana.net` and the local API, so point `VITE_FARO_URL` at a same-origin path (`http://localhost:5173/__faro/collect`) and intercept it with Playwright `page.route`.
+- `verification-servers.mjs` passes the shell's `VITE_*` variables to the dev server.
+- The dev server fills the 250-entry resource-timing buffer before API calls: raise it with `performance.setResourceTimingBufferSize` in an init script.

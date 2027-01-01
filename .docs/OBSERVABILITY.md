@@ -272,6 +272,18 @@ Explore, confirm `source_data_sweep_runs_total` and `source_data_sweep_last_succ
 "Perspectize email"`. Both rules answer "no data" as OK, so creating them before the metrics exist
 is harmless but they only protect once the metrics do.
 
+## Writing alert rules
+
+- A gauge that exists only after an event needs a lookback longer than the limit it guards, or the alert resolves itself.
+- Wrap per-deploy series in an outer `max()`: `service_version` is on every series, so the old version keeps ageing.
+- Create alerting counters at 0 on startup, or `increase()` misses the first event.
+
+- Test a Grafana Cloud contact point with `/apis/notifications.alerting.grafana.app/v1beta1/namespaces/{namespace}/receivers/{uid}/test` (the Alertmanager test route returns 410).
+
+## Tracing a user on the deployed site
+
+In Grafana Cloud Loki, `{service_name="perspectize-frontend"}` holds Faro fetch spans and navigation (group by `session_id`); `{service_name="perspectize-backend"}` holds the GraphQL `operation`.
+
 ## Caveats
 
 - **Subscription latency isn't real latency.** `graphql.server.operation.duration` is

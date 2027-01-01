@@ -78,6 +78,7 @@ Target: one network call per distinct piece of data, deliberate freshness, exact
 - **Keys come from `queryKeys` (`lib/queries/keys.ts`)** and follow the `queryKey` rule above. Test: `hashKey` changes when each variable changes.
 - **Mutations evict exactly what changed** — affected lists/details/aggregates, never a root key (`queryKeys.all`, `content.all()`) "to be safe". Patch optimistically only caches of the _same row shape_, and roll back in `onError`. Test: `seed` affected + unrelated keys, run `onSuccess`, assert both `invalidationOutcome(...).invalidated` and `.untouched`.
 - **Mocked `invalidateQueries` assertions pass even when the key matches no cache entry.** Keep them for branch coverage; add a real-client eviction test.
+- **Never `removeQueries` an entry a mounted component observes:** the observer waits on it forever. Cancel and reset observed entries; remove only unobserved ones.
 - Debounce fetches driven by keystrokes, and keep fetches out of `$effect`s that can loop.
 - **An account change evicts by allowlist** (`lib/queries/account/userScoped.ts`): only scripture passages and the Wikidata search survive, and everything else refetches. Content lists, rows, banners and pickers hold the viewer's own private rows even though their queries select no viewer field and their keys carry no viewer, so they must stay evicted. Classify a new `queryKeys` factory in `tests/unit/user-scoped-eviction.test.ts`, and allowlist it only after checking the backend resolver.
 
@@ -146,5 +147,13 @@ ESLint (`eslint.config.js`, architecture rules only) and dependency-cruiser (`.d
 **Vitest Browser Mode (`tests/browser/`, `vitest.config.browser.ts`) runs in CI** (`frontend-test.yml`, Playwright Chromium); a red browser step is a real failure. Run it locally first with `pnpm run test:browser --browser.headless=true` (flags go directly, no `--`: after `--` they parse as a file-name filter). Tests needing demo mode (no Clerk) call `vi.hoisted(() => vi.stubEnv('VITE_DEMO_MODE', 'true'))` at the top of the file; a config-level `define` leaks into the unit project and breaks every Clerk-auth unit test. `svelte-clerk` is aliased to a stub in the browser config (the real package needs SvelteKit virtual modules). macOS needs no Playwright download: the config drives the installed Google Chrome (override with `PW_CHROMIUM_EXECUTABLE`).
 
 **`vitest.config.browser.ts` has no Tailwind plugin**, so harness screenshots render utilities unstyled. For a one-off visual check, copy the config with `tailwindcss()` (`@tailwindcss/vite`) added and run `pnpm exec vitest run -c <copy>`; don't commit the copy. Cloud: `PW_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium-<ver>/chrome-linux64/chrome` (`ls /opt/pw-browsers`), screenshots via `SV_SCREENSHOTS_DIR`.
+
+**jsdom has no layout,** so wrap and overflow can't be asserted: test the classes and structure, and confirm with a screenshot.
+
+**Regenerate a snapshot by deleting it and rerunning.** `vitest run -u` on the unit project also starts the browser project and hangs.
+
+**A debounce or timeout test asserts at the delay and 1 ms before it,** or a much shorter delay passes.
+
+**Browser Mode harnesses:** one that mounts `AuthUserSync` uses the app's `queryClient` (`#lib/queries/client.js`), else eviction passes vacuously. `expect.poll` times out after 1s: pass `{ timeout }` for refetch chains.
 
 **Mutation testing (Stryker):** `pnpm run mutate:chunked` runs `src/lib` in size-balanced chunks, one report each; `pnpm run mutate` reports only at the end. Both use `vitest.config.stryker.ts`, a unit-only copy of the `unit` project: keep them in sync. Exclude tests that read outside `frontend/` (they fail the sandbox dry run). No TypeScript checker, on purpose (it can't resolve `.svelte` exports). Fix survivors: `pnpm exec stryker run --mutate <file>,<file> --reporters json,clear-text`, list `Survived`/`NoCoverage` from `reports/mutation/mutation.json`, add tests, rerun. Ignore equivalent survivors (`x > undefined` is always false; a guard a callee repeats) and say why in the PR.

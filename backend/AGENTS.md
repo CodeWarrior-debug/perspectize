@@ -36,6 +36,8 @@ Env vars override `config/config.json` (local, gitignored; copy `config/config.e
 
 Schema-first in `schema.graphql`: edit schema → `make graphql-gen` → implement resolvers in the per-domain file → wire to services.
 
+**Even a comment-only edit to `schema.graphql` needs `make graphql-gen`:** `generated.go` embeds the schema text.
+
 **`make graphql-gen` always ends with a colliding `schema.resolvers.go`.** `gqlgen.yml` uses `layout: follow-schema`, so gqlgen writes every resolver into one `resolvers/schema.resolvers.go`, which redeclares the per-domain ones (`method Resolver.Content already declared` / `contentResolver redeclared in this block`). `generated.go` and `models_gen.go` were already written, so the regeneration happened. Recover: **diff the stray file first** (a new field's stub, with its exact signature, is in there and belongs in the per-domain file), then `rm internal/adapters/graphql/resolvers/schema.resolvers.go` and rebuild. Keep the `rm` out of the Makefile for that reason. Real fix: split `schema.graphql` per domain.
 
 **"undefined" or "not enough arguments" from the editor's language server after a regeneration is usually stale:** it lags `generated.go`. `go build ./...` decides; don't act on such a diagnostic without it.
@@ -49,10 +51,14 @@ Schema-first in `schema.graphql`: edit schema → `make graphql-gen` → impleme
 ## Testing
 
 - **Integration tests `t.Skip()` when the DB is unavailable**, so a green run without `DATABASE_URL` may have tested nothing. In a cloud session: `pg_ctlcluster 16 main start`, migrate a **local** `testdb` (never the shared Neon DB), then `DATABASE_URL=postgres://…/testdb go test -p 1 ./...`. Locally, use a throwaway database on the demo stack (`postgres://demo:demo@localhost:5434/<db>?sslmode=disable`, migrated by hand with the repo's `migrate` binary, never the Neon URL); confirm with `-v` that DB tests PASS rather than SKIP.
+- **The Makefile exports the whole local env file to every target,** so `make test-coverage` runs the tests with its `DATABASE_URL`, the shared Neon DB. Use `go test` with a throwaway database instead.
 - **Build-tagged harnesses rot.** `perf`-tagged code isn't compiled by `go build/test ./...`; CI runs `go vet -tags perf ./internal/perf/...`. Run it after changing `NewResolver` / `dataloader.Middleware` signatures.
+- **CI runs Postgres 17; the compose files run 18,** which reports a `RESTRICT` violation as `23001`, not `23503`. A branch on `23503` for deletes can pass CI and miss on 18.
 - **Env isolation:** tests that load config clear env vars with `t.Setenv("KEY", "")` (see `clearConfigEnvVars` in `test/config/config_test.go`).
-- **Adding a method to a port interface** breaks every mock implementing it; update the mocks under `test/`.
+- **Adding a method to a port interface** breaks every mock implementing it; update the mocks under `test/` and the in-package fakes (`internal/**/*_test.go`).
 - **Mutation testing:** `make mutate-diff` (changed lines, same settings as CI) / `make mutate` (whole backend), never bare `gremlins`: the targets pin the version and keep `DATABASE_URL` and the local env file away from the tests. Never set `integration: true` in `.gremlins.yaml`; it turns off test selection and schemata. Run on an idle machine: a flaky test failing mid-run counts as a catch. `Killed: 0, Lived: 0` means nothing was mutated.
+- **Gremlins in CI** skips a PR with no `.go` diff, so green on a workflow-only change proves nothing (use a probe commit). `exclude-files` is a Go regex without lookahead, so flags can't scope a run to one file.
+- **`scripts/arch-check.sh`:** its query-count gate compares committed changes, so run it on the committed tree (a method moved to a new file counts as new). `go-arch-lint` skips the deep scan silently if built with an older Go than the repo's, and prints no deep-scan results while any import violation remains.
 - **Cloud sandbox:** `go: no such tool "covdata"` → `go build -o "$(go env GOROOT)/pkg/tool/linux_amd64/covdata" cmd/covdata`. Gremlins fills the Go build cache fast; `go clean -cache` before a long run if disk is tight.
 
 ## Query budget (REQUIRED for DB-touching changes)
@@ -95,6 +101,10 @@ Order: domain model (`core/domain/`) → repository port (`core/ports/repositori
 **GORM tracing is in-house** (`pkg/database/tracing.go`). Don't add `gorm.io/plugin/opentelemetry` (it pulls ClickHouse + MySQL drivers into the binary). SQL spans are named `"<VERB> <table>"` (e.g. `SELECT content`).
 
 **Draft or imported markers on a perspective** go in `labels` or `customFields`.
+
+**A cancelled context is not a failed job.** Check `ctx.Err()` before recording a failure, or a deploy that lands mid-run raises a false alert.
+
+**go-chi/cors adds `Vary: Origin` itself;** another middleware that varies on `Origin` adds it only if no `Vary` value names it.
 
 ### Enum & ID Handling (REQUIRED)
 
