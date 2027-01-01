@@ -113,5 +113,6 @@ export function buildBreakoutColumns({
 			tooltipValueGetter: (p) => (p.data ? formatDateTime(p.data.updatedAt) : ''),
 		},
 	];
-	return drilledIn ? columns.filter((c) => c.colId !== 'content') : columns;
+	// Hidden rather than removed: the export still reads the item's name from it.
+	return drilledIn ? columns.map((c) => (c.colId === 'content' ? { ...c, hide: true } : c)) : columns;
 }

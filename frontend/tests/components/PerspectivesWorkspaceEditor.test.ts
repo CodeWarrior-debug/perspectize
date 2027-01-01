@@ -165,6 +165,7 @@ describe('PerspectivesWorkspace perspective rows', () => {
 		expect(dialog).toHaveTextContent('9.0');
 		expect(dialog).toHaveTextContent('Clarity');
 		expect(dialog).toHaveTextContent('6.5');
+		expect(dialog).toHaveTextContent('4.2');
 		expect(within(dialog).queryByRole('textbox')).toBeNull();
 		expect(within(dialog).queryByRole('button', { name: /save|delete/i })).toBeNull();
 		expect(screen.queryByTestId('fake-perspective-editor')).toBeNull();

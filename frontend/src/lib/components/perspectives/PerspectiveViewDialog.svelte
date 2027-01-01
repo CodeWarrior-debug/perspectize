@@ -24,11 +24,12 @@
 
 	function ratings(r: PerspectivesPageRow) {
 		const standard = STANDARD_DIMENSIONS.map((d) => ({
+			key: d.key,
 			label: d.label,
 			value: r[d.key as 'quality' | 'agreement' | 'importance' | 'confidence'],
 		}));
 		const custom = Object.entries(r.customFields ?? {}).flatMap(([key, value]) =>
-			typeof value === 'number' ? [{ label: getFieldLabel(key), value }] : [],
+			typeof value === 'number' ? [{ key, label: getFieldLabel(key), value }] : [],
 		);
 		return [...standard, ...custom];
 	}
@@ -77,7 +78,7 @@
 			</div>
 
 			<dl class="grid grid-cols-2 gap-x-6 gap-y-1.5 border-y border-border py-3 text-sm">
-				{#each ratings(row) as rating (rating.label)}
+				{#each ratings(row) as rating (rating.key)}
 					<div class="flex items-center justify-between gap-2">
 						<dt class="text-muted-foreground">{rating.label}</dt>
 						<dd class="tabular-nums font-medium text-foreground">

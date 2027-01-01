@@ -120,7 +120,7 @@
 			onOpenDetails,
 			viewerUserId: () => currentUserId,
 		});
-		return withMode(defs, loaded).map((def) => ({ ...def, hide: urlState.hide.includes(def.colId ?? '') }));
+		return withMode(defs, loaded).map((def) => ({ ...def, hide: def.hide || urlState.hide.includes(def.colId ?? '') }));
 	}
 
 	const gridOptions: GridOptions<PerspectivesPageRow> = {

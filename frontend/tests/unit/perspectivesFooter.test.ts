@@ -236,8 +236,9 @@ describe('breakout drilled into one item', () => {
 	const build = (drilledIn: boolean) =>
 		buildBreakoutColumns({ optionals: [], aggs: {}, drilledIn, onOpenDetails: () => {}, viewerUserId: () => null });
 
-	it('leaves out the item column, which the banner already shows', () => {
-		expect(build(true).map((c) => c.colId)).not.toContain('content');
-		expect(build(false).map((c) => c.colId)).toContain('content');
+	it('hides the item column, which the banner already shows, but keeps it for the export', () => {
+		const content = (drilledIn: boolean) => build(drilledIn).find((c) => c.colId === 'content');
+		expect(content(true)?.hide).toBe(true);
+		expect(content(false)?.hide).toBeFalsy();
 	});
 });
