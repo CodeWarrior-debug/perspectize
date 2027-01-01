@@ -249,7 +249,7 @@
 		onBodyScroll: () => closeTooltip(),
 		onFilterChanged: (e) => {
 			shownCount = e.api.getDisplayedRowCount();
-			syncGridFilters(e.api, { ...urlState, shown: shown.cols, aggs: shown.aggs }, onUpdateState);
+			syncGridFilters(e.api, { ...urlState, shown: shown.cols }, onUpdateState);
 		},
 		...grid.options(),
 	};

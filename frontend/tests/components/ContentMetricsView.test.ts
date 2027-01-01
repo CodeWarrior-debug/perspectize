@@ -154,6 +154,30 @@ describe('ContentMetricsView measures dialog Apply', () => {
 		);
 	});
 
+	it('drops a range whose measure switches from count to average', async () => {
+		const cbs = callbacks();
+		render(ContentMetricsView, {
+			props: {
+				...cbs,
+				urlState: stateWith({
+					cols: ['QUALITY', 'CLARITY'],
+					aggs: { CLARITY: 'COUNT' },
+					ranges: [{ metric: 'CLARITY', min: 5 }],
+				}),
+				viewerId: 'v1',
+				measuresOpen: true,
+			},
+		});
+
+		await fireEvent.change(screen.getByRole('combobox', { name: /clarity measure/i }), {
+			target: { value: 'AVG' },
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+		// As an average, 5 would still be a valid rating; the count range must not carry over.
+		expect(cbs.onUpdateState).toHaveBeenCalledWith(expect.objectContaining({ ranges: [], aggs: {} }));
+	});
+
 	it('drops that range when the reader clears ranges', async () => {
 		const cbs = callbacks();
 		render(ContentMetricsView, {
