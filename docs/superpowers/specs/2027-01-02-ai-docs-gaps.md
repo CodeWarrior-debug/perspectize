@@ -51,7 +51,12 @@ Because `jeeves.go` instructs the model to emit `"Perspectize doesn't support th
 - Between 2026-09-26 and 2026-11-14, the 9 areas grew **+130%**: from 54 entries / 46 seeds (~34 KB, ~8.6k approximate tokens) to 84 entries / 87 seeds (~79 KB, ~19.8k approximate tokens). `activity.md` alone is 18.8 KB. Most areas required 2–3 writer/verifier rounds (`ai-tooling/AGENTS.md` → Phase 25 learnings).
 - Fast-churning structured facts (routes, `navLinks`, `ContentType` enum values, Library column sets/filters/sorts/tooltips) are manually rewritten as prose instead of extracted from code.
 
-## 6. Open decisions (in progress)
+## 6. Decisions
 
-1. **Tag-anchored doc generation on `main`** — *status: discussing.* Generate/refresh docs against explicit tags on `main` rather than on every PR, so in-flight features are not forced to maintain docs prematurely.
-2. **Agent-optimized vs. human-readable doc format** — *status: discussing.* Decide whether docs target compact, accurate agent consumption first (with human help pages deferred/derived later) or dual human-prose readability.
+1. **Tag-anchored doc generation on `main`** — *status: decided (tag namespace); lint cadence open.*
+   - Dedicated tag namespace on `main`: `docs-NNNNNN`, starting at `docs-000001` (separate from `.github/workflows/tag-main.yml`'s per-commit `v<YYYY.MM.DD>-<sha7>` tags; lexicographically sortable; lets in-flight features land on `main` without requiring immediate doc updates).
+   - Drift diffs run against `<prev-docs-tag>..<new-docs-tag>`, and guide metadata tracks the verified `docs-*` tag.
+   - Between-tag prompt guardrail: reserve `"Perspectize doesn't support that."` for explicit `Not supported:` entries, and fall back to *"my guide (as of `<tag>`) doesn't cover that yet"* for unlisted features.
+   - Open sub-detail: whether `source-exists` lint runs on every PR or only at `docs-*` tag cuts.
+2. **Agent-optimized vs. human-readable doc format** — *status: discussing (leaning agent-only).*
+   - Candidate direction: agent-only to start — compact structured/generated facts (routes, `navLinks`, `ContentType` values, Library columns/sorts/filters) + tight, literal, pruned task entries (not caveman fragments until eval-proven), with human-facing help pages deferred/derived later.
