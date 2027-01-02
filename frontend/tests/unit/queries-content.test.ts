@@ -1,12 +1,18 @@
 import { describe, it, expect } from 'vitest';
+import { buildTableQuery } from '#lib/queries/fieldSelection/index.js';
+import { LIBRARY_LIST_SHAPE } from '#lib/queries/content/libraryListQuery.js';
+import { libraryFragmentsByName } from '#lib/utils/libraryColumns/index.js';
 import {
-	LIST_CONTENT,
 	GET_CONTENT,
+	GET_CONTENT_DETAILS,
+	GET_CONTENT_AGGREGATES,
 	CREATE_CONTENT_FROM_YOUTUBE,
+	CREATE_CONTENT_FROM_MOVIE,
+	CREATE_CONTENT_FROM_BOOK,
 	type ContentItem,
 	type ContentResponse,
 	type CreateContentResponse,
-} from '$lib/queries/content';
+} from '#lib/queries/content/index.js';
 
 describe('GraphQL query definitions', () => {
 	describe('Type exports', () => {
@@ -76,53 +82,37 @@ describe('GraphQL query definitions', () => {
 		});
 	});
 
-	describe('LIST_CONTENT', () => {
-		it('is defined and is a string', () => {
-			expect(LIST_CONTENT).toBeDefined();
-			expect(typeof LIST_CONTENT).toBe('string');
+	// The Library list with every column on: the widest query the table can build.
+	describe('the Library list query (every column)', () => {
+		const LIBRARY_LIST = buildTableQuery(LIBRARY_LIST_SHAPE, [...libraryFragmentsByName().values()]).query;
+
+		it('selects the shaped `webPage`, `movie` and `book` payloads, never the raw `response`', () => {
+			expect(LIBRARY_LIST).toMatch(/\bwebPage\b/);
+			expect(LIBRARY_LIST).toMatch(/\bmovie\b/);
+			expect(LIBRARY_LIST).toMatch(/\bbook\b/);
+			expect(LIBRARY_LIST).not.toMatch(/\bresponse\b/);
 		});
 
-		it('contains the ListContent operation name', () => {
-			expect(LIST_CONTENT).toContain('ListContent');
+		// The list is prefetched anonymously (routes/+page.ts), so it must select no viewer-dependent
+		// field. importedFrom is null for a closed import unless the viewer is an admin.
+		it('does not select importedFrom (viewer-dependent; the prefetch is anonymous)', () => {
+			expect(LIBRARY_LIST).not.toMatch(/importedFrom/);
 		});
 
-		it('queries content with pagination params', () => {
-			expect(LIST_CONTENT).toContain('$first: Int');
-			expect(LIST_CONTENT).toContain('$after: String');
+		it('is the ListContent operation, with paging, sorting and totalCount variables', () => {
+			expect(LIBRARY_LIST).toContain('query ListContent(');
+			expect(LIBRARY_LIST).toContain('$first: Int');
+			expect(LIBRARY_LIST).toContain('$after: String');
+			expect(LIBRARY_LIST).toContain('$sortBy: ContentSortBy');
+			expect(LIBRARY_LIST).toContain('$sortOrder: SortOrder');
+			expect(LIBRARY_LIST).toContain('$includeTotalCount: Boolean');
 		});
 
-		it('includes sorting parameters', () => {
-			expect(LIST_CONTENT).toContain('$sortBy: ContentSortBy');
-			expect(LIST_CONTENT).toContain('$sortOrder: SortOrder');
-		});
-
-		it('includes includeTotalCount parameter', () => {
-			expect(LIST_CONTENT).toContain('$includeTotalCount: Boolean');
-		});
-
-		it('requests expected content fields', () => {
-			expect(LIST_CONTENT).toContain('id');
-			expect(LIST_CONTENT).toContain('name');
-			expect(LIST_CONTENT).toContain('addedByUserID');
-			expect(LIST_CONTENT).toContain('url');
-			expect(LIST_CONTENT).toContain('contentType');
-			expect(LIST_CONTENT).toContain('createdAt');
-			expect(LIST_CONTENT).toContain('updatedAt');
-		});
-
-		it('requests length and lengthUnits fields', () => {
-			expect(LIST_CONTENT).toContain('length');
-			expect(LIST_CONTENT).toContain('lengthUnits');
-		});
-
-		it('includes pageInfo for cursor pagination', () => {
-			expect(LIST_CONTENT).toContain('pageInfo');
-			expect(LIST_CONTENT).toContain('hasNextPage');
-			expect(LIST_CONTENT).toContain('endCursor');
-		});
-
-		it('includes totalCount', () => {
-			expect(LIST_CONTENT).toContain('totalCount');
+		it('requests pageInfo for cursor pagination and totalCount', () => {
+			expect(LIBRARY_LIST).toContain('pageInfo');
+			expect(LIBRARY_LIST).toContain('hasNextPage');
+			expect(LIBRARY_LIST).toContain('endCursor');
+			expect(LIBRARY_LIST).toContain('totalCount');
 		});
 	});
 
@@ -150,6 +140,54 @@ describe('GraphQL query definitions', () => {
 			expect(GET_CONTENT).toContain('likeCount');
 			expect(GET_CONTENT).toContain('commentCount');
 			expect(GET_CONTENT).toContain('response');
+		});
+	});
+
+	describe('GET_CONTENT_DETAILS', () => {
+		it('selects both `response` and `movie`', () => {
+			expect(GET_CONTENT_DETAILS).toMatch(/\bresponse\b/);
+			expect(GET_CONTENT_DETAILS).toMatch(/\bmovie\b/);
+		});
+
+		it('does not select importedFrom (its key has no viewer; the viewer-scoped aggregates query carries it)', () => {
+			expect(GET_CONTENT_DETAILS).not.toMatch(/importedFrom/);
+		});
+
+		it('GET_CONTENT_AGGREGATES selects importedFrom { id name } for the "Imported from" link', () => {
+			expect(GET_CONTENT_AGGREGATES).toMatch(/importedFrom\s*\{\s*id\s+name\s*\}/);
+		});
+
+		it('selects `book` alongside `response`', () => {
+			expect(GET_CONTENT_DETAILS).toMatch(/\bresponse\b/);
+			expect(GET_CONTENT_DETAILS).toMatch(/\bbook\b/);
+		});
+	});
+
+	describe('CREATE_CONTENT_FROM_BOOK', () => {
+		it('is a CreateContentFromBook mutation taking CreateContentFromBookInput', () => {
+			expect(CREATE_CONTENT_FROM_BOOK).toContain('mutation CreateContentFromBook($input: CreateContentFromBookInput!)');
+			expect(CREATE_CONTENT_FROM_BOOK).toContain('createContentFromBook(input: $input)');
+		});
+
+		it('requests the fields the success toast and its Go-to action need', () => {
+			for (const field of ['id', 'name', 'contentType', 'url']) {
+				expect(CREATE_CONTENT_FROM_BOOK).toContain(field);
+			}
+		});
+	});
+
+	describe('CREATE_CONTENT_FROM_MOVIE', () => {
+		it('is a CreateContentFromMovie mutation taking CreateContentFromMovieInput', () => {
+			expect(CREATE_CONTENT_FROM_MOVIE).toContain(
+				'mutation CreateContentFromMovie($input: CreateContentFromMovieInput!)',
+			);
+			expect(CREATE_CONTENT_FROM_MOVIE).toContain('createContentFromMovie(input: $input)');
+		});
+
+		it('requests the fields the success toast and its Go-to action need', () => {
+			for (const field of ['id', 'name', 'contentType', 'url']) {
+				expect(CREATE_CONTENT_FROM_MOVIE).toContain(field);
+			}
 		});
 	});
 

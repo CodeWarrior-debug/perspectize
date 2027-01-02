@@ -1,0 +1,27 @@
+# Worktrunk project config (trial). Status, setup and removal: .docs/WORKTRUNK_MIGRATION.md
+# Worktrunk asks for approval again after any change to a command below, comments inside it included.
+
+[pre-start]
+# Copies the gitignored files listed in .worktreeinclude from the main checkout.
+copy = "wt step copy-ignored"
+
+[pre-remove]
+# `wt done` deletes the local branch before its PR merges, so origin must already hold every commit.
+# A failure here (unpushed commits, detached HEAD, offline) aborts the removal.
+pushed = """
+branch=$(git branch --show-current)
+remote=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+if [ -z "$branch" ] || [ -z "$remote" ] || [ "$remote" != "$(git rev-parse HEAD)" ]; then
+  echo "refusing: ${branch:-detached HEAD} does not match origin (unpushed commits, or origin unreachable)" >&2
+  exit 1
+fi
+"""
+
+[aliases]
+# wt new <type/name>: new worktree and branch from freshly fetched origin/main (local main lags).
+new = """
+git fetch -q origin main
+wt switch --create {{ args }} --base origin/main --no-cd
+"""
+# wt done <branch>: remove the worktree and the local branch; the PR branch stays on origin.
+done = "wt remove -D --foreground {{ args }}"

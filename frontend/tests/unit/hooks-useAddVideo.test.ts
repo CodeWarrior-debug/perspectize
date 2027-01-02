@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { preloadLazy } from '../helpers/warmUp';
 
 const { mockMutate, mockInvalidateQueries, mockSetQueriesData, mockToastSuccess, mockToastError, mockToastWarning } =
 	vi.hoisted(() => ({
@@ -34,15 +35,22 @@ vi.mock('svelte-sonner', () => ({
 	},
 }));
 
-vi.mock('$lib/queries/client', () => ({
+vi.mock('#lib/queries/client.js', () => ({
 	graphqlRequest: vi.fn(),
 }));
+
+// The tests import these inside their bodies; load them once up front so the first
+// test doesn't pay the module transform, which balloons under full-suite load (#728).
+preloadLazy(
+	() => import('$app/navigation'),
+	() => import('#lib/queries/content/useAddVideo.js'),
+);
 
 describe('useAddVideo hook', () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		capturedMutationOptions = undefined;
-		const { useAddVideo } = await import('$lib/queries/content/useAddVideo');
+		const { useAddVideo } = await import('#lib/queries/content/useAddVideo.js');
 		useAddVideo();
 	});
 
@@ -123,7 +131,7 @@ describe('useAddVideo hook', () => {
 				createContentFromYouTube: { content: { name: 'Existing Video', id: '42' }, alreadyExisted: true },
 			});
 			mockToastWarning.mock.calls[0][1].action.onClick();
-			expect(goto).toHaveBeenCalledWith('/?open=42');
+			expect(goto).toHaveBeenCalledWith('/content-library?open=42');
 		});
 
 		it('falls back to a full refetch when the response has no content item', () => {

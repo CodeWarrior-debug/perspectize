@@ -2,10 +2,11 @@
 	import { page } from '$app/state';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Button } from '$lib/components/shadcn';
+	import { Button } from '#lib/components/shadcn';
 	import AssistantMessage from './AssistantMessage.svelte';
-	import { useAssistantReply } from '$lib/queries/assistant';
-	import { ASSISTANT_NAME, pageForPath } from '$lib/assistant/config';
+	import { useAssistantReply } from '#lib/queries/assistant';
+	import { ASSISTANT_NAME, pageForPath } from '#lib/assistant/config';
+	import { NO_AUTOFILL } from '#lib/utils/noAutofill.js';
 
 	/**
 	 * AssistantPanel — dev-flagged sidebar for asking Jeeves one question at a
@@ -91,6 +92,7 @@
 		<form class="flex flex-col gap-2 border-t border-border p-3" onsubmit={submit}>
 			<label class="sr-only" for="assistant-question">Ask {ASSISTANT_NAME} a question</label>
 			<textarea
+				{...NO_AUTOFILL}
 				id="assistant-question"
 				class="min-h-16 w-full resize-none rounded-md border border-input bg-background p-2 text-sm"
 				placeholder="How do I compare two perspectives?"

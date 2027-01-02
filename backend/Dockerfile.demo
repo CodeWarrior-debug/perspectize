@@ -1,15 +1,23 @@
 # Demo-mode seeder image (used by docker-compose.demo.yml at the repo root).
 # The demo *server* is the normal production image (backend/Dockerfile) with
 # DEMO_MODE=true — only the seeder needs its own image.
+# Build context is the REPO ROOT (see backend/Dockerfile): the backend imports
+# the sibling ai-tooling module, so both directories must be present.
 FROM golang:1.27-alpine AS builder
 
 WORKDIR /app
 
-COPY go.mod go.sum ./
+COPY backend/go.mod backend/go.sum ./backend/
+COPY ai-tooling/go.mod ai-tooling/go.sum ./ai-tooling/
+WORKDIR /app/backend
 RUN go mod download
 
-COPY . .
-RUN CGO_ENABLED=0 GOOS=linux GOFLAGS="-trimpath" go build -ldflags="-s -w" -o seed-demo ./cmd/seed-demo
+WORKDIR /app
+COPY backend ./backend
+COPY ai-tooling ./ai-tooling
+
+WORKDIR /app/backend
+RUN CGO_ENABLED=0 GOOS=linux GOFLAGS="-trimpath" go build -ldflags="-s -w" -o /app/seed-demo ./cmd/seed-demo
 
 FROM gcr.io/distroless/static-debian12:nonroot
 

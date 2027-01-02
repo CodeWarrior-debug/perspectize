@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { renderAssistantMarkdown } from '$lib/utils/assistantMarkdown';
+import { renderAssistantMarkdown } from '#lib/utils/assistantMarkdown';
 
 describe('renderAssistantMarkdown', () => {
 	it('renders basic markdown', () => {

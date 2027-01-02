@@ -2,7 +2,6 @@ package resolvers
 
 import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/generated"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/realtime"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 )
 
@@ -23,15 +22,23 @@ type Resolver struct {
 	UserService        portservices.UserService
 	PerspectiveService portservices.PerspectiveService
 	CategoryService    portservices.CategoryService
+	UserTodoService    portservices.UserTodoService
+	// ImportService is set after NewResolver by cmd/server (nil in tests that
+	// don't exercise imports; the import resolvers then report "not configured").
+	ImportService portservices.ImportService
+	// SourceData backs purgeSourceData; set after NewResolver by cmd/server.
+	SourceData portservices.SourceDataPurger
+	// PerspectiveMetricsService backs contentMetrics; set after NewResolver by cmd/server.
+	PerspectiveMetricsService portservices.PerspectiveMetricsService
 
 	// Messaging feature dependencies.
 	Messaging portservices.MessagingService
-	Hub       *realtime.Hub
-	Presence  *realtime.PresenceTracker
+	Hub       portservices.MessageHub
 
 	// Assistant is the in-app assistant (Jeeves). Nil when JEEVES_ENABLED is
 	// off; the subscription then returns ErrAssistantDisabled. Set after
-	// NewResolver so existing callers and tests are unaffected.
+	// NewResolver by server.NewGraphQLServer, so existing callers and tests
+	// are unaffected.
 	Assistant portservices.AssistantService
 }
 
@@ -41,18 +48,18 @@ func NewResolver(
 	userService portservices.UserService,
 	perspectiveService portservices.PerspectiveService,
 	categoryService portservices.CategoryService,
+	userTodoService portservices.UserTodoService,
 	messagingService portservices.MessagingService,
-	hub *realtime.Hub,
-	presence *realtime.PresenceTracker,
+	hub portservices.MessageHub,
 ) *Resolver {
 	return &Resolver{
 		ContentService:     contentService,
 		UserService:        userService,
 		PerspectiveService: perspectiveService,
 		CategoryService:    categoryService,
+		UserTodoService:    userTodoService,
 		Messaging:          messagingService,
 		Hub:                hub,
-		Presence:           presence,
 	}
 }
 
@@ -65,6 +72,9 @@ func (r *Resolver) Mutation() generated.MutationResolver { return &mutationResol
 // Query returns generated.QueryResolver implementation.
 func (r *Resolver) Query() generated.QueryResolver { return &queryResolver{r} }
 
+// ImportJob returns generated.ImportJobResolver implementation.
+func (r *Resolver) ImportJob() generated.ImportJobResolver { return &importJobResolver{r} }
+
 // User returns generated.UserResolver implementation.
 func (r *Resolver) User() generated.UserResolver { return &userResolver{r} }
 
@@ -72,3 +82,4 @@ type contentResolver struct{ *Resolver }
 type mutationResolver struct{ *Resolver }
 type queryResolver struct{ *Resolver }
 type userResolver struct{ *Resolver }
+type importJobResolver struct{ *Resolver }

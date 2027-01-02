@@ -30,7 +30,7 @@ fi
 # UI thoroughness checklist §3.3 (.docs/UI_THOROUGHNESS_CHECKLIST.md): renderers
 # and components should use var(--color-*) theme tokens, not hardcoded hex/rgb,
 # so they follow the theme picker and dark-preset overrides (see
-# frontend/CLAUDE.md's "Grid colours come from theme tokens" gotcha).
+# frontend/AGENTS.md's "Grid colours come from theme tokens" gotcha).
 # Only ADDED lines are checked, so this doesn't retroactively block the small
 # number of pre-existing raw colours already in the codebase — it just stops
 # new ones from landing. An intentional exception (e.g. a brand colour) can be
@@ -76,7 +76,7 @@ $FILE_HITS"
         echo "Blocked commit: raw hex/rgb colour literal(s) added:"
         echo "$HEX_HITS"
         echo ""
-        echo "Use a var(--color-*) theme token instead (see frontend/CLAUDE.md's"
+        echo "Use a var(--color-*) theme token instead (see frontend/AGENTS.md's"
         echo "'Grid colours come from theme tokens' gotcha). If this is an"
         echo "intentional exception (e.g. a brand colour), append a same-line"
         echo "comment containing 'hex-ok:' plus the reason to allowlist it."

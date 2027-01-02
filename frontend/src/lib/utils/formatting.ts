@@ -1,21 +1,29 @@
-import { BIBLE_PASSAGE_ICON_SVG } from './icons';
+import { descriptorFor } from '#lib/contentTypes/registry.js';
+import type { LengthDisplay } from '#lib/queries/content/index.js';
+import { EMPTY_VALUE } from './emptyValue';
+export * from './movieFormatting';
 
-/** The one "no value" glyph for grid cells; keep new formatters on it. */
-export const EMPTY_VALUE = '—';
+export { EMPTY_VALUE };
 
 /**
- * Convert length + lengthUnits to display format.
+ * Convert length + lengthUnits to display format, to the source's precision
+ * (`lengthDisplay.precision`): MINUTES -> h:mm (a TMDB runtime, so no ":00"),
+ * anything else (SECONDS, unknown, absent) -> h:mm:ss / m:ss.
  */
-export function formatDuration(length: number | null, lengthUnits: string | null): string {
+export function formatDuration(length: number | null, lengthUnits: string | null, precision?: string | null): string {
 	if (length === null) return EMPTY_VALUE;
 
 	if (lengthUnits === 'seconds') {
-		const minutes = Math.floor(length / 60);
-		const seconds = length % 60;
-		return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+		return precision === 'MINUTES' ? formatDurationMinutes(length) : formatDurationSeconds(length);
 	}
 
 	return `${length} ${lengthUnits}`;
+}
+
+/** h:mm from seconds, for lengths a source reports to the minute (142 min -> "2:22", 45 -> "0:45"). */
+export function formatDurationMinutes(seconds: number): string {
+	const totalMinutes = Math.round(seconds / 60);
+	return `${Math.floor(totalMinutes / 60)}:${(totalMinutes % 60).toString().padStart(2, '0')}`;
 }
 
 /**
@@ -54,11 +62,27 @@ export function formatIsoDuration(iso: string | null | undefined): string | null
 	return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
 
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * A date-only `YYYY-MM-DD` is a calendar day, so it is built in local time. `new Date('2017-06-12')`
+ * would be UTC midnight, which reads as the day before in US timezones. Anything else (a full ISO
+ * timestamp) is an instant and parses as before. Returns an Invalid Date for an impossible day.
+ */
+export function parseDateValue(value: string): Date {
+	const m = DATE_ONLY.exec(value);
+	if (!m) return new Date(value);
+	const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+	const date = new Date(year, month - 1, day);
+	const real = date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+	return real ? date : new Date(NaN);
+}
+
 /**
  * Format ISO date string to locale string.
  */
 export function formatDate(isoString: string): string {
-	const date = new Date(isoString);
+	const date = parseDateValue(isoString);
 	if (isNaN(date.getTime())) return EMPTY_VALUE;
 	return date.toLocaleDateString('en-US', {
 		year: 'numeric',
@@ -86,7 +110,7 @@ export function formatDateTime(isoString: string): string {
 }
 
 /**
- * Client-side mirror of the backend's YouTube metadata cache window
+ * Client-side mirror of the backend's source-data cache window
  * (YOUTUBE_API_CACHE_TTL_SECONDS, default 6h — see backend/.env.example and
  * backend/internal/adapters/youtube/cache.go). This is a UX-only estimate
  * used to skip a pointless "Update source data" round trip and explain why
@@ -104,7 +128,7 @@ export interface SourceDataCooldown {
 
 /**
  * Whether a content item was updated recently enough that refreshing it
- * again would just re-serve the backend's cached YouTube response.
+ * again would just re-serve the backend's cached source response.
  */
 export function getSourceDataCooldown(updatedAtIso: string, now: Date = new Date()): SourceDataCooldown {
 	const updatedAt = new Date(updatedAtIso);
@@ -129,11 +153,29 @@ export function formatRemainingTime(ms: number): string {
 }
 
 /**
+ * Duration cell tooltip: the value plus the format it is in, so the unit is
+ * clear ("2:59 (h:mm)" for a movie runtime, "3:47 (m:ss)", "1:02:03 (h:mm:ss)").
+ */
+export function durationTooltip(params: {
+	data?: { length: number | null; lengthUnits: string | null; lengthDisplay?: LengthDisplay | null };
+}): string {
+	const d = params.data;
+	if (!d || d.length == null) return '';
+	const precision = d.lengthDisplay?.precision;
+	const text = formatDuration(d.length, d.lengthUnits, precision);
+	if (d.lengthUnits !== 'seconds') return text;
+	const unit = precision === 'MINUTES' ? 'h:mm' : d.length >= 3600 ? 'h:mm:ss' : 'm:ss';
+	return `${text} (${unit})`;
+}
+
+/**
  * AG Grid value getter for duration column.
  */
-export function durationValueGetter(params: { data?: { length: number | null; lengthUnits: string | null } }): string {
+export function durationValueGetter(params: {
+	data?: { length: number | null; lengthUnits: string | null; lengthDisplay?: LengthDisplay | null };
+}): string {
 	if (!params.data) return EMPTY_VALUE;
-	return formatDuration(params.data.length, params.data.lengthUnits);
+	return formatDuration(params.data.length, params.data.lengthUnits, params.data.lengthDisplay?.precision);
 }
 
 /**
@@ -145,27 +187,32 @@ export function durationFilterValueGetter(params: { data?: { length: number | nu
 }
 
 /**
- * Format seconds as m:ss display string (for filter chip display).
+ * Format seconds as `m:ss` below an hour and `h:mm:ss` from 3600 up. The one
+ * duration formatter, shared by YouTube (`formatDuration`), Movie runtime and
+ * filter chips.
  */
 export function formatDurationSeconds(seconds: number): string {
-	const m = Math.floor(seconds / 60);
+	const pad = (n: number) => n.toString().padStart(2, '0');
+	const h = Math.floor(seconds / 3600);
+	const m = Math.floor((seconds % 3600) / 60);
 	const s = seconds % 60;
-	return `${m}:${s.toString().padStart(2, '0')}`;
+	if (h > 0) return `${h}:${pad(m)}:${pad(s)}`;
+	return `${m}:${pad(s)}`;
 }
 
 /**
- * Parse duration filter input. Accepts "m:ss" or plain seconds.
+ * Parse duration filter input. Accepts "h:mm:ss", "m:ss" or plain seconds.
  * Returns total seconds, or null if unparseable.
  */
 export function parseDurationInput(text: string | null): number | null {
 	if (text == null || text.trim() === '') return null;
 	const trimmed = text.trim();
 	if (trimmed.includes(':')) {
-		const [minStr, secStr] = trimmed.split(':');
-		const mins = parseInt(minStr, 10);
-		const secs = parseInt(secStr, 10);
-		if (isNaN(mins) || isNaN(secs)) return null;
-		return mins * 60 + secs;
+		const parts = trimmed.split(':');
+		if (parts.length > 3) return null;
+		const nums = parts.map((p) => parseInt(p, 10));
+		if (nums.some((n) => isNaN(n))) return null;
+		return nums.reduce((total, n) => total * 60 + n, 0);
 	}
 	const n = parseFloat(trimmed);
 	return isNaN(n) ? null : n;
@@ -206,43 +253,6 @@ export function formatCountExact(count: number | null): string {
 }
 
 /**
- * AG Grid value getter for % Liked — likes as a percentage of views.
- * Computed client-side; both fields are already loaded on ContentItem, so no
- * backend field is needed (see .claude/docs/ADDING_AG_GRID_COLUMN.md
- * Decision 1). Returns null when views is 0/null/missing or likes is
- * missing — there's no meaningful rate to show.
- */
-export function percentLikedValueGetter(params: {
-	data?: { viewCount: number | null; likeCount: number | null };
-}): number | null {
-	const views = params.data?.viewCount;
-	const likes = params.data?.likeCount;
-	if (!views || likes === null || likes === undefined) return null;
-	return (likes / views) * 100;
-}
-
-/**
- * Format a % Liked value to 1 decimal place, or "—" when unavailable.
- */
-export function formatPercentLiked(value: number | null): string {
-	if (value === null) return EMPTY_VALUE;
-	return `${value.toFixed(1)}%`;
-}
-
-/**
- * AG Grid tooltip value getter for % Liked — shows the exact calculation
- * (likes ÷ views × 100) with the result to 3 decimal places, so a rounded
- * 1-decimal cell value never hides the precision behind it.
- */
-export function percentLikedTooltip(params: { data?: { viewCount: number | null; likeCount: number | null } }): string {
-	const views = params.data?.viewCount;
-	const likes = params.data?.likeCount;
-	if (!views || likes === null || likes === undefined) return 'No views recorded';
-	const pct = (likes / views) * 100;
-	return `${formatCountExact(likes)} ÷ ${formatCountExact(views)} × 100 = ${pct.toFixed(3)}%`;
-}
-
-/**
  * Format date in compact form: "MMM 'YY" (e.g., "Jul '10") for tight columns.
  */
 export function formatDateCompact(isoString: string | null): string {
@@ -260,6 +270,34 @@ export function formatDateCompact(isoString: string | null): string {
 export function formatPublishDate(isoString: string | null): string {
 	if (!isoString) return EMPTY_VALUE;
 	return formatDate(isoString);
+}
+
+/**
+ * Format a claim's `YYYY-MM-DD` date (Content.customFields) as "Oct 23, 2026". A bare date has no
+ * time, so it is built as a local calendar day: `new Date('2026-10-23')` would read it as UTC
+ * midnight and show the 22nd west of UTC. Anything that is not a real calendar date is the
+ * grid placeholder.
+ */
+export function formatClaimDate(value: unknown): string {
+	if (typeof value !== 'string') return EMPTY_VALUE;
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+	if (!m) return EMPTY_VALUE;
+	const year = Number(m[1]);
+	const month = Number(m[2]);
+	const day = Number(m[3]);
+	const date = new Date(year, month - 1, day);
+	// Rejects overflow such as 2026-02-31, which the Date constructor would roll into March.
+	if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return EMPTY_VALUE;
+	return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+/**
+ * A viewer's perspective rating, stored on the 0-10000 scale, shown as a 0-100
+ * score. Empty when the viewer hasn't rated that field.
+ */
+export function formatRatingScore(value: unknown): string {
+	if (typeof value !== 'number') return EMPTY_VALUE;
+	return String(Math.round(value / 100));
 }
 
 /**
@@ -287,7 +325,7 @@ export function extractVideoIdFromUrl(url: string | null): string | null {
 	try {
 		const urlObj = new URL(url);
 		// youtube.com/watch?v=ID
-		if (urlObj.hostname.includes('youtube.com') && urlObj.pathname === '/watch') {
+		if (/(^|\.)youtube\.com$/.test(urlObj.hostname) && urlObj.pathname === '/watch') {
 			return urlObj.searchParams.get('v');
 		}
 		// youtu.be/ID
@@ -301,116 +339,62 @@ export function extractVideoIdFromUrl(url: string | null): string | null {
 }
 
 /**
- * Compute minimum AG Grid column width (px) so header text + icons never truncate.
- * AG Grid only accepts px — we derive from the grid's font metrics.
+ * AG Grid cell renderer for the Type column: the type's glyph, labelled for screen readers. Glyph and
+ * label come from the content-type registry; a type with no descriptor gets the neutral glyph.
  */
-const GRID_FONT_SIZE = 14; // matches AG Grid theme fontSize
-export function headerMinWidth(name: string, hasFilter = true): number {
-	const charWidthEm = 0.55; // approx em per char at font-weight 600
-	const paddingEm = 1.5; // left + right cell padding
-	const sortIconEm = 1.6; // sort indicator — widened so short headers (e.g. "Length") don't truncate once an active sort indicator is actually painted, not just reserved for
-	const filterIconEm = hasFilter ? 1.5 : 0;
-	// No column divider any more (headerColumnBorder is off and the resize handle is an overlay),
-	// so nothing to reserve — keeps the full column set inside the max-w-screen-xl page container.
-	const separatorEm = 0;
-	const totalEm = name.length * charWidthEm + paddingEm + sortIconEm + filterIconEm + separatorEm;
-	return Math.ceil(totalEm * GRID_FONT_SIZE);
-}
-
-/**
- * AG Grid cell renderer for item column with thumbnail and clickable title.
- */
-export function itemCellRenderer(params: { data?: { name: string; url: string | null } }): HTMLElement | string {
-	if (!params.data) return '';
-
-	const container = document.createElement('div');
-	container.className = 'flex items-center gap-2';
-
-	// Thumbnail
-	const videoId = extractVideoIdFromUrl(params.data.url);
-	if (videoId) {
-		const img = document.createElement('img');
-		img.src = `https://i.ytimg.com/vi/${videoId}/default.jpg`;
-		img.alt = '';
-		img.className = 'w-10 h-8 object-cover rounded thumbnail-mobile-hide';
-		container.appendChild(img);
-	}
-
-	// Title link
-	if (params.data.url) {
-		const a = document.createElement('a');
-		a.href = params.data.url;
-		a.target = '_blank';
-		a.rel = 'noopener noreferrer';
-		a.className = 'text-primary hover:underline';
-		a.textContent = params.data.name;
-		container.appendChild(a);
-	} else {
-		const span = document.createElement('span');
-		span.textContent = params.data.name;
-		container.appendChild(span);
-	}
-
-	return container;
-}
-
-/**
- * AG Grid cell renderer for type column with YouTube icon.
- */
-/** YouTube play-button icon path (the circle-with-triangle glyph), for typeCellRenderer. */
-const YOUTUBE_ICON_PATH =
-	'M10 16.5l6-4.5-6-4.5v9zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z';
-
-/** A plain speech-bubble glyph for CLAIM rows, distinct from the YouTube play button. */
-const CLAIM_ICON_PATH =
-	'M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.29 3.71A1 1 0 0 1 3 19V5a1 1 0 0 1 1-1zm2 4h12M6 10.5h8';
-
 export function typeCellRenderer(params: { data?: { contentType: string } }): HTMLElement | string {
 	if (!params.data) return '';
 
+	const type = descriptorFor(params.data.contentType);
 	const container = document.createElement('div');
 	container.className = 'flex items-center justify-center h-full w-full';
 
-	if (params.data.contentType === 'BIBLE_PASSAGE') {
+	if (type.icon.kind === 'markup') {
 		container.classList.add('text-primary');
-		container.innerHTML = BIBLE_PASSAGE_ICON_SVG;
-		const label = document.createElement('span');
-		label.className = 'sr-only';
-		label.textContent = 'Bible Passage';
-		container.appendChild(label);
+		container.innerHTML = type.icon.svg;
+		container.appendChild(srOnlyText(type.label));
 		return container;
 	}
 
-	// Hidden text for filter matching
-	const hidden = document.createElement('span');
-	hidden.className = 'sr-only';
-	hidden.textContent = params.data.contentType ?? '';
-	container.appendChild(hidden);
-
-	const isClaim = params.data.contentType === 'CLAIM';
-
-	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	const svg = document.createElementNS(SVG_NS, 'svg');
 	svg.setAttribute('width', '20');
 	svg.setAttribute('height', '20');
 	svg.setAttribute('viewBox', '0 0 24 24');
-	if (isClaim) {
-		// Not a brand colour (unlike YouTube red below) — use the theme token.
+	if (type.icon.kind === 'brand') {
+		svg.setAttribute('fill', type.icon.fill);
+	} else {
+		// Outlined in the theme's muted colour, not a brand colour.
 		svg.setAttribute('fill', 'none');
 		svg.setAttribute('stroke', 'var(--color-muted-foreground)');
 		svg.setAttribute('stroke-width', '2');
 		svg.setAttribute('stroke-linecap', 'round');
 		svg.setAttribute('stroke-linejoin', 'round');
+	}
+	const path = document.createElementNS(SVG_NS, 'path');
+	path.setAttribute('d', type.icon.d);
+	svg.appendChild(path);
+
+	// A video and a claim carry the raw type as hidden text (the grid's text matching reads it) and no title:
+	// their glyph already says what they are. Other types get a title with the label.
+	if (type.isVideo || type.type === 'CLAIM') {
+		container.appendChild(srOnlyText(params.data.contentType ?? ''));
+		container.appendChild(svg);
 	} else {
-		svg.setAttribute('fill', '#FF0000'); // YouTube brand red
+		container.title = type.label;
+		container.appendChild(svg);
+		container.appendChild(srOnlyText(type.label));
 	}
 
-	const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-	path.setAttribute('d', isClaim ? CLAIM_ICON_PATH : YOUTUBE_ICON_PATH);
-
-	svg.appendChild(path);
-	container.appendChild(svg);
-
 	return container;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function srOnlyText(text: string): HTMLSpanElement {
+	const span = document.createElement('span');
+	span.className = 'sr-only';
+	span.textContent = text;
+	return span;
 }
 
 /**
@@ -441,7 +425,7 @@ export class PerspectiveHeaderRenderer {
 		this.eGui = document.createElement('div');
 		this.eGui.className = 'flex items-center justify-center w-full h-full';
 		this.eGui.innerHTML = GLASSES_SVG;
-		this.eGui.title = 'Perspectize — add or edit your perspective';
+		// The column's headerTooltip already shows this text; a native title would duplicate it.
 	}
 
 	getGui(): HTMLElement {
@@ -466,7 +450,8 @@ export function perspectiveCellRenderer(params: {
 	if (hasPerspective) {
 		container.innerHTML = GLASSES_SVG;
 		container.title = 'Edit your perspective';
-		container.style.color = '#1a365d';
+		// Row accent falls back to the foreground if the primary lacks contrast (e.g. Midnight).
+		container.style.color = 'var(--color-row-accent)';
 	} else {
 		const span = document.createElement('span');
 		span.textContent = '+';
@@ -500,11 +485,12 @@ export function categoryCellRenderer(params: {
 	const category = params.data?.primaryCategory;
 	if (category) {
 		// Label links out to Wikipedia when available; clicking elsewhere in the
-		// cell still opens the category-edit popover (see ActivityTable's grid
+		// cell still opens the category-edit popover (see ContentLibrary's grid
 		// cell click handler).
 		const label: HTMLElement = category.wikipediaUrl ? document.createElement('a') : document.createElement('span');
 		label.textContent = category.label;
-		label.title = category.description ?? category.wikidataQid;
+		// No native `title` — the column's context.tooltipSpec hover popover already
+		// covers this cell, and a title on top of it renders two stacked tooltips.
 		label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
 		if (category.wikipediaUrl && label instanceof HTMLAnchorElement) {
 			label.href = category.wikipediaUrl;
@@ -517,29 +503,9 @@ export function categoryCellRenderer(params: {
 	} else {
 		const plus = document.createElement('span');
 		plus.textContent = '+';
-		plus.style.cssText = 'color:#a3a3a3;font-size:18px;';
+		plus.style.cssText = 'color:color-mix(in srgb, var(--color-muted-foreground) 40%, transparent);font-size:18px;';
 		container.appendChild(plus);
 	}
 
 	return container;
-}
-
-/**
- * AG Grid cell renderer for content name column.
- * Returns an anchor if URL exists, otherwise a span.
- */
-export function nameCellRenderer(params: { data?: { name: string; url: string | null } }): HTMLElement | string {
-	if (!params.data) return '';
-	if (params.data.url) {
-		const a = document.createElement('a');
-		a.href = params.data.url;
-		a.target = '_blank';
-		a.rel = 'noopener noreferrer';
-		a.className = 'text-primary hover:underline';
-		a.textContent = params.data.name;
-		return a;
-	}
-	const span = document.createElement('span');
-	span.textContent = params.data.name;
-	return span;
 }

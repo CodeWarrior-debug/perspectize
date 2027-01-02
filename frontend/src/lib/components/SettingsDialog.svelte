@@ -1,27 +1,63 @@
 <script lang="ts">
-	import { Dialog, DialogContent, DialogHeader, DialogTitle, Switch } from '$lib/components/shadcn';
-	import ThemeCustomizePanel from '$lib/components/theme/ThemeCustomizePanel.svelte';
-	import type { ThemeStore } from '$lib/theme/store.svelte';
-	import { useMe } from '$lib/queries/users/useMe.svelte';
-	import { useSetOnboardingDisplayNextSession } from '$lib/queries/users/useSetOnboardingDisplayNextSession';
+	import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from '#lib/components/shadcn/index.js';
+	import ThemeCustomizePanel from '#lib/components/theme/ThemeCustomizePanel.svelte';
+	import FontSettingsPanel from '#lib/components/fonts/FontSettingsPanel.svelte';
+	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import FeedbackDialog from '#lib/components/FeedbackDialog.svelte';
+	import ShortcutHelp from '#lib/components/ShortcutHelp.svelte';
+	import ContributePanel from '#lib/components/contribute/ContributePanel.svelte';
+	import type { ThemeStore } from '#lib/theme/store.svelte.js';
+	import { createFontStore, type FontStore } from '#lib/fonts/store.svelte.js';
+	import { useMe } from '#lib/queries/users/useMe.svelte.js';
+	import { replayCoach } from '#lib/onboarding/coachGate.svelte.js';
+	import { CONTRIBUTE_TAB_ENABLED } from '#lib/contribute/config.js';
 
-	let { open = $bindable(false), store }: { open?: boolean; store: ThemeStore } = $props();
+	let {
+		open = $bindable(false),
+		store,
+		// Header passes the app-wide store; the fallback keeps standalone mounts (tests) working.
+		fontStore = createFontStore(),
+	}: { open?: boolean; store: ThemeStore; fontStore?: FontStore } = $props();
 
-	type SectionId = 'general' | 'theme';
+	type SectionId = 'general' | 'theme' | 'fonts' | 'feedback' | 'contribute';
 
-	const sections: { id: SectionId; label: string }[] = [
+	const ALL_SECTIONS: { id: SectionId; label: string }[] = [
 		{ id: 'general', label: 'General' },
 		{ id: 'theme', label: 'Customize Theme' },
+		{ id: 'fonts', label: 'Fonts' },
+		{ id: 'feedback', label: 'Send Feedback' },
+		{ id: 'contribute', label: 'Contribute' },
 	];
+
+	const sections = ALL_SECTIONS.filter((s) => s.id !== 'contribute' || CONTRIBUTE_TAB_ENABLED);
+
+	// "Peek" hides the dialog so font picks can be judged against the whole page, then a
+	// floating button brings Settings back on the same section.
+	let peeking = $state(false);
+
+	function startPeek() {
+		peeking = true;
+		open = false;
+	}
+
+	function endPeek() {
+		peeking = false;
+		open = true;
+	}
+
+	$effect(() => {
+		// Any other way of reopening Settings ends the peek too.
+		if (open) peeking = false;
+	});
 
 	let activeSection = $state<SectionId>('general');
 
 	const meCtx = useMe();
-	const setDisplayNextSession = useSetOnboardingDisplayNextSession();
-	const onboardingEnabled = $derived(meCtx.me?.onboarding.displayNextSession ?? false);
 
-	function toggleOnboarding(checked: boolean) {
-		setDisplayNextSession.mutate(checked);
+	// Close first: the modal would otherwise sit over the coach panel it just opened.
+	function restartOnboarding() {
+		open = false;
+		replayCoach();
 	}
 </script>
 
@@ -42,6 +78,7 @@
 						class="shrink-0 whitespace-nowrap text-left text-sm px-2 py-1.5 rounded-md {activeSection === section.id
 							? 'bg-muted font-medium'
 							: 'text-muted-foreground hover:bg-muted/50'}"
+						aria-current={activeSection === section.id ? 'page' : undefined}
 						onclick={() => (activeSection = section.id)}
 					>
 						{section.label}
@@ -55,23 +92,40 @@
 					<div class="flex flex-col gap-4">
 						<div class="flex items-center justify-between gap-4 rounded-md border border-border p-3">
 							<div class="flex flex-col gap-0.5">
-								<span id="onboarding-toggle-label" class="text-sm font-medium">Show onboarding next session</span>
-								<span class="text-xs text-muted-foreground">
-									Bring back the intro walkthrough the next time you sign in.
-								</span>
+								<span class="text-sm font-medium">Getting started</span>
+								<span class="text-xs text-muted-foreground">Replay the intro walkthrough, starting right now.</span>
 							</div>
-							<Switch
-								checked={onboardingEnabled}
-								onCheckedChange={toggleOnboarding}
-								disabled={!meCtx.me || setDisplayNextSession.isPending}
-								aria-labelledby="onboarding-toggle-label"
-							/>
+							<Button type="button" variant="outline" onclick={restartOnboarding} disabled={!meCtx.me}>
+								Restart onboarding
+							</Button>
 						</div>
+						<ShortcutHelp />
 					</div>
 				{:else if activeSection === 'theme'}
 					<ThemeCustomizePanel {store} />
+				{:else if activeSection === 'fonts'}
+					<FontSettingsPanel store={fontStore} onPeek={startPeek} />
+				{:else if activeSection === 'contribute'}
+					<ContributePanel />
+				{:else if activeSection === 'feedback'}
+					<FeedbackDialog
+						onClose={() => {
+							open = false;
+						}}
+					/>
 				{/if}
 			</div>
 		</div>
 	</DialogContent>
 </Dialog>
+
+{#if peeking}
+	<button
+		type="button"
+		onclick={endPeek}
+		class="fixed bottom-24 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-lg hover:bg-primary/90"
+	>
+		<SettingsIcon class="size-4" />
+		Back to Settings
+	</button>
+{/if}

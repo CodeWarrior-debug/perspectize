@@ -44,8 +44,9 @@ services:
 
   seed:
     build:
-      context: ./backend
-      dockerfile: Dockerfile.demo
+      # Repo-root context: the backend imports the sibling ai-tooling module (see backend/Dockerfile).
+      context: .
+      dockerfile: backend/Dockerfile.demo
     environment:
       DATABASE_URL: *database-url
     depends_on:
@@ -54,13 +55,16 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       DATABASE_URL: *database-url
       APP_ENV: development
       DEMO_MODE: "true"
       CORS_ORIGINS: http://localhost:4173
+      # One browser on one IP runs the whole demo suite: the default 100/min
+      # per-IP limit 429s the later tours (blocked as a CORS failure in the browser).
+      RATE_LIMIT_PER_MIN: "5000"
     ports:
       - "127.0.0.1:8081:8080"
     depends_on:

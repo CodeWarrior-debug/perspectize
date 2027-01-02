@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import AddContentPopover from '$lib/components/AddContentPopover.svelte';
+import AddContentPopover from '#lib/components/AddContentPopover.svelte';
 import { tick } from 'svelte';
 
 // Hoisted mocks — shared pattern for useAddVideo components
@@ -11,7 +11,14 @@ const mocks = vi.hoisted(() => ({
 	mockToastSuccess: vi.fn(),
 	mockToastError: vi.fn(),
 	mockValidate: vi.fn(),
-	mockMutationState: { mutate: null as any, isPending: false, isSuccess: false },
+	mockMutationState: {
+		mutate: null as any,
+		reset: vi.fn(),
+		error: null as unknown,
+		isError: false,
+		isPending: false,
+		isSuccess: false,
+	},
 	capturedMutationOptions: undefined as any,
 }));
 
@@ -31,8 +38,12 @@ vi.mock('svelte-sonner', () => ({
 	toast: { success: mocks.mockToastSuccess, error: mocks.mockToastError },
 }));
 
-vi.mock('$lib/queries/client', () => ({ graphqlRequest: vi.fn() }));
-vi.mock('$lib/utils/youtube', () => ({ validateYouTubeUrl: (url: string) => mocks.mockValidate(url) }));
+vi.mock('#lib/queries/client.js', () => ({ graphqlRequest: vi.fn() }));
+// This file's svelte-query mock has no createQuery, so the webpage preview query is stubbed.
+vi.mock('#lib/queries/content/useWebPagePreview.js', () => ({
+	useWebPagePreview: () => ({ data: undefined, isPending: false, isError: false }),
+}));
+vi.mock('#lib/utils/youtube.js', () => ({ validateYouTubeUrl: (url: string) => mocks.mockValidate(url) }));
 
 function reset() {
 	vi.clearAllMocks();
@@ -51,6 +62,12 @@ describe('AddContentPopover component', () => {
 	it('renders Add Video button', () => {
 		render(AddContentPopover);
 		expect(screen.getByRole('button', { name: /add content/i })).toBeInTheDocument();
+	});
+
+	// Below the md breakpoint the text label is display:none, so the name must come from aria-label.
+	it('trigger carries its own accessible name for icon-only widths', () => {
+		render(AddContentPopover);
+		expect(screen.getByRole('button', { name: /add content/i }).getAttribute('aria-label')).toBe('Add Content');
 	});
 
 	it('button has plus icon', () => {
@@ -134,7 +151,7 @@ describe('AddContentPopover mutation setup', () => {
 	});
 
 	it('mutationFn calls graphqlRequest with correct args', async () => {
-		const { graphqlRequest } = await import('$lib/queries/client');
+		const { graphqlRequest } = await import('#lib/queries/client.js');
 		(graphqlRequest as any).mockResolvedValue({
 			createContentFromYouTube: { content: { name: 'Test' }, alreadyExisted: false },
 		});

@@ -2,8 +2,9 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import ListXIcon from '@lucide/svelte/icons/list-x';
 	import type { GridApi } from '@ag-grid-community/core';
-	import { formatDurationSeconds } from '$lib/utils/formatting';
-	import { COLUMN_LABELS, contentTypeLabel } from '$lib/utils/grid-config';
+	import { formatDurationSeconds, formatBoxOffice } from '#lib/utils/formatting.js';
+	import { liveGridApi, setFilterValueLabel } from '#lib/utils/grid-config.js';
+	import { COLUMN_LABELS } from '#lib/utils/libraryColumns/index.js';
 
 	interface FilterChip {
 		colId: string;
@@ -16,12 +17,15 @@
 		filterModel,
 		onRemove,
 		onClearAll,
+		onClearAllButType,
 	}: {
 		gridApi: GridApi | null;
 		filterModel: Record<string, any>;
 		/** Used when no grid is mounted (mobile card mode): the caller edits URL filters directly. */
 		onRemove?: (colId: string) => void;
 		onClearAll?: () => void;
+		/** URL-path twin of "Clear all but type", used when the grid cannot clear the person filter. */
+		onClearAllButType?: () => void;
 	} = $props();
 
 	const TEXT_OPERATORS: Record<string, string> = {
@@ -49,7 +53,9 @@
 
 	function formatShortDate(d: string): string {
 		if (!d) return '';
-		const date = new Date(d);
+		// A bare YYYY-MM-DD parses as UTC midnight, which displays as the previous day west of UTC.
+		const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+		const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(d);
 		if (isNaN(date.getTime())) return d;
 		return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 	}
@@ -59,6 +65,8 @@
 			case 'duration':
 				// YouTube videos store length in seconds — display as m:ss
 				return formatDurationSeconds(value);
+			case 'boxOffice':
+				return formatBoxOffice(value);
 			default:
 				return String(value);
 		}
@@ -100,7 +108,7 @@
 
 	function formatFilterValue(filter: any, colId?: string): string {
 		if (filter.filterType === 'set') {
-			return (filter.values ?? []).map(contentTypeLabel).join(' or ');
+			return (filter.values ?? []).map((v: string) => setFilterValueLabel(colId ?? '', v)).join(' or ');
 		}
 		if (filter.operator && filter.conditions) {
 			const parts = filter.conditions.map((c: any) => formatSingleCondition(c, colId));
@@ -118,21 +126,33 @@
 	const chips: FilterChip[] = $derived(
 		Object.entries(filterModel).map(([colId, filter]) => ({
 			colId,
-			label: COLUMN_LABELS[colId] ?? colId,
+			label: COLUMN_LABELS[colId] ?? (colId === 'person' ? 'Person' : colId),
 			value: formatFilterValue(filter, colId),
 		})),
 	);
 
 	function removeFilter(colId: string) {
-		if (!gridApi) return onRemove?.(colId);
-		const model = { ...gridApi.getFilterModel() };
+		// The person filter has no grid column, so the grid can't remove it.
+		// A destroyed grid (card mode / error remount) falls back to the URL path, like no grid.
+		const api = liveGridApi(gridApi);
+		if (!api || colId === 'person') return onRemove?.(colId);
+		const model = { ...api.getFilterModel() };
 		delete model[colId];
-		gridApi.setFilterModel(model);
+		api.setFilterModel(model);
 	}
 
 	function removeAllFilters() {
-		if (!gridApi) return onClearAll?.();
-		gridApi.setFilterModel(null);
+		const api = liveGridApi(gridApi);
+		if (!api || 'person' in filterModel) return onClearAll?.();
+		api.setFilterModel(null);
+	}
+
+	/** Keeps the type filter and drops every other chip. */
+	function removeAllButType() {
+		const api = liveGridApi(gridApi);
+		if (!api || 'person' in filterModel) return onClearAllButType?.();
+		const typeFilter = api.getFilterModel()?.type;
+		api.setFilterModel(typeFilter ? { type: typeFilter } : null);
 	}
 
 	/** On desktop, relocate the chip row into the page header's empty middle (#activity-chips-slot)
@@ -143,6 +163,8 @@
 		slot.appendChild(node);
 		node.classList.remove('px-3', 'border-b', 'bg-muted/30');
 		node.classList.add('px-2');
+		// The row now lives outside this component's markup, so take it out with the component.
+		return { destroy: () => node.remove() };
 	}
 </script>
 
@@ -174,5 +196,15 @@
 			<ListXIcon class="size-3.5" />
 			Clear all
 		</button>
+
+		{#if 'type' in filterModel && chips.length > 1}
+			<button
+				onclick={removeAllButType}
+				class="inline-flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+			>
+				<ListXIcon class="size-3.5" />
+				Clear all but type
+			</button>
+		{/if}
 	</div>
 {/if}

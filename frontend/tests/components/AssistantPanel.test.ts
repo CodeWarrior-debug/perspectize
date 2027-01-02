@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import AssistantPanel from '$lib/components/assistant/AssistantPanel.svelte';
+import AssistantPanel from '#lib/components/assistant/AssistantPanel.svelte';
 import { mockPageState } from '../setup';
-import { pageForPath } from '$lib/assistant/config';
+import { pageForPath } from '#lib/assistant/config';
 
 type Reply = {
 	status: 'idle' | 'responding' | 'done' | 'error';

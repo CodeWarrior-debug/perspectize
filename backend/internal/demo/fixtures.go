@@ -1,6 +1,6 @@
 // Package demo holds the canned data behind demo mode: the personas that can
 // sign in without Clerk, the YouTube metadata served by the offline fixture
-// client, and the perspectives/messages `cmd/seed-demo` writes.
+// client, and the perspectives, claims and messages `cmd/seed-demo` writes.
 //
 // It is data only — no I/O — so the seeder, the fixture YouTube client and the
 // tests all read one source of truth. Demo mode is refused in production (see
@@ -56,16 +56,6 @@ var Personas = []Persona{
 		Blurb: "Admin — sees admin-only controls"},
 	{Key: "newbie", Username: "newbie_demo", Email: "newbie@demo.perspectize.local", Role: domain.UserRoleDefault,
 		Blurb: "Brand-new account — empty library, onboarding coach active", FreshOnboarding: true},
-}
-
-// PersonaByKey returns the persona with key, if any.
-func PersonaByKey(key string) (Persona, bool) {
-	for _, p := range Personas {
-		if p.Key == key {
-			return p, true
-		}
-	}
-	return Persona{}, false
 }
 
 // Video is canned YouTube metadata served by the fixture client and seeded as
@@ -174,6 +164,20 @@ var Perspectives = []SeedPerspective{
 		Labels: []string{"ai", "code-along"}},
 	{Persona: "alice", VideoID: "kCc8FmEb1nY", Quality: 8500, Agreement: 8500, Importance: 8500, Confidence: 6000,
 		Privacy: domain.PrivacyPublic, Review: "Watched in three sittings. Worth every minute.", Labels: []string{"ai"}},
+}
+
+// SeedClaim is one pre-written claim owned by a persona. Dates are YYYY-MM-DD.
+type SeedClaim struct {
+	Persona       string
+	Text          string
+	EffectiveDate string
+	EvaluateBy    string // "" = unset
+}
+
+// Claims are public unless their owner keeps them private; the seeded one takes
+// the default and gives the claim UI a real row to show.
+var Claims = []SeedClaim{
+	{Persona: "alice", Text: "The glove did not fit O.J. Simpson", EffectiveDate: "1995-10-03"},
 }
 
 // SeedMessage is one message in the seeded Alice/Ben direct thread.

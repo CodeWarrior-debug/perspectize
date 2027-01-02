@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { renderAssistantMarkdown } from '$lib/utils/assistantMarkdown';
+	import { renderAssistantMarkdown } from '#lib/utils/assistantMarkdown';
 
 	/**
 	 * AssistantMessage — renders one assistant answer. Always goes through

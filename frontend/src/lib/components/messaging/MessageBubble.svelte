@@ -1,8 +1,11 @@
 <script lang="ts">
-	import type { Message, MessagingUser } from '$lib/queries/messaging';
-	import { isOptimistic } from '$lib/messaging/optimistic';
-	import { messageClockTime } from '$lib/messaging/format';
+	import { NO_AUTOFILL } from '#lib/utils/noAutofill.js';
+	import type { Message, MessagingUser } from '#lib/queries/messaging/index.js';
+	import { isOptimistic } from '#lib/messaging/optimistic.js';
+	import { messageClockTime } from '#lib/messaging/format.js';
 	import Avatar from './Avatar.svelte';
+	import MessageLink from './MessageLink.svelte';
+	import { linkify } from './linkify';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import CheckIcon from '@lucide/svelte/icons/check';
@@ -26,6 +29,7 @@
 
 	const isOwn = $derived(mine);
 	const isDeleted = $derived(message.deletedAt != null || message.body === '');
+	const segments = $derived(linkify(message.body));
 
 	let editing = $state(false);
 	let editBody = $state('');
@@ -62,7 +66,11 @@
 	}
 </script>
 
-<div data-testid="message" class="group relative flex gap-2 {mine ? 'justify-end' : 'justify-start'}">
+<div
+	data-testid="message"
+	data-seq={message.seq}
+	class="group relative flex gap-2 {mine ? 'justify-end' : 'justify-start'}"
+>
 	{#if !mine && showSender}
 		<Avatar size="sm" username={message.sender.username} />
 	{/if}
@@ -79,6 +87,7 @@
 		{:else if editing}
 			<div class="flex flex-col gap-1">
 				<textarea
+					{...NO_AUTOFILL}
 					class="w-full resize-none rounded border border-border bg-background px-2 py-1 text-sm text-foreground focus:outline-none"
 					rows={2}
 					bind:value={editBody}
@@ -94,7 +103,10 @@
 				</div>
 			</div>
 		{:else}
-			{message.body}
+			{#each segments as seg, i (i)}{#if seg.type === 'link'}<MessageLink
+						href={seg.href}
+						text={seg.text}
+					/>{:else}{seg.text}{/if}{/each}
 			{#if message.editedAt}
 				<span class="text-xs opacity-70">(edited)</span>
 			{/if}
