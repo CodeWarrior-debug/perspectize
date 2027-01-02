@@ -61,6 +61,10 @@ type Deps struct {
 	// it as disabled.
 	Assistant portservices.AssistantService
 
+	// ToolRunner is optional; nil unless WEBMCP_ENABLED is on. It runs the
+	// assistant's read-only tools for the browser's own agent (WebMCP).
+	ToolRunner portservices.AssistantToolService
+
 	// TokenVerifier is shared by the HTTP middleware and the WebSocket
 	// InitFunc so both transports resolve identities identically.
 	TokenVerifier portservices.TokenVerifier
@@ -81,6 +85,7 @@ func NewGraphQLServer(d Deps) *handler.Server {
 	resolver.SourceData = d.SourceData
 	resolver.PerspectiveMetricsService = d.PerspectiveMetricsService
 	resolver.Assistant = d.Assistant
+	resolver.ToolRunner = d.ToolRunner
 	directiveRoot := directives.NewDirectiveRoot(d.ContentService, d.PerspectiveService)
 	gqlConfig := generated.Config{
 		Resolvers: resolver,

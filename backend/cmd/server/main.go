@@ -346,6 +346,9 @@ func main() {
 		apiDeps.Assistant = assistantSvc
 		slog.Info("assistant enabled", "model", cfg.Assistant.Model)
 	}
+	if err := wireWebMCP(&apiDeps, cfg.Assistant.WebMCP, perspectiveService, contentService); err != nil {
+		log.Fatalf("Failed to initialize assistant tools: %v", err)
+	}
 	srv := server.NewGraphQLServer(apiDeps)
 
 	// Setup chi router

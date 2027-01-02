@@ -145,7 +145,8 @@ func TestPerspectiveData_MapsFields(t *testing.T) {
 func TestPerspectiveData_Errors(t *testing.T) {
 	d := NewPerspectiveData(errService{}, nil)
 	_, err := d.ListPerspectives(context.Background(), jeeves.Viewer{UserID: 1}, jeeves.PerspectiveQuery{ContentID: 1})
-	assert.Error(t, err)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "db down", "backend error details never reach the model")
 	_, err = d.ListPerspectives(context.Background(), jeeves.Viewer{UserID: 1}, jeeves.PerspectiveQuery{})
 	assert.Error(t, err, "neither Mine nor a content id")
 	got, err := d.ListPerspectives(context.Background(), jeeves.Viewer{}, jeeves.PerspectiveQuery{Mine: true})
@@ -188,5 +189,7 @@ func TestPerspectiveData_ContentErrorFailsTheAnswer(t *testing.T) {
 	svc := services.NewPerspectiveService(&memRepo{rows: toDomain(datacontract.Seed())}, nil)
 	_, err := NewPerspectiveData(svc, &fixedContent{err: errors.New("db down")}).ListPerspectives(
 		context.Background(), jeeves.Viewer{UserID: 1}, jeeves.PerspectiveQuery{ContentID: 10})
-	assert.Error(t, err)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, errReadFailed, "the content error returns the plain message")
+	assert.NotContains(t, err.Error(), "db down", "backend error details never reach the model")
 }
