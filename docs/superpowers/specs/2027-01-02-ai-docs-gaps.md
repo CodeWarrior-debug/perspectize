@@ -53,11 +53,12 @@ Because `jeeves.go` instructs the model to emit `"Perspectize doesn't support th
 
 ## 6. Decisions
 
-1. **Tag-anchored doc generation on `main`** — *status: decided (tag namespace); lint cadence open.*
+1. **Tag-anchored doc generation on `main`** — *status: decided.*
    - Dedicated tag namespace on `main`: `docs-NNNNNN`, starting at `docs-000001` (separate from `.github/workflows/tag-main.yml`'s per-commit `v<YYYY.MM.DD>-<sha7>` tags; lexicographically sortable; lets in-flight features land on `main` without requiring immediate doc updates).
    - Drift diffs run against `<prev-docs-tag>..<new-docs-tag>`, and guide metadata tracks the verified `docs-*` tag.
    - Between-tag prompt guardrail: reserve `"Perspectize doesn't support that."` for explicit `Not supported:` entries, and fall back to *"my guide (as of `<tag>`) doesn't cover that yet"* for unlisted features.
-   - Open sub-detail: whether `source-exists` lint runs on every PR or only at `docs-*` tag cuts.
+   - **File-path lint cadence (`source-exists`):** runs only when cutting/refreshing a `docs-*` tag (not on every PR), while guide format and JSON seed syntax checks still run on every PR. Ordinary frontend PRs won't break over old doc file paths between tags.
+   - **Owner note (robustness):** this tag-cut cadence is an initial starting point; we expect to want a more robust doc-sync / drift-detection solution added soon.
 2. **Agent-optimized vs. human-readable doc format** — *status: decided.*
    - **Agent-only to start** (human-facing help pages deferred / derived later from the structured docs).
    - **Format:** pick the most token- and accuracy-efficient format per section, **defaulting to Markdown tables when in doubt**:
