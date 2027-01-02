@@ -13,7 +13,12 @@
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 branch=$(git symbolic-ref --short -q HEAD)
 slot=$(basename "$ROOT")
-case "$ROOT" in */.claude/worktrees/[1-5]) ;; *) slot="" ;; esac
+task_worktree=""
+case "$ROOT" in
+  */.claude/worktrees/[1-5]) ;;
+  */.claude/worktrees/*) slot=""; task_worktree=1 ;;
+  *) slot="" ;;
+esac
 
 # A slot resting on its home branch (wt/<n>) or the main checkout has no task to finish.
 case "$branch" in ""|main|wt/*) [ "$1" = "--if-merged" ] && exit 0 ;; esac
@@ -44,10 +49,18 @@ case "$branch" in
   main|wt/*)
     echo "3. Already on $branch, not a task branch: nothing to return to or delete. To catch up: git merge --ff-only origin/main" ;;
   *)
+    if [ -n "$task_worktree" ]; then
+      echo "3. Leave this worktree (ExitWorktree or cd to the main checkout), then from the main checkout:"
+      echo "     wt done $branch"
+      echo "   wt done refuses once origin's branch is gone (deleted by the merge). After a merged PR, then run:"
+      echo "     git worktree remove '$ROOT'"
+      echo "     git branch -D $branch"
+    else
     echo "3. Return the slot to its home branch, then delete the task branch (one command at a time):"
     echo "     git checkout $home"
     echo "     git merge --ff-only origin/main"
-    echo "     git branch -D ${branch:-<task-branch>}" ;;
+    echo "     git branch -D ${branch:-<task-branch>}"
+    fi ;;
 esac
-echo "4. node .claude/agent-registry/agent-registry.mjs release${slot:+ --path $ROOT}   (only if you are done with this slot)"
+echo "4. node .claude/agent-registry/agent-registry.mjs release${slot:+ --path $ROOT}${task_worktree:+ --path $ROOT}   (only if you are done with this checkout)"
 echo "5. bash .claude/scripts/worktree-report.sh   (remove only worktrees you created)"

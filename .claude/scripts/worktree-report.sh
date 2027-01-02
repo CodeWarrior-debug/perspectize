@@ -7,7 +7,8 @@
 #   MERGED-DIRTY  PR merged but uncommitted files: inspect/salvage first
 #   NO-PR         no PR found (or tip has commits beyond the PR head): may hold
 #                 unpushed work, push it to a <branch>-followup before removing
-#   OPEN-PR       keep
+#   OPEN-PR       keep; a clean Worktrunk worktree can go with `wt done` once the PR is
+#                 stable for review
 #   IDLE-SLOT     a numbered slot resting on its home branch wt/<n>, clean: free to claim
 #                 (not a cleanup candidate; a wt/<n> that is dirty or ahead lands in NO-PR)
 #   OUT-OF-PLACE  not under <main checkout>/.claude/worktrees/ (scratchpad, /tmp,
@@ -46,7 +47,10 @@ while IFS=$'\t' read -r path branch; do
   num=${pr%% *}; rest=${pr#* }; state=${rest%% *}; head=${rest#* }
   tip=$(git -C "$path" rev-parse HEAD)
   case "$state" in
-    OPEN) open_pr+=("$path [$branch] #$num dirty=$dirty") ;;
+    OPEN)
+      hint=""
+      case "$path" in */.claude/worktrees/[1-5]) ;; *) [ "$dirty" = 0 ] && hint=" (when stable for review: wt done $branch)" ;; esac
+      open_pr+=("$path [$branch] #$num dirty=$dirty$hint") ;;
     MERGED)
       if [ "$dirty" != 0 ]; then
         merged_dirty+=("$path [$branch] #$num dirty=$dirty")

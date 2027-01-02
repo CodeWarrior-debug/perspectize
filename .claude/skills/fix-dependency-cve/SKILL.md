@@ -23,7 +23,7 @@ Done when you can name the path.
 
 ## 2. Start from fresh `origin/main`
 
-Work in a numbered worktree slot on a `chore/` branch cut from `origin/main`. Old checkouts report findings that `main` has already fixed.
+Work in your own worktree ([hard rules](../../../.agents/rules/hard-rules.md)) on a `chore/` branch cut from `origin/main`. Old checkouts report findings that `main` has already fixed.
 
 Done when the branch is at `origin/main` (or at the PR branch, for a PR-only finding).
 

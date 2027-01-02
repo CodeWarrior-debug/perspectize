@@ -31,7 +31,7 @@
 
 ## Branch Naming
 
-**Always branch from fresh `origin/main`, in a worktree:** `.claude/scripts/new-worktree.sh <type>/<name>` (it fetches first). Switching branches in the main checkout collides with other sessions.
+**Always branch from fresh `origin/main`, in a worktree:** `wt new <type>/<name>` from the main checkout (it fetches first; fallback: [hard-rules.md](.agents/rules/hard-rules.md)). Switching branches in the main checkout collides with other sessions.
 
 **Format:** `type/initiativePrefix-issueNumber-description-in-kebab-case`. `type` is `feature`, `bugfix` or `chore`; `initiativePrefix` is `INI` (Initialization Phase). `initiativePrefix` and `issueNumber` are a pair: both, or neither when no issue already exists. Examples: `feature/INI-16-youtube-post-graphql`, `feature/youtube-post-graphql`.
 

@@ -98,7 +98,9 @@ Don't set `migrations-unapplied` or `check-migration-number-before-apply` by han
 
 **Done when:** the PR's labels match its state.
 
-## 7. Release the worktree slot
+## 7. Release the worktree
+
+A `wt` worktree stays until the PR is stable for review: then `wt done <branch>` from the main checkout ([rules](../../../.docs/WORKTRUNK_MIGRATION.md#rules-during-the-trial)).
 
 If the branch is in a numbered slot, run:
 
@@ -108,7 +110,7 @@ bash .claude/scripts/release-slot.sh <n>
 
 Keep the branch checked out instead while it is a stacked or integration base that later branches build on. For follow-up fixes (CI, review comments, a CRITICAL learning), re-attach the branch: see [releasing after the push](../../../.docs/WORKTREES.md#numbered-reusable-worktrees-for-claude-code-sessions).
 
-**Done when:** the script reports the slot freed, or you can say why it stays occupied.
+**Done when:** the slot is freed or the `wt` worktree removed, or you can say why it stays.
 
 ## 8. Handle session learnings
 

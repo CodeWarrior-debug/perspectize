@@ -51,6 +51,14 @@ out=$(FINISH_MERGED_PR=42 run env)
 echo "$out" | grep -q '^     git branch -D feature/y$' && ! echo "$out" | grep -q ' ; ' && pass "task branch: one command per line" || bad "task branch commands -> $out"
 g -C "$T/repo" checkout -q wt/3
 
+g -C "$T/repo" worktree add -q "$T/repo/.claude/worktrees/feature-z" -b feature/z
+out=$(cd "$T/repo/.claude/worktrees/feature-z" && FINISH_PORTS=1 FINISH_MERGED_PR=42 bash "$SCRIPT")
+echo "$out" | grep -q '^     wt done feature/z$' && ! echo "$out" | grep -q 'git checkout wt/' && pass "wt worktree: wt done, no slot steps" || bad "wt worktree -> $out"
+
+g -C "$T/repo" worktree add -q "$T/repo/.claude/worktrees/2" -b feature/s
+out=$(cd "$T/repo/.claude/worktrees/2" && FINISH_PORTS=1 FINISH_MERGED_PR=42 bash "$SCRIPT")
+echo "$out" | grep -q '^     git checkout wt/2$' && ! echo "$out" | grep -q 'wt done' && pass "slot: slot steps, no wt done" || bad "slot -> $out"
+
 (python3 -m http.server 38123 --bind 127.0.0.1 >/dev/null 2>&1 & echo $! > "$T/pid")
 for _ in 1 2 3 4 5 6 7 8 9 10; do lsof -nP -iTCP:38123 -sTCP:LISTEN -t >/dev/null 2>&1 && break; sleep 0.5; done
 PORTS=38123; out=$(FINISH_MERGED_PR=42 run env)
