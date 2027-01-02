@@ -1,12 +1,5 @@
 <script lang="ts">
-	import { useQueryClient } from '@tanstack/svelte-query';
-	import { createInboxStream } from '$lib/messaging/useInboxStream.svelte';
+	import { useInboxRealtime } from '#lib/queries/messaging/useInboxRealtime.svelte.js';
 
-	const queryClient = useQueryClient();
-	const stream = createInboxStream(queryClient);
-
-	$effect(() => {
-		stream.start();
-		return () => stream.stop();
-	});
+	useInboxRealtime();
 </script>

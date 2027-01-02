@@ -1,4 +1,4 @@
-import { COLUMNS, SAMPLES, TYPES } from './catalog.js';
+import { COLUMNS, SAMPLES, SAMPLE_FULL, TYPES } from './catalog.js';
 export const ALL_TYPE_IDS = TYPES.map((t) => t.id);
 export function typeLabel(id, draft) {
     if (id === draft.id)
@@ -22,7 +22,12 @@ function ruleSatisfied(rule, onCount, total) {
         return onCount === total;
     return onCount * 2 > total;
 }
-export function resolveGrid(state) {
+/**
+ * Resolve which columns show, with which headers, for the current selection.
+ * `overrides` (single-type what-ifs) force a bound column on or off after the
+ * visibility rule has run; pinned columns ignore them.
+ */
+export function resolveGrid(state, overrides) {
     const selection = state.selected.filter((id, i, a) => a.indexOf(id) === i);
     const columns = COLUMNS.map((col) => {
         const bound = [];
@@ -53,9 +58,18 @@ export function resolveGrid(state) {
             visible = false;
             reason = 'No selected type binds this column.';
         }
+        else if (col.hideWhenSolo && total === 1) {
+            visible = false;
+            reason = 'Hidden when one type is filtered in — every row would say the same thing.';
+        }
         else if (visible && col.gapFallback === 'hide-column' && coverage < 0.5) {
             visible = false;
             reason = `Hidden: only ${bound.length}/${total} types bind it and its gap policy is hide-column.`;
+        }
+        const forced = overrides?.[col.id];
+        if (forced !== undefined && bound.length > 0 && !col.pinned) {
+            visible = forced;
+            reason = `What-if: forced ${forced ? 'on' : 'off'} in the single-type view.`;
         }
         return {
             col,
@@ -88,12 +102,12 @@ function analyse(state, columns) {
                     .join(', ')} render the "${rc.col.gapFallback}" fallback. Consider a per-type substitute or dropping it from the default set.`
             });
         }
-        const units = new Set(rc.aliases.map((a) => a.unit).filter(Boolean));
-        if (units.size > 1) {
+        const units = unitKeysFor(rc);
+        if (units.length > 1) {
             warnings.push({
                 severity: 'info',
                 columnId: rc.col.id,
-                message: `"${rc.header}" mixes units across types (${[...units].join(' | ')}). Format per row from length_units. Sorting it alone raises the mixed-unit alert: filter to one type, or sort by Type first and "${rc.header}" second.`
+                message: `"${rc.header}" mixes units across types (${units.join(' | ')}). Format per row from length_units. Sorting it groups rows by unit first (${units.join(', ')}), each group ordered within itself, with a divider row naming the unit.`
             });
         }
         const sources = new Set(rc.bound.map((t) => bindingFor(rc.col, t, state)?.source).filter(Boolean));
@@ -119,6 +133,16 @@ function analyse(state, columns) {
             const binding = bindingFor(rc.col, typeId, state);
             // Only a field the type wants *on screen* can be "lost" by the rule; a
             // required-but-off-by-default field (ids, timestamps) is not a gap.
+            if (rc.col.hideWhenSolo && selection.length === 1)
+                continue;
+            if (binding?.applicability === 'required' && binding.defaultVisible && !rc.visible && binding.carriedBy) {
+                warnings.push({
+                    severity: 'info',
+                    columnId: rc.col.id,
+                    message: `${typeLabel(typeId, state.draft)} "${binding.label}" is hidden for this selection but still visible in the ${binding.carriedBy}.`
+                });
+                continue;
+            }
             if (binding?.applicability === 'required' && binding.defaultVisible && !rc.visible) {
                 warnings.push({
                     severity: 'error',
@@ -160,26 +184,95 @@ export function samplesFor(id, state) {
     const source = id === state.draft.id ? state.seed : id;
     return (source && SAMPLES[source]) || [];
 }
+function fullRowFor(id, state) {
+    const source = id === state.draft.id ? state.seed : id;
+    return source ? SAMPLE_FULL[source] : undefined;
+}
+/**
+ * Rows for the preview in the requested fill state. Full and minimum show one
+ * row per type (the point is the contrast, not the volume); usual shows every
+ * sample as recorded.
+ */
+export function previewRowsFor(id, state, fullness) {
+    const samples = samplesFor(id, state);
+    const full = fullRowFor(id, state);
+    const picked = fullness === 'usual'
+        ? samples.map((row, index) => ({ index, row }))
+        : fullness === 'full' && full
+            ? [{ index: -1, row: full }]
+            : samples.length
+                ? [{ index: 0, row: samples[0] }]
+                : [];
+    return picked.map(({ index, row }) => {
+        const cells = {};
+        for (const col of COLUMNS) {
+            const binding = bindingFor(col, id, state);
+            if (!binding)
+                continue;
+            const cell = row[col.id];
+            const required = binding.applicability === 'required';
+            if (fullness === 'minimum' && !required) {
+                cells[col.id] = { state: 'allowed-empty' };
+            }
+            else if (cell !== undefined) {
+                // Minimum keeps the required title but drops its image and subtitle —
+                // the thumbnail is never required, so the fallback tile is what shows.
+                const trimmed = fullness === 'minimum' && typeof cell === 'object' ? { text: cell.text } : cell;
+                cells[col.id] = { state: 'value', cell: trimmed };
+            }
+            else if (fullness === 'full') {
+                cells[col.id] = { state: 'placeholder', cell: `‹${binding.label || col.generic}›` };
+            }
+            else {
+                cells[col.id] = { state: required ? 'missing-required' : 'allowed-empty' };
+            }
+        }
+        return { typeId: id, index, row, cells };
+    });
+}
 /** Text a preview cell shows for a column the row's type does not bind. */
 export function gapText(col) {
     return col.gapFallback === 'blank' ? '' : '—';
 }
-/** Distinct units a column carries across the current selection; >1 means sorting it alone is meaningless. */
-export function unitsFor(rc) {
-    return [...new Set(rc.aliases.map((a) => a.unit).filter(Boolean))];
+/**
+ * The unit key a binding's free-text unit names: its first word, so
+ * "seconds → h:mm:ss" and "seconds → m:ss" share the key "seconds". A unit that
+ * names two alternatives ("g or ml") is kept whole, so it never groups with
+ * plain grams. Equal keys are directly comparable; different keys are not.
+ */
+export function unitKey(unit) {
+    const head = unit?.trim().toLowerCase().split(/\s*(?:→|\()/)[0].trim();
+    if (!head)
+        return undefined;
+    if (head.includes(' or '))
+        return head;
+    return head.split(/\s+/)[0];
+}
+/** Distinct unit keys a column carries across the current selection; more than one splits its sort into unit groups. */
+export function unitKeysFor(rc) {
+    return [...new Set(rc.aliases.map((a) => unitKey(a.unit)).filter(Boolean))].sort();
 }
 /**
- * A sort is conflicted when its first key is a column whose units differ across
- * the selection — the rows would be ordered by numbers that mean different things.
- * Putting a unit-consistent column (Type) first resolves it: each type's rows
- * are then ordered within their own unit.
+ * The mixed-unit column leading the sort, if any. Its rows are ordered grouped
+ * by unit key first, then within each group, so only numbers that share a unit
+ * are compared.
  */
-export function sortConflict(keys, grid) {
+export function mixedPrimary(keys, grid) {
     const first = keys?.[0];
     if (!first)
         return null;
     const rc = grid.columns.find((c) => c.col.id === first.colId);
-    return rc && unitsFor(rc).length > 1 ? rc : null;
+    return rc && unitKeysFor(rc).length > 1 ? rc : null;
+}
+/** Display text of a sample cell. */
+export function cellText(value) {
+    return value === undefined ? undefined : typeof value === 'string' ? value : value.text;
+}
+/** Sort key for a sample cell: its explicit `sort`, else the parsed display text. */
+export function cellSortValue(value) {
+    if (value !== undefined && typeof value !== 'string' && value.sort !== undefined)
+        return value.sort;
+    return sortValue(cellText(value));
 }
 /** Parse a preview cell into something orderable: h:mm:ss → seconds, "1,204" / "4.1%" → number. */
 export function sortValue(text) {

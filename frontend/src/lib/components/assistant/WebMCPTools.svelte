@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { registerWebMCP } from '$lib/assistant/webmcp';
+	import { registerWebMCP } from '#lib/assistant/webmcp';
 
 	/**
 	 * WebMCPTools registers the assistant's read-only tools with the browser's

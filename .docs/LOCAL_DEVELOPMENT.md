@@ -42,7 +42,8 @@ go mod download
 # 5. Install shared git hooks (auto-formats staged Go/Svelte/TS on commit)
 make install-hooks
 
-# 6. Run migrations
+# 6. Run migrations (a local/demo database only. With a Neon DATABASE_URL this hits the
+#    shared database: see .docs/MIGRATION_ROLLOUT.md)
 make migrate-up
 
 # 7. Start the server
@@ -114,7 +115,7 @@ DATABASE_URL=postgres://testuser:testpass@localhost:5432/testdb?sslmode=disable
 YOUTUBE_API_KEY=your_youtube_api_key_here
 
 # Server
-PORT=8080
+SERVER_PORT=8080
 ENV=development
 
 # Logging
@@ -123,6 +124,8 @@ LOG_FORMAT=text  # text or json
 ```
 
 ### 3. Database Migrations
+
+> `make migrate-*` runs against whatever `DATABASE_URL` your backend env file points at, which is normally the **shared Neon database**. Use these targets only against a local or demo database. Rolling out to Neon is a manual, one-migration-at-a-time procedure: [MIGRATION_ROLLOUT.md](MIGRATION_ROLLOUT.md).
 
 ```bash
 # Apply all migrations
@@ -185,8 +188,8 @@ make dev
 #### With Specific Flags
 
 ```bash
-# Custom port
-PORT=3000 make run
+# Custom port (SERVER_PORT, not PORT: hosting platforms set PORT)
+SERVER_PORT=3000 make run
 
 # Debug logging
 LOG_LEVEL=debug make run
@@ -362,7 +365,61 @@ LIMIT 10;
 {"level":"info","request_id":"abc123","method":"POST","path":"/graphql"}
 ```
 
+### Version Info: the zzzv Hotkey and GET /version
+
+For a quick "what am I actually running" check without touching the UI:
+
+- **Frontend:** anywhere in the app, type `z`, `z`, `z`, `v` in a row (case-insensitive,
+  each keystroke under 1s after the previous one; typing in a text field doesn't trigger
+  it). This prints a grouped console table (frontend build facts, then the backend's
+  `/version`) — see `frontend/src/lib/utils/versionHotkey.ts` (the pure key-sequence
+  matcher) and `frontend/src/lib/utils/versionInfo.ts` (the console output + fetch),
+  wired once in `routes/+layout.svelte`.
+- **Backend:** `GET /version` (unauthenticated, like `/health`/`/ready`) returns JSON:
+  `commit`, `branch`, `tag`, `startedAt`, and `db: { migrationVersion, dirty,
+  migrationFile, bibleData? }`. `bibleData` is only present once `cmd/seed-bible` has
+  run in that environment. See `internal/core/services/build_info_service.go` and
+  `internal/adapters/repositories/postgres/build_info_repository.go`.
+- **Version tag format:** `v<YYYY.MM.DD>-<short7sha>`, using the commit's committer
+  date in UTC (`domain.ComputeTag` in `internal/core/domain/buildinfo.go`, mirrored in
+  `frontend/src/lib/utils/buildTag.ts`'s `computeTag()` — both are tested against the
+  same fixture, `testdata/version-tag-fixture.json`). `.github/workflows/tag-main.yml`
+  pushes this tag to the exact commit once CI passes on `main` (idempotent — a rerun
+  skips a tag that already exists). This is "tag once CI passes", not "tag on deploy":
+  Sevalla does the actual deploys and there's no deploy webhook wired up yet, so the
+  frontend and backend can end up running different tagged commits at any given moment.
+- **Frontend tag/commit/branch** come from a local `git` checkout at build time
+  (`vite.config.ts`'s `resolveGitBuildInfo`, and `svelte.config.js`'s
+  `currentCommitOrUnknown` for `kit.version.name`) — "unknown" if `git` isn't
+  available in that build environment.
+- **Backend commit/branch** come from Sevalla's injected `SVL_DEPLOYMENT_COMMIT_SHA` /
+  `SVL_DEPLOYMENT_BRANCH` env vars (confirmed via Sevalla's docs to be available at both
+  build and runtime for Applications). Sevalla does **not** expose a committer-date
+  variable, so unlike the frontend the backend can't derive its own tag from the SHA
+  alone — it reports whatever `BUILD_TAG` is set to, or `"unknown"` if that's unset.
+
+## Dead code
+
+The rule itself is in [CODING_STANDARDS.md](../CODING_STANDARDS.md#dead-code). Both tools below are report-only (not CI gates); the monthly routine runs them.
+
+```bash
+make -C backend deadcode          # backend: functions unreachable from main packages
+pnpm --dir frontend run lint:unused   # frontend: unused files, exports, dependencies
+```
+
+- **Backend:** `golang.org/x/tools/cmd/deadcode`, pinned as a `tool` directive in `backend/go.mod` and run with `go tool deadcode ./...`. It excludes tests by default, so do not add `-test`. Do not use `golangci-lint`'s `unused` linter for this rule: `run.tests` defaults to true, so a test call keeps code "used".
+- **Frontend:** `knip`, configured in `frontend/knip.json`. Test files are not entry points and are not in the project, so only `src/` (plus `scripts/` and the tool configs) counts as usage. Test-only devDependencies such as `@testing-library/*` show as unused: that is the rule, not a bug.
+- Triage the output in a separate PR, not the PR that introduces a change. Keep a deliberate keep (an owner decision) in the tool's ignore list with a reason, not by adding a test caller.
+
 ## Troubleshooting
+
+### zsh Shell Traps
+
+The default shell is zsh. These fail quietly or confusingly:
+
+- An unquoted glob that matches nothing aborts the command with `no matches found` and prints nothing (`grep -r --include=*.md ...`). Quote it: `--include='*.md'`.
+- Quote any `gh api` path containing `?`: `gh api "repos/<owner>/<repo>/contents/x?ref=<branch>"`.
+- An unquoted `$VAR` is not word-split, so `vitest run $FILES` passes one argument and runs 0 tests. Use `${=FILES}`.
 
 ### Database Connection Issues
 
@@ -389,7 +446,7 @@ lsof -i :8080
 kill -9 <PID>
 
 # Or use different port
-PORT=3000 make run
+SERVER_PORT=3000 make run
 ```
 
 ### Migration Failures

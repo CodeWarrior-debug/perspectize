@@ -1,0 +1,5 @@
+# Theme presets and user fonts
+
+**Theme preset names must be unique across all of `THEME_PRESETS`, not just ids** (`tests/components/theme-customize-panel.test.ts` uses `getByText` per name). After editing `presets.ts`, regenerate `app.css`'s `[data-theme]` blocks with `npx tsx gen-preset-css.mjs` and splice its output in place of the existing preset blocks (between the `Reading Room (default) needs no block` comment and the next unrelated CSS section); never hand-edit hex values.
+
+**User font picks (Settings → Fonts, `lib/fonts/`)** mirror the theme store: localStorage plus a `perspectize-fonts-applied` pre-paint cache applied by `app.html` (`tests/unit/fonts/font-store.test.ts` keeps the two in step). Restyling is opt-in via `:root[data-font-*]` rules in `app.css`, so any new serif-styled element needs a `font-slot-cell` / `font-slot-longform` marker class or `slot-coverage.test.ts` fails; an inline `font-family` style can't be beaten by a marker, so use `var(--font-slot-longform, <current stack>)` there. Refresh the font list with `node scripts/gen-font-catalog.mjs` (fetches from jsdelivr, which cloud sandboxes block: pass `--from <google-fonts-v2.json>`).

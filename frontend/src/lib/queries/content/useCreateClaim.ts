@@ -12,9 +12,10 @@ export function useCreateClaim() {
 			return graphqlRequest<CreateClaimResponse>(CREATE_CLAIM, { input });
 		},
 		onSuccess: () => {
-			toast.success('Claim created');
+			toast.success('Claim saved');
 			// Invalidate content lists so the new claim row appears in the Activity table
 			queryClient.invalidateQueries({ queryKey: queryKeys.content.lists() });
+			queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 		},
 		onError: (err: Error) => {
 			const message = err.message.toLowerCase();

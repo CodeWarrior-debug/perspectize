@@ -21,8 +21,13 @@ type mockContentRepository struct {
 	getByIDFn          func(ctx context.Context, id int) (*domain.Content, error)
 	getByURLFn         func(ctx context.Context, url string) (*domain.Content, error)
 	getOrCreateByURLFn func(ctx context.Context, content *domain.Content, refreshOnConflict bool) (*domain.Content, bool, error)
-	updateMetadataFn   func(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error)
+	updateMetadataFn   func(ctx context.Context, id int, name string, response json.RawMessage, length *int, lengthUnits *string, lengthDisplay *domain.LengthDisplay) (*domain.Content, error)
 	listFn             func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error)
+	updateClaimFn      func(ctx context.Context, id, ownerID int, text, html string, customFields json.RawMessage) (*domain.Content, error)
+	// updateClaimPrivacy records the privacy the service passed to UpdateClaim.
+	updateClaimPrivacy *domain.Privacy
+	deleteClaimFn      func(ctx context.Context, id, ownerID int) error
+	anonymizeClaimFn   func(ctx context.Context, id, ownerID int) error
 }
 
 func (m *mockContentRepository) Create(ctx context.Context, content *domain.Content) (*domain.Content, error) {
@@ -39,6 +44,16 @@ func (m *mockContentRepository) GetByID(ctx context.Context, id int) (*domain.Co
 	return nil, domain.ErrNotFound
 }
 
+func (m *mockContentRepository) GetByIDs(ctx context.Context, ids []int) ([]*domain.Content, error) {
+	out := []*domain.Content{}
+	for _, id := range ids {
+		if c, err := m.GetByID(ctx, id); err == nil && c != nil {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
 func (m *mockContentRepository) GetByURL(ctx context.Context, url string) (*domain.Content, error) {
 	if m.getByURLFn != nil {
 		return m.getByURLFn(ctx, url)
@@ -53,9 +68,9 @@ func (m *mockContentRepository) GetOrCreateByURL(ctx context.Context, content *d
 	return content, false, nil
 }
 
-func (m *mockContentRepository) UpdateMetadata(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error) {
+func (m *mockContentRepository) UpdateMetadata(ctx context.Context, id int, name string, response json.RawMessage, length *int, lengthUnits *string, lengthDisplay *domain.LengthDisplay) (*domain.Content, error) {
 	if m.updateMetadataFn != nil {
-		return m.updateMetadataFn(ctx, id, name, response, length)
+		return m.updateMetadataFn(ctx, id, name, response, length, lengthUnits, lengthDisplay)
 	}
 	return nil, domain.ErrNotFound
 }
@@ -71,8 +86,30 @@ func (m *mockContentRepository) ReassignByUser(ctx context.Context, fromUserID, 
 	return nil
 }
 
-func (m *mockContentRepository) UpdatePrimaryCategoryID(ctx context.Context, contentID int, categoryID *int) error {
+func (m *mockContentRepository) UpdatePrimaryCategoryID(ctx context.Context, contentID int, categoryID *int, viewerID int) (*domain.Content, error) {
+	return &domain.Content{ID: contentID, PrimaryCategoryID: categoryID}, nil
+}
+
+func (m *mockContentRepository) DeleteOwnedClaim(ctx context.Context, id, ownerID int) error {
+	if m.deleteClaimFn != nil {
+		return m.deleteClaimFn(ctx, id, ownerID)
+	}
 	return nil
+}
+
+func (m *mockContentRepository) AnonymizeOwnedClaim(ctx context.Context, id, ownerID int) error {
+	if m.anonymizeClaimFn != nil {
+		return m.anonymizeClaimFn(ctx, id, ownerID)
+	}
+	return nil
+}
+
+func (m *mockContentRepository) UpdateClaim(ctx context.Context, id, ownerID int, text, html string, customFields json.RawMessage, privacy *domain.Privacy) (*domain.Content, error) {
+	m.updateClaimPrivacy = privacy
+	if m.updateClaimFn != nil {
+		return m.updateClaimFn(ctx, id, ownerID, text, html, customFields)
+	}
+	return nil, domain.ErrNotFound
 }
 
 // mockYouTubeClient implements services.YouTubeClient for testing
@@ -103,7 +140,7 @@ func TestGetByID_Success(t *testing.T) {
 		ID:          1,
 		Name:        "Test Video",
 		URL:         &url,
-		ContentType: domain.ContentTypeYouTube,
+		ContentType: domain.ContentTypeYouTubeVideo,
 	}
 
 	repo := &mockContentRepository{
@@ -113,7 +150,7 @@ func TestGetByID_Success(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, &mockYouTubeClient{})
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 	result, err := svc.GetByID(context.Background(), 1)
 
 	require.NoError(t, err)
@@ -127,7 +164,7 @@ func TestGetByID_NotFound(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, &mockYouTubeClient{})
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 	result, err := svc.GetByID(context.Background(), 999)
 
 	assert.Nil(t, result)
@@ -137,7 +174,7 @@ func TestGetByID_NotFound(t *testing.T) {
 
 func TestGetByID_InvalidID_Zero(t *testing.T) {
 	repo := &mockContentRepository{}
-	svc := services.NewContentService(repo, &mockYouTubeClient{})
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
 	result, err := svc.GetByID(context.Background(), 0)
 
@@ -149,7 +186,7 @@ func TestGetByID_InvalidID_Zero(t *testing.T) {
 
 func TestGetByID_InvalidID_Negative(t *testing.T) {
 	repo := &mockContentRepository{}
-	svc := services.NewContentService(repo, &mockYouTubeClient{})
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
 	result, err := svc.GetByID(context.Background(), -5)
 
@@ -165,7 +202,7 @@ func TestGetByID_RepositoryError(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, &mockYouTubeClient{})
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 	result, err := svc.GetByID(context.Background(), 1)
 
 	assert.Nil(t, result)
@@ -207,14 +244,14 @@ func TestCreateFromYouTube_Success(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, ytClient)
+	svc := services.NewContentService(repo, ytClient, nil)
 
 	result, err := svc.CreateFromYouTube(context.Background(), "https://youtu.be/dQw4w9WgXcQ", 42)
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.ID)
 	assert.Equal(t, "Test Video Title", result.Name)
-	assert.Equal(t, domain.ContentTypeYouTube, result.ContentType)
+	assert.Equal(t, domain.ContentTypeYouTubeVideo, result.ContentType)
 	// URL stored is the canonical form, not the input URL
 	assert.Equal(t, &canonicalURL, result.URL)
 	assert.Equal(t, 42, result.AddedByUserID)
@@ -222,6 +259,8 @@ func TestCreateFromYouTube_Success(t *testing.T) {
 	assert.Equal(t, 300, *result.Length)
 	require.NotNil(t, result.LengthUnits)
 	assert.Equal(t, "seconds", *result.LengthUnits)
+	// YouTube reports seconds, so clients keep h:mm:ss / m:ss.
+	assert.Equal(t, &domain.LengthDisplay{Source: "youtube", Precision: domain.LengthPrecisionSeconds}, result.LengthDisplay)
 }
 
 func TestCreateFromYouTube_ReturnExistingOnDuplicate(t *testing.T) {
@@ -246,7 +285,7 @@ func TestCreateFromYouTube_ReturnExistingOnDuplicate(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, ytClient)
+	svc := services.NewContentService(repo, ytClient, nil)
 
 	result, err := svc.CreateFromYouTube(context.Background(), canonicalURL, 1)
 
@@ -286,7 +325,7 @@ func TestCreateFromYouTube_NormalizesURLVariants(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, ytClient)
+	svc := services.NewContentService(repo, ytClient, nil)
 
 	// Submit a youtu.be variant with ?si= param — should resolve to canonical
 	_, err := svc.CreateFromYouTube(context.Background(), "https://youtu.be/dQw4w9WgXcQ?si=abc", 1)
@@ -303,7 +342,7 @@ func TestCreateFromYouTube_InvalidURL(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(&mockContentRepository{}, ytClient)
+	svc := services.NewContentService(&mockContentRepository{}, ytClient, nil)
 
 	result, err := svc.CreateFromYouTube(context.Background(), "not-a-valid-url", 1)
 
@@ -328,7 +367,7 @@ func TestCreateFromYouTube_YouTubeAPIError(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, ytClient)
+	svc := services.NewContentService(repo, ytClient, nil)
 
 	result, err := svc.CreateFromYouTube(context.Background(), "https://youtube.com/watch?v=abc123", 1)
 
@@ -362,7 +401,7 @@ func TestCreateFromYouTube_RepositoryCreateError(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, ytClient)
+	svc := services.NewContentService(repo, ytClient, nil)
 
 	result, err := svc.CreateFromYouTube(context.Background(), "https://youtube.com/watch?v=abc123", 1)
 
@@ -384,7 +423,7 @@ func TestCreateFromYouTube_GetByURLUnexpectedError(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, ytClient)
+	svc := services.NewContentService(repo, ytClient, nil)
 
 	result, err := svc.CreateFromYouTube(context.Background(), "https://youtube.com/watch?v=abc123", 1)
 
@@ -395,11 +434,77 @@ func TestCreateFromYouTube_GetByURLUnexpectedError(t *testing.T) {
 
 // --- NewContentService Tests ---
 
+// importTestYouTubeClient resolves any URL to a 300-second video.
+func importTestYouTubeClient() *mockYouTubeClient {
+	return &mockYouTubeClient{
+		extractVideoIDFn: func(url string) (string, error) { return "dQw4w9WgXcQ", nil },
+		getVideoMetadataFn: func(ctx context.Context, videoID string) (*portservices.VideoMetadata, error) {
+			return &portservices.VideoMetadata{Title: "Imported", Duration: 300, Response: json.RawMessage(`{}`)}, nil
+		},
+	}
+}
+
+func TestCreateFromYouTube_RecordsImportJobWhenContextCarriesOne(t *testing.T) {
+	var saved *domain.Content
+	repo := &mockContentRepository{
+		getOrCreateByURLFn: func(ctx context.Context, content *domain.Content, refreshOnConflict bool) (*domain.Content, bool, error) {
+			saved = content
+			content.ID = 1
+			return content, false, nil
+		},
+	}
+	svc := services.NewContentService(repo, importTestYouTubeClient(), nil)
+
+	ctx := services.WithImportJobID(context.Background(), 42)
+	_, err := svc.CreateFromYouTube(ctx, "https://youtu.be/dQw4w9WgXcQ", 7)
+
+	require.NoError(t, err)
+	require.NotNil(t, saved.ImportJobID, "a create inside an import records the import")
+	assert.Equal(t, 42, *saved.ImportJobID)
+}
+
+func TestCreateFromYouTube_NoContextLeavesImportJobNull(t *testing.T) {
+	var saved *domain.Content
+	repo := &mockContentRepository{
+		getOrCreateByURLFn: func(ctx context.Context, content *domain.Content, refreshOnConflict bool) (*domain.Content, bool, error) {
+			saved = content
+			content.ID = 1
+			return content, false, nil
+		},
+	}
+	svc := services.NewContentService(repo, importTestYouTubeClient(), nil)
+
+	_, err := svc.CreateFromYouTube(context.Background(), "https://youtu.be/dQw4w9WgXcQ", 7)
+
+	require.NoError(t, err)
+	assert.Nil(t, saved.ImportJobID, "a hand-added create has no import")
+}
+
+func TestCreateFromMovie_RecordsImportJobWhenContextCarriesOne(t *testing.T) {
+	rt := 8160
+	mc := &mockMovieClient{getMovieFn: func(ctx context.Context, id int) (*portservices.MovieMetadata, error) {
+		return movieMeta(&rt), nil
+	}}
+	var saved *domain.Content
+	repo := &mockContentRepository{getOrCreateByURLFn: func(ctx context.Context, c *domain.Content, refresh bool) (*domain.Content, bool, error) {
+		saved = c
+		return c, false, nil
+	}}
+	svc := services.NewContentService(repo, nil, mc)
+
+	ctx := services.WithImportJobID(context.Background(), 42)
+	_, err := svc.CreateFromMovie(ctx, "https://www.themoviedb.org/movie/603-the-matrix", 7)
+
+	require.NoError(t, err)
+	require.NotNil(t, saved.ImportJobID)
+	assert.Equal(t, 42, *saved.ImportJobID)
+}
+
 func TestNewContentService(t *testing.T) {
 	repo := &mockContentRepository{}
 	ytClient := &mockYouTubeClient{}
 
-	svc := services.NewContentService(repo, ytClient)
+	svc := services.NewContentService(repo, ytClient, nil)
 
 	assert.NotNil(t, svc)
 }
@@ -413,7 +518,7 @@ func TestUpdateSourceData_Success(t *testing.T) {
 		ID:            1,
 		Name:          "Old Title",
 		URL:           &url,
-		ContentType:   domain.ContentTypeYouTube,
+		ContentType:   domain.ContentTypeYouTubeVideo,
 		AddedByUserID: 7,
 		CreatedAt:     createdAt,
 	}
@@ -422,7 +527,7 @@ func TestUpdateSourceData_Success(t *testing.T) {
 		ID:            1,
 		Name:          "New Title",
 		URL:           &url,
-		ContentType:   domain.ContentTypeYouTube,
+		ContentType:   domain.ContentTypeYouTubeVideo,
 		AddedByUserID: 7,
 		CreatedAt:     createdAt, // unchanged
 	}
@@ -436,7 +541,7 @@ func TestUpdateSourceData_Success(t *testing.T) {
 			assert.Equal(t, 1, id)
 			return existing, nil
 		},
-		updateMetadataFn: func(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error) {
+		updateMetadataFn: func(ctx context.Context, id int, name string, response json.RawMessage, length *int, lengthUnits *string, lengthDisplay *domain.LengthDisplay) (*domain.Content, error) {
 			capturedID = id
 			capturedName = name
 			capturedLength = length
@@ -459,8 +564,8 @@ func TestUpdateSourceData_Success(t *testing.T) {
 		},
 	}
 
-	svc := services.NewContentService(repo, ytClient)
-	result, err := svc.UpdateSourceData(context.Background(), 1)
+	svc := services.NewContentService(repo, ytClient, nil)
+	result, err := svc.UpdateSourceData(context.Background(), 1, 7)
 
 	require.NoError(t, err)
 	assert.Equal(t, "New Title", result.Name)
@@ -476,9 +581,9 @@ func TestUpdateSourceData_Success(t *testing.T) {
 
 func TestUpdateSourceData_InvalidID_Zero(t *testing.T) {
 	repo := &mockContentRepository{}
-	svc := services.NewContentService(repo, &mockYouTubeClient{})
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	result, err := svc.UpdateSourceData(context.Background(), 0)
+	result, err := svc.UpdateSourceData(context.Background(), 0, 7)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -491,9 +596,9 @@ func TestUpdateSourceData_ContentNotFound(t *testing.T) {
 			return nil, domain.ErrNotFound
 		},
 	}
-	svc := services.NewContentService(repo, &mockYouTubeClient{})
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	result, err := svc.UpdateSourceData(context.Background(), 999)
+	result, err := svc.UpdateSourceData(context.Background(), 999, 7)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -507,13 +612,93 @@ func TestUpdateSourceData_NoSourceURL(t *testing.T) {
 			return existing, nil
 		},
 	}
-	svc := services.NewContentService(repo, &mockYouTubeClient{})
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
 
-	result, err := svc.UpdateSourceData(context.Background(), 1)
+	result, err := svc.UpdateSourceData(context.Background(), 1, 7)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, domain.ErrInvalidInput))
+}
+
+// A private claim held by someone else answers exactly like a missing row, and
+// the visibility check runs before the claim/no-source check, so the other user
+// learns nothing about the row's type.
+func TestUpdateSourceData_PrivateOtherUserIsNotFound(t *testing.T) {
+	existing := &domain.Content{ID: 1, Name: "Claim", ContentType: domain.ContentTypeClaim, AddedByUserID: 7, Privacy: domain.PrivacyPrivate}
+	repo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return existing, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+
+	result, err := svc.UpdateSourceData(context.Background(), 1, 8)
+
+	assert.Nil(t, result)
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, domain.ErrNotFound), "got %v", err)
+	assert.False(t, errors.Is(err, domain.ErrInvalidInput))
+}
+
+func TestUpdateSourceData_PrivateAnonymousIsNotFound(t *testing.T) {
+	url := "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+	existing := &domain.Content{ID: 1, Name: "Old", URL: &url, AddedByUserID: 7, Privacy: domain.PrivacyPrivate}
+	repo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return existing, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+
+	result, err := svc.UpdateSourceData(context.Background(), 1, 0)
+
+	assert.Nil(t, result)
+	assert.True(t, errors.Is(err, domain.ErrNotFound), "got %v", err)
+}
+
+// The owner's own claim is visible, but a claim has no source to re-fetch.
+func TestUpdateSourceData_OwnClaimIsInvalidInput(t *testing.T) {
+	existing := &domain.Content{ID: 1, Name: "Claim", ContentType: domain.ContentTypeClaim, AddedByUserID: 7, Privacy: domain.PrivacyPrivate}
+	repo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return existing, nil
+		},
+	}
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil)
+
+	result, err := svc.UpdateSourceData(context.Background(), 1, 7)
+
+	assert.Nil(t, result)
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, domain.ErrInvalidInput))
+	assert.Contains(t, err.Error(), "this content type has no source to refresh")
+}
+
+// A public YouTube row is refreshable by any signed-in user, not only its author.
+func TestUpdateSourceData_PublicYouTubeOtherUserSucceeds(t *testing.T) {
+	url := "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+	existing := &domain.Content{ID: 1, Name: "Old", URL: &url, ContentType: domain.ContentTypeYouTubeVideo, AddedByUserID: 7, Privacy: domain.PrivacyPublic}
+	repo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return existing, nil
+		},
+		updateMetadataFn: func(ctx context.Context, id int, name string, response json.RawMessage, length *int, lengthUnits *string, lengthDisplay *domain.LengthDisplay) (*domain.Content, error) {
+			return &domain.Content{ID: id, Name: name, URL: &url, AddedByUserID: 7}, nil
+		},
+	}
+	ytClient := &mockYouTubeClient{
+		extractVideoIDFn: func(u string) (string, error) { return "dQw4w9WgXcQ", nil },
+		getVideoMetadataFn: func(ctx context.Context, videoID string) (*portservices.VideoMetadata, error) {
+			return &portservices.VideoMetadata{Title: "New", Duration: 1, Response: json.RawMessage(`{}`)}, nil
+		},
+	}
+	svc := services.NewContentService(repo, ytClient, nil)
+
+	result, err := svc.UpdateSourceData(context.Background(), 1, 8)
+
+	require.NoError(t, err)
+	assert.Equal(t, "New", result.Name)
 }
 
 func TestUpdateSourceData_YouTubeAPIError(t *testing.T) {
@@ -532,9 +717,9 @@ func TestUpdateSourceData_YouTubeAPIError(t *testing.T) {
 			return nil, fmt.Errorf("youtube api unavailable")
 		},
 	}
-	svc := services.NewContentService(repo, ytClient)
+	svc := services.NewContentService(repo, ytClient, nil)
 
-	result, err := svc.UpdateSourceData(context.Background(), 1)
+	result, err := svc.UpdateSourceData(context.Background(), 1, 7)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -548,7 +733,7 @@ func TestUpdateSourceData_RepositoryUpdateError(t *testing.T) {
 		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
 			return existing, nil
 		},
-		updateMetadataFn: func(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error) {
+		updateMetadataFn: func(ctx context.Context, id int, name string, response json.RawMessage, length *int, lengthUnits *string, lengthDisplay *domain.LengthDisplay) (*domain.Content, error) {
 			return nil, fmt.Errorf("db write failed")
 		},
 	}
@@ -560,9 +745,9 @@ func TestUpdateSourceData_RepositoryUpdateError(t *testing.T) {
 			return &portservices.VideoMetadata{Title: "New", Duration: 1, Response: json.RawMessage(`{}`)}, nil
 		},
 	}
-	svc := services.NewContentService(repo, ytClient)
+	svc := services.NewContentService(repo, ytClient, nil)
 
-	result, err := svc.UpdateSourceData(context.Background(), 1)
+	result, err := svc.UpdateSourceData(context.Background(), 1, 7)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -625,12 +810,12 @@ func TestCreateFromPassage_NewRange_UsesCanonicalStringsAndComputedOrdinals(t *t
 			return c, false, nil
 		},
 	}
-	svc := services.NewContentService(repo, &mockYouTubeClient{}, services.WithBibleReference(&mockBibleReferenceRepo{books: testBibleBooks()}))
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil, services.WithBibleReference(&mockBibleReferenceRepo{books: testBibleBooks()}))
 
 	// Exodus 1:1-2 → ordinals after Genesis's 80 verses: 81..82
 	result, err := svc.CreateFromPassage(context.Background(), portservices.CreatePassageInput{
 		BookID: 2, StartChapter: 1, StartVerse: 1, EndChapter: 1, EndVerse: 2, UserID: 42,
-	})
+	}, 42)
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -652,18 +837,18 @@ func TestCreateFromPassage_ExistingRange_ReturnsContentAndErrAlreadyExists(t *te
 			return existing, true, nil
 		},
 	}
-	svc := services.NewContentService(repo, &mockYouTubeClient{}, services.WithBibleReference(&mockBibleReferenceRepo{books: testBibleBooks()}))
+	svc := services.NewContentService(repo, &mockYouTubeClient{}, nil, services.WithBibleReference(&mockBibleReferenceRepo{books: testBibleBooks()}))
 
 	result, err := svc.CreateFromPassage(context.Background(), portservices.CreatePassageInput{
 		BookID: 1, StartChapter: 1, StartVerse: 1, EndChapter: 1, EndVerse: 3, UserID: 1,
-	})
+	}, 1)
 
 	assert.ErrorIs(t, err, domain.ErrAlreadyExists)
 	assert.Same(t, existing, result)
 }
 
 func TestCreateFromPassage_Validation(t *testing.T) {
-	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, services.WithBibleReference(&mockBibleReferenceRepo{books: testBibleBooks()}))
+	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil, services.WithBibleReference(&mockBibleReferenceRepo{books: testBibleBooks()}))
 
 	cases := map[string]portservices.CreatePassageInput{
 		"end verse before start":     {BookID: 1, StartChapter: 1, StartVerse: 5, EndChapter: 1, EndVerse: 2, UserID: 1},
@@ -674,7 +859,7 @@ func TestCreateFromPassage_Validation(t *testing.T) {
 	}
 	for name, input := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := svc.CreateFromPassage(context.Background(), input)
+			_, err := svc.CreateFromPassage(context.Background(), input, input.UserID)
 			assert.ErrorIs(t, err, domain.ErrInvalidPassage)
 			assert.ErrorIs(t, err, domain.ErrInvalidInput)
 		})
@@ -684,13 +869,13 @@ func TestCreateFromPassage_Validation(t *testing.T) {
 func TestCreateFromPassage_BibleRepoErrorAndMissingConfig(t *testing.T) {
 	in := portservices.CreatePassageInput{BookID: 1, StartChapter: 1, StartVerse: 1, EndChapter: 1, EndVerse: 1, UserID: 1}
 
-	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, services.WithBibleReference(&mockBibleReferenceRepo{err: errors.New("db down")}))
-	_, err := svc.CreateFromPassage(context.Background(), in)
+	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil, services.WithBibleReference(&mockBibleReferenceRepo{err: errors.New("db down")}))
+	_, err := svc.CreateFromPassage(context.Background(), in, in.UserID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "db down")
 
-	unconfigured := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{})
-	_, err = unconfigured.CreateFromPassage(context.Background(), in)
+	unconfigured := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil)
+	_, err = unconfigured.CreateFromPassage(context.Background(), in, in.UserID)
 	require.Error(t, err)
 }
 
@@ -699,7 +884,7 @@ func TestPassageText_ReturnsVersesWithResolvedReferences(t *testing.T) {
 		books: testBibleBooks(), // Genesis 31/25/24, Exodus 22/25
 		texts: []domain.BibleVerseText{{VerseID: 31, Text: "last of Gen 1"}, {VerseID: 32, Text: "first of Gen 2"}, {VerseID: 33, Text: ""}},
 	}
-	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, services.WithBibleReference(bible))
+	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil, services.WithBibleReference(bible))
 
 	got, err := svc.PassageText(context.Background(), 31, 33)
 
@@ -713,7 +898,7 @@ func TestPassageText_ReturnsVersesWithResolvedReferences(t *testing.T) {
 }
 
 func TestPassageText_Errors(t *testing.T) {
-	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, services.WithBibleReference(&mockBibleReferenceRepo{
+	svc := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil, services.WithBibleReference(&mockBibleReferenceRepo{
 		books: testBibleBooks(),
 		texts: []domain.BibleVerseText{{VerseID: 1, Text: "a"}},
 	}))
@@ -730,7 +915,7 @@ func TestPassageText_Errors(t *testing.T) {
 	_, err = svc.PassageText(ctx, 1, 3)
 	assert.ErrorIs(t, err, domain.ErrNotFound)
 
-	unconfigured := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{})
+	unconfigured := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil)
 	_, err = unconfigured.PassageText(ctx, 1, 1)
 	require.Error(t, err)
 }
@@ -740,7 +925,7 @@ func interlinearPtr(n int) *int { return &n }
 func TestPassageInterlinear(t *testing.T) {
 	ctx := context.Background()
 	newSvc := func(repo *mockBibleReferenceRepo) *services.ContentService {
-		return services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, services.WithBibleReference(repo))
+		return services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil, services.WithBibleReference(repo))
 	}
 	words := []domain.InterlinearWordRow{
 		{VerseID: 1, BSBSort: 1, Language: "heb", SourceSort: interlinearPtr(1), Source: "a", Strongs: "H0001", StrongsSource: "tagged", SpanHead: interlinearPtr(1), ChunkText: "In", Gloss: "x"},
@@ -781,7 +966,7 @@ func TestPassageInterlinear(t *testing.T) {
 	})
 
 	t.Run("requires bible support to be configured", func(t *testing.T) {
-		unconfigured := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{})
+		unconfigured := services.NewContentService(&mockContentRepository{}, &mockYouTubeClient{}, nil)
 		_, err := unconfigured.PassageInterlinear(ctx, 1, 1)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "not configured")

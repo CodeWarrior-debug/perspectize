@@ -14,6 +14,10 @@ type Config struct {
 	YouTube  YouTubeConfig  `json:"youtube"`
 	Logging  LoggingConfig  `json:"logging"`
 
+	// TMDBReadAccessToken is the TMDB v4 read access token (TMDB_API_READ_ACCESS_TOKEN).
+	// Blank disables movie lookups without stopping the server.
+	TMDBReadAccessToken string `json:"tmdb_read_access_token,omitempty"`
+
 	// MessageRetentionMax caps how many of the newest messages each thread
 	// keeps. 0 (the default) disables the application-side retention sweep
 	// entirely — threads grow unbounded. Set via MESSAGE_RETENTION_MAX.
@@ -22,6 +26,24 @@ type Config struct {
 	// MessageRetentionSweepMinutes is how often the retention sweep runs when
 	// enabled. Defaults to 15. Set via MESSAGE_RETENTION_SWEEP_MINUTES.
 	MessageRetentionSweepMinutes int `json:"message_retention_sweep_minutes"`
+
+	// SourceDataMaxAgeDays is how old fetched source counts (YouTube views,
+	// likes, comments) may get before they are hidden and swept. 0 (unset) means
+	// the domain default (domain.DefaultSourceDataMaxAgeDays, 28 days). A value
+	// from 1 to MaxSourceDataMaxAgeDays is used as given; anything else leaves it
+	// unset. Set via SOURCE_DATA_MAX_AGE_DAYS.
+	SourceDataMaxAgeDays int `json:"source_data_max_age_days"`
+
+	// SourceDataSweepEnabled turns on the daily sweep that clears counts older
+	// than SourceDataMaxAgeDays. Off by default, because the sweep deletes data;
+	// the admin runSourceDataSweep mutation works either way. Set via
+	// SOURCE_DATA_SWEEP_ENABLED (true/false).
+	SourceDataSweepEnabled bool `json:"source_data_sweep_enabled"`
+
+	// SourceDataSweepHourUTC is the UTC hour (0-23) the daily sweep runs at.
+	// Default 8, which is 3 AM US Eastern in winter (4 AM in summer; it does
+	// not follow daylight saving). Set via SOURCE_DATA_SWEEP_HOUR_UTC.
+	SourceDataSweepHourUTC int `json:"source_data_sweep_hour_utc"`
 
 	// Assistant configures the in-app assistant (Jeeves). Off unless
 	// JEEVES_ENABLED=true. The API key is read by the provider SDK directly
@@ -44,6 +66,14 @@ type AssistantConfig struct {
 
 // DefaultAssistantModel is used when ASSISTANT_MODEL is unset.
 const DefaultAssistantModel = "claude-opus-5"
+
+// DefaultSourceDataSweepHourUTC is 3 AM US Eastern Standard Time.
+const DefaultSourceDataSweepHourUTC = 8
+
+// MaxSourceDataMaxAgeDays bounds SOURCE_DATA_MAX_AGE_DAYS (ten years). A value
+// near 200000 days overflows time.Duration to a negative window, which would
+// hide every count and fail every sweep.
+const MaxSourceDataMaxAgeDays = 3650
 
 // DefaultMessageRetentionSweepMinutes is the sweep cadence when retention is
 // enabled but MESSAGE_RETENTION_SWEEP_MINUTES is unset or invalid.
@@ -73,10 +103,19 @@ type YouTubeConfig struct {
 	// the in-memory YouTube response cache before it's re-fetched from the
 	// API. Default is 6 hours — see YOUTUBE_API_CACHE_TTL_SECONDS in .env.example.
 	CacheTTLSeconds int `json:"cache_ttl_seconds"`
+
+	// TrendingCacheTTLSeconds controls how long a page of YouTube's
+	// most-popular chart (the Discover page's Trending feed) is cached.
+	// Default is 1 hour — see YOUTUBE_TRENDING_CACHE_TTL_SECONDS.
+	TrendingCacheTTLSeconds int `json:"trending_cache_ttl_seconds"`
 }
 
 // DefaultYouTubeCacheTTLSeconds is 6 hours, expressed in seconds.
 const DefaultYouTubeCacheTTLSeconds = 6 * 60 * 60
+
+// DefaultYouTubeTrendingCacheTTLSeconds is 1 hour, expressed in seconds. The
+// chart moves through the day, so this is much shorter than the metadata TTL.
+const DefaultYouTubeTrendingCacheTTLSeconds = 60 * 60
 
 // LoggingConfig holds logging configuration
 type LoggingConfig struct {
@@ -89,7 +128,7 @@ type LoggingConfig struct {
 func Load(configPath string) (*Config, error) {
 	cfg := Config{
 		Server:  ServerConfig{Port: 8080, Host: ""},
-		YouTube: YouTubeConfig{CacheTTLSeconds: DefaultYouTubeCacheTTLSeconds},
+		YouTube: YouTubeConfig{CacheTTLSeconds: DefaultYouTubeCacheTTLSeconds, TrendingCacheTTLSeconds: DefaultYouTubeTrendingCacheTTLSeconds},
 	}
 
 	// Read config file (optional in production where env vars provide all config)
@@ -117,6 +156,10 @@ func Load(configPath string) (*Config, error) {
 		cfg.YouTube.APIKey = ytAPIKey
 	}
 
+	if tmdbToken := os.Getenv("TMDB_API_READ_ACCESS_TOKEN"); tmdbToken != "" {
+		cfg.TMDBReadAccessToken = tmdbToken
+	}
+
 	// Unlike getEnvInt (security.go), 0 is a valid value here — it disables
 	// the YouTube response cache entirely — so parse directly rather than
 	// treating 0 as "unset". An unset or invalid value falls back to
@@ -127,11 +170,24 @@ func Load(configPath string) (*Config, error) {
 			cfg.YouTube.CacheTTLSeconds = v
 		}
 	}
+	if ttlStr := os.Getenv("YOUTUBE_TRENDING_CACHE_TTL_SECONDS"); ttlStr != "" {
+		if v, err := strconv.Atoi(ttlStr); err == nil && v >= 0 {
+			cfg.YouTube.TrendingCacheTTLSeconds = v
+		}
+	}
+
+	// SERVER_PORT moves the listen port (local verification slots run a second
+	// backend beside the usual :8080). Not PORT: hosting platforms set that one.
+	if v := os.Getenv("SERVER_PORT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n < 65536 {
+			cfg.Server.Port = n
+		}
+	}
 
 	// Message retention: 0 / unset / invalid => unbounded (no application-side
 	// sweep). Only a positive value enables pruning.
 	if v := os.Getenv("MESSAGE_RETENTION_MAX"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 { // only a positive value enables pruning
 			cfg.MessageRetentionMax = n
 		}
 	}
@@ -139,6 +195,29 @@ func Load(configPath string) (*Config, error) {
 	if v := os.Getenv("MESSAGE_RETENTION_SWEEP_MINUTES"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			cfg.MessageRetentionSweepMinutes = n
+		}
+	}
+
+	// Unset leaves 0, which keeps the domain's default window (config does not
+	// import the domain, so the default lives in one place).
+	if v := os.Getenv("SOURCE_DATA_MAX_AGE_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= MaxSourceDataMaxAgeDays {
+			cfg.SourceDataMaxAgeDays = n
+		}
+	}
+	// Only a value strconv.ParseBool reads as true enables the sweep; anything
+	// else (unset, "no", a typo) leaves it off. main logs which state it chose.
+	if v := os.Getenv("SOURCE_DATA_SWEEP_ENABLED"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.SourceDataSweepEnabled = b
+		}
+	}
+	// 0 is a valid hour (midnight UTC), so parse directly instead of treating 0
+	// as unset.
+	cfg.SourceDataSweepHourUTC = DefaultSourceDataSweepHourUTC
+	if v := os.Getenv("SOURCE_DATA_SWEEP_HOUR_UTC"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 23 {
+			cfg.SourceDataSweepHourUTC = n
 		}
 	}
 
@@ -171,7 +250,7 @@ func (c *ServerConfig) GetAddr() string {
 }
 
 // GetDSN returns the PostgreSQL connection string (Data Source Name)
-// Prefers DATABASE_URL env var if set (for hosted databases like Sevalla)
+// Prefers DATABASE_URL env var if set (for hosted databases like Neon)
 func (c *DatabaseConfig) GetDSN() string {
 	if url := os.Getenv("DATABASE_URL"); url != "" {
 		return url

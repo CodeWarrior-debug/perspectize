@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/svelte';
-import Header from '$lib/components/Header.svelte';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/svelte';
+import Header from '#lib/components/Header.svelte';
+import { mockPageState } from '../setup';
 
 // Mock svelte-clerk components
 vi.mock('svelte-clerk', () => ({
@@ -27,11 +28,12 @@ vi.mock('svelte-clerk', () => ({
 	})),
 }));
 
-// SettingsDialog (rendered by Header, closed by default) uses useMe()/
-// useSetOnboardingDisplayNextSession(), both of which need a QueryClientContext
+// SettingsDialog (rendered by Header, closed by default) uses useMe(), which needs a QueryClientContext
 // that this test file doesn't otherwise provide — mock the primitives instead of
 // wrapping every render() call site in a QueryClientProvider.
 vi.mock('@tanstack/svelte-query', () => ({
+	// #lib/queries/client builds the shared app QueryClient at import time.
+	QueryClient: class {},
 	createQuery: vi.fn(() => ({ data: undefined, isSuccess: false, isError: false })),
 	createMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 	useQueryClient: vi.fn(() => ({
@@ -44,7 +46,7 @@ vi.mock('@tanstack/svelte-query', () => ({
 }));
 
 // Mock AddContentPopover component
-vi.mock('$lib/components/AddContentPopover.svelte', () => ({
+vi.mock('#lib/components/AddContentPopover.svelte', () => ({
 	default: vi.fn(() => ({
 		$$: {},
 		$set: vi.fn(),
@@ -155,14 +157,154 @@ describe('Header component', () => {
 		expect(link).toHaveAttribute('href', '/discover');
 	});
 
-	it('renders an Activity navigation link pointing to /', () => {
+	it('renders a Plan navigation link pointing to /plan, after Compare', () => {
 		render(Header);
-		const link = screen.getByRole('link', { name: 'Activity' });
-		expect(link).toHaveAttribute('href', '/');
+		const link = screen.getByRole('link', { name: 'Plan' });
+		expect(link).toHaveAttribute('href', '/plan');
+	});
+
+	it('renders a Perspectives navigation link pointing to /perspectives, after Library', () => {
+		render(Header);
+		const link = screen.getByRole('link', { name: 'Perspectives' });
+		expect(link).toHaveAttribute('href', '/perspectives');
+	});
+
+	it('renders a Declare navigation link pointing to /declare, after Plan', () => {
+		render(Header);
+		const link = screen.getByRole('link', { name: 'Declare' });
+		expect(link).toHaveAttribute('href', '/declare');
+		const labels = screen
+			.getAllByRole('link')
+			.map((a) => a.textContent?.trim())
+			.filter((t) =>
+				['Library', 'Perspectives', 'Discover', 'Compare', 'Plan', 'Declare', 'Import'].includes(t ?? ''),
+			);
+		expect(labels).toEqual(['Library', 'Perspectives', 'Discover', 'Compare', 'Plan', 'Declare', 'Import']);
+	});
+
+	describe('Import nav link', () => {
+		afterEach(() => {
+			mockPageState.url = new URL('http://localhost/');
+		});
+
+		it('renders an Import navigation link pointing to /import, last in the nav', () => {
+			render(Header);
+			const link = screen.getByRole('link', { name: 'Import' });
+			expect(link).toHaveAttribute('href', '/import');
+			const navLinks = screen.getByRole('navigation').querySelectorAll('a');
+			expect(navLinks[navLinks.length - 1]).toBe(link);
+		});
+
+		it('marks Import as the current page on /import', () => {
+			mockPageState.url = new URL('http://localhost/import');
+			render(Header);
+			expect(screen.getByRole('link', { name: 'Import' })).toHaveAttribute('aria-current', 'page');
+		});
+
+		it('keeps Import highlighted on an import detail page (/import/12)', () => {
+			mockPageState.url = new URL('http://localhost/import/12');
+			render(Header);
+			expect(screen.getByRole('link', { name: 'Import' })).toHaveAttribute('aria-current', 'page');
+		});
+
+		it('does not mark Import as current on the Library page (/content-library)', () => {
+			mockPageState.url = new URL('http://localhost/content-library');
+			render(Header);
+			expect(screen.getByRole('link', { name: 'Import' })).not.toHaveAttribute('aria-current');
+			expect(screen.getByRole('link', { name: 'Library' })).toHaveAttribute('aria-current', 'page');
+		});
+	});
+
+	it('renders a Library navigation link pointing to /content-library', () => {
+		render(Header);
+		const link = screen.getByRole('link', { name: 'Library' });
+		expect(link).toHaveAttribute('href', '/content-library');
+	});
+
+	it('marks Library as the current page on /content-library, and nothing on /', () => {
+		const original = mockPageState.url;
+		try {
+			mockPageState.url = new URL('http://localhost/content-library?f.type=movie');
+			const { unmount } = render(Header);
+			expect(screen.getByRole('link', { name: 'Library' })).toHaveAttribute('aria-current', 'page');
+			unmount();
+
+			mockPageState.url = new URL('http://localhost/');
+			render(Header);
+			expect(screen.getByRole('link', { name: 'Library' })).not.toHaveAttribute('aria-current');
+		} finally {
+			mockPageState.url = original;
+		}
 	});
 
 	it('does not render a Messages nav link (messaging entry point is the floating widget)', () => {
 		renderHeader();
 		expect(screen.queryByRole('link', { name: /messages/i })).not.toBeInTheDocument();
+	});
+
+	// On a phone the six links scroll inside the nav. These keep that from looking broken or hiding the
+	// page you are on.
+	describe('nav scrolling on a narrow screen', () => {
+		const original = Element.prototype.scrollIntoView;
+
+		afterEach(() => {
+			Element.prototype.scrollIntoView = original;
+			mockPageState.url = new URL('http://localhost/');
+		});
+
+		/** jsdom does no layout, so scroll geometry is faked on the nav element. */
+		async function setScroll(nav: HTMLElement, m: { scrollLeft: number; scrollWidth: number; clientWidth: number }) {
+			for (const [key, value] of Object.entries(m)) {
+				Object.defineProperty(nav, key, { value, configurable: true, writable: true });
+			}
+			await fireEvent.scroll(nav);
+		}
+
+		it('scrolls the current page link into view, so it is never hidden off-screen', () => {
+			const scrolled: Element[] = [];
+			Element.prototype.scrollIntoView = function (this: Element) {
+				scrolled.push(this);
+			};
+			mockPageState.url = new URL('http://localhost/import');
+			render(Header);
+			expect(scrolled).toEqual([screen.getByRole('link', { name: 'Import' })]);
+		});
+
+		it('scrolls nothing when no nav link is current (the home page)', () => {
+			const scrolled: Element[] = [];
+			Element.prototype.scrollIntoView = function (this: Element) {
+				scrolled.push(this);
+			};
+			mockPageState.url = new URL('http://localhost/');
+			render(Header);
+			expect(scrolled).toEqual([]);
+		});
+
+		it('fades the clipped right end of the nav while more links are off-screen, so a cut-off link reads as scrollable', async () => {
+			render(Header);
+			const nav = screen.getByRole('navigation');
+			await setScroll(nav, { scrollLeft: 0, scrollWidth: 500, clientWidth: 200 });
+			expect(nav.style.getPropertyValue('mask-image')).toContain('transparent 100%');
+			expect(nav.style.getPropertyValue('mask-image')).not.toContain('transparent 0');
+		});
+
+		it('fades both ends in the middle, and only the left once it reaches the end', async () => {
+			render(Header);
+			const nav = screen.getByRole('navigation');
+			await setScroll(nav, { scrollLeft: 100, scrollWidth: 500, clientWidth: 200 });
+			expect(nav.style.getPropertyValue('mask-image')).toContain('transparent 0');
+			expect(nav.style.getPropertyValue('mask-image')).toContain('transparent 100%');
+
+			await setScroll(nav, { scrollLeft: 300, scrollWidth: 500, clientWidth: 200 });
+			expect(nav.style.getPropertyValue('mask-image')).toContain('transparent 0');
+			expect(nav.style.getPropertyValue('mask-image')).not.toContain('transparent 100%');
+		});
+
+		it('applies no mask when every link fits (desktop)', async () => {
+			render(Header);
+			const nav = screen.getByRole('navigation');
+			await setScroll(nav, { scrollLeft: 0, scrollWidth: 400, clientWidth: 400 });
+			expect(nav.style.getPropertyValue('mask-image')).toBe('');
+		});
 	});
 });

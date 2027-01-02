@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { sanitizeHtml } from '$lib/utils/sanitize';
+	import { sanitizeHtml } from '#lib/utils/sanitize.js';
 
 	/**
 	 * SafeHtml — renders user-generated HTML (e.g., Tiptap review content)
@@ -36,6 +36,12 @@
 	.safe-html :global(a) {
 		color: var(--color-primary);
 		text-decoration: underline;
+	}
+	.safe-html :global(blockquote) {
+		margin: 6px 0;
+		padding-left: 12px;
+		border-left: 3px solid var(--color-border);
+		color: var(--color-muted-foreground);
 	}
 	.safe-html :global(li) {
 		margin: 2px 0;

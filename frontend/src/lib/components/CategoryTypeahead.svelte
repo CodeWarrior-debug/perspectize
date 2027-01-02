@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
-	import { graphqlClient } from '$lib/queries/client';
-	import { WIKIDATA_SEARCH, type WikidataSearchResult, type WikidataSearchResponse } from '$lib/queries/categories';
-	import { queryKeys } from '$lib/queries/keys';
+	import { NO_AUTOFILL } from '#lib/utils/noAutofill.js';
+	import type { WikidataSearchResult } from '#lib/queries/categories/index.js';
+	import { useWikidataSearch } from '#lib/queries/categories/useWikidataSearch.js';
 
 	let {
 		contentId,
@@ -33,23 +32,14 @@
 		return () => clearTimeout(timer);
 	});
 
-	const searchQuery = createQuery(() => ({
-		queryKey: queryKeys.categories.search(debouncedTerm),
-		queryFn: () =>
-			graphqlClient.request<WikidataSearchResponse>(WIKIDATA_SEARCH, {
-				query: debouncedTerm,
-				language: 'en',
-				limit: 10,
-			}),
-		enabled: debouncedTerm.length >= 2,
-		placeholderData: keepPreviousData,
-		staleTime: 5 * 60 * 1000,
-	}));
+	const searchQuery = useWikidataSearch(() => debouncedTerm);
 </script>
 
 <div class="category-typeahead w-64 p-2">
-	<!-- Search input -->
+	<!-- Search input: focused on open, since the user just opened this picker to search -->
+	<!-- svelte-ignore a11y_autofocus -->
 	<input
+		{...NO_AUTOFILL}
 		type="text"
 		bind:value={searchTerm}
 		placeholder="Search Wikidata..."
@@ -58,7 +48,7 @@
 	/>
 
 	<!-- Results list -->
-	{#if searchQuery.isLoading && debouncedTerm.length >= 2}
+	{#if searchQuery.isPending && debouncedTerm.length >= 2}
 		<div class="p-2 text-sm text-muted-foreground">Searching...</div>
 	{:else if searchQuery.data?.wikidataSearch?.length}
 		<ul class="mt-1 max-h-48 overflow-y-auto">
@@ -77,7 +67,7 @@
 				</li>
 			{/each}
 		</ul>
-	{:else if debouncedTerm.length >= 2 && !searchQuery.isLoading}
+	{:else if debouncedTerm.length >= 2 && !searchQuery.isPending}
 		<div class="p-2 text-sm text-muted-foreground">No results found</div>
 	{:else if debouncedTerm.length > 0 && debouncedTerm.length < 2}
 		<div class="p-2 text-sm text-muted-foreground">Type at least 2 characters</div>
