@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { useAssistantReply } from '$lib/queries/assistant/useAssistantReply.svelte';
-import type { AssistantEvent } from '$lib/queries/assistant';
+import { useAssistantReply } from '#lib/queries/assistant/useAssistantReply.svelte';
+import type { AssistantEvent } from '#lib/queries/assistant';
 
 type Handlers = {
 	next: (d: { assistantReply: AssistantEvent }) => void;

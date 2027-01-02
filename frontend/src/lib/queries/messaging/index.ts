@@ -77,12 +77,6 @@ export interface MarkThreadReadResponse {
 export interface SetTypingResponse {
 	setTyping: boolean;
 }
-export interface AddThreadParticipantsResponse {
-	addThreadParticipants: MessageThread;
-}
-export interface LeaveThreadResponse {
-	leaveThread: boolean;
-}
 export interface EditMessageResponse {
 	editMessage: Message;
 }
@@ -185,20 +179,6 @@ export const MARK_THREAD_READ = gql`
 export const SET_TYPING = gql`
 	mutation SetTyping($threadId: ID!, $typing: Boolean!) {
 		setTyping(threadId: $threadId, typing: $typing)
-	}
-`;
-
-export const ADD_THREAD_PARTICIPANTS = gql`
-	mutation AddThreadParticipants($threadId: ID!, $userIds: [ID!]!) {
-		addThreadParticipants(threadId: $threadId, userIds: $userIds) {
-			${THREAD_FIELDS}
-		}
-	}
-`;
-
-export const LEAVE_THREAD = gql`
-	mutation LeaveThread($threadId: ID!) {
-		leaveThread(threadId: $threadId)
 	}
 `;
 

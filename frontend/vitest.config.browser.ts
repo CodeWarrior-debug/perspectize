@@ -1,6 +1,15 @@
+import { existsSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { playwright } from '@vitest/browser-playwright';
+
+declare module 'vitest/browser' {
+	interface BrowserCommands {
+		stubYouTubeThumbnails: (enabled: boolean) => Promise<void>;
+	}
+}
+
+const youtubeThumbnailUrl = 'https://i.ytimg.com/vi/*/default.jpg';
 
 /**
  * All visual output — screenshots AND video — lands in one folder that is
@@ -26,11 +35,13 @@ const VIDEO_SIZE = { width: 1280, height: 720 };
 const recordVideo = process.env.VITEST_BROWSER_VIDEO ? { dir: SCREENSHOT_DIR, size: VIDEO_SIZE } : undefined;
 
 /**
- * Escape hatch for environments whose pre-installed Chromium revision doesn't
- * match the one Playwright expects (cloud containers ship their own browsers).
- * Unset on a normal machine, where Playwright resolves its own download.
+ * Which browser to drive. PW_CHROMIUM_EXECUTABLE wins (cloud containers ship
+ * their own Chromium). Otherwise use the installed Google Chrome on macOS, so
+ * no separate `playwright install` download is needed. Elsewhere, fall back to
+ * Playwright's own Chromium.
  */
-const executablePath = process.env.PW_CHROMIUM_EXECUTABLE;
+const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const executablePath = process.env.PW_CHROMIUM_EXECUTABLE ?? (existsSync(MAC_CHROME) ? MAC_CHROME : undefined);
 
 export default defineConfig({
 	plugins: [svelte()],
@@ -40,6 +51,11 @@ export default defineConfig({
 	// escapes tests/browser/ and lands flat in SCREENSHOT_DIR.
 	define: {
 		__SV_SCREENSHOT_DIR__: JSON.stringify(SCREENSHOT_DIR),
+		// This config does not merge vite.config.ts, so the RUM switch is defined here too.
+		// Off: browser tests do not record the Library list timing.
+		__RUM_TIMING_LIBRARY_LIST__: 'false',
+		// Demo mode bypasses Clerk, so components that use the auth facade
+		// (AuthShow, useAuthState) can be mounted without a ClerkProvider.
 	},
 	server: {
 		fs: {
@@ -52,9 +68,10 @@ export default defineConfig({
 	resolve: {
 		conditions: ['browser'],
 		alias: {
-			$lib: new URL('./src/lib', import.meta.url).pathname,
-			'$app/environment': new URL('./tests/browser/mocks/app-environment.ts', import.meta.url).pathname,
+			'svelte-clerk': new URL('./tests/browser/mocks/svelte-clerk.ts', import.meta.url).pathname,
+			'$app/env': new URL('./tests/browser/mocks/app-environment.ts', import.meta.url).pathname,
 			'$app/navigation': new URL('./tests/browser/mocks/app-navigation.ts', import.meta.url).pathname,
+			'$app/state': new URL('./tests/browser/mocks/app-state.ts', import.meta.url).pathname,
 			'$app/stores': new URL('./tests/browser/mocks/app-stores.ts', import.meta.url).pathname,
 		},
 	},
@@ -66,6 +83,20 @@ export default defineConfig({
 		attachmentsDir: SCREENSHOT_DIR,
 		browser: {
 			enabled: true,
+			commands: {
+				async stubYouTubeThumbnails({ page }, enabled: boolean) {
+					if (enabled) {
+						await page.route(youtubeThumbnailUrl, (route) =>
+							route.fulfill({
+								contentType: 'image/svg+xml',
+								body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+							}),
+						);
+					} else {
+						await page.unroute(youtubeThumbnailUrl);
+					}
+				},
+			},
 			provider: playwright({
 				contextOptions: { recordVideo },
 				...(executablePath ? { launchOptions: { executablePath } } : {}),

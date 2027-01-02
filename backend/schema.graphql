@@ -30,21 +30,64 @@ type User {
   updatedAt: String!
 }
 
+# Kinds of stored source-API data a purge can clear.
+enum SourceDataTarget {
+  # View, like and comment counts stored for YouTube videos.
+  YOUTUBE_STATISTICS
+}
+
+# What one run of the source-data sweep did.
+type SourceDataSweepResult {
+  # Rows that lost their stored counts in this run.
+  rowsCleared: Int!
+  # The retention window, in days, the run applied.
+  maxAgeDays: Int!
+}
+
 # Perspective enums
 enum Privacy {
   PUBLIC
   PRIVATE
 }
 
-enum ReviewStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
 enum PerspectiveSortBy {
   CREATED_AT
   UPDATED_AT
+}
+
+enum PerspectiveMetric {
+  QUALITY
+  AGREEMENT
+  IMPORTANCE
+  CONFIDENCE
+  ORIGINALITY
+  CLARITY
+  DEPTH
+  ENTERTAINMENT
+  RIGOR
+  RELEVANCE
+  BIAS
+  ACTIONABILITY
+  FEELING
+}
+
+enum MetricAggregator {
+  COUNT
+  AVG
+  MEDIAN
+  MIN
+  MAX
+  STDDEV
+}
+
+enum ContentMetricsScope {
+  EVERYONE
+  MINE
+}
+
+enum PerspectiveScope {
+  MINE
+  PUBLIC
 }
 
 # Perspective type
@@ -75,7 +118,6 @@ type Perspective {
   privacy: Privacy!
   description: String
   category: String
-  reviewStatus: ReviewStatus
   parts: [Int!]
   labels: [String!]
   categorizedRatings: [CategorizedRating!]
@@ -86,6 +128,7 @@ type Perspective {
   review: String
   createdAt: String!
   updatedAt: String!
+  metricValues(metrics: [MetricRefInput!]!): [Float]!
 }
 
 type PaginatedPerspectives {
@@ -110,11 +153,105 @@ type Category {
   updatedAt: String!
 }
 
+# One video from YouTube's most-popular chart (Discover page Trending feed).
+type YouTubeTrendingVideo {
+  id: String!
+  title: String!
+  channelTitle: String!
+  description: String!
+  publishedAt: String!
+  thumbnailUrl: String!
+  # ISO 8601 duration, e.g. "PT4M13S"
+  duration: String!
+}
+
+type YouTubeTrendingPage {
+  items: [YouTubeTrendingVideo!]!
+  nextPageToken: String
+}
+
+# One movie from TMDB search (Discover page Movies source).
+type MovieSearchResult {
+  tmdbId: Int!
+  title: String!
+  # YYYY-MM-DD; null when TMDB has no date
+  releaseDate: String
+  overview: String!
+  # TMDB image path, e.g. "/abc.jpg"; prefix with https://image.tmdb.org/t/p/<size>
+  posterPath: String
+  # TMDB vote average 0-10; null when there are no votes
+  voteAverage: Float
+  # Canonical content URL (https://www.themoviedb.org/movie/<id>) — pass to createContent (movie field)
+  url: String!
+}
+
+type MovieSearchPage {
+  items: [MovieSearchResult!]!
+  page: Int!
+  totalPages: Int!
+  totalResults: Int!
+}
+
+# One book from Open Library search or trending (Discover page Books source).
+type BookSearchResult {
+  workKey: String!
+  title: String!
+  authorName: [String!]!
+  # Open Library cover id; build the URL as https://covers.openlibrary.org/b/id/<id>-<size>.jpg
+  coverId: Int
+  firstPublishYear: Int
+  pageCountMedian: Int
+  subjects: [String!]!
+  ratingsAverage: Float
+  ratingsCount: Int
+  editionCount: Int
+  # Open Library reading-log counts. They count Open Library users only, not readers in general;
+  # each is null when Open Library omits it (null is not zero).
+  wantToReadCount: Int
+  currentlyReadingCount: Int
+  alreadyReadCount: Int
+  # Open Library's own total across the shelves
+  readingLogCount: Int
+  # Canonical content URL (https://openlibrary.org/works/<id>) — pass to createContent (book field)
+  url: String!
+}
+
+type BookSearchPage {
+  items: [BookSearchResult!]!
+  page: Int!
+  totalPages: Int!
+  totalResults: Int!
+}
+
+# Time window for TMDB trending lists.
+enum TrendingWindow {
+  DAY
+  WEEK
+}
+
 type WikidataSearchResult {
   qid: String!
   label: String!
   description: String
   entityType: String
+}
+
+"Smallest unit a source reports a length in."
+enum LengthPrecision {
+  "Format as h:mm:ss, or m:ss under an hour."
+  SECONDS
+  "Format as h:mm (e.g. a TMDB movie runtime)."
+  MINUTES
+}
+
+"""
+Where a content length came from and the smallest unit that source reports.
+`length` is always seconds; show it to `precision`.
+"""
+type LengthDisplay {
+  "Origin of the length, e.g. youtube, tmdb."
+  source: String!
+  precision: LengthPrecision!
 }
 
 type Content {
@@ -126,20 +263,45 @@ type Content {
   addedBy: User
   length: Int
   lengthUnits: String
+  "Where length came from and the smallest unit it reports; format length to that precision."
+  lengthDisplay: LengthDisplay
   viewCount: Int
   likeCount: Int
   commentCount: Int
   channelTitle: String
+  "YouTube channel ID of the video's channel; null for non-YouTube content and for rows stored before it was recorded (until refreshed)."
+  channelId: String
   publishedAt: String
   tags: [String!]
   description: String
   response: JSON
+  "True when this row's source numbers (views, likes, comments) are past the retention window or were cleared. They read as null, never 0; refreshing the source data brings them back."
+  sourceDataExpired: Boolean!
+  "Movie-specific metadata (the shaped TMDB payload); null for other content types."
+  movie: JSON
+  "Book-specific metadata (the shaped Open Library payload); null for other content types."
+  book: JSON
+  "Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); a website has no publishedAt, author or roles; null for other content types."
+  webPage: JSON
+  "The WEBSITE row this page is filed under; null when it is not filed under one."
+  parentContentID: Int
+  "The parent content row, batched per request; null when there is none or the viewer cannot read it."
+  parentContent: Content
   primaryCategory: Category
+  # The import that created this row. Null for hand-added content, and when that
+  # import is closed and the viewer isn't an admin.
+  importedFrom: ImportJobRef
   # BIBLE_PASSAGE only: computed verse ordinals (see bible_book.verses_per_chapter)
   # and the optional, first-write-wins display title. Null for other content types.
   verseStartID: Int
   verseEndID: Int
   displayTitle: String
+  "User-set attributes; for CLAIM, effectiveDate and evaluateBy as YYYY-MM-DD. Null when unset."
+  customFields: JSON
+  # Who can read this row. CLAIM content starts PRIVATE (owner-only); everything
+  # else is PUBLIC. Private rows are omitted from lists and contentByID for
+  # anyone but their owner.
+  privacy: Privacy!
   # Aggregates computed from ALL perspectives on this content — public and
   # private alike (privacy controls readability, not whether a perspective
   # counts here). Resolved on demand (batched per-request via dataloader)
@@ -147,6 +309,11 @@ type Content {
   # when it actually selects them, e.g. the details modal, not the main
   # content list.
   perspectiveCount: Int
+  # Like perspectiveCount, but only perspectives the caller may read: public
+  # ones plus their own private ones. This is the number the Compare page can
+  # actually show; perspectiveCount can be higher because it includes other
+  # people's private perspectives. Always an Int (0 when none visible).
+  visiblePerspectiveCount: Int
   averageRating: Float
   # How many of this content's perspectives set a Quality rating — i.e.
   # how many values averageRating was actually computed over. Can be
@@ -178,10 +345,17 @@ enum ContentSortBy {
   NAME
   VIEW_COUNT
   LIKE_COUNT
-  PERCENT_LIKED
   PUBLISHED_AT
   CHANNEL_TITLE
   LENGTH
+  BOX_OFFICE
+  VS_BUDGET
+  AGE_RATING
+  RELEASE_DATE
+  TMDB_SCORE
+  # Username of the user who added the content (case-insensitive)
+  ADDED_BY
+  AUTHOR
 }
 
 enum SortOrder {
@@ -196,9 +370,13 @@ input ContentSortInput {
 }
 
 enum ContentType {
-  YOUTUBE
+  YOUTUBE_VIDEO
   CLAIM
   BIBLE_PASSAGE
+  MOVIE
+  BOOK
+  WEB_PAGE
+  WEBSITE
 }
 
 # Text columns that ContentFilter.search can be scoped to.
@@ -207,9 +385,83 @@ enum ContentSearchField {
   DESCRIPTION
   CHANNEL_TITLE
   TAGS
+  CAST
+  DIRECTOR
+}
+
+# Role a person plays on a movie (ContentFilter.personRole).
+enum PersonRole {
+  CAST
+  DIRECTOR
 }
 
 # Inputs
+input CreateContentFromMovieInput {
+  # IMDb or TMDB movie URL
+  url: String!
+}
+
+input CreateContentFromBookInput {
+  # Open Library work URL, or a raw ISBN-10/ISBN-13 (resolved to a work key server-side)
+  url: String!
+}
+
+# Roles the adder picks for a webpage. The first is the primary role. Additive:
+# later values are new enum values, not a migration.
+enum WebPageRole {
+  BLOG_POST
+  SESSION_TRANSCRIPT
+}
+
+input CreateContentFromWebPageInput {
+  # Any http(s) URL that no other content type claims
+  url: String!
+  # Roles the adder picked. Omitted or [] saves a plain webpage. Never inferred from the page.
+  webPageRoles: [WebPageRole!]
+  # File the page under this WEBSITE row (same host). Ignored when the page already exists.
+  parentContentID: IntID
+}
+
+input CreateContentFromWebsiteInput {
+  # Any http(s) URL on the site; the website is stored under its root (https://host/)
+  url: String!
+}
+
+# Outcome of reading a page's <head>. Shown in the Add dialog's import preview.
+enum WebPageFetchStatus {
+  OK
+  BLOCKED
+  ERROR
+  TIMEOUT
+  NOT_HTML
+  TOO_LARGE
+}
+
+type WebPageFetch {
+  status: WebPageFetchStatus!
+  # Null when no HTTP response arrived (timeout, network error)
+  httpStatus: Int
+  # When the metadata was read (RFC 3339, UTC)
+  at: String!
+}
+
+# Metadata read from a page's <head> for the import preview. Nothing is saved.
+type WebPagePreview {
+  finalUrl: String!
+  domain: String!
+  siteName: String
+  title: String
+  description: String
+  imageUrl: String
+  faviconUrl: String
+  publishedAt: String
+  author: String
+  lang: String
+  fetch: WebPageFetch!
+  # Set when this URL is already saved: the ID of the existing row
+  alreadyExistsContentId: IntID
+}
+
 input CreateContentFromYouTubeInput {
   url: String!
   userId: IntID!
@@ -224,6 +476,17 @@ input CreateContentFromPassageInput {
   endChapter: Int!
   endVerse: Int!
   userID: IntID!
+}
+
+# One content create. Set exactly one field; the field picks the content type and
+# carries that type's input. Zero or two fields are refused with INVALID_INPUT.
+input CreateContentInput @oneOf {
+  youtube: CreateContentFromYouTubeInput
+  webPage: CreateContentFromWebPageInput
+  website: CreateContentFromWebsiteInput
+  movie: CreateContentFromMovieInput
+  book: CreateContentFromBookInput
+  passage: CreateContentFromPassageInput
 }
 
 input SetPassageDisplayTitleInput {
@@ -286,23 +549,60 @@ type PassageInterlinear {
 # Filters for content queries
 input ContentFilter {
   contentType: ContentType
+  # Match any of these types (OR'd). Omitted/empty = no type filter. ANDed with contentType if both are set.
+  contentTypes: [ContentType!]
   minLengthSeconds: Int
   maxLengthSeconds: Int
   search: String
   # Which columns `search` matches against (OR'd together). Omitted/empty = TITLE only.
   searchFields: [ContentSearchField!]
+  # Match movies by person; personRole narrows to CAST or DIRECTOR (omitted = either).
+  personId: IntID
+  personRole: PersonRole
+  # Movie column filters (movie rows only; other rows have no such data and never match)
+  genreContains: String      # Case-insensitive contains on the genre names
+  castContains: String       # Case-insensitive contains on a cast or director name
+  ageRating: [String!]       # Certification is any of these (e.g. PG-13, R)
+  releasedAfter: String      # ISO date (YYYY-MM-DD), inclusive
+  releasedBefore: String     # ISO date (YYYY-MM-DD), inclusive
+  minBoxOffice: Float        # Revenue in dollars, inclusive
+  maxBoxOffice: Float
+  minTmdbScore: Float        # TMDB vote average (0-10), inclusive
+  maxTmdbScore: Float
+  # Book column filters (book rows only; other rows never match)
+  authorContains: String     # Case-insensitive contains on the first author's name (books only)
+  minPublishYear: Int        # First publish year, inclusive
+  maxPublishYear: Int
+  minPages: Int              # Median page count across editions, inclusive
+  maxPages: Int
+  minBookRating: Float       # Open Library average rating (0-5), inclusive
+  maxBookRating: Float
+  # Webpage role filter (webpage rows only; other rows never match). Matches any of these roles (OR'd).
+  webPageRoles: [WebPageRole!]
+  # Webpage rows with a label containing this, ignoring case. Other rows never match.
+  webPageLabel: String
+  # Rows filed under this content (e.g. a website's pages)
+  parentContentID: IntID
   # View/like count filters
   minViewCount: Int
   maxViewCount: Int
   minLikeCount: Int
   maxLikeCount: Int
-  # Published date filters (ISO 8601 date string)
+  # Published date filters (ISO 8601 date string). Cover YouTube videos and web pages.
   publishedAfter: String
   publishedBefore: String
+  # Web page filters (web page rows only; other rows never match). Case-insensitive contains.
+  webPageSiteContains: String
+  webPageAuthorContains: String
   # Channel/tag/description filters
   channelTitle: String       # ILIKE search
   tagContains: String        # Tag text contains
   descriptionSearch: String  # ILIKE search on description
+  # ILIKE search on the username of the user who added the content
+  addedByUsername: String
+  # Only content with at least this many perspectives visible to the caller
+  # (public ones, plus their own private ones). Applied before pagination.
+  minPerspectiveCount: Int
   # Record date filters
   createdAfter: String
   createdBefore: String
@@ -379,7 +679,6 @@ input UpdatePerspectiveInput {
   privacy: Privacy
   description: String
   category: String
-  reviewStatus: ReviewStatus
   parts: [Int!]
   labels: [String!]
   categorizedRatings: [CategorizedRatingInput!]
@@ -397,6 +696,80 @@ input PerspectiveFilter {
   userID: IntID
   contentID: IntID
   privacy: Privacy
+  scope: PerspectiveScope
+  contentTypes: [ContentType!]
+  metricRanges: [MetricRangeInput!]
+  search: String
+}
+
+input FeelingKeyInput {
+  emoji: String!
+  label: String
+}
+
+input MetricRefInput {
+  metric: PerspectiveMetric!
+  feeling: FeelingKeyInput
+}
+
+input MetricRangeInput {
+  metric: MetricRefInput!
+  min: Float
+  max: Float
+}
+
+input MetricColumnInput {
+  metric: MetricRefInput!
+  aggregator: MetricAggregator!
+}
+
+input MetricColumnRangeInput {
+  column: MetricColumnInput!
+  min: Float
+  max: Float
+}
+
+input ContentMetricsSortInput {
+  column: MetricColumnInput
+  contentField: ContentSortBy
+  order: SortOrder!
+}
+
+input PerspectiveMetricSortInput {
+  metric: MetricRefInput!
+  order: SortOrder!
+}
+
+type MetricAggregates {
+  count: Int!
+  avg: Float
+  median: Float
+  min: Float
+  max: Float
+  stddev: Float
+}
+
+type MetricCell {
+  value: Float
+  n: Int!
+  lowSample: Boolean!
+  mine: Float
+  all: MetricAggregates
+}
+
+type ContentMetricsRow {
+  content: Content!
+  contributors: Int!
+  cells: [MetricCell!]!
+  minePerspectiveID: ID
+  minePrivacy: Privacy
+}
+
+type ContentMetricsPage {
+  items: [ContentMetricsRow!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+  scope: ContentMetricsScope!
 }
 
 input SetPrimaryCategoryInput {
@@ -409,16 +782,334 @@ input SetPrimaryCategoryInput {
 
 input CreateClaimInput {
   text: String!            # The claim text (may contain @this/@here tokens)
-  userID: IntID!           # Who created the claim
-  parentContentID: IntID!  # The content item this claim is about
+  userID: IntID!           # 0 = derive from session; non-zero must match the session user
+  parentContentID: IntID   # Optional: the content item this claim is about
+  effectiveDate: String    # Optional YYYY-MM-DD; defaults to today (UTC)
+  evaluateBy: String       # Optional YYYY-MM-DD; must not be before effectiveDate
+  privacy: Privacy         # Optional; defaults to PUBLIC. PRIVATE keeps the claim owner-only
+}
+
+input UpdateClaimInput {
+  text: String!            # The new claim text; same rules as create
+  effectiveDate: String    # Optional YYYY-MM-DD; nil or empty means today (UTC)
+  evaluateBy: String       # Optional YYYY-MM-DD; nil or empty clears it
+  privacy: Privacy         # Optional; nil keeps the stored privacy
+}
+
+# --- Import staging (bulk import from channels and filmographies) ---
+# Admins create an import of one or more sources; each is listed in the
+# background into candidate rows that signed-in users pick and import.
+# Spec: docs/superpowers/specs/2026-10-27-youtube-channel-import-design.md
+
+enum ImportSourceType {
+  # A YouTube channel's uploads; rows become YOUTUBE_VIDEO content.
+  YOUTUBE_CHANNEL
+  # A TMDB person's filmography; rows become MOVIE content.
+  TMDB_PERSON
+  # A file of candidates an admin supplies (stageImportFromFile); rows become
+  # WEB_PAGE content. Nothing is listed from an outside API.
+  CANDIDATE_FILE
+}
+
+enum ImportPersonRole {
+  DIRECTOR
+  CAST
+}
+
+enum ImportSourceStatus {
+  # Part of a request nobody has approved yet: nothing is listed.
+  WAITING
+  LISTING
+  READY
+  FAILED
+}
+
+enum ImportItemStatus {
+  QUEUED
+  IMPORTED
+  # The content already existed, so nothing new was created.
+  SKIPPED
+  FAILED
+}
+
+type ImportSource {
+  id: ID!
+  sourceType: ImportSourceType!
+  # As entered: a channel id, handle or URL; a TMDB person id or URL.
+  sourceRef: String!
+  title: String
+  url: String
+  role: ImportPersonRole
+  # The content type every row of this source becomes.
+  destinationType: ContentType!
+  status: ImportSourceStatus!
+  # Why listing failed or stopped early; null while listing or when ready.
+  statusDetail: String
+  # Rows staged so far.
+  itemCount: Int!
+  # When listing finished (ISO); the row stats are a snapshot from then.
+  fetchedAt: String
+}
+
+# An admin's import is APPROVED when created; anyone else's is REQUESTED until
+# an admin approves it (listing starts) or declines it.
+enum ImportRequestStatus {
+  REQUESTED
+  APPROVED
+  DECLINED
+}
+
+# The import a content row came from, as far as a viewer may see it.
+type ImportJobRef {
+  id: ID!
+  name: String!
+}
+
+type ImportJob {
+  id: ID!
+  name: String!
+  # What the request is for, written by the requester (sanitized HTML). Not a comment thread.
+  description: String
+  requestStatus: ImportRequestStatus!
+  # Who created it (the requester, for a request).
+  requestedBy: User
+  # The reviewing admin's reason; always set on a decline.
+  reviewNote: String
+  reviewedAt: String
+  # Set when an admin closed it: hidden from non-admins and read-only.
+  closedAt: String
+  sources: [ImportSource!]!
+  createdAt: String!
+  updatedAt: String!
+  # Every staged row, in listing order. One query, whatever the count.
+  items: [ImportItem!]!
+}
+
+# One candidate row: what it is, how big, how current, how well received.
+# Long text (description, chapters, tags) is on importItemDetails.
+type ImportItem {
+  id: ID!
+  sourceId: ID!
+  destinationType: ContentType!
+  # YouTube video id or TMDB movie id.
+  externalId: String!
+  url: String!
+  title: String!
+  # Decision facts, shown as sheet columns named after the keys. Keys mean the
+  # same thing for every content type; a missing key is unknown, never 0.
+  # kind ("VIDEO" | "SHORT" | "LIVE" | "MOVIE" | "PAGE"), summary, publishedAt,
+  # durationSeconds, viewCount, likeCount (absent when the channel hides likes),
+  # commentCount, rating (0-10), ratingCount, ratingSource (e.g. "TMDB"),
+  # chapterCount, hasCaptions, genres, topCast (up to 3 top-billed),
+  # popularity (TMDB), reviewCount, revenue and budget (USD), thumbnailUrl,
+  # webPageRoles (e.g. ["BLOG_POST"]), wordCount, labels (the source author's own).
+  facts: JSON!
+  # Marked "don't import" (by anyone, until the import is closed): can't be imported.
+  excluded: Boolean!
+  # Position in the source listing; 0 is first (newest for channels).
+  position: Int!
+  statsFetchedAt: String!
+  # True when content with this URL is already in the library.
+  inLibrary: Boolean!
+  # The content this row became, or the existing content with the same URL.
+  contentId: ID
+  # Null until someone imports it.
+  importStatus: ImportItemStatus
+  importError: String
+  importedAt: String
+}
+
+type ImportChapter {
+  startSeconds: Int!
+  title: String!
+}
+
+type ImportPerson {
+  name: String!
+  role: String!
+}
+
+type ImportItemDetails {
+  item: ImportItem!
+  description: String!
+  tags: [String!]!
+  chapters: [ImportChapter!]!
+  # Outbound link domains, e.g. "gty.org".
+  links: [String!]!
+  people: [ImportPerson!]!
+  genres: [String!]!
+  language: String
+}
+
+input CreateImportSourceInput {
+  sourceType: ImportSourceType!
+  ref: String!
+  role: ImportPersonRole
+}
+
+input CreateImportJobInput {
+  name: String!
+  # Required with no sources: what the import is for. Sanitized, at most 20,000 characters.
+  description: String
+  # May be empty when a description is given.
+  sources: [CreateImportSourceInput!]!
+}
+
+input UpdateImportJobDescriptionInput {
+  jobId: IntID!
+  # Replaces the description. Sanitized, at most 20,000 characters; blank is refused.
+  description: String!
+}
+
+input AddImportJobSourcesInput {
+  jobId: IntID!
+  # At least one; an import holds at most 10 sources in all.
+  sources: [CreateImportSourceInput!]!
+}
+
+# Live progress of an import's running batch(es), pushed at most twice a
+# second while rows import. done = imported + skipped + failed.
+type ImportProgress {
+  jobId: ID!
+  total: Int!
+  done: Int!
+  imported: Int!
+  # Already in the library, so nothing new was created.
+  skipped: Int!
+  failed: Int!
+  running: Boolean!
+  updatedAt: String!
+}
+
+# Admin-only: how far each source's listing has got, pushed while sheets fill.
+type ImportSourceListingProgress {
+  sourceId: ID!
+  staged: Int!
+  batches: Int!
+  status: ImportSourceStatus!
+}
+
+# Admin-only live view of an import's sources being listed.
+type ImportListingProgress {
+  jobId: ID!
+  listing: Boolean!
+  sources: [ImportSourceListingProgress!]!
+  updatedAt: String!
+}
+
+extend type Subscription {
+  # The current count at once, then every change while the import runs.
+  importProgress(jobId: ID!): ImportProgress! @auth
+  # Admin only. The current state at once, then every change while sources list.
+  importListingProgress(jobId: ID!): ImportListingProgress! @auth
+}
+
+input ReviewImportJobInput {
+  jobId: IntID!
+  approve: Boolean!
+  # Required to decline: it is what the requester reads.
+  note: String
+}
+
+input SetImportItemsExcludedInput {
+  jobId: IntID!
+  itemIds: [IntID!]!
+  # true marks the rows "don't import"; false clears the mark.
+  excluded: Boolean!
+}
+
+input CloseImportJobInput {
+  jobId: IntID!
+  # false reopens it.
+  closed: Boolean!
+}
+
+input ImportItemsInput {
+  jobId: IntID!
+  itemIds: [IntID!]!
+}
+
+type ImportItemsResult {
+  queued: Int!
+  alreadyInLibrary: Int!
+  alreadyQueued: Int!
+  notFound: Int!
+  # Marked "don't import", so not queued.
+  excluded: Int!
+}
+
+# One row of a candidates file. facts and details are JSON objects with only the
+# keys of ImportItem.facts and the import item details; an unknown key refuses the file.
+input StageImportItemInput {
+  # At most 64 characters, unique in the file.
+  externalId: String!
+  # http or https; on websiteUrl's host when websiteUrl is set. A bare site root is refused.
+  url: String!
+  # At most 300 characters.
+  title: String!
+  # 0 = newest.
+  position: Int!
+  facts: JSON!
+  details: JSON
+}
+
+input ImportItemLabelsInput {
+  externalId: String!
+  # At most 10, each 1-60 characters. [] removes the item's labels.
+  labels: [String!]!
+}
+
+input SetImportItemLabelsInput {
+  sourceId: IntID!
+  # 1 to 5,000 entries; one bad entry refuses them all.
+  items: [ImportItemLabelsInput!]!
+}
+
+type SetImportItemLabelsResult {
+  itemsUpdated: Int!
+  pagesUpdated: Int!
+  unknownExternalIds: [String!]!
+}
+
+input StageImportFromFileInput {
+  # The import's name.
+  name: String!
+  # e.g. "Jordan's Journey".
+  sourceTitle: String
+  # Set: every row must be on this site and is filed under it. Null: standalone pages.
+  websiteUrl: String
+  # 1 to 5,000 rows.
+  items: [StageImportItemInput!]!
 }
 
 type Mutation {
-  createContentFromYouTube(input: CreateContentFromYouTubeInput!): CreateContentResult! @auth
+  # Creates or finds one content row. Send exactly one field of CreateContentInput.
+  createContent(input: CreateContentInput!): CreateContentResult! @auth
+  createContentFromYouTube(input: CreateContentFromYouTubeInput!): CreateContentResult! @auth @deprecated(reason: "Use createContent")
   updateContentSourceData(contentId: IntID!): Content! @auth
+  # Admin only. Deletes stored source counts of the given kind that were fetched
+  # more than olderThanDays days ago (at least 1), keeping the rows themselves.
+  # Returns how many rows were cleared. The scheduled sweep runs the same code.
+  purgeSourceData(target: SourceDataTarget!, olderThanDays: Int!): Int! @auth
+  # Admin only. Runs exactly the sweep the daily schedule runs, now, at the
+  # configured retention window (no arguments). Safe to repeat.
+  runSourceDataSweep: SourceDataSweepResult! @auth
+
+  # Movie mutations
+  # Returns the row without saying whether it already existed.
+  createContentFromMovie(input: CreateContentFromMovieInput!): Content! @auth @deprecated(reason: "Use createContent")
+
+  # Book mutations
+  # Returns the row without saying whether it already existed.
+  createContentFromBook(input: CreateContentFromBookInput!): Content! @auth @deprecated(reason: "Use createContent")
+
+  # Webpage mutations
+  createContentFromWebPage(input: CreateContentFromWebPageInput!): CreateContentResult! @auth @deprecated(reason: "Use createContent")
+  createContentFromWebsite(input: CreateContentFromWebsiteInput!): CreateContentResult! @auth @deprecated(reason: "Use createContent")
 
   # Bible passage mutations
-  createContentFromPassage(input: CreateContentFromPassageInput!): Content! @auth
+  # Returns the row without saying whether it already existed.
+  createContentFromPassage(input: CreateContentFromPassageInput!): Content! @auth @deprecated(reason: "Use createContent")
   # First-write-wins: if a title already exists, returns the content with the existing title.
   setPassageDisplayTitle(input: SetPassageDisplayTitleInput!): Content! @auth
   # Admin only: resets the title so it can be set again.
@@ -435,14 +1126,66 @@ type Mutation {
 
   # Perspective mutations
   createPerspective(input: CreatePerspectiveInput!): Perspective! @auth
-  updatePerspective(input: UpdatePerspectiveInput!): Perspective! @auth @owner(idField: "id")
-  deletePerspective(id: ID!): Boolean! @auth @owner(idField: "id")
+  # Ownership is enforced in PerspectiveService.Update + an owner-scoped UPDATE
+  # (see the resolver), not @owner: that saved a duplicate row read per save.
+  updatePerspective(input: UpdatePerspectiveInput!): Perspective! @auth
+  # Ownership: PerspectiveService.Delete + an owner-scoped DELETE, not @owner
+  # (see updatePerspective).
+  deletePerspective(id: ID!): Boolean! @auth
 
   # Claim mutations
   createClaim(input: CreateClaimInput!): Content! @auth
+  updateClaim(id: ID!, input: UpdateClaimInput!): Content! @auth
+  # Deletes an owned claim. If another user has a perspective or plan item on it, the
+  # delete is refused with code CLAIM_HAS_OTHERS; keepAnonymous: true hands the claim to
+  # the [deleted] sentinel user instead, so the others' perspectives keep their target.
+  deleteClaim(id: ID!, keepAnonymous: Boolean): Boolean! @auth
 
   # Category mutations
   setPrimaryCategory(input: SetPrimaryCategoryInput!): Content! @auth
+  # Clears the content's primary category (the undo for setPrimaryCategory).
+  removePrimaryCategory(contentId: IntID!): Content! @auth
+
+  # User todo ("Plan") mutations. Ownership is enforced in UserTodoService and
+  # the owner-scoped SQL under it, not by @owner; the actor is the session user.
+  createUserTodo(input: CreateUserTodoInput!): UserTodo! @auth
+  updateUserTodo(input: UpdateUserTodoInput!): UserTodo! @auth
+  deleteUserTodo(id: ID!): Boolean! @auth
+  createTodoAction(input: CreateTodoActionInput!): TodoAction! @auth
+  createUserTodoList(input: CreateUserTodoListInput!): UserTodoList! @auth
+  updateUserTodoList(input: UpdateUserTodoListInput!): UserTodoList! @auth
+  deleteUserTodoList(id: ID!): Boolean! @auth
+  # Rewrites the list's positions to 1..N in the order of todoIds.
+  reorderUserTodoList(listId: IntID!, todoIds: [IntID!]!): [UserTodo!]! @auth
+
+  # Import staging. Anyone signed in may create an import. An admin's is approved
+  # at once and starts listing in the background (its sources come back LISTING);
+  # anyone else's is a request awaiting review, with its sources WAITING.
+  # A request needs a name and a description or at least one source, so sources
+  # may be empty when a description is given.
+  createImportJob(input: CreateImportJobInput!): ImportJob! @auth
+  # Only the requester may edit the description, and not once the import is closed.
+  # Returns the import without its sources; query importJob for those.
+  updateImportJobDescription(input: UpdateImportJobDescriptionInput!): ImportJob! @auth
+  # Admin only: approve (start listing) or decline a requested import.
+  # Adds sources to an open import. The requester may while the request waits for
+  # review (the sources wait too); after approval only an admin may, and listing
+  # starts at once. Returns the job with all its sources.
+  addImportJobSources(input: AddImportJobSourcesInput!): ImportJob! @auth
+  reviewImportJob(input: ReviewImportJobInput!): ImportJob! @auth
+  # Anyone signed in, until the import is closed. Returns how many rows changed.
+  setImportItemsExcluded(input: SetImportItemsExcludedInput!): Int! @auth
+  # Admin only: close (hide from non-admins, read-only) or reopen an import.
+  closeImportJob(input: CloseImportJobInput!): ImportJob! @auth
+  # Admin only: stage a file of candidates as an approved import with one READY
+  # source. The whole file is checked first; one bad row refuses it, naming the row.
+  stageImportFromFile(input: StageImportFromFileInput!): ImportJob! @auth
+  # Admin only. Sets labels on staged rows and on every webpage whose URL is one
+  # of those rows' URLs, however it was added. Refused for a closed import, and
+  # when rows with one URL ask for different labels.
+  setImportItemLabels(input: SetImportItemLabelsInput!): SetImportItemLabelsResult! @auth
+  # Queues the picked rows and imports them in the background as the caller.
+  importItems(input: ImportItemsInput!): ImportItemsResult! @auth
 }
 
 type Query {
@@ -451,6 +1194,13 @@ type Query {
 
   # Get single content by ID
   contentByID(id: ID!): Content
+
+  # The signed-in viewer's own plan todos on the given content rows, in every
+  # status and privacy, flat across rows (group by UserTodo.content.id). Signed
+  # out returns []. The owner is always the authenticated caller: there is no
+  # user argument. Duplicate and non-positive ids are dropped; more than 200
+  # ids is rejected with an error, never truncated.
+  myTodosByContent(contentIds: [IntID!]!): [UserTodo!]!
 
   # Paginated content list with optional filtering
   content(
@@ -482,6 +1232,29 @@ type Query {
   # Category queries
   wikidataSearch(query: String!, language: String, limit: Int): [WikidataSearchResult!]!
 
+  # Discover page: YouTube's Trending chart, served from the backend cache so
+  # visitors share one API call per page per hour. regionCode defaults to US.
+  youtubeTrending(regionCode: String, pageToken: String): YouTubeTrendingPage!
+
+  # Discover page: TMDB movie search (not cached server-side). page defaults to 1 (max 500).
+  movieSearch(query: String!, page: Int): MovieSearchPage!
+
+  # Discover page: TMDB trending movies, cached server-side (~1h). window defaults to WEEK; page defaults to 1 (max 500).
+  movieTrending(window: TrendingWindow = WEEK, page: Int): MovieSearchPage!
+
+  # Book Discover queries
+  # Discover page: Open Library book search (not cached server-side). page defaults to 1 (max 500).
+  bookSearch(query: String!, page: Int): BookSearchPage!
+
+  # Discover page: Open Library trending books, cached server-side (~1h). window defaults to WEEK; page defaults to 1 (max 500).
+  bookTrending(window: TrendingWindow = WEEK, page: Int): BookSearchPage!
+
+  # Discover page: look up a single book by ISBN-10/ISBN-13. Null when not found.
+  bookByISBN(isbn: String!): BookSearchResult
+
+  # Add dialog: read a webpage's metadata for the import preview. Writes nothing.
+  previewWebPage(url: String!): WebPagePreview @auth
+
   # Perspective queries
   perspectiveByID(id: ID!): Perspective
   perspectives(
@@ -493,7 +1266,23 @@ type Query {
     sortOrder: SortOrder = DESC
     includeTotalCount: Boolean = false
     filter: PerspectiveFilter
+    metricSort: PerspectiveMetricSortInput
   ): PaginatedPerspectives!
+
+  contentMetrics(
+    columns: [MetricColumnInput!]!
+    filter: ContentFilter
+    columnRanges: [MetricColumnRangeInput!]
+    minContributors: Int = 0
+    sort: ContentMetricsSortInput
+    first: Int = 25
+    after: String
+    last: Int
+    before: String
+    includeTotalCount: Boolean = false
+    scope: ContentMetricsScope = EVERYONE
+    gatherAll: Boolean = false
+  ): ContentMetricsPage!
 
   # How many perspectives carry a given feeling (matched by exact emoji
   # grapheme, e.g. "🥰" for Love; label narrows further, case-insensitively,
@@ -512,6 +1301,36 @@ type Query {
   # value), and what percent of ALL perspectives in scope that is. Same
   # scoping/privacy rules as feelingStats.
   customFieldStats(contentID: IntID, key: String!): CustomFieldStats!
+
+  # User todo ("Plan") queries. Privacy-filtered like perspectives: public rows
+  # plus the viewer's own, for anonymous and signed-in callers alike.
+  userTodos(
+    first: Int = 10
+    after: String
+    last: Int
+    before: String
+    sortBy: UserTodoSortBy = CREATED_AT
+    sortOrder: SortOrder = DESC
+    includeTotalCount: Boolean = false
+    filter: UserTodoFilter
+  ): PaginatedUserTodos!
+
+  # Null for a todo that doesn't exist or is someone else's PRIVATE todo.
+  userTodoByID(id: ID!): UserTodo
+
+  # Private lists are returned only to their owner.
+  userTodoLists(userId: IntID!): [UserTodoList!]!
+
+  # Presets plus the caller's own actions, in picker order.
+  todoActions: [TodoAction!]! @auth
+
+  # Import staging (preliminary pages; not linked from the main nav).
+  # Closed imports are included only for an admin passing includeClosed.
+  importJobs(includeClosed: Boolean = false): [ImportJob!]! @auth
+  # Null for an import that doesn't exist.
+  importJob(id: ID!): ImportJob @auth
+  # Null for a row that doesn't exist.
+  importItemDetails(id: ID!): ImportItemDetails @auth
 }
 
 # See Query.feelingStats. averageIntensity/stdDevIntensity are null when
@@ -536,4 +1355,153 @@ type CustomFieldStats {
   count: Int!
   totalPerspectives: Int!
   percentOfPerspectives: Float
+}
+
+# User todos ("Plan"). Spec: docs/superpowers/specs/2026-10-08-user-todos-design.md.
+enum UserTodoStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  DONE
+  DROPPED
+}
+
+enum UserTodoSortBy {
+  PRIORITY
+  DUE_DATE
+  CREATED_AT
+  UPDATED_AT
+  LIST_POSITION
+}
+
+# A todo's action (consume, research, share, ...). isPreset is false for an
+# action the viewer entered themselves.
+type TodoAction {
+  id: ID!
+  key: String!
+  label: String!
+  description: String!
+  "Picker order for presets; null for actions the user entered."
+  typicalSequence: Int
+  isPreset: Boolean!
+}
+
+type UserTodoList {
+  id: ID!
+  user: User!
+  name: String!
+  description: String
+  privacy: Privacy!
+  createdAt: String!
+  updatedAt: String!
+}
+
+type UserTodo {
+  id: ID!
+  user: User!
+  content: Content
+  "Free-text name; only meaningful when content is null."
+  name: String
+  action: TodoAction!
+  priority: Int
+  status: UserTodoStatus!
+  percentComplete: Int!
+  "ISO date, YYYY-MM-DD."
+  startDate: String
+  "ISO date, YYYY-MM-DD. When the todo was finished."
+  endDate: String
+  "ISO date, YYYY-MM-DD. The target date."
+  dueDate: String
+  "Sanitized HTML."
+  comments: String
+  privacy: Privacy!
+  list: UserTodoList
+  listPosition: Int
+  createdAt: String!
+  updatedAt: String!
+}
+
+type PaginatedUserTodos {
+  items: [UserTodo!]!
+  pageInfo: PageInfo!
+  totalCount: Int
+}
+
+input UserTodoFilter {
+  userId: IntID
+  contentId: IntID
+  listId: IntID
+  "Only todos in no list. Ignored when listId is set."
+  unlisted: Boolean
+  status: [UserTodoStatus!]
+  actionId: IntID
+}
+
+input CreateUserTodoInput {
+  contentId: IntID
+  name: String
+  actionId: IntID!
+  priority: Int
+  status: UserTodoStatus
+  percentComplete: Int
+  "ISO date, YYYY-MM-DD."
+  startDate: String
+  "ISO date, YYYY-MM-DD."
+  endDate: String
+  "ISO date, YYYY-MM-DD."
+  dueDate: String
+  comments: String
+  privacy: Privacy
+  listId: IntID
+}
+
+"""
+Partial update: omit a field to leave it unchanged. For contentId, name,
+priority, startDate, endDate, dueDate, comments and listId, an explicit null
+clears the field. The other fields are not clearable: null is the same as omitted.
+"""
+input UpdateUserTodoInput {
+  id: IntID!
+  "Omit = unchanged; null = clear."
+  contentId: IntID
+  "Omit = unchanged; null = clear."
+  name: String
+  actionId: IntID
+  "Omit = unchanged; null = clear."
+  priority: Int
+  status: UserTodoStatus
+  percentComplete: Int
+  "Omit = unchanged; null = clear. ISO date, YYYY-MM-DD."
+  startDate: String
+  "Omit = unchanged; null = clear. ISO date, YYYY-MM-DD."
+  endDate: String
+  "Omit = unchanged; null = clear. ISO date, YYYY-MM-DD."
+  dueDate: String
+  "Omit = unchanged; null = clear."
+  comments: String
+  privacy: Privacy
+  "Omit = unchanged; null = unlist."
+  listId: IntID
+}
+
+input CreateTodoActionInput {
+  label: String!
+  description: String
+}
+
+input CreateUserTodoListInput {
+  name: String!
+  description: String
+  privacy: Privacy
+}
+
+"""
+Partial update: omit a field to leave it unchanged. An explicit null clears
+description. Name and privacy are not clearable.
+"""
+input UpdateUserTodoListInput {
+  id: IntID!
+  name: String
+  "Omit = unchanged; null = clear."
+  description: String
+  privacy: Privacy
 }

@@ -1,0 +1,229 @@
+import { LIBRARY_COLUMNS } from '#lib/utils/libraryColumns/index.js';
+import { describe, it, expect } from 'vitest';
+import { isBookOnlyTypeFilter, itemColumnHeader, columnViewFor, type ResponsiveTier } from '#lib/utils/grid-config.js';
+import { COL_TO_SORT, DATA_COLUMNS, defaultColumnVisibility } from '#lib/utils/libraryColumns/index.js';
+import { columnViewFor as columnViewForFromLayouts } from '#lib/utils/grid-config.js';
+import { urlParamsToGraphQLFilter } from '#lib/utils/gridUrlState.js';
+import { TIP } from '#lib/utils/libraryColumns/tooltips.js';
+
+const TIERS: ResponsiveTier[] = ['xs', 'sm', 'md', 'lg'];
+
+describe('isBookOnlyTypeFilter', () => {
+	it('is true only when the type filter is exactly BOOK', () => {
+		expect(isBookOnlyTypeFilter('book')).toBe(true);
+		expect(isBookOnlyTypeFilter(' Book ')).toBe(true);
+		expect(isBookOnlyTypeFilter('book,movie')).toBe(false);
+		expect(isBookOnlyTypeFilter(undefined)).toBe(false);
+	});
+});
+
+describe('columnViewFor', () => {
+	it('maps a BOOK-only filter to the book view, from either module', () => {
+		expect(columnViewFor('book')).toBe('book');
+		expect(columnViewForFromLayouts('book')).toBe('book');
+	});
+
+	it('keeps the movie and general views unchanged', () => {
+		expect(columnViewFor('movie')).toBe('movie');
+		expect(columnViewFor('book,movie')).toBe('general');
+		expect(columnViewFor(undefined)).toBe('general');
+	});
+});
+
+// The Book view implies a BOOK-only filter, so the Type column is redundant and hidden (as for Movie and Claim).
+describe('Book default column set', () => {
+	it('shows the base set at xs', () => {
+		expect(defaultColumnVisibility('xs', 'book').visible).toEqual(['perspectize', 'item']);
+	});
+
+	it('adds Author at sm', () => {
+		expect(defaultColumnVisibility('sm', 'book').visible).toEqual(['perspectize', 'item', 'author']);
+	});
+
+	it('adds Published and Pages at md', () => {
+		expect(defaultColumnVisibility('md', 'book').visible).toEqual([
+			'perspectize',
+			'item',
+			'author',
+			'published',
+			'pages',
+		]);
+	});
+
+	it('adds Rating and Tags at lg', () => {
+		expect([...defaultColumnVisibility('lg', 'book').visible].sort()).toEqual(
+			['perspectize', 'item', 'author', 'published', 'pages', 'rating', 'tags'].sort(),
+		);
+	});
+
+	it('hides the Movie and YouTube-only columns, and the picker-only Editions', () => {
+		const { hidden } = defaultColumnVisibility('lg', 'book');
+		for (const id of [
+			'genre',
+			'rated',
+			'cast',
+			'released',
+			'boxOffice',
+			'vsBudget',
+			'tmdbScore',
+			'category',
+			'channel',
+			'duration',
+			'publishDate',
+			'views',
+			'likes',
+			'description',
+			'editions',
+			'readers',
+		]) {
+			expect(hidden, id).toContain(id);
+		}
+	});
+
+	it('every column is either shown or hidden, never both, at every tier', () => {
+		for (const tier of TIERS) {
+			const { visible, hidden } = defaultColumnVisibility(tier, 'book');
+			expect(visible.filter((c) => hidden.includes(c))).toEqual([]);
+		}
+	});
+});
+
+describe('the other views keep their exact default sets', () => {
+	it('movie lg is the Movie set without the redundant Type column', () => {
+		expect(defaultColumnVisibility('lg', 'movie').visible).toEqual([
+			'perspectize',
+			'item',
+			'genre',
+			'rated',
+			'cast',
+			'duration',
+			'released',
+			'boxOffice',
+			'vsBudget',
+			'tmdbScore',
+			'tags',
+		]);
+	});
+
+	it('general lg is the unchanged YouTube set', () => {
+		// Set comparison: the grid order follows the column picker, not this list.
+		expect([...defaultColumnVisibility('lg', 'general').visible].sort()).toEqual(
+			[
+				'item',
+				'type',
+				'perspectize',
+				'category',
+				'channel',
+				'duration',
+				'publishDate',
+				'views',
+				'likes',
+				'tags',
+			].sort(),
+		);
+	});
+
+	it('the movie and general views hide every Book column', () => {
+		for (const view of ['movie', 'general'] as const) {
+			const { hidden } = defaultColumnVisibility('lg', view);
+			for (const id of ['author', 'published', 'pages', 'rating', 'editions', 'readers']) {
+				expect(hidden, `${view}:${id}`).toContain(id);
+			}
+		}
+	});
+});
+
+describe('Book column registry', () => {
+	it('sorts Author server-side by AUTHOR', () => {
+		expect(COL_TO_SORT.author).toBe('AUTHOR');
+	});
+
+	it('offers Author, Published, Pages, Rating and Editions in the column picker', () => {
+		const labels = DATA_COLUMNS.map((c) => c.label);
+		for (const label of ['Author', 'Published', 'Pages', 'Book rating', 'Editions', 'Readers']) {
+			expect(labels, label).toContain(label);
+		}
+	});
+
+	it('does not offer a Language column (no source field in the payload)', () => {
+		expect(DATA_COLUMNS.map((c) => c.label)).not.toContain('Language');
+	});
+
+	it('names the item header Book for a BOOK-only filter', () => {
+		expect(itemColumnHeader('book')).toBe('Book');
+		expect(itemColumnHeader('movie')).toBe('Film');
+		expect(itemColumnHeader('youtube_video')).toBe('Item');
+		expect(itemColumnHeader('book,movie')).toBe('Item');
+	});
+});
+
+describe('Author filter', () => {
+	it('maps f.author to the backend authorContains filter', () => {
+		expect(urlParamsToGraphQLFilter({ author: 'steinbeck' }, '')).toEqual({ authorContains: 'steinbeck' });
+	});
+});
+
+describe('Published, Pages and Book rating filters', () => {
+	it('maps f.published to the first-publish-year range', () => {
+		expect(urlParamsToGraphQLFilter({ published: '1950..1960' }, '')).toEqual({
+			minPublishYear: 1950,
+			maxPublishYear: 1960,
+		});
+	});
+
+	it('maps f.pages to the page-count range, open on either end', () => {
+		expect(urlParamsToGraphQLFilter({ pages: '300..' }, '')).toEqual({ minPages: 300 });
+		expect(urlParamsToGraphQLFilter({ pages: '..500' }, '')).toEqual({ maxPages: 500 });
+	});
+
+	it('maps f.bookrating to the rating range and keeps decimals', () => {
+		expect(urlParamsToGraphQLFilter({ bookrating: '3.5..4.5' }, '')).toEqual({
+			minBookRating: 3.5,
+			maxBookRating: 4.5,
+		});
+	});
+
+	it('leaves Editions without a filter (the server has no field for it)', () => {
+		expect(LIBRARY_COLUMNS.find((c) => c.colId === 'editions')?.filter?.key).toBeUndefined();
+	});
+});
+
+// The grid's colDefs live in library/columns.ts (AG Grid does not render in jsdom), so these
+// read its source, as the Movie column tests do.
+describe('Book tooltip specs', () => {
+	it('readers explains the breakdown, the Open-Library-only caveat and the as-of date', () => {
+		const spec = TIP.readers as unknown as { text: (c: { data: unknown }) => string };
+		const text = spec.text({
+			data: {
+				contentType: 'BOOK',
+				book: {
+					wantToReadCount: 1189,
+					currentlyReadingCount: 79,
+					alreadyReadCount: 153,
+					readingLogFetchedAt: '2026-11-12T12:00:00Z',
+				},
+			},
+		});
+		expect(text).toContain('1,189 want to read · 79 reading now · 153 have read');
+		expect(text).toContain('Open Library users only');
+		expect(text).toContain('as of Nov 12, 2026');
+	});
+
+	it('author lists every author on hover, and says so when there are none', () => {
+		const spec = TIP.author as unknown as {
+			items: (c: { data: unknown }) => string[];
+			emptyText: string;
+		};
+		const row = { contentType: 'BOOK', book: { authors: [{ name: 'A' }, { name: 'B' }] } };
+		expect(spec.items({ data: row })).toEqual(['A', 'B']);
+		expect(spec.emptyText).toBe('No author');
+	});
+
+	it('rating explains the average and the count, or that there are no ratings yet', () => {
+		const spec = TIP.rating as unknown as { text: (c: { data: unknown }) => string };
+		expect(spec.text({ data: { contentType: 'BOOK', book: { ratingsAverage: 4.1, ratingsCount: 100 } } })).toBe(
+			'4.1 out of 5 · 100 ratings',
+		);
+		expect(spec.text({ data: { contentType: 'BOOK', book: { ratingsAverage: null } } })).toBe('No ratings yet');
+	});
+});

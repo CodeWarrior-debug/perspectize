@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { SignInButton } from 'svelte-clerk';
-	import OnboardingVideo from '$lib/components/onboarding/OnboardingVideo.svelte';
-	import { ONBOARDING_VIDEOS } from '$lib/onboarding/config';
+	import SignInTrigger from '#lib/components/auth/SignInTrigger.svelte';
+	import OnboardingVideo from '#lib/components/onboarding/OnboardingVideo.svelte';
+	import { ONBOARDING_VIDEOS } from '#lib/onboarding/config.js';
 </script>
 
 <section
@@ -10,10 +10,10 @@
 >
 	<div class="space-y-3">
 		<h1 id="guest-landing-heading" class="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-			Perspectize
+			When 👍 is not enough
 		</h1>
 		<p class="text-base text-muted-foreground sm:text-lg text-balance">
-			Collect perspectives on the media you care about — see what others notice, not just what they rate.
+			Where measured positions get the measures &amp; metadata they deserve.
 		</p>
 	</div>
 
@@ -24,13 +24,13 @@
 	{/if}
 
 	<div class="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-		<SignInButton mode="modal">
+		<SignInTrigger>
 			<button
 				type="button"
 				class="inline-flex h-10 items-center justify-center rounded-md bg-primary px-6 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			>
 				Sign in
 			</button>
-		</SignInButton>
+		</SignInTrigger>
 	</div>
 </section>

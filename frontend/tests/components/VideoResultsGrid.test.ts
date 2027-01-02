@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import VideoResultsGrid from '$lib/components/discover/VideoResultsGrid.svelte';
-import { toWatchUrl, type VideoItem } from '$lib/services/youtubeApi';
-import type { ContentItem } from '$lib/queries/content';
+import VideoResultsGrid from '#lib/components/discover/VideoResultsGrid.svelte';
+import { toWatchUrl, type VideoItem } from '#lib/services/youtubeApi.js';
+import { warmUpRender } from '../helpers/warmUp';
+
+vi.mock('#lib/queries/users/useMe.svelte.js', () => ({ useMe: () => ({ me: null }) }));
 
 function makeVideo(id: string): VideoItem {
 	return {
@@ -15,13 +17,17 @@ function makeVideo(id: string): VideoItem {
 	};
 }
 
+// Pay the component's first-render cost before any test, not inside the first
+// one: under full-suite load it alone can pass the 5 s testTimeout (#728).
+warmUpRender(VideoResultsGrid, { items: [makeVideo('1')], onLoadMore: () => {}, library: new Map(), onAdd: () => {} });
+
 describe('VideoResultsGrid', () => {
 	it('renders the optional label above the grid', () => {
 		render(VideoResultsGrid, {
 			props: {
 				items: [makeVideo('1')],
 				onLoadMore: vi.fn(),
-				libraryUrls: new Set<string>(),
+				library: new Map(),
 				onAdd: vi.fn(),
 				label: 'Showing Trending Content',
 			},
@@ -35,7 +41,7 @@ describe('VideoResultsGrid', () => {
 			props: {
 				items: [makeVideo('1'), makeVideo('2')],
 				onLoadMore: vi.fn(),
-				libraryUrls: new Set<string>(),
+				library: new Map(),
 				onAdd: vi.fn(),
 			},
 		});
@@ -44,9 +50,24 @@ describe('VideoResultsGrid', () => {
 		expect(screen.getByText('Video 2')).toBeInTheDocument();
 	});
 
+	it('gives only the first two cards a high-priority, eager-loaded thumbnail', () => {
+		render(VideoResultsGrid, {
+			props: {
+				items: [makeVideo('1'), makeVideo('2'), makeVideo('3')],
+				onLoadMore: vi.fn(),
+				library: new Map(),
+				onAdd: vi.fn(),
+			},
+		});
+
+		const images = screen.getAllByRole('img') as HTMLImageElement[];
+		expect(images.map((img) => img.getAttribute('fetchpriority'))).toEqual(['high', 'high', 'auto']);
+		expect(images.map((img) => img.getAttribute('loading'))).toEqual(['eager', 'eager', 'lazy']);
+	});
+
 	it('shows the trending empty state when there are no items and no query', () => {
 		render(VideoResultsGrid, {
-			props: { items: [], onLoadMore: vi.fn(), libraryUrls: new Set<string>(), onAdd: vi.fn() },
+			props: { items: [], onLoadMore: vi.fn(), library: new Map(), onAdd: vi.fn() },
 		});
 
 		expect(screen.getByText('No trending content available right now')).toBeInTheDocument();
@@ -54,7 +75,7 @@ describe('VideoResultsGrid', () => {
 
 	it('shows a query-specific empty state when there are no items and a query is active', () => {
 		render(VideoResultsGrid, {
-			props: { items: [], onLoadMore: vi.fn(), libraryUrls: new Set<string>(), onAdd: vi.fn(), query: 'svelte' },
+			props: { items: [], onLoadMore: vi.fn(), library: new Map(), onAdd: vi.fn(), query: 'svelte' },
 		});
 
 		expect(screen.getByText("No results found for 'svelte'")).toBeInTheDocument();
@@ -66,7 +87,7 @@ describe('VideoResultsGrid', () => {
 			props: {
 				items: [],
 				onLoadMore: vi.fn(),
-				libraryUrls: new Set<string>(),
+				library: new Map(),
 				onAdd: vi.fn(),
 				isLoading: true,
 			},
@@ -81,7 +102,7 @@ describe('VideoResultsGrid', () => {
 			props: {
 				items: [],
 				onLoadMore: vi.fn(),
-				libraryUrls: new Set<string>(),
+				library: new Map(),
 				onAdd: vi.fn(),
 				isLoading: true,
 			},
@@ -95,7 +116,7 @@ describe('VideoResultsGrid', () => {
 			props: {
 				items: [makeVideo('1'), makeVideo('2')],
 				onLoadMore: vi.fn(),
-				libraryUrls: new Set<string>(),
+				library: new Map(),
 				onAdd: vi.fn(),
 				isLoadingMore: true,
 			},
@@ -106,18 +127,19 @@ describe('VideoResultsGrid', () => {
 		expect(screen.getByText('Video 2')).toBeInTheDocument();
 	});
 
-	it('marks items whose watch URL is already in libraryUrls as in-library', () => {
+	it('shows the library actions for items whose watch URL is already in the library', () => {
 		const video = makeVideo('1');
 		render(VideoResultsGrid, {
 			props: {
 				items: [video],
 				onLoadMore: vi.fn(),
-				libraryUrls: new Set([toWatchUrl('1')]),
+				library: new Map([[toWatchUrl('1'), { id: '7', name: 'Tracked' }]]),
 				onAdd: vi.fn(),
 			},
 		});
 
-		expect(screen.getByRole('button', { name: /In Library/ })).toBeDisabled();
+		expect(screen.getByTestId('library-status')).toHaveTextContent('In Library');
+		expect(screen.getByRole('link', { name: 'Compare' })).toHaveAttribute('href', '/compare?contentId=7');
 	});
 
 	it('renders a Load More button when nextPageToken is present and calls onLoadMore on click', async () => {
@@ -127,7 +149,7 @@ describe('VideoResultsGrid', () => {
 				items: [makeVideo('1')],
 				nextPageToken: 'next-token',
 				onLoadMore,
-				libraryUrls: new Set<string>(),
+				library: new Map(),
 				onAdd: vi.fn(),
 			},
 		});
@@ -139,43 +161,9 @@ describe('VideoResultsGrid', () => {
 
 	it('does not render a Load More button when nextPageToken is absent', () => {
 		render(VideoResultsGrid, {
-			props: { items: [makeVideo('1')], onLoadMore: vi.fn(), libraryUrls: new Set<string>(), onAdd: vi.fn() },
+			props: { items: [makeVideo('1')], onLoadMore: vi.fn(), library: new Map(), onAdd: vi.fn() },
 		});
 
 		expect(screen.queryByRole('button', { name: 'Load More' })).not.toBeInTheDocument();
-	});
-
-	it('passes each item its matching entry from addedContentByVideoId, rendering the details card for a freshly-added video', () => {
-		const addedContent: ContentItem = {
-			id: '99',
-			name: 'Video 1',
-			addedByUserID: '1',
-			url: toWatchUrl('1'),
-			contentType: 'YOUTUBE',
-			length: 90,
-			lengthUnits: 'seconds',
-			viewCount: 10,
-			likeCount: 2,
-			channelTitle: 'Channel',
-			publishedAt: '2024-01-01T12:00:00Z',
-			tags: null,
-			description: null,
-			primaryCategory: null,
-			createdAt: '2024-01-01T12:00:00Z',
-			updatedAt: '2024-01-01T12:00:00Z',
-		};
-
-		render(VideoResultsGrid, {
-			props: {
-				items: [makeVideo('1'), makeVideo('2')],
-				onLoadMore: vi.fn(),
-				libraryUrls: new Set<string>(),
-				onAdd: vi.fn(),
-				addedContentByVideoId: new Map([['1', addedContent]]),
-			},
-		});
-
-		expect(screen.getByText('Added to Perspectize')).toBeInTheDocument();
-		expect(screen.getByRole('link', { name: 'Compare' })).toHaveAttribute('href', '/compare?contentId=99');
 	});
 });

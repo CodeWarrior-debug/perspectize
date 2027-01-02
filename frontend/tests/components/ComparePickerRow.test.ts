@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import ComparePickerRow from '$lib/components/ComparePickerRow.svelte';
+import ComparePickerRow from '#lib/components/ComparePickerRow.svelte';
 
 function avatarColor(select: HTMLElement): string | undefined {
 	const avatar = select.parentElement?.querySelector('span[style*="background-color"]') as HTMLElement | null;
@@ -8,9 +8,9 @@ function avatarColor(select: HTMLElement): string | undefined {
 }
 
 const options = [
-	{ id: '1', name: 'You' },
-	{ id: '2', name: 'Jamie Lee' },
-	{ id: '3', name: 'Alex Kim' },
+	{ id: '1', userId: '1', name: 'You', label: 'You' },
+	{ id: '2', userId: '2', name: 'Jamie Lee', label: 'Jamie Lee' },
+	{ id: '3', userId: '3', name: 'Alex Kim', label: 'Alex Kim' },
 ];
 
 describe('ComparePickerRow', () => {
@@ -59,7 +59,7 @@ describe('ComparePickerRow', () => {
 		expect(onSwap).toHaveBeenCalled();
 	});
 
-	it("colors the avatar by viewer identity, not by side, and follows the viewer across a swap", () => {
+	it('colors the avatar by viewer identity, not by side, and follows the viewer across a swap', () => {
 		// Viewer (id '1') on the left: left avatar is primary, right is purple.
 		const { rerender } = render(ComparePickerRow, {
 			props: {
@@ -96,5 +96,42 @@ describe('ComparePickerRow', () => {
 		});
 		expect(screen.getByRole('combobox', { name: 'Left perspective' })).toBeInTheDocument();
 		expect(screen.getByRole('combobox', { name: 'Right perspective' })).toBeInTheDocument();
+	});
+
+	it('shows the privacy marker as text inside the option label (native options cannot hold an icon)', () => {
+		const withPrivate = [
+			{ id: '1', userId: '1', name: 'You', label: 'You · Private' },
+			{ id: '2', userId: '2', name: 'Jamie Lee', label: 'Jamie Lee' },
+		];
+		render(ComparePickerRow, {
+			props: {
+				options: withPrivate,
+				leftId: '1',
+				rightId: '2',
+				onLeftChange: vi.fn(),
+				onRightChange: vi.fn(),
+				onSwap: vi.fn(),
+			},
+		});
+		const leftOptionTexts = Array.from((screen.getByTestId('picker-left') as HTMLSelectElement).options).map(
+			(o) => o.textContent,
+		);
+		expect(leftOptionTexts).toEqual(['You · Private']);
+		const rightOptionTexts = Array.from((screen.getByTestId('picker-right') as HTMLSelectElement).options).map(
+			(o) => o.textContent,
+		);
+		// Right excludes the left selection (1), so only the unmarked row remains here.
+		expect(rightOptionTexts).toEqual(['Jamie Lee']);
+	});
+
+	// Regression guard for compare-page-enhancements #10: stacks to a single
+	// column below the `sm` breakpoint instead of squeezing both selects onto
+	// one row on a phone-width screen.
+	it('stacks to a single column below the sm breakpoint', () => {
+		render(ComparePickerRow, {
+			props: { options, leftId: '1', rightId: '2', onLeftChange: vi.fn(), onRightChange: vi.fn(), onSwap: vi.fn() },
+		});
+		const grid = screen.getByTestId('picker-left').closest('.grid');
+		expect(grid).toHaveClass('grid-cols-1', 'sm:grid-cols-[1fr_auto_1fr]');
 	});
 });

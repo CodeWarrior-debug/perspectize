@@ -10,26 +10,141 @@ import {
 	formatDateTime,
 	formatCount,
 	formatCountExact,
-	percentLikedValueGetter,
-	formatPercentLiked,
-	percentLikedTooltip,
 	formatPublishDate,
+	formatClaimDate,
 	formatTags,
 	truncateDescription,
 	extractVideoIdFromUrl,
-	itemCellRenderer,
 	typeCellRenderer,
-	nameCellRenderer,
 	categoryCellRenderer,
 	durationValueGetter,
 	durationFilterValueGetter,
 	dateValueFormatter,
 	contentRowId,
-	headerMinWidth,
 	getSourceDataCooldown,
 	formatRemainingTime,
 	SOURCE_DATA_COOLDOWN_MS,
-} from '$lib/utils/formatting';
+	formatMoneyCompact,
+	formatMoneyExact,
+	vsBudgetPercent,
+	formatVsBudget,
+	durationTooltip,
+	contentTags,
+} from '#lib/utils/formatting.js';
+
+describe('shared h:mm:ss duration', () => {
+	it.each([
+		[0, '0:00'],
+		[59, '0:59'],
+		[3599, '59:59'],
+		[3600, '1:00:00'],
+		[8520, '2:22:00'],
+		[8525, '2:22:05'],
+	])('formatDurationSeconds(%i) = %s and formatDuration agrees', (secs, expected) => {
+		expect(formatDurationSeconds(secs)).toBe(expected);
+		expect(formatDuration(secs, 'seconds')).toBe(expected);
+	});
+
+	it.each([
+		['1:02:03', 3723],
+		['2:22:00', 8520],
+		['0:01:05', 65],
+		['59:59', 3599],
+		['1:2:3:4', null],
+		['1:xx:03', null],
+	])('parseDurationInput(%s) = %s', (text, expected) => {
+		expect(parseDurationInput(text)).toBe(expected);
+	});
+
+	// CONCERN (pinned, not fixed): out-of-range minutes/seconds are not rejected.
+	// A 3-part value is h:mm:ss, so '1:30:99' = 1*3600 + 30*60 + 99 = 5499 (99 seconds
+	// carries over) instead of null. Today's behaviour; revisit if strict input is wanted.
+	it('parses a 3-part value as h:mm:ss and does not reject seconds >= 60', () => {
+		expect(parseDurationInput('1:30:99')).toBe(5499);
+		expect(parseDurationInput('1:30:00')).toBe(5400);
+	});
+
+	it('round-trips formatted values through parseDurationInput', () => {
+		for (const s of [0, 59, 3599, 3600, 8525]) {
+			expect(parseDurationInput(formatDurationSeconds(s))).toBe(s);
+		}
+	});
+});
+
+describe('formatMoneyCompact', () => {
+	it.each([
+		[null, '—'],
+		[0, '—'],
+		[12, '$12'],
+		[999, '$999'],
+		[1000, '$1K'],
+		[950_000, '$950K'],
+		[1_500, '$1.5K'],
+		[999_999, '$1M'],
+		[1_000_000, '$1M'],
+		[316_000_000, '$316M'],
+		[1_150_000_000, '$1.2B'],
+		[2_800_000_000, '$2.8B'],
+	])('formatMoneyCompact(%s) = %s', (v, expected) => {
+		expect(formatMoneyCompact(v)).toBe(expected);
+	});
+
+	// Rule: round to one decimal in the unit's own scale (half up); a rounded 1000
+	// promotes to the next unit. Boundary values around each unit edge.
+	it.each([
+		[999, '$999'],
+		[999_499, '$999.5K'], // 999.499K rounds to 999.5K (one decimal), no promotion yet
+		[999_500, '$999.5K'],
+		[999_950, '$1M'], // 999.95K rounds to 1000.0K, promoted
+		[999_999, '$1M'],
+		[1_000_000, '$1M'],
+		[316_400_000, '$316.4M'],
+		[1_000_000_000, '$1B'],
+		[999_950_000_000, '$1T'],
+		[1_000_000_000_000, '$1T'],
+		[1_200_000_000_000, '$1.2T'],
+	])('boundary: formatMoneyCompact(%s) = %s', (v, expected) => {
+		expect(formatMoneyCompact(v)).toBe(expected);
+	});
+});
+
+describe('formatMoneyExact', () => {
+	it.each([
+		[null, '—'],
+		[0, '—'],
+		[999, '$999'],
+		[1_234_567, '$1,234,567'],
+	])('formatMoneyExact(%s) = %s', (v, expected) => {
+		expect(formatMoneyExact(v)).toBe(expected);
+	});
+});
+
+describe('vsBudgetPercent / formatVsBudget', () => {
+	it.each([
+		[2_800_000_000, 80_000_000, 3500],
+		[50, 100, 50],
+		[null, 100, null],
+		[100, null, null],
+		[100, 0, null],
+		[0, 100, null],
+		[null, null, null],
+	])('vsBudgetPercent(%s, %s) = %s', (rev, budget, expected) => {
+		expect(vsBudgetPercent(rev, budget)).toBe(expected);
+	});
+
+	it.each([
+		[3455.2, '3,455%'],
+		[3500, '3,500%'],
+		[49.6, '50%'],
+		[0.3, '<1%'],
+		[0.49, '<1%'],
+		[0.5, '1%'],
+		[0, '0%'],
+		[null, '—'],
+	])('formatVsBudget(%s) = %s', (pct, expected) => {
+		expect(formatVsBudget(pct)).toBe(expected);
+	});
+});
 
 describe('formatDuration', () => {
 	it('returns dash for null length', () => {
@@ -42,6 +157,25 @@ describe('formatDuration', () => {
 
 	it('formats seconds as minutes:seconds', () => {
 		expect(formatDuration(300, 'seconds')).toBe('5:00');
+	});
+
+	it('MINUTES precision (TMDB runtime) formats as h:mm, no seconds', () => {
+		expect(formatDuration(142 * 60, 'seconds', 'MINUTES')).toBe('2:22');
+		expect(formatDuration(120 * 60, 'seconds', 'MINUTES')).toBe('2:00');
+		expect(formatDuration(45 * 60, 'seconds', 'MINUTES')).toBe('0:45');
+	});
+
+	it('SECONDS precision keeps h:mm:ss', () => {
+		expect(formatDuration(142 * 60, 'seconds', 'SECONDS')).toBe('2:22:00');
+	});
+
+	it('no or unknown precision falls back to seconds formatting', () => {
+		expect(formatDuration(142 * 60, 'seconds', null)).toBe('2:22:00');
+		expect(formatDuration(142 * 60, 'seconds', 'HOURS')).toBe('2:22:00');
+	});
+
+	it('MINUTES precision with no length is a dash', () => {
+		expect(formatDuration(null, 'seconds', 'MINUTES')).toBe('—');
 	});
 
 	it('formats seconds with padded seconds part', () => {
@@ -57,7 +191,7 @@ describe('formatDuration', () => {
 	});
 
 	it('formats large durations', () => {
-		expect(formatDuration(3661, 'seconds')).toBe('61:01');
+		expect(formatDuration(3661, 'seconds')).toBe('1:01:01');
 	});
 
 	it('formats non-seconds units with value and unit', () => {
@@ -149,6 +283,14 @@ describe('durationValueGetter', () => {
 		expect(durationValueGetter({ data: { length: 300, lengthUnits: 'seconds' } })).toBe('5:00');
 	});
 
+	it('formats to the row lengthDisplay precision', () => {
+		expect(
+			durationValueGetter({
+				data: { length: 142 * 60, lengthUnits: 'seconds', lengthDisplay: { source: 'tmdb', precision: 'MINUTES' } },
+			}),
+		).toBe('2:22');
+	});
+
 	it('returns dash for null length', () => {
 		expect(durationValueGetter({ data: { length: null, lengthUnits: null } })).toBe('—');
 	});
@@ -194,7 +336,7 @@ describe('formatDurationSeconds', () => {
 	});
 
 	it('formats large durations', () => {
-		expect(formatDurationSeconds(3661)).toBe('61:01');
+		expect(formatDurationSeconds(3661)).toBe('1:01:01');
 	});
 
 	it('formats sub-minute durations', () => {
@@ -283,42 +425,6 @@ describe('contentRowId', () => {
 		expect(contentRowId({ data: undefined })).toBe('');
 	});
 });
-
-describe('nameCellRenderer', () => {
-	it('returns empty string when data is missing', () => {
-		expect(nameCellRenderer({ data: undefined })).toBe('');
-	});
-
-	it('returns anchor element when URL is present', () => {
-		const result = nameCellRenderer({
-			data: { name: 'My Video', url: 'https://youtube.com/watch?v=abc' },
-		});
-		expect(result).toBeInstanceOf(HTMLAnchorElement);
-		const anchor = result as HTMLAnchorElement;
-		expect(anchor.href).toBe('https://youtube.com/watch?v=abc');
-		expect(anchor.textContent).toBe('My Video');
-		expect(anchor.target).toBe('_blank');
-		expect(anchor.rel).toBe('noopener noreferrer');
-		expect(anchor.className).toBe('text-primary hover:underline');
-	});
-
-	it('returns span element when URL is null', () => {
-		const result = nameCellRenderer({
-			data: { name: 'No URL Video', url: null },
-		});
-		expect(result).toBeInstanceOf(HTMLSpanElement);
-		expect((result as HTMLSpanElement).textContent).toBe('No URL Video');
-	});
-
-	it('returns span element when URL is empty string', () => {
-		const result = nameCellRenderer({
-			data: { name: 'Empty URL', url: '' as unknown as null },
-		});
-		expect(result).toBeInstanceOf(HTMLSpanElement);
-		expect((result as HTMLSpanElement).textContent).toBe('Empty URL');
-	});
-});
-
 describe('formatCount', () => {
 	it('returns — for null', () => {
 		expect(formatCount(null)).toBe('—');
@@ -369,65 +475,6 @@ describe('formatCountExact', () => {
 	});
 });
 
-describe('percentLikedValueGetter', () => {
-	it('computes likes as a percentage of views', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: 1000, likeCount: 42 } })).toBeCloseTo(4.2);
-	});
-
-	it('returns null when views is 0', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: 0, likeCount: 5 } })).toBeNull();
-	});
-
-	it('returns null when views is null', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: null, likeCount: 5 } })).toBeNull();
-	});
-
-	it('returns null when likes is null', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: 1000, likeCount: null } })).toBeNull();
-	});
-
-	it('returns null when data is missing', () => {
-		expect(percentLikedValueGetter({})).toBeNull();
-	});
-
-	it('returns 0 when likes is 0 but views is positive', () => {
-		expect(percentLikedValueGetter({ data: { viewCount: 1000, likeCount: 0 } })).toBe(0);
-	});
-});
-
-describe('formatPercentLiked', () => {
-	it('formats to 1 decimal place', () => {
-		expect(formatPercentLiked(4.2)).toBe('4.2%');
-		expect(formatPercentLiked(4.234)).toBe('4.2%');
-	});
-
-	it('renders — for null', () => {
-		expect(formatPercentLiked(null)).toBe('—');
-	});
-
-	it('formats 0 as 0.0%, not —', () => {
-		expect(formatPercentLiked(0)).toBe('0.0%');
-	});
-});
-
-describe('percentLikedTooltip', () => {
-	it('shows the exact calculation with math symbols, 3 decimal places', () => {
-		expect(percentLikedTooltip({ data: { viewCount: 1000, likeCount: 42 } })).toBe('42 ÷ 1,000 × 100 = 4.200%');
-	});
-
-	it('shows a no-views message when views is 0', () => {
-		expect(percentLikedTooltip({ data: { viewCount: 0, likeCount: 5 } })).toBe('No views recorded');
-	});
-
-	it('shows a no-views message when views is null', () => {
-		expect(percentLikedTooltip({ data: { viewCount: null, likeCount: 5 } })).toBe('No views recorded');
-	});
-
-	it('shows a no-views message when likes is null', () => {
-		expect(percentLikedTooltip({ data: { viewCount: 1000, likeCount: null } })).toBe('No views recorded');
-	});
-});
-
 describe('formatDateCompact', () => {
 	it('returns — for null', () => {
 		expect(formatDateCompact(null)).toBe('—');
@@ -451,6 +498,26 @@ describe('formatDateCompact', () => {
 
 	it('formats date with single-digit year', () => {
 		expect(formatDateCompact('2005-03-15T12:00:00Z')).toBe("Mar '05");
+	});
+});
+
+describe('formatClaimDate', () => {
+	it('formats a YYYY-MM-DD date without shifting it to the previous day', () => {
+		expect(formatClaimDate('2026-10-23')).toMatch(/Oct 23, 2026/);
+		expect(formatClaimDate('2026-01-01')).toMatch(/Jan 1, 2026/);
+		expect(formatClaimDate('2026-12-31')).toMatch(/Dec 31, 2026/);
+	});
+
+	it('returns the grid placeholder for missing or empty values', () => {
+		expect(formatClaimDate(null)).toBe('—');
+		expect(formatClaimDate(undefined)).toBe('—');
+		expect(formatClaimDate('')).toBe('—');
+	});
+
+	it('returns the grid placeholder for values that are not a real calendar date', () => {
+		expect(formatClaimDate('garbage')).toBe('—');
+		expect(formatClaimDate('2026-02-31')).toBe('—');
+		expect(formatClaimDate('2026-10-23T12:00:00Z')).toBe('—');
 	});
 });
 
@@ -518,6 +585,12 @@ describe('extractVideoIdFromUrl', () => {
 		expect(extractVideoIdFromUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
 		expect(extractVideoIdFromUrl('https://youtube.com/watch?v=abc123')).toBe('abc123');
 		expect(extractVideoIdFromUrl('https://m.youtube.com/watch?v=xyz789')).toBe('xyz789');
+		expect(extractVideoIdFromUrl('https://music.youtube.com/watch?v=def456')).toBe('def456');
+	});
+
+	it('returns null for hosts that only look like youtube.com', () => {
+		expect(extractVideoIdFromUrl('https://notyoutube.com/watch?v=dQw4w9WgXcQ')).toBeNull();
+		expect(extractVideoIdFromUrl('https://youtube.com.example.com/watch?v=dQw4w9WgXcQ')).toBeNull();
 	});
 
 	it('extracts ID from youtu.be URL', () => {
@@ -538,53 +611,6 @@ describe('extractVideoIdFromUrl', () => {
 		expect(extractVideoIdFromUrl('https://www.youtube.com/channel/UC123')).toBeNull();
 	});
 });
-
-describe('itemCellRenderer', () => {
-	it('returns empty string when data is missing', () => {
-		expect(itemCellRenderer({ data: undefined })).toBe('');
-	});
-
-	it('renders container with thumbnail and title link', () => {
-		const result = itemCellRenderer({
-			data: { name: 'My Video', url: 'https://youtube.com/watch?v=abc123' },
-		}) as HTMLElement;
-
-		expect(result).toBeInstanceOf(HTMLDivElement);
-		expect(result.className).toContain('flex');
-		expect(result.className).toContain('items-center');
-
-		const img = result.querySelector('img');
-		expect(img).toBeTruthy();
-		expect(img?.src).toBe('https://i.ytimg.com/vi/abc123/default.jpg');
-		expect(img?.className).toContain('w-10');
-
-		const link = result.querySelector('a');
-		expect(link).toBeTruthy();
-		expect(link?.href).toBe('https://youtube.com/watch?v=abc123');
-		expect(link?.textContent).toBe('My Video');
-		expect(link?.target).toBe('_blank');
-	});
-
-	it('renders without thumbnail when no video ID', () => {
-		const result = itemCellRenderer({
-			data: { name: 'No URL', url: null },
-		}) as HTMLElement;
-
-		expect(result.querySelector('img')).toBeNull();
-		const span = result.querySelector('span');
-		expect(span?.textContent).toBe('No URL');
-	});
-
-	it('adds thumbnail-mobile-hide class to thumbnail', () => {
-		const result = itemCellRenderer({
-			data: { name: 'Video with thumbnail', url: 'https://youtube.com/watch?v=test123' },
-		}) as HTMLElement;
-
-		const img = result.querySelector('img');
-		expect(img?.className).toContain('thumbnail-mobile-hide');
-	});
-});
-
 describe('typeCellRenderer', () => {
 	it('returns empty string when data is missing', () => {
 		expect(typeCellRenderer({ data: undefined })).toBe('');
@@ -613,19 +639,19 @@ describe('typeCellRenderer', () => {
 
 	it('includes sr-only span with content type for filter matching', () => {
 		const result = typeCellRenderer({
-			data: { contentType: 'YOUTUBE' },
+			data: { contentType: 'YOUTUBE_VIDEO' },
 		}) as HTMLElement;
 
 		const hidden = result.querySelector('.sr-only');
 		expect(hidden).toBeTruthy();
-		expect(hidden?.textContent).toBe('YOUTUBE');
+		expect(hidden?.textContent).toBe('YOUTUBE_VIDEO');
 	});
 
 	// Gap #12 in the UI gap audit: a CLAIM row rendered with the YouTube play
 	// icon, same as a YOUTUBE row — nothing distinguished them in the grid.
 	it('renders a different, theme-token-coloured icon for a CLAIM row (not the YouTube icon)', () => {
 		const claim = typeCellRenderer({ data: { contentType: 'CLAIM' } }) as HTMLElement;
-		const youtube = typeCellRenderer({ data: { contentType: 'YOUTUBE' } }) as HTMLElement;
+		const youtube = typeCellRenderer({ data: { contentType: 'YOUTUBE_VIDEO' } }) as HTMLElement;
 
 		const claimSvg = claim.querySelector('svg');
 		const claimPath = claimSvg?.querySelector('path')?.getAttribute('d');
@@ -646,56 +672,30 @@ describe('typeCellRenderer', () => {
 		expect(result.querySelector('svg[fill="#FF0000"]')).toBeNull();
 		expect(result.querySelector('.sr-only')?.textContent).toBe('Bible Passage');
 	});
+
+	it('shows a book glyph in the theme muted colour for BOOK, labelled Book', () => {
+		const result = typeCellRenderer({ data: { contentType: 'BOOK' } }) as HTMLElement;
+
+		expect(result.title).toBe('Book');
+		expect(result.querySelector('svg')?.getAttribute('stroke')).toBe('var(--color-muted-foreground)');
+		expect(result.querySelector('.sr-only')?.textContent).toBe('Book');
+	});
 });
 
-describe('headerMinWidth', () => {
-	it('returns a positive integer', () => {
-		const result = headerMinWidth('Type');
-		expect(result).toBeGreaterThan(0);
-		expect(Number.isInteger(result)).toBe(true);
+describe('contentTags', () => {
+	it('returns the real tags when the row has them', () => {
+		expect(contentTags({ contentType: 'BOOK', tags: ['a'], book: { subjects: ['Fiction'] } })).toEqual(['a']);
 	});
 
-	it('longer names produce wider minimums', () => {
-		const short = headerMinWidth('Date');
-		const long = headerMinWidth('Description');
-		expect(long).toBeGreaterThan(short);
+	it('falls back to a book row subjects when it has no real tags', () => {
+		expect(contentTags({ contentType: 'BOOK', tags: null, book: { subjects: ['Fiction', 'Family'] } })).toEqual([
+			'Fiction',
+			'Family',
+		]);
 	});
 
-	it('filter icon adds width', () => {
-		const withFilter = headerMinWidth('Item', true);
-		const withoutFilter = headerMinWidth('Item', false);
-		expect(withFilter).toBeGreaterThan(withoutFilter);
-	});
-
-	it('defaults hasFilter to true', () => {
-		const defaultCall = headerMinWidth('Type');
-		const explicitTrue = headerMinWidth('Type', true);
-		expect(defaultCall).toBe(explicitTrue);
-	});
-
-	it('empty name still has space for icons and padding', () => {
-		const result = headerMinWidth('');
-		expect(result).toBeGreaterThan(0);
-	});
-
-	it('produces consistent results for known headers', () => {
-		// These are the actual column headers — verify they produce reasonable widths
-		const headers = ['Type', 'Length', 'Views', 'Likes', 'Date', 'Channel', 'Tags'];
-		for (const name of headers) {
-			const width = headerMinWidth(name);
-			// Must be wide enough for text + icons (at least 60px) and not absurdly large
-			expect(width).toBeGreaterThanOrEqual(60);
-			expect(width).toBeLessThanOrEqual(200);
-		}
-	});
-
-	it('width scales linearly with character count', () => {
-		const w4 = headerMinWidth('AAAA');
-		const w8 = headerMinWidth('AAAAAAAA');
-		// 4 extra chars at ~0.55em * 14px = ~30.8px difference
-		const diff = w8 - w4;
-		expect(diff).toBeGreaterThanOrEqual(28);
-		expect(diff).toBeLessThanOrEqual(34);
+	it('returns null for a book with no subjects', () => {
+		expect(contentTags({ contentType: 'BOOK', tags: null, book: { subjects: [] } })).toBeNull();
 	});
 });
 
@@ -798,11 +798,12 @@ describe('categoryCellRenderer', () => {
 		const span = result.querySelector('span');
 		expect(span).toBeTruthy();
 		expect(span?.textContent).toBe('+');
-		// JSDOM normalizes hex colors to rgb() format
-		expect(span?.style.color).toBe('rgb(163, 163, 163)');
+		// The '+' follows the theme's muted text token, not a fixed grey.
+		expect(span?.style.cssText).toContain('var(--color-muted-foreground)');
+		expect(span?.style.cssText).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i);
 	});
 
-	it('sets title attribute to description when present', () => {
+	it('sets no native title (the hover popover is the only tooltip)', () => {
 		const result = categoryCellRenderer({
 			data: {
 				primaryCategory: {
@@ -814,22 +815,7 @@ describe('categoryCellRenderer', () => {
 		});
 
 		const span = result.querySelector('span');
-		expect(span?.title).toBe('Study of matter and energy');
-	});
-
-	it('sets title attribute to wikidataQid when description is null', () => {
-		const result = categoryCellRenderer({
-			data: {
-				primaryCategory: {
-					label: 'Chemistry',
-					description: null,
-					wikidataQid: 'Q2329',
-				},
-			},
-		});
-
-		const span = result.querySelector('span');
-		expect(span?.title).toBe('Q2329');
+		expect(span?.hasAttribute('title')).toBe(false);
 	});
 
 	it('renders "+" when data is undefined', () => {
@@ -890,5 +876,33 @@ describe('categoryCellRenderer', () => {
 
 		expect(result.querySelector('a')).toBeNull();
 		expect(result.querySelector('span')?.textContent).toBe('Science');
+	});
+});
+
+describe('durationTooltip (names the format, so the unit is clear)', () => {
+	const tip = (length: number | null, precision?: string) =>
+		durationTooltip({
+			data: { length, lengthUnits: 'seconds', lengthDisplay: precision ? { source: 'x', precision } : null },
+		});
+
+	it('movie runtime (MINUTES) reads as h:mm', () => {
+		expect(tip(179 * 60, 'MINUTES')).toBe('2:59 (h:mm)');
+	});
+
+	it('a video under an hour reads as m:ss', () => {
+		expect(tip(227, 'SECONDS')).toBe('3:47 (m:ss)');
+	});
+
+	it('a video of an hour or more reads as h:mm:ss', () => {
+		expect(tip(3723, 'SECONDS')).toBe('1:02:03 (h:mm:ss)');
+	});
+
+	it('no precision falls back to the seconds formats', () => {
+		expect(tip(227)).toBe('3:47 (m:ss)');
+	});
+
+	it('no length gives an empty tooltip', () => {
+		expect(tip(null, 'MINUTES')).toBe('');
+		expect(durationTooltip({})).toBe('');
 	});
 });

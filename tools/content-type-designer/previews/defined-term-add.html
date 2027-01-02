@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Term add flows</title>
+<!--
+  Throwaway design mock for the Defined term spec (ticket 10): the "Add term" and
+  "Write my own definition" flows. Static HTML, no data source. Dictionary text is real
+  Wiktionary output fetched 2026-12-01; everything else is illustrative.
+-->
+<style>
+:root{--bg:#f7f7f8;--card:#fff;--fg:#18181b;--muted:#6b7280;--line:#e4e4e7;--accent:#7C3AED;--accent-soft:#ede9fe;--warn:#92400e;--warn-bg:#fef3c7;--ok:#065f46;--ok-bg:#d1fae5}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f0f12;--card:#18181b;--fg:#f4f4f5;--muted:#a1a1aa;--line:#2e2e33;--accent:#a78bfa;--accent-soft:#2e1f55;--warn:#fcd34d;--warn-bg:#3b2a06;--ok:#6ee7b7;--ok-bg:#06281d}}
+:root[data-theme="dark"]{--bg:#0f0f12;--card:#18181b;--fg:#f4f4f5;--muted:#a1a1aa;--line:#2e2e33;--accent:#a78bfa;--accent-soft:#2e1f55;--warn:#fcd34d;--warn-bg:#3b2a06;--ok:#6ee7b7;--ok-bg:#06281d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:24px 16px}
+main{max-width:1100px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+.lede{color:var(--muted);margin:0 0 20px;max-width:75ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.step h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 10px}
+.num{display:inline-block;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;text-align:center;font-size:12px;line-height:20px;margin-right:6px}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+.input,select,textarea{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:7px 9px;font:inherit}
+textarea{min-height:70px;resize:vertical}
+.hint{font-size:12px;color:var(--muted)}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;background:var(--accent-soft);color:var(--accent)}
+.term{font-family:Georgia,serif;font-size:22px;margin:4px 0 0}
+.credit{font-size:11px;color:var(--muted);margin:2px 0 10px}
+.pos{font-size:12px;font-weight:600;margin:10px 0 2px}
+ol{margin:0;padding-left:20px;font-family:Georgia,serif}
+ol li{margin:2px 0}
+.more{font-size:12px;color:var(--accent)}
+.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+button{font:inherit;border-radius:6px;padding:6px 12px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.note{border-radius:6px;padding:8px 10px;font-size:13px;margin-top:10px}
+.note.warn{background:var(--warn-bg);color:var(--warn)}
+.note.ok{background:var(--ok-bg);color:var(--ok)}
+.flow{font-size:13px;color:var(--muted);margin:24px 0 8px;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Term: add flows</h1>
+<p class="lede">Mock for ticket 10 of the Defined term spec. Proposed, nothing is built. Dictionary senses are real Wiktionary text fetched 2026-12-01 (HTML stripped, examples dropped). "Christ-haunted" is a real Wiktionary 404. Custom definitions and library states are illustrative.</p>
+
+<div class="flow">Flow A: Add term (Add Content window)</div>
+<div class="grid">
+  <section class="step">
+    <h2><span class="num">1</span>Type a word</h2>
+    <label>Link or text</label>
+    <div class="input">worship</div>
+    <p class="hint">No link detected. A bare word is never auto-detected (T10).</p>
+    <label>Change type</label>
+    <select><option>Choose a type…</option><option selected>Term</option></select>
+    <p class="hint">Choosing Term turns the input into the term field and runs <code>previewDefinedTerm</code> (read-only; nothing is written).</p>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2</span>Preview</h2>
+    <span class="pill">14 definitions</span> <span class="pill">as of 2026-12-01</span>
+    <p class="term">worship</p>
+    <p class="credit">From Wiktionary · CC BY-SA 4.0</p>
+    <div class="pos">Noun · 10</div>
+    <ol>
+      <li>The devotion accorded to a deity or to a sacred object.</li>
+      <li>The adoration (or latria) owed to God alone, as greater than the hyperdulia that is given to Saint Mary only and the veneration (or dulia) accorded to all other Roman Catholic saints.</li>
+      <li>The religious ceremonies that express this devotion.</li>
+    </ol>
+    <a class="more" href="#">Show all 10 noun senses</a>
+    <div class="pos">Verb · 4</div>
+    <ol>
+      <li>To reverence (a deity, etc.) with supreme respect and veneration; to perform religious exercises in honour of.</li>
+      <li>To honour with extravagant love and extreme submission, as a lover; to adore; to idolize.</li>
+      <li>To participate in religious ceremonies.</li>
+    </ol>
+    <a class="more" href="#">Show all 4 verb senses</a>
+    <div class="btns"><button>Cancel</button><button class="primary">Add term</button></div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2b</span>No dictionary entry</h2>
+    <p class="term">Christ-haunted</p>
+    <div class="note warn">Wiktionary has no English entry for <em>Christ-haunted</em>. You can still add it as a term and write your own definition.</div>
+    <div class="btns"><button>Cancel</button><button class="primary">Add term</button></div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2c</span>Already in your Library</h2>
+    <p class="term">grace</p>
+    <p class="credit">From Wiktionary · CC BY-SA 4.0 · as of 2026-11-30</p>
+    <div class="note ok">Already in your Library · 14 definitions</div>
+    <div class="btns"><button>Cancel</button><button class="primary">Go to item</button></div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">3</span>After Add</h2>
+    <p class="hint">The window closes and the term's details view opens, with <strong>Write my own definition</strong> at the top. Every dictionary sense is already a <code>term_definitions</code> row, so each one can take a perspective straight away.</p>
+  </section>
+</div>
+
+<div class="flow">Flow B: Write my own definition (from the term's details view, or from a term not yet in the library)</div>
+<div class="grid">
+  <section class="step">
+    <h2><span class="num">1</span>Write</h2>
+    <label>Term</label>
+    <div class="input">worship</div>
+    <p class="hint">Picked from the details view. Starting from a term that isn't in the library adds the term first, in the same transaction.</p>
+    <label>Definition (1–1000 characters)</label>
+    <textarea>Ascribing ultimate worth to something by how you spend attention, time and money; everyone worships something.</textarea>
+    <label>Part of speech (optional)</label>
+    <select><option>—</option><option selected>Noun</option><option>Verb</option><option>Adjective</option><option>Proper noun</option></select>
+    <label>Usage note (optional, up to 300 characters)</label>
+    <div class="input">Used in sermons and cultural commentary, not in liturgy.</div>
+    <p class="hint">Starts blank: dictionary text is read-only and is never copied into this form. There is no example field.</p>
+    <div class="btns"><button>Cancel</button><button class="primary">Add definition</button></div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">1b</span>Same as an existing definition</h2>
+    <label>Definition</label>
+    <textarea>the devotion accorded to a deity or to a sacred object</textarea>
+    <div class="note warn">This matches dictionary sense n.1 of <em>worship</em> (identical after light normalisation: case, spaces, a trailing full stop). Add a perspective on that definition instead?</div>
+    <div class="btns"><button>Edit text</button><button class="primary">Add perspective on n.1</button></div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2</span>Saved</h2>
+    <p class="hint">The definition appears under the dictionary senses as ★, always public (T5), labelled with its author. The author can edit it until someone else depends on it (a perspective or a reference), then it locks (T3).</p>
+  </section>
+</div>
+</main>
+</body>
+</html>

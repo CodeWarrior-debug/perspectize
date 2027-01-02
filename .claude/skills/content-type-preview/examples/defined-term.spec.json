@@ -1,0 +1,775 @@
+{
+  "type": {
+    "label": "Term",
+    "enumValue": "DEFINED_TERM",
+    "icon": "quote",
+    "accent": "#7C3AED",
+    "serifTitles": true,
+    "serifText": true
+  },
+  "meta": {
+    "date": "2026-12-01",
+    "sources": [
+      "docs/superpowers/specs/2026-11-29-defined-term-content-type-design.md",
+      "docs/adr/0003-term-definitions-table.md",
+      "Wiktionary REST page/definition, fetched 2026-12-01"
+    ],
+    "note": "Proposed type; nothing is built. Only terms are grid rows; definitions are term_definitions rows shown in the details view (ADR 0003). Every dictionary sense, part of speech and grouping is real Wiktionary text fetched 2026-12-01, HTML stripped, examples dropped. Custom definitions (★), categories, Added dates and all perspective counts are illustrative. 'Christ-haunted' is a real 404 from Wiktionary. Sense numbers like n.3 mean noun sense 3. The Perspectize column count is term-only (T8). Header tooltip wording is a draft for the owner to settle here (ticket 11). The Add-term and Write-my-own flows are not in this template; see the add-flow mock."
+  },
+  "columns": [
+    {
+      "id": "pz",
+      "kind": "perspectize",
+      "status": "shipped",
+      "header": {
+        "body": "Perspectives on the term itself. Perspectives on each definition are counted in the term's details.",
+        "src": "perspectives WHERE content_id = term AND term_definition_id IS NULL"
+      }
+    },
+    {
+      "id": "item",
+      "kind": "item",
+      "label": "Term",
+      "status": "proposed",
+      "header": {
+        "body": "The word or phrase, with its first dictionary sense underneath. Click opens the details view with every definition. Sorts A to Z.",
+        "src": "content.name + first term_definitions row (batched per page)"
+      }
+    },
+    {
+      "id": "defs",
+      "kind": "num",
+      "label": "Definitions",
+      "status": "proposed",
+      "header": {
+        "body": "Dictionary senses plus definitions people wrote.",
+        "src": "COUNT(*) FROM term_definitions"
+      },
+      "cell": {
+        "src": "COUNT(*) FROM term_definitions",
+        "whenEmpty": "No definitions yet, not zero meanings: Wiktionary had no entry and nobody has written one."
+      }
+    },
+    {
+      "id": "category",
+      "kind": "pill",
+      "label": "Category",
+      "status": "shipped",
+      "header": {
+        "body": "Wikidata category, the same column every type has.",
+        "src": "content.primaryCategory"
+      },
+      "cell": {
+        "src": "content.primaryCategory.label",
+        "whenEmpty": "No category set yet. Click to pick one from Wikidata."
+      }
+    },
+    {
+      "id": "asof",
+      "kind": "date",
+      "label": "Dictionary as of",
+      "status": "proposed",
+      "header": {
+        "body": "When Wiktionary's entry was copied. Perspectize does not refresh it.",
+        "src": "response.dictionary.fetchedAt"
+      },
+      "cell": {
+        "src": "response.dictionary.fetchedAt",
+        "whenEmpty": "Not in Wiktionary: no English entry when the term was added."
+      }
+    },
+    {
+      "id": "added",
+      "kind": "date",
+      "label": "Added",
+      "status": "shipped",
+      "header": {
+        "body": "When the term was added to Perspectize. Default sort is newest first.",
+        "src": "content.created_at"
+      },
+      "cell": {
+        "src": "content.created_at",
+        "whenEmpty": "Never empty."
+      }
+    }
+  ],
+  "rows": [
+    {
+      "id": 1,
+      "fill": "full",
+      "hasPerspective": true,
+      "cells": {
+        "item": {
+          "title": "worship",
+          "sub": "The devotion accorded to a deity or to a sacred object."
+        },
+        "defs": {
+          "value": 16,
+          "tip": {
+            "src": "COUNT(*) FROM term_definitions WHERE parent_content_id = content.id",
+            "extra": "dictionary + custom"
+          }
+        },
+        "category": "Worship",
+        "asof": "2026-12-01",
+        "added": "2026-12-01"
+      },
+      "details": {
+        "title": "worship",
+        "subtitle": "Term · en · 16 definitions",
+        "textLabel": "Definitions (paged at 50; dictionary first, grouped by part of speech, then custom)",
+        "textStatus": "proposed",
+        "text": [
+          [
+            "n.1",
+            "The devotion accorded to a deity or to a sacred object.  · 3 perspectives"
+          ],
+          [
+            "n.2",
+            "The adoration (or latria) owed to God alone, as greater than the hyperdulia that is given to Saint Mary only and the veneration (or dulia) accorded to all other Roman Catholic saints.  · 0 perspectives"
+          ],
+          [
+            "n.3",
+            "The religious ceremonies that express this devotion.  · 1 perspective"
+          ],
+          [
+            "n.4",
+            "Voluntary, utter submission; voluntary, utter deference.  · 0 perspectives"
+          ],
+          [
+            "n.5",
+            "Ardent love.  · 0 perspectives"
+          ],
+          [
+            "n.6",
+            "An object of worship.  · 0 perspectives"
+          ],
+          [
+            "n.7",
+            "Used as a title or term of address for various officials, including magistrates.  · 0 perspectives"
+          ],
+          [
+            "n.8",
+            "Honour; respect; civil deference.  · 0 perspectives"
+          ],
+          [
+            "n.9",
+            "The condition of being worthy; honour, distinction.  · 0 perspectives"
+          ],
+          [
+            "n.10",
+            "The fact of an artist's music heavily drawing influence from some other artist's work in a way that appears too obvious or unapologetic; a piece of music that does this.  · 0 perspectives"
+          ],
+          [
+            "v.1",
+            "To reverence (a deity, etc.) with supreme respect and veneration; to perform religious exercises in honour of.  · 0 perspectives"
+          ],
+          [
+            "v.2",
+            "To honour with extravagant love and extreme submission, as a lover; to adore; to idolize.  · 0 perspectives"
+          ],
+          [
+            "v.3",
+            "To participate in religious ceremonies.  · 0 perspectives"
+          ],
+          [
+            "v.4",
+            "To touch, fondle, or kiss in an intensely sensual way.  · 0 perspectives"
+          ],
+          [
+            "★1",
+            "Ascribing ultimate worth to something by how you spend attention, time and money; everyone worships something.  · custom, by a reader · 2 perspectives · locked (others depend on it)"
+          ],
+          [
+            "★2",
+            "Congregational singing in a church service, as in 'the worship set'.  · custom, by a reader · 0 perspectives · editable by its author"
+          ]
+        ],
+        "links": [
+          {
+            "label": "Actions",
+            "status": "proposed",
+            "items": [
+              "Write my own definition",
+              "Add perspective on the term itself",
+              "Open on Wiktionary ↗"
+            ]
+          }
+        ],
+        "tiles": [
+          {
+            "k": "Definitions",
+            "v": "16",
+            "status": "proposed",
+            "tip": "14 from Wiktionary + 2 written by people"
+          },
+          {
+            "k": "Dictionary as of",
+            "v": "2026-12-01",
+            "status": "proposed",
+            "tip": "response.dictionary.fetchedAt. Perspectize does not refresh it."
+          },
+          {
+            "k": "Perspectives on the term",
+            "v": "4",
+            "status": "proposed",
+            "tip": "Term-only (T8): perspectives on a definition are counted on that definition, not here."
+          },
+          {
+            "k": "Language",
+            "v": "en",
+            "status": "proposed",
+            "tip": "response.lang; English only in v1"
+          }
+        ],
+        "otherPerspectives": 4,
+        "footer": "From Wiktionary · CC BY-SA 4.0 · as of 2026-12-01. Dictionary senses are read-only; each one is a term_definitions row (source WIKTIONARY) and can take perspectives. Examples are not stored."
+      }
+    },
+    {
+      "id": 2,
+      "fill": "full",
+      "hasPerspective": false,
+      "cells": {
+        "item": {
+          "title": "grace",
+          "sub": "Charming, pleasing qualities."
+        },
+        "defs": {
+          "value": 14,
+          "tip": {
+            "src": "COUNT(*) FROM term_definitions WHERE parent_content_id = content.id",
+            "extra": "dictionary + custom"
+          }
+        },
+        "category": "Grace in Christianity",
+        "asof": "2026-12-01",
+        "added": "2026-11-30"
+      },
+      "details": {
+        "title": "grace",
+        "subtitle": "Term · en · 14 definitions",
+        "textLabel": "Definitions (paged at 50; dictionary first, grouped by part of speech, then custom)",
+        "textStatus": "proposed",
+        "text": [
+          [
+            "n.1",
+            "Charming, pleasing qualities.  · 0 perspectives"
+          ],
+          [
+            "n.2",
+            "A short prayer of thanks before or after a meal.  · 0 perspectives"
+          ],
+          [
+            "n.3",
+            "In the games of patience or solitaire: a special move that is normally against the rules.  · 0 perspectives"
+          ],
+          [
+            "n.4",
+            "A grace note.  · 0 perspectives"
+          ],
+          [
+            "n.5",
+            "Elegant movement; elegance of movement; balance or poise.  · 0 perspectives"
+          ],
+          [
+            "n.6",
+            "An allowance of time granted to a debtor during which they are free of at least part of their normal obligations towards the creditor.  · 0 perspectives"
+          ],
+          [
+            "n.7",
+            "Favor, sanction or beneficence.  · 0 perspectives"
+          ],
+          [
+            "n.8",
+            "Free and undeserved favour from God; unmerited divine assistance given to humans for their regeneration or sanctification, or for resisting sin.  · 0 perspectives"
+          ],
+          [
+            "n.9",
+            "An act or decree of the governing body of an English university.  · 0 perspectives"
+          ],
+          [
+            "n.10",
+            "Mercy, pardon.  · 0 perspectives"
+          ],
+          [
+            "v.1",
+            "To adorn; to decorate; to embellish and dignify.  · 0 perspectives"
+          ],
+          [
+            "v.2",
+            "To dignify or raise by an act of favour; to honour.  · 0 perspectives"
+          ],
+          [
+            "v.3",
+            "To supply with heavenly grace.  · 0 perspectives"
+          ],
+          [
+            "v.4",
+            "To add grace notes, cadenzas, etc., to.  · 0 perspectives"
+          ]
+        ],
+        "links": [
+          {
+            "label": "Actions",
+            "status": "proposed",
+            "items": [
+              "Write my own definition",
+              "Add perspective on the term itself",
+              "Open on Wiktionary ↗"
+            ]
+          }
+        ],
+        "tiles": [
+          {
+            "k": "Definitions",
+            "v": "14",
+            "status": "proposed",
+            "tip": "14 from Wiktionary + 0 written by people"
+          },
+          {
+            "k": "Dictionary as of",
+            "v": "2026-12-01",
+            "status": "proposed",
+            "tip": "response.dictionary.fetchedAt. Perspectize does not refresh it."
+          },
+          {
+            "k": "Perspectives on the term",
+            "v": "0",
+            "status": "proposed",
+            "tip": "Term-only (T8): perspectives on a definition are counted on that definition, not here."
+          },
+          {
+            "k": "Language",
+            "v": "en",
+            "status": "proposed",
+            "tip": "response.lang; English only in v1"
+          }
+        ],
+        "otherPerspectives": 0,
+        "footer": "From Wiktionary · CC BY-SA 4.0 · as of 2026-12-01. Dictionary senses are read-only; each one is a term_definitions row (source WIKTIONARY) and can take perspectives. Examples are not stored."
+      }
+    },
+    {
+      "id": 3,
+      "fill": "full",
+      "hasPerspective": false,
+      "cells": {
+        "item": {
+          "title": "propitiation",
+          "sub": "The act of propitiating; placation, atonement, similar to expiation but also involving the appeasement of anger."
+        },
+        "defs": {
+          "value": 3,
+          "tip": {
+            "src": "COUNT(*) FROM term_definitions WHERE parent_content_id = content.id",
+            "extra": "dictionary + custom"
+          }
+        },
+        "category": {
+          "value": null,
+          "tip": {
+            "empty": "No category set yet."
+          }
+        },
+        "asof": "2026-12-01",
+        "added": "2026-11-30"
+      },
+      "details": {
+        "title": "propitiation",
+        "subtitle": "Term · en · 3 definitions",
+        "textLabel": "Definitions (paged at 50; dictionary first, grouped by part of speech, then custom)",
+        "textStatus": "proposed",
+        "text": [
+          [
+            "n.1",
+            "The act of propitiating; placation, atonement, similar to expiation but also involving the appeasement of anger.  · 0 perspectives"
+          ],
+          [
+            "n.2",
+            "The death of Christ as a basis for the forgiveness of sin.  · 0 perspectives"
+          ],
+          [
+            "★1",
+            "God's own provision that turns away his wrath, rather than a human offering that changes his mind.  · custom, by a reader · 1 perspective · editable by its author"
+          ]
+        ],
+        "links": [
+          {
+            "label": "Actions",
+            "status": "proposed",
+            "items": [
+              "Write my own definition",
+              "Add perspective on the term itself",
+              "Open on Wiktionary ↗"
+            ]
+          }
+        ],
+        "tiles": [
+          {
+            "k": "Definitions",
+            "v": "3",
+            "status": "proposed",
+            "tip": "2 from Wiktionary + 1 written by people"
+          },
+          {
+            "k": "Dictionary as of",
+            "v": "2026-12-01",
+            "status": "proposed",
+            "tip": "response.dictionary.fetchedAt. Perspectize does not refresh it."
+          },
+          {
+            "k": "Perspectives on the term",
+            "v": "1",
+            "status": "proposed",
+            "tip": "Term-only (T8): perspectives on a definition are counted on that definition, not here."
+          },
+          {
+            "k": "Language",
+            "v": "en",
+            "status": "proposed",
+            "tip": "response.lang; English only in v1"
+          }
+        ],
+        "otherPerspectives": 1,
+        "footer": "From Wiktionary · CC BY-SA 4.0 · as of 2026-12-01. Dictionary senses are read-only; each one is a term_definitions row (source WIKTIONARY) and can take perspectives. Examples are not stored."
+      }
+    },
+    {
+      "id": 4,
+      "fill": "full",
+      "hasPerspective": false,
+      "cells": {
+        "item": {
+          "title": "Holy Spirit",
+          "sub": "The person (hypostasis) of the Trinity or Godhead corresponding to divine essence present …"
+        },
+        "defs": {
+          "value": 5,
+          "tip": {
+            "src": "COUNT(*) FROM term_definitions WHERE parent_content_id = content.id",
+            "extra": "dictionary + custom"
+          }
+        },
+        "category": "Holy Spirit",
+        "asof": "2026-12-01",
+        "added": "2026-11-29"
+      },
+      "details": {
+        "title": "Holy Spirit",
+        "subtitle": "Term · en · 5 definitions",
+        "textLabel": "Definitions (paged at 50; dictionary first, grouped by part of speech, then custom)",
+        "textStatus": "proposed",
+        "text": [
+          [
+            "pn.1",
+            "The person (hypostasis) of the Trinity or Godhead corresponding to divine essence present in the faithful (particularly inspired prophets) and considered to proceed either from  God the Father alone or  from Him together with God the Son.  · 0 perspectives"
+          ],
+          [
+            "pn.2",
+            "The spirit of God, especially the gifts of wisdom and prophecy.  · 0 perspectives"
+          ],
+          [
+            "pn.3",
+            "The spirit of God who delivers messages to humanity in the form of Manifestations of God.  · 0 perspectives"
+          ],
+          [
+            "pn.1",
+            "The spirit of God, especially in its inspiration of prophets and quickening of fetuses.  · 0 perspectives"
+          ],
+          [
+            "pn.2",
+            "The archangel Gabriel.  · 0 perspectives"
+          ]
+        ],
+        "links": [
+          {
+            "label": "Actions",
+            "status": "proposed",
+            "items": [
+              "Write my own definition",
+              "Add perspective on the term itself",
+              "Open on Wiktionary ↗"
+            ]
+          }
+        ],
+        "tiles": [
+          {
+            "k": "Definitions",
+            "v": "5",
+            "status": "proposed",
+            "tip": "5 from Wiktionary + 0 written by people"
+          },
+          {
+            "k": "Dictionary as of",
+            "v": "2026-12-01",
+            "status": "proposed",
+            "tip": "response.dictionary.fetchedAt. Perspectize does not refresh it."
+          },
+          {
+            "k": "Perspectives on the term",
+            "v": "0",
+            "status": "proposed",
+            "tip": "Term-only (T8): perspectives on a definition are counted on that definition, not here."
+          },
+          {
+            "k": "Language",
+            "v": "en",
+            "status": "proposed",
+            "tip": "response.lang; English only in v1"
+          }
+        ],
+        "otherPerspectives": 0,
+        "footer": "From Wiktionary · CC BY-SA 4.0 · as of 2026-12-01. Dictionary senses are read-only; each one is a term_definitions row (source WIKTIONARY) and can take perspectives. Examples are not stored. Wiktionary returns two Proper noun groups here (two etymology sections); they stay as two groups in Wiktionary order."
+      }
+    },
+    {
+      "id": 5,
+      "fill": "full",
+      "hasPerspective": false,
+      "cells": {
+        "item": {
+          "title": "born again",
+          "sub": "Alternative spelling of born-again."
+        },
+        "defs": {
+          "value": 1,
+          "tip": {
+            "src": "COUNT(*) FROM term_definitions WHERE parent_content_id = content.id",
+            "extra": "dictionary + custom"
+          }
+        },
+        "category": {
+          "value": null,
+          "tip": {
+            "empty": "No category set yet."
+          }
+        },
+        "asof": "2026-12-01",
+        "added": "2026-11-29"
+      },
+      "details": {
+        "title": "born again",
+        "subtitle": "Term · en · 1 definitions",
+        "textLabel": "Definitions (paged at 50; dictionary first, grouped by part of speech, then custom)",
+        "textStatus": "proposed",
+        "text": [
+          [
+            "adj.1",
+            "Alternative spelling of born-again.  · 0 perspectives"
+          ]
+        ],
+        "links": [
+          {
+            "label": "Actions",
+            "status": "proposed",
+            "items": [
+              "Write my own definition",
+              "Add perspective on the term itself",
+              "Open on Wiktionary ↗"
+            ]
+          }
+        ],
+        "tiles": [
+          {
+            "k": "Definitions",
+            "v": "1",
+            "status": "proposed",
+            "tip": "1 from Wiktionary + 0 written by people"
+          },
+          {
+            "k": "Dictionary as of",
+            "v": "2026-12-01",
+            "status": "proposed",
+            "tip": "response.dictionary.fetchedAt. Perspectize does not refresh it."
+          },
+          {
+            "k": "Perspectives on the term",
+            "v": "0",
+            "status": "proposed",
+            "tip": "Term-only (T8): perspectives on a definition are counted on that definition, not here."
+          },
+          {
+            "k": "Language",
+            "v": "en",
+            "status": "proposed",
+            "tip": "response.lang; English only in v1"
+          }
+        ],
+        "otherPerspectives": 0,
+        "footer": "From Wiktionary · CC BY-SA 4.0 · as of 2026-12-01. Dictionary senses are read-only; each one is a term_definitions row (source WIKTIONARY) and can take perspectives. Examples are not stored. Edge case: the only sense is a pointer ('Alternative spelling of born-again'). Proposed: show it as a link to the born-again term, and offer to add that term; never follow it silently."
+      }
+    },
+    {
+      "id": 6,
+      "fill": "full",
+      "hasPerspective": false,
+      "cells": {
+        "item": {
+          "title": "sola scriptura",
+          "sub": "The Protestant Christian doctrine that the Bible is the supreme authority in all matters of doctrine and practice."
+        },
+        "defs": {
+          "value": 1,
+          "tip": {
+            "src": "COUNT(*) FROM term_definitions WHERE parent_content_id = content.id",
+            "extra": "dictionary + custom"
+          }
+        },
+        "category": "Sola scriptura",
+        "asof": "2026-12-01",
+        "added": "2026-11-28"
+      },
+      "details": {
+        "title": "sola scriptura",
+        "subtitle": "Term · en · 1 definitions",
+        "textLabel": "Definitions (paged at 50; dictionary first, grouped by part of speech, then custom)",
+        "textStatus": "proposed",
+        "text": [
+          [
+            "n.1",
+            "The Protestant Christian doctrine that the Bible is the supreme authority in all matters of doctrine and practice.  · 0 perspectives"
+          ]
+        ],
+        "links": [
+          {
+            "label": "Actions",
+            "status": "proposed",
+            "items": [
+              "Write my own definition",
+              "Add perspective on the term itself",
+              "Open on Wiktionary ↗"
+            ]
+          }
+        ],
+        "tiles": [
+          {
+            "k": "Definitions",
+            "v": "1",
+            "status": "proposed",
+            "tip": "1 from Wiktionary + 0 written by people"
+          },
+          {
+            "k": "Dictionary as of",
+            "v": "2026-12-01",
+            "status": "proposed",
+            "tip": "response.dictionary.fetchedAt. Perspectize does not refresh it."
+          },
+          {
+            "k": "Perspectives on the term",
+            "v": "2",
+            "status": "proposed",
+            "tip": "Term-only (T8): perspectives on a definition are counted on that definition, not here."
+          },
+          {
+            "k": "Language",
+            "v": "en",
+            "status": "proposed",
+            "tip": "response.lang; English only in v1"
+          }
+        ],
+        "otherPerspectives": 2,
+        "footer": "From Wiktionary · CC BY-SA 4.0 · as of 2026-12-01. Dictionary senses are read-only; each one is a term_definitions row (source WIKTIONARY) and can take perspectives. Examples are not stored."
+      }
+    },
+    {
+      "id": 7,
+      "fill": "sparse",
+      "hasPerspective": false,
+      "cells": {
+        "item": {
+          "title": "Christ-haunted",
+          "sub": "No dictionary entry"
+        },
+        "defs": {
+          "value": null,
+          "tip": {
+            "empty": "No definitions yet: Wiktionary has no English entry and nobody has written one."
+          }
+        },
+        "category": {
+          "value": null,
+          "tip": {
+            "empty": "No category set yet."
+          }
+        },
+        "asof": {
+          "value": null,
+          "tip": {
+            "empty": "Not in Wiktionary: the fetch returned no English entry (404). The term was added anyway."
+          }
+        },
+        "added": "2026-12-01"
+      },
+      "details": {
+        "title": "Christ-haunted",
+        "subtitle": "Term · en · no definitions yet",
+        "textLabel": "Definitions (paged at 50; dictionary first, grouped by part of speech, then custom)",
+        "textStatus": "proposed",
+        "text": [
+          [
+            null,
+            "Wiktionary has no English entry for Christ-haunted (fetch returned 404). The term was added anyway; nobody has written a definition yet."
+          ]
+        ],
+        "links": [
+          {
+            "label": "Actions",
+            "status": "proposed",
+            "items": [
+              "Write my own definition",
+              "Add perspective on the term itself",
+              "Open on Wiktionary ↗"
+            ]
+          }
+        ],
+        "tiles": [
+          {
+            "k": "Definitions",
+            "v": "0",
+            "status": "proposed",
+            "tip": "0 from Wiktionary + 0 written by people"
+          },
+          {
+            "k": "Dictionary as of",
+            "v": "Not in Wiktionary",
+            "status": "proposed",
+            "tip": "response.dictionary.fetchedAt. Perspectize does not refresh it."
+          },
+          {
+            "k": "Perspectives on the term",
+            "v": "0",
+            "status": "proposed",
+            "tip": "Term-only (T8): perspectives on a definition are counted on that definition, not here."
+          },
+          {
+            "k": "Language",
+            "v": "en",
+            "status": "proposed",
+            "tip": "response.lang; English only in v1"
+          }
+        ],
+        "otherPerspectives": 0,
+        "footer": "No dictionary credit: nothing was copied from Wiktionary."
+      }
+    }
+  ],
+  "perspective": {
+    "ratings": [
+      "Quality",
+      "Agreement",
+      "Importance",
+      "Confidence"
+    ],
+    "addFieldHint": "what this word means to you, or which definition you hold",
+    "extension": {
+      "label": "On",
+      "options": [
+        "The term itself",
+        "worship n.1 — The devotion accorded to a deity…",
+        "worship n.3 — The religious ceremonies…",
+        "worship ★1 — Ascribing ultimate worth…"
+      ]
+    }
+  }
+}

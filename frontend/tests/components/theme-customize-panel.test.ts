@@ -1,16 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import { createThemeStore, STORAGE_KEY } from '$lib/theme/store.svelte';
-import { THEME_PRESETS } from '$lib/theme/presets';
+import { createThemeStore, STORAGE_KEY } from '#lib/theme/store.svelte.js';
+import { THEME_PRESETS } from '#lib/theme/presets.js';
 
 // ColorWheel wraps a third-party canvas widget (@jaames/iro) — stubbed out here
-// the same way ActivityTable.test.ts stubs ag-grid-svelte5 (see vite.config.ts's
+// the same way ContentLibrary.test.ts stubs ag-grid-svelte5 (see vite.config.ts's
 // coverage exclude comment for why ColorWheel itself isn't unit-tested).
-vi.mock('$lib/components/theme/ColorWheel.svelte', () => ({
+vi.mock('#lib/components/theme/ColorWheel.svelte', () => ({
 	default: vi.fn(() => ({ $$: {}, $set: vi.fn(), $on: vi.fn(), $destroy: vi.fn() })),
 }));
 
-import ThemeCustomizePanel from '$lib/components/theme/ThemeCustomizePanel.svelte';
+import ThemeCustomizePanel from '#lib/components/theme/ThemeCustomizePanel.svelte';
+import { warmUp } from '../helpers/warmUp';
+
+// Pay the component's first-render cost before any test, not inside the first
+// one: under full-suite load it alone can pass the 5 s testTimeout (#728).
+warmUp(() => render(ThemeCustomizePanel, { props: { store: createThemeStore() } }));
 
 describe('ThemeCustomizePanel', () => {
 	beforeEach(() => {
@@ -98,7 +103,7 @@ describe('ThemeCustomizePanel', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save as...' }));
 
-		const nameInput = screen.getByPlaceholderText('Name your theme');
+		const nameInput = screen.getByPlaceholderText('Give your theme a title');
 		await fireEvent.input(nameInput, { target: { value: 'My Palette' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -124,5 +129,55 @@ describe('ThemeCustomizePanel', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete Delete Me' }));
 
 		expect(store.state.customThemes).toHaveLength(0);
+	});
+
+	describe('scrolling the active theme into view on open', () => {
+		let scrollIntoView: ReturnType<typeof vi.fn>;
+
+		beforeEach(() => {
+			scrollIntoView = vi.fn();
+			Element.prototype.scrollIntoView = scrollIntoView as unknown as typeof Element.prototype.scrollIntoView;
+		});
+
+		it('centres the active preset card', () => {
+			const store = createThemeStore();
+			const active = THEME_PRESETS.find((p) => p.id !== THEME_PRESETS[0].id)!;
+			store.selectPreset(active.id);
+			render(ThemeCustomizePanel, { props: { store } });
+
+			expect(scrollIntoView).toHaveBeenCalledTimes(1);
+			expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+			const target = scrollIntoView.mock.contexts[0] as HTMLElement;
+			expect(target).toHaveAttribute('data-active', 'true');
+			expect(target).toHaveTextContent(active.name);
+		});
+
+		it('centres the active custom theme card', () => {
+			const store = createThemeStore();
+			store.saveCustomTheme('Mine', THEME_PRESETS[0].base);
+			store.selectCustom(store.state.customThemes[0].id);
+			render(ThemeCustomizePanel, { props: { store } });
+
+			const target = scrollIntoView.mock.contexts[0] as HTMLElement;
+			expect(target).toHaveAttribute('data-active', 'true');
+			expect(target).toHaveTextContent('Mine');
+		});
+
+		it('marks exactly one card active', () => {
+			const store = createThemeStore();
+			render(ThemeCustomizePanel, { props: { store } });
+			expect(document.querySelectorAll('[data-active="true"]')).toHaveLength(1);
+		});
+
+		it('does not re-scroll when the user picks a different theme', async () => {
+			const store = createThemeStore();
+			const other = THEME_PRESETS.find((p) => p.id !== store.state.activeThemeId)!;
+			render(ThemeCustomizePanel, { props: { store } });
+			scrollIntoView.mockClear();
+
+			await fireEvent.click(screen.getByText(other.name));
+
+			expect(scrollIntoView).not.toHaveBeenCalled();
+		});
 	});
 });
