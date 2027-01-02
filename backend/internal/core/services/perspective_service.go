@@ -184,6 +184,24 @@ func (s *PerspectiveService) GetByID(ctx context.Context, id int) (*domain.Persp
 	return perspective, nil
 }
 
+// GetVisible retrieves a perspective if the viewer may read it, using the same
+// Audience rule the list and aggregate SQL render. A hidden row answers
+// domain.ErrNotFound, so its id is not confirmed. viewerID nil is anonymous.
+func (s *PerspectiveService) GetVisible(ctx context.Context, viewerID *int, id int) (*domain.Perspective, error) {
+	perspective, err := s.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	viewer := 0
+	if viewerID != nil {
+		viewer = *viewerID
+	}
+	if !(domain.Audience{Privacy: perspective.Privacy, OwnerID: perspective.UserID}).ReadableBy(viewer) {
+		return nil, fmt.Errorf("failed to get perspective: %w", domain.ErrNotFound)
+	}
+	return perspective, nil
+}
+
 // applyRating implements the tri-state update rule for one rating field: clear
 // wins, then a provided value is applied, otherwise the field is left alone.
 // The value is validated later, against the whole perspective.

@@ -104,7 +104,15 @@ func (r *queryResolver) PerspectiveByID(ctx context.Context, id string) (*model.
 		return nil, fmt.Errorf("invalid perspective ID: %s", id)
 	}
 
-	perspective, err := r.PerspectiveService.GetByID(ctx, intID)
+	// GetVisible hides a perspective the viewer may not read as not-found, so
+	// it comes back as null exactly like a missing id. See
+	// docs/superpowers/specs/2026-09-09-perspective-privacy-design.md.
+	var viewerID *int
+	if viewer, ok := auth.ForContext(ctx); ok {
+		id := viewer.ID
+		viewerID = &id
+	}
+	perspective, err := r.PerspectiveService.GetVisible(ctx, viewerID, intID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil, nil // Return null for not found (GraphQL convention)
@@ -114,16 +122,6 @@ func (r *queryResolver) PerspectiveByID(ctx context.Context, id string) (*model.
 		}
 		slog.Error("getting perspective failed", "id", id, "error", err)
 		return nil, fmt.Errorf("failed to get perspective")
-	}
-
-	// Private perspectives are visible only to their owner; return nil (not an
-	// error) so the id's existence isn't disclosed. See
-	// docs/superpowers/specs/2026-09-09-perspective-privacy-design.md.
-	if perspective.Privacy == domain.PrivacyPrivate {
-		viewer, ok := auth.ForContext(ctx)
-		if !ok || viewer.ID != perspective.UserID {
-			return nil, nil
-		}
 	}
 
 	// Content privacy dominates perspective privacy: a perspective on a private

@@ -72,8 +72,14 @@ type PerspectiveService interface {
 	// Create creates a new perspective with validation
 	Create(ctx context.Context, input CreatePerspectiveInput, actorUserID int) (*domain.Perspective, error)
 
-	// GetByID retrieves a perspective by ID
+	// GetByID retrieves a perspective by ID with no visibility check. Only for
+	// callers that authorize by other means; read paths use GetVisible.
 	GetByID(ctx context.Context, id int) (*domain.Perspective, error)
+
+	// GetVisible retrieves a perspective the viewer may read: public rows, or
+	// private rows the viewer owns. A hidden row returns domain.ErrNotFound so
+	// its existence isn't disclosed. viewerID is nil for an anonymous caller.
+	GetVisible(ctx context.Context, viewerID *int, id int) (*domain.Perspective, error)
 
 	// Update updates an existing perspective on behalf of actorUserID, who
 	// must own it (domain.ErrForbidden for someone else's public perspective,
