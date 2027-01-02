@@ -221,6 +221,8 @@ jobs:
   # and asserts the root .dockerignore keeps secrets and frontend/ out.
   docker-image:
     name: Docker Image (repo-root context)
+    needs: code-changes
+    if: needs.code-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
 
     steps:
