@@ -24,6 +24,17 @@ gh api repos/CodeWarrior-debug/perspectize/pulls/123/comments
 
 **Creating a PR:** see the [open-pr skill](../.claude/skills/open-pr/SKILL.md).
 
+## PR strategies
+
+How to split the work into PRs. How it reaches users is a separate choice: [Release Approaches](RELEASE_APPROACHES.md).
+
+| Strategy | Use it when | Merge |
+|---|---|---|
+| **Single PR** (default) | The change can be reviewed in one sitting | Squash |
+| **Separate PRs** (default for parts that don't need each other) | Each part works on `main` alone | Squash, any order |
+| **Stacked PRs** (default when each part builds on the one before) | Every part can go to `main` once the one below it has | [Bottom first, merge commits](#stacked-prs-github-stacks) |
+| **Integration branch** | Parts must wait and reach `main` together, e.g. the frontend of a [dark backend](RELEASE_APPROACHES.md#dark-backend-merge-gated-frontend) feature | [Merge commits in, squash to `main`](#long-running-integration-branches) |
+
 ## Session learnings
 
 `/revise-claude-md` never delays the PR. The flow:
@@ -173,11 +184,17 @@ For PRs stacked into an integration branch instead of `main`:
 - **Before merging, read the PR's base** (`gh api repos/CodeWarrior-debug/perspectize/pulls/<n> --jq .base.ref`). Retarget dependents to the integration branch first, and keep the base branch until they are.
 - **After merging, check where it landed:** the merge commit has two parents, and the new files are on the integration branch (`git ls-tree -r --name-only origin/<integration>`). A "merged" PR can land on the wrong branch. Fix that with a new PR, not by rewriting history.
 - **Evidence goes in the PR body before the merge**, captured from the branch's final code.
-- **No checks is normal** for a PR that touches no `frontend/**` file: `ci.yml` runs only for PRs into `main`.
+- **No checks is normal** for a PR that touches no `frontend/**` file: `ci.yml` runs only for PRs into `main` and PRs in a registered stack.
 - `git merge-tree --write-tree <base> <head>` trial-merges without touching a checkout.
 
 ### Stacked PRs (GitHub stacks)
 
+- **Creating one:** open each PR with the branch below it as its base, then register the stack, bottom (the PR into `main`) first. Until it is registered it is only a chain of PRs, and `ci.yml` doesn't run on the upper ones.
+
+  ```bash
+  echo '{"pull_requests":[101,102,103]}' | gh api -X POST repos/CodeWarrior-debug/perspectize/stacks --input -
+  ```
+- **Updating one:** merge each branch into the one above it, starting from the bottom. Only the bottom branch takes `main`.
 - `gh pr merge` is refused for a PR in a stack ("must be merged using the asynchronous merge REST API"), and `gh stack merge` cannot bypass the required review. Merge bottom-first with `gh api -X PUT repos/CodeWarrior-debug/perspectize/pulls/<n>/merge-async -f merge_method=merge -F bypass_rules=true -f sha=<head sha>`, then poll `GET .../merge-async/<uuid>`. `bypass_rules` is the admin bypass (the `owners-protect-default` ruleset lists the admin role). The API has no delete-branch option: delete the branch afterwards with `gh api -X DELETE repos/CodeWarrior-debug/perspectize/git/refs/heads/<branch>`.
 - To keep individual commits use `merge_method=merge`. "Rebase and merge" is refused once a branch holds a merge commit, e.g. from resolving a conflict with `main`.
 - After merging the bottom PR, the next one retargets to `main` and CI reruns; wait for green before merging it. A conflict fix on a lower PR usually conflicts again in the one above (merge the lower branch into it).

@@ -25,6 +25,16 @@ A recorded decision, including a deliberate decision not to build, with the cond
 **Deferred**:
 Decided not to build now, recorded in an ADR with "revisit when" conditions.
 
+**Stacked PRs**:
+Pull requests that each build on the one below, registered as an official GitHub stack and merged bottom first.
+_Avoid_: using it for PRs that only have chained base branches
+
+**Direct release**:
+The default for a change that is complete when it merges: merging to `main` releases it.
+
+**Environment flag**:
+A release approach: the work is on `main` but off until a setting turns it on for everyone in that environment.
+
 **Dark backend**:
 The default way to ship a multi-PR feature unseen: the backend merges unused while the frontend waits on a feature branch.
 

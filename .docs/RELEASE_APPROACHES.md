@@ -1,8 +1,15 @@
 # Release approaches
 
-Named ways of getting large, multi-PR features to users without exposing unfinished work. Refer to them by name in intents, specs, plans and PR descriptions.
+Named ways of getting work to users without exposing unfinished parts. Refer to them by name in intents, specs, plans and PR descriptions. How to split the work into PRs is a separate choice: [PR strategies](PR_WORKFLOW.md#pr-strategies).
 
-Perspectize has **no feature-flag mechanism** today, so the default for big features is the first approach below.
+| Approach | Use it when |
+|---|---|
+| **Direct release** (default) | The change is complete when it merges: fixes, small features, docs. Merging to `main` releases it. |
+| **[Dark backend](#dark-backend-merge-gated-frontend)** (default for multi-PR features) | The backend can ship first and the frontend can wait on a branch |
+| **[Environment flag](#environment-flag)** | Unfinished or optional work should be on `main` but off |
+| **[Role-gated](#role-gated-release-planned)** | Not available yet |
+
+Perspectize has **no runtime or per-user feature flags**: an environment flag is on or off for everyone in that environment.
 
 ---
 
@@ -40,6 +47,17 @@ The backend ships to production early but unused. The frontend reaches users onl
 - **Con:** you can't test the new UI in production with real data before release.
 
 **First used by:** [calculated columns intent](../project-management/intents/calculated-columns.md).
+
+---
+
+## Environment flag
+
+**Status:** available; use it when a dark backend doesn't fit, e.g. a feature that needs an API key or an owner's go-ahead before it is turned on.
+
+- **Off by default.** Backend: an environment variable read in `internal/config` (e.g. `SOURCE_DATA_SWEEP_ENABLED`). Frontend: a `VITE_` variable, fixed at build time (e.g. `VITE_FEATURE_CONTRIBUTE_TAB`). List both in `.env.example`.
+- **The backend enforces it.** A `VITE_` flag only hides UI; it protects nothing.
+- **Turning it on** needs a redeploy (backend) or a rebuild (frontend).
+- **Trade-off:** the work reaches `main` early and doesn't drift, but the flag is code to remove once the feature is on for good.
 
 ---
 
