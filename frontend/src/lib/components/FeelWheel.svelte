@@ -105,7 +105,7 @@
 				title={f.label}
 			>
 				<span class="text-2xl leading-none">{f.emoji}</span>
-				<span class="text-[9px] leading-none text-muted-foreground text-center max-w-[52px] truncate">
+				<span class="text-[11px] leading-none text-muted-foreground text-center max-w-[52px] truncate">
 					{f.label}
 				</span>
 			</button>

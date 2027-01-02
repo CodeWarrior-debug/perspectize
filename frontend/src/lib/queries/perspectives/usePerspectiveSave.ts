@@ -64,6 +64,22 @@ function review(comment: string): string | undefined {
 	return hasReviewContent(comment) ? sanitizeHtml(comment) : undefined;
 }
 
+/**
+ * True when the form holds nothing the server would store. The popover uses it to keep Save
+ * disabled, and `save` uses it as its own guard, so the button and the server agree.
+ */
+export function isPerspectiveFormEmpty(form: PerspectiveFormValues): boolean {
+	const hasAnyRating =
+		form.quality !== null || form.agreement !== null || form.importance !== null || form.confidence !== null;
+	return (
+		!hasAnyRating &&
+		form.like === null &&
+		!hasReviewContent(form.comment) &&
+		!Object.values(form.dynamicValues).some((v) => v !== null) &&
+		form.feelings.length === 0
+	);
+}
+
 export function usePerspectiveSave(scope: () => { userId: number; contentId: number }) {
 	const createMutation = useCreatePerspective();
 	const updateMutation = useUpdatePerspective();
@@ -117,26 +133,21 @@ export function usePerspectiveSave(scope: () => { userId: number; contentId: num
 				toast.info('Still saving your perspective — try again in a moment');
 				return 'busy';
 			}
-			const hasAnyRating =
-				form.quality !== null || form.agreement !== null || form.importance !== null || form.confidence !== null;
-			const hasLike = form.like !== null;
-			const hasComment = hasReviewContent(form.comment);
-			const hasDynamic = Object.values(form.dynamicValues).some((v) => v !== null);
-			const hasFeelings = form.feelings.length > 0;
-			if (!hasAnyRating && !hasLike && !hasComment && !hasDynamic && !hasFeelings) {
+			if (isPerspectiveFormEmpty(form)) {
 				toast.error('Please fill in at least one field');
 				return 'empty';
 			}
 
 			const { userId, contentId } = scope();
-			const feelings = hasFeelings
-				? form.feelings.map((f) => ({
-						emoji: f.emoji,
-						label: f.label ?? undefined,
-						intensity: f.intensity,
-						note: f.note ?? undefined,
-					}))
-				: undefined;
+			const feelings =
+				form.feelings.length > 0
+					? form.feelings.map((f) => ({
+							emoji: f.emoji,
+							label: f.label ?? undefined,
+							intensity: f.intensity,
+							note: f.note ?? undefined,
+						}))
+					: undefined;
 			const privacy = form.isPrivate ? 'PRIVATE' : 'PUBLIC';
 
 			// The sheet closes at once and a save made offline just waits; without this the

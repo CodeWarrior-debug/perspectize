@@ -712,19 +712,24 @@ describe('PerspectivePopover component', () => {
 		const wheelColumn = () => screen.getByTestId('feel-wheel-column');
 		const addFeelingButton = () => screen.queryByRole('button', { name: /Add a feeling/ });
 
-		it('desktop: the wheel column is open beside the ratings from the first render, in a 760px dialog', async () => {
+		it('desktop: the wheel starts collapsed behind "Add a feeling", offered at every width', async () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
-			expect(wheelColumn()).toContainElement(wheelSearch() as HTMLElement);
-			expect(wheelColumn()).toHaveClass('sm:w-[346px]', 'sm:shrink-0', 'hidden', 'sm:block');
-			expect(wheelColumn().parentElement).toHaveClass('sm:flex-row');
+			expect(wheelColumn()).toHaveClass('hidden');
 			expect(screen.getByRole('dialog').className).toContain('sm:max-w-[760px]');
-			expect(addFeelingButton()).toHaveClass('sm:hidden');
+			expect(addFeelingButton()).not.toHaveClass('sm:hidden');
+
+			await fireEvent.click(addFeelingButton() as HTMLElement);
+			expect(wheelColumn()).not.toHaveClass('hidden');
+			expect(wheelColumn()).toContainElement(wheelSearch() as HTMLElement);
+			expect(wheelColumn()).toHaveClass('sm:w-[346px]', 'sm:shrink-0');
+			expect(wheelColumn().parentElement).toHaveClass('sm:flex-row');
 		});
 
-		it('desktop: expanding the comment editor leaves the dialog at 760px and the wheel in place', async () => {
+		it('desktop: expanding the comment editor leaves the dialog at 760px and the opened wheel in place', async () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
+			await fireEvent.click(addFeelingButton() as HTMLElement);
 			await fireEvent.click(screen.getByRole('button', { name: 'Expand comment' }));
 			expect(screen.getByRole('dialog').className).toContain('sm:max-w-[760px]');
 			expect(wheelColumn()).toContainElement(wheelSearch() as HTMLElement);
@@ -763,7 +768,7 @@ describe('PerspectivePopover component', () => {
 			expect(addFeelingButton()).not.toBeInTheDocument();
 		});
 
-		it('edit mode without feelings: the column is desktop-only and the mobile button is still offered', async () => {
+		it('edit mode without feelings: the wheel starts collapsed and the button is offered', async () => {
 			renderPopover({
 				existingPerspective: {
 					id: '5',
@@ -776,9 +781,54 @@ describe('PerspectivePopover component', () => {
 				},
 			});
 			await tick();
-			expect(wheelColumn()).toHaveClass('hidden', 'sm:block');
-			expect(addFeelingButton()).toHaveClass('sm:hidden');
+			expect(wheelColumn()).toHaveClass('hidden');
+			expect(addFeelingButton()).not.toHaveClass('sm:hidden');
 			expect(screen.getByRole('dialog').className).toContain('sm:max-w-[760px]');
+		});
+	});
+
+	describe('about hint', () => {
+		it('opens on click, so it is reachable without a pointer that hovers', async () => {
+			renderPopover({ existingPerspective: null });
+			await tick();
+			const button = screen.getByLabelText('About perspectives');
+			const tip = screen.getByText('Add as much or as little as you like');
+			expect(button).toHaveAttribute('aria-expanded', 'false');
+			expect(tip.className.split(' ')).not.toContain('opacity-100');
+
+			await fireEvent.click(button);
+			expect(button).toHaveAttribute('aria-expanded', 'true');
+			expect(tip.className.split(' ')).toContain('opacity-100');
+
+			await fireEvent.click(button);
+			expect(button).toHaveAttribute('aria-expanded', 'false');
+		});
+	});
+
+	describe('Save button state', () => {
+		const hint = () => screen.queryByText('Add a rating, a feeling or a comment to save');
+
+		it('stays off with a hint until the form holds something to save', async () => {
+			renderPopover({ existingPerspective: null });
+			await tick();
+			const save = screen.getByRole('button', { name: 'Save perspective' });
+			expect(save).toBeDisabled();
+			expect(hint()).toBeInTheDocument();
+
+			await fireEvent.click(screen.getByLabelText('Thumbs up'));
+			expect(save).toBeEnabled();
+			expect(hint()).not.toBeInTheDocument();
+		});
+
+		it('counts a typed rating as content, and clearing it turns Save off again', async () => {
+			renderPopover({ existingPerspective: null });
+			await tick();
+			const save = screen.getByRole('button', { name: 'Save perspective' });
+			await fireEvent.change(screen.getByLabelText('Quality rating'), { target: { value: '8' } });
+			expect(save).toBeEnabled();
+
+			await fireEvent.click(screen.getByLabelText('Remove Quality'));
+			expect(save).toBeDisabled();
 		});
 	});
 

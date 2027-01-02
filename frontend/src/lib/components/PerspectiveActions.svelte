@@ -10,6 +10,8 @@
 		isPending,
 		deleting,
 		isEditMode,
+		/** True while the form holds nothing to save, so the primary button stays off. */
+		saveDisabled = false,
 		onDelete,
 		onClose,
 	}: {
@@ -19,6 +21,7 @@
 		isPending: boolean;
 		deleting: boolean;
 		isEditMode: boolean;
+		saveDisabled?: boolean;
 		onDelete: () => void;
 		onClose: () => void;
 	} = $props();
@@ -72,7 +75,7 @@
 	<Button type="button" variant="outline" size="default" onclick={() => onClose()} disabled={isPending} class="flex-1">
 		Cancel
 	</Button>
-	<Button type="submit" size="default" disabled={isPending} class="flex-1">
+	<Button type="submit" size="default" disabled={isPending || saveDisabled} class="flex-1">
 		{#if isPending}
 			{isEditMode ? 'Saving...' : 'Adding...'}
 		{:else}
