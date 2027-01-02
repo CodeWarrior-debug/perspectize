@@ -1,0 +1,124 @@
+{
+  "info": {
+    "_postman_id": "5b0e6f1c-3a52-4a7e-9c3d-0d6a9f4d7e21",
+    "name": "Perspectize admin — source data sweep",
+    "description": "Run the nightly source-data sweep by hand, and look at what it did.\n\n**Request 1 calls exactly the function the 3 AM ET (08:00 UTC) schedule calls**: same code, same retention window (SOURCE_DATA_MAX_AGE_DAYS, default 28), same metrics and logs. It takes no arguments, is admin only, and is safe to repeat: it only deletes counts the API already hides.\n\n### Setup\n1. Set the `base_url` collection variable: `http://localhost:8080` locally, or the deployed backend's origin.\n2. Set `admin_token` to an **admin** user's Bearer token (the same kind of token your other Perspectize requests use). It is deliberately empty here: never commit a real one.\n\n### What the numbers mean\n- `rowsCleared` is how many YouTube rows lost their view/like/comment counts in this run. `0` on a repeat run is the healthy answer.\n- `maxAgeDays` is the window the run used. Check it reads 28 after a deploy.\n- A manual run counts toward the \"no successful sweep in 26h\" alert, so running it after a missed night clears that alert.\n\nRunbook and alert path: the PR that added this, and `.docs/OBSERVABILITY.md` (Source data sweep).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{admin_token}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8080", "type": "string", "description": "Backend origin, no trailing slash and no /graphql." },
+    { "key": "admin_token", "value": "", "type": "string", "description": "An admin user's Bearer token. Leave empty in git." },
+    { "key": "content_id", "value": "1", "type": "string", "description": "A YouTube row's id, for request 2." }
+  ],
+  "item": [
+    {
+      "name": "1. Run the sweep now (same function as the nightly job)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('no GraphQL errors (a non-admin gets \"access denied\")', () => pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined);",
+              "const r = body.data && body.data.runSourceDataSweep;",
+              "pm.test('returns rowsCleared and maxAgeDays', () => {",
+              "  pm.expect(r.rowsCleared).to.be.a('number');",
+              "  pm.expect(r.maxAgeDays).to.be.a('number');",
+              "});",
+              "if (r) console.log(`sweep cleared ${r.rowsCleared} row(s) at a ${r.maxAgeDays}-day window`);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "mutation RunSourceDataSweep {\n  runSourceDataSweep {\n    rowsCleared\n    maxAgeDays\n  }\n}",
+            "variables": "{}"
+          }
+        },
+        "url": { "raw": "{{base_url}}/graphql", "host": ["{{base_url}}"], "path": ["graphql"] },
+        "description": "Admin only. No arguments. Runs the same sweep the daily schedule runs, right now.\n\nExpected: `rowsCleared` is the number of rows that were past the window (the very first run clears every existing row older than 28 days, which can be most of them); a second run straight after returns `0`."
+      }
+    },
+    {
+      "name": "2. Check one row (is it expired? are its counts gone?)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('HTTP 200 and no errors', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+              "});",
+              "const c = body.data && body.data.contentByID;",
+              "if (c) {",
+              "  pm.test('an expired row reads null counts, never 0', () => {",
+              "    if (c.sourceDataExpired) { pm.expect(c.viewCount).to.equal(null); }",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "query SourceDataState($id: ID!) {\n  contentByID(id: $id) {\n    id\n    name\n    sourceDataExpired\n    viewCount\n    likeCount\n    commentCount\n  }\n}",
+            "variables": "{\n  \"id\": \"{{content_id}}\"\n}"
+          }
+        },
+        "url": { "raw": "{{base_url}}/graphql", "host": ["{{base_url}}"], "path": ["graphql"] },
+        "description": "Before the sweep, a row past the window already reads `sourceDataExpired: true` with null counts (the API hides them at once). The sweep makes that permanent by deleting the stored numbers. Refreshing the row in the app brings them back."
+      }
+    },
+    {
+      "name": "3. Purge with a custom age (rarely needed)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('HTTP 200 and no errors', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(body.errors, JSON.stringify(body.errors)).to.be.undefined;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "mutation Purge($days: Int!) {\n  purgeSourceData(target: YOUTUBE_STATISTICS, olderThanDays: $days)\n}",
+            "variables": "{\n  \"days\": 28\n}"
+          }
+        },
+        "url": { "raw": "{{base_url}}/graphql", "host": ["{{base_url}}"], "path": ["graphql"] },
+        "description": "Admin only. Same clearing statement as the sweep, but you choose the age. Prefer request 1: it uses the configured window and records the run for the alert. A small `olderThanDays` deletes counts the app would still show, so keep it at 28 or more. This request does not count as a sweep for the alert."
+      }
+    }
+  ]
+}

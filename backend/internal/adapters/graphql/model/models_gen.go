@@ -20,6 +20,11 @@ type ThreadEvent interface {
 	IsThreadEvent()
 }
 
+type AddImportJobSourcesInput struct {
+	JobID   int                        `json:"jobId"`
+	Sources []*CreateImportSourceInput `json:"sources"`
+}
+
 type AssistantAskInput struct {
 	// The user's question. Max 4096 bytes.
 	Message string `json:"message"`
@@ -60,6 +65,31 @@ type AssistantToolActivity struct {
 
 func (AssistantToolActivity) IsAssistantEvent() {}
 
+type BookSearchPage struct {
+	Items        []*BookSearchResult `json:"items"`
+	Page         int                 `json:"page"`
+	TotalPages   int                 `json:"totalPages"`
+	TotalResults int                 `json:"totalResults"`
+}
+
+type BookSearchResult struct {
+	WorkKey               string   `json:"workKey"`
+	Title                 string   `json:"title"`
+	AuthorName            []string `json:"authorName"`
+	CoverID               *int     `json:"coverId,omitempty"`
+	FirstPublishYear      *int     `json:"firstPublishYear,omitempty"`
+	PageCountMedian       *int     `json:"pageCountMedian,omitempty"`
+	Subjects              []string `json:"subjects"`
+	RatingsAverage        *float64 `json:"ratingsAverage,omitempty"`
+	RatingsCount          *int     `json:"ratingsCount,omitempty"`
+	EditionCount          *int     `json:"editionCount,omitempty"`
+	WantToReadCount       *int     `json:"wantToReadCount,omitempty"`
+	CurrentlyReadingCount *int     `json:"currentlyReadingCount,omitempty"`
+	AlreadyReadCount      *int     `json:"alreadyReadCount,omitempty"`
+	ReadingLogCount       *int     `json:"readingLogCount,omitempty"`
+	URL                   string   `json:"url"`
+}
+
 type CategorizedRating struct {
 	Category string `json:"category"`
 	Rating   int    `json:"rating"`
@@ -81,54 +111,128 @@ type Category struct {
 	UpdatedAt    string  `json:"updatedAt"`
 }
 
+type CloseImportJobInput struct {
+	JobID  int  `json:"jobId"`
+	Closed bool `json:"closed"`
+}
+
 type Content struct {
-	ID                 string         `json:"id"`
-	Name               string         `json:"name"`
-	URL                *string        `json:"url,omitempty"`
-	ContentType        string         `json:"contentType"`
-	AddedByUserID      string         `json:"addedByUserID"`
-	AddedBy            *User          `json:"addedBy,omitempty"`
-	Length             *int           `json:"length,omitempty"`
-	LengthUnits        *string        `json:"lengthUnits,omitempty"`
-	ViewCount          *int           `json:"viewCount,omitempty"`
-	LikeCount          *int           `json:"likeCount,omitempty"`
-	CommentCount       *int           `json:"commentCount,omitempty"`
-	ChannelTitle       *string        `json:"channelTitle,omitempty"`
-	PublishedAt        *string        `json:"publishedAt,omitempty"`
-	Tags               []string       `json:"tags,omitempty"`
-	Description        *string        `json:"description,omitempty"`
-	Response           map[string]any `json:"response,omitempty"`
-	PrimaryCategory    *Category      `json:"primaryCategory,omitempty"`
-	VerseStartID       *int           `json:"verseStartID,omitempty"`
-	VerseEndID         *int           `json:"verseEndID,omitempty"`
-	DisplayTitle       *string        `json:"displayTitle,omitempty"`
-	PerspectiveCount   *int           `json:"perspectiveCount,omitempty"`
-	AverageRating      *float64       `json:"averageRating,omitempty"`
-	QualityRatingCount *int           `json:"qualityRatingCount,omitempty"`
-	CreatedAt          string         `json:"createdAt"`
-	UpdatedAt          string         `json:"updatedAt"`
-	PrimaryCategoryID  *int           `json:"-"`
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	URL           *string `json:"url,omitempty"`
+	ContentType   string  `json:"contentType"`
+	AddedByUserID string  `json:"addedByUserID"`
+	AddedBy       *User   `json:"addedBy,omitempty"`
+	Length        *int    `json:"length,omitempty"`
+	LengthUnits   *string `json:"lengthUnits,omitempty"`
+	// Where length came from and the smallest unit it reports; format length to that precision.
+	LengthDisplay *domain.LengthDisplay `json:"lengthDisplay,omitempty"`
+	ViewCount     *int                  `json:"viewCount,omitempty"`
+	LikeCount     *int                  `json:"likeCount,omitempty"`
+	CommentCount  *int                  `json:"commentCount,omitempty"`
+	ChannelTitle  *string               `json:"channelTitle,omitempty"`
+	// YouTube channel ID of the video's channel; null for non-YouTube content and for rows stored before it was recorded (until refreshed).
+	ChannelID   *string        `json:"channelId,omitempty"`
+	PublishedAt *string        `json:"publishedAt,omitempty"`
+	Tags        []string       `json:"tags,omitempty"`
+	Description *string        `json:"description,omitempty"`
+	Response    map[string]any `json:"response,omitempty"`
+	// True when this row's source numbers (views, likes, comments) are past the retention window or were cleared. They read as null, never 0; refreshing the source data brings them back.
+	SourceDataExpired bool `json:"sourceDataExpired"`
+	// Movie-specific metadata (the shaped TMDB payload); null for other content types.
+	Movie map[string]any `json:"movie,omitempty"`
+	// Book-specific metadata (the shaped Open Library payload); null for other content types.
+	Book map[string]any `json:"book,omitempty"`
+	// Webpage-specific metadata for the grid: siteName, domain, imageUrl, faviconUrl, publishedAt, author, webPageRoles and labels (never null, [] when none); a website has no publishedAt, author or roles; null for other content types.
+	WebPage map[string]any `json:"webPage,omitempty"`
+	// The WEBSITE row this page is filed under; null when it is not filed under one.
+	ParentContentID *int `json:"parentContentID,omitempty"`
+	// The parent content row, batched per request; null when there is none or the viewer cannot read it.
+	ParentContent   *Content      `json:"parentContent,omitempty"`
+	PrimaryCategory *Category     `json:"primaryCategory,omitempty"`
+	ImportedFrom    *ImportJobRef `json:"importedFrom,omitempty"`
+	VerseStartID    *int          `json:"verseStartID,omitempty"`
+	VerseEndID      *int          `json:"verseEndID,omitempty"`
+	DisplayTitle    *string       `json:"displayTitle,omitempty"`
+	// User-set attributes; for CLAIM, effectiveDate and evaluateBy as YYYY-MM-DD. Null when unset.
+	CustomFields            map[string]any `json:"customFields,omitempty"`
+	Privacy                 domain.Privacy `json:"privacy"`
+	PerspectiveCount        *int           `json:"perspectiveCount,omitempty"`
+	VisiblePerspectiveCount *int           `json:"visiblePerspectiveCount,omitempty"`
+	AverageRating           *float64       `json:"averageRating,omitempty"`
+	QualityRatingCount      *int           `json:"qualityRatingCount,omitempty"`
+	CreatedAt               string         `json:"createdAt"`
+	UpdatedAt               string         `json:"updatedAt"`
+	ImportJobID             *int           `json:"-"`
+	PrimaryCategoryID       *int           `json:"-"`
 }
 
 type ContentFilter struct {
-	ContentType       *domain.ContentType         `json:"contentType,omitempty"`
-	MinLengthSeconds  *int                        `json:"minLengthSeconds,omitempty"`
-	MaxLengthSeconds  *int                        `json:"maxLengthSeconds,omitempty"`
-	Search            *string                     `json:"search,omitempty"`
-	SearchFields      []domain.ContentSearchField `json:"searchFields,omitempty"`
-	MinViewCount      *int                        `json:"minViewCount,omitempty"`
-	MaxViewCount      *int                        `json:"maxViewCount,omitempty"`
-	MinLikeCount      *int                        `json:"minLikeCount,omitempty"`
-	MaxLikeCount      *int                        `json:"maxLikeCount,omitempty"`
-	PublishedAfter    *string                     `json:"publishedAfter,omitempty"`
-	PublishedBefore   *string                     `json:"publishedBefore,omitempty"`
-	ChannelTitle      *string                     `json:"channelTitle,omitempty"`
-	TagContains       *string                     `json:"tagContains,omitempty"`
-	DescriptionSearch *string                     `json:"descriptionSearch,omitempty"`
-	CreatedAfter      *string                     `json:"createdAfter,omitempty"`
-	CreatedBefore     *string                     `json:"createdBefore,omitempty"`
-	UpdatedAfter      *string                     `json:"updatedAfter,omitempty"`
-	UpdatedBefore     *string                     `json:"updatedBefore,omitempty"`
+	ContentType           *domain.ContentType         `json:"contentType,omitempty"`
+	ContentTypes          []domain.ContentType        `json:"contentTypes,omitempty"`
+	MinLengthSeconds      *int                        `json:"minLengthSeconds,omitempty"`
+	MaxLengthSeconds      *int                        `json:"maxLengthSeconds,omitempty"`
+	Search                *string                     `json:"search,omitempty"`
+	SearchFields          []domain.ContentSearchField `json:"searchFields,omitempty"`
+	PersonID              *int                        `json:"personId,omitempty"`
+	PersonRole            *domain.PersonRole          `json:"personRole,omitempty"`
+	GenreContains         *string                     `json:"genreContains,omitempty"`
+	CastContains          *string                     `json:"castContains,omitempty"`
+	AgeRating             []string                    `json:"ageRating,omitempty"`
+	ReleasedAfter         *string                     `json:"releasedAfter,omitempty"`
+	ReleasedBefore        *string                     `json:"releasedBefore,omitempty"`
+	MinBoxOffice          *float64                    `json:"minBoxOffice,omitempty"`
+	MaxBoxOffice          *float64                    `json:"maxBoxOffice,omitempty"`
+	MinTmdbScore          *float64                    `json:"minTmdbScore,omitempty"`
+	MaxTmdbScore          *float64                    `json:"maxTmdbScore,omitempty"`
+	AuthorContains        *string                     `json:"authorContains,omitempty"`
+	MinPublishYear        *int                        `json:"minPublishYear,omitempty"`
+	MaxPublishYear        *int                        `json:"maxPublishYear,omitempty"`
+	MinPages              *int                        `json:"minPages,omitempty"`
+	MaxPages              *int                        `json:"maxPages,omitempty"`
+	MinBookRating         *float64                    `json:"minBookRating,omitempty"`
+	MaxBookRating         *float64                    `json:"maxBookRating,omitempty"`
+	WebPageRoles          []domain.WebPageRole        `json:"webPageRoles,omitempty"`
+	WebPageLabel          *string                     `json:"webPageLabel,omitempty"`
+	ParentContentID       *int                        `json:"parentContentID,omitempty"`
+	MinViewCount          *int                        `json:"minViewCount,omitempty"`
+	MaxViewCount          *int                        `json:"maxViewCount,omitempty"`
+	MinLikeCount          *int                        `json:"minLikeCount,omitempty"`
+	MaxLikeCount          *int                        `json:"maxLikeCount,omitempty"`
+	PublishedAfter        *string                     `json:"publishedAfter,omitempty"`
+	PublishedBefore       *string                     `json:"publishedBefore,omitempty"`
+	WebPageSiteContains   *string                     `json:"webPageSiteContains,omitempty"`
+	WebPageAuthorContains *string                     `json:"webPageAuthorContains,omitempty"`
+	ChannelTitle          *string                     `json:"channelTitle,omitempty"`
+	TagContains           *string                     `json:"tagContains,omitempty"`
+	DescriptionSearch     *string                     `json:"descriptionSearch,omitempty"`
+	AddedByUsername       *string                     `json:"addedByUsername,omitempty"`
+	MinPerspectiveCount   *int                        `json:"minPerspectiveCount,omitempty"`
+	CreatedAfter          *string                     `json:"createdAfter,omitempty"`
+	CreatedBefore         *string                     `json:"createdBefore,omitempty"`
+	UpdatedAfter          *string                     `json:"updatedAfter,omitempty"`
+	UpdatedBefore         *string                     `json:"updatedBefore,omitempty"`
+}
+
+type ContentMetricsPage struct {
+	Items      []*ContentMetricsRow       `json:"items"`
+	PageInfo   *PageInfo                  `json:"pageInfo"`
+	TotalCount *int                       `json:"totalCount,omitempty"`
+	Scope      domain.ContentMetricsScope `json:"scope"`
+}
+
+type ContentMetricsRow struct {
+	Content           *Content        `json:"content"`
+	Contributors      int             `json:"contributors"`
+	Cells             []*MetricCell   `json:"cells"`
+	MinePerspectiveID *string         `json:"minePerspectiveID,omitempty"`
+	MinePrivacy       *domain.Privacy `json:"minePrivacy,omitempty"`
+}
+
+type ContentMetricsSortInput struct {
+	Column       *MetricColumnInput    `json:"column,omitempty"`
+	ContentField *domain.ContentSortBy `json:"contentField,omitempty"`
+	Order        domain.SortOrder      `json:"order"`
 }
 
 type ContentSortInput struct {
@@ -137,9 +241,20 @@ type ContentSortInput struct {
 }
 
 type CreateClaimInput struct {
-	Text            string `json:"text"`
-	UserID          int    `json:"userID"`
-	ParentContentID int    `json:"parentContentID"`
+	Text            string          `json:"text"`
+	UserID          int             `json:"userID"`
+	ParentContentID *int            `json:"parentContentID,omitempty"`
+	EffectiveDate   *string         `json:"effectiveDate,omitempty"`
+	EvaluateBy      *string         `json:"evaluateBy,omitempty"`
+	Privacy         *domain.Privacy `json:"privacy,omitempty"`
+}
+
+type CreateContentFromBookInput struct {
+	URL string `json:"url"`
+}
+
+type CreateContentFromMovieInput struct {
+	URL string `json:"url"`
 }
 
 type CreateContentFromPassageInput struct {
@@ -151,14 +266,45 @@ type CreateContentFromPassageInput struct {
 	UserID       int `json:"userID"`
 }
 
+type CreateContentFromWebPageInput struct {
+	URL             string               `json:"url"`
+	WebPageRoles    []domain.WebPageRole `json:"webPageRoles,omitempty"`
+	ParentContentID *int                 `json:"parentContentID,omitempty"`
+}
+
+type CreateContentFromWebsiteInput struct {
+	URL string `json:"url"`
+}
+
 type CreateContentFromYouTubeInput struct {
 	URL    string `json:"url"`
 	UserID int    `json:"userId"`
 }
 
+type CreateContentInput struct {
+	Youtube *CreateContentFromYouTubeInput `json:"youtube,omitempty"`
+	WebPage *CreateContentFromWebPageInput `json:"webPage,omitempty"`
+	Website *CreateContentFromWebsiteInput `json:"website,omitempty"`
+	Movie   *CreateContentFromMovieInput   `json:"movie,omitempty"`
+	Book    *CreateContentFromBookInput    `json:"book,omitempty"`
+	Passage *CreateContentFromPassageInput `json:"passage,omitempty"`
+}
+
 type CreateContentResult struct {
 	Content        *Content `json:"content"`
 	AlreadyExisted bool     `json:"alreadyExisted"`
+}
+
+type CreateImportJobInput struct {
+	Name        string                     `json:"name"`
+	Description *string                    `json:"description,omitempty"`
+	Sources     []*CreateImportSourceInput `json:"sources"`
+}
+
+type CreateImportSourceInput struct {
+	SourceType domain.ImportSourceType  `json:"sourceType"`
+	Ref        string                   `json:"ref"`
+	Role       *domain.ImportPersonRole `json:"role,omitempty"`
 }
 
 type CreateMessageThreadInput struct {
@@ -187,9 +333,38 @@ type CreatePerspectiveInput struct {
 	Review                *string                   `json:"review,omitempty"`
 }
 
+type CreateTodoActionInput struct {
+	Label       string  `json:"label"`
+	Description *string `json:"description,omitempty"`
+}
+
 type CreateUserInput struct {
 	Username string  `json:"username"`
 	Email    *string `json:"email,omitempty"`
+}
+
+type CreateUserTodoInput struct {
+	ContentID       *int                   `json:"contentId,omitempty"`
+	Name            *string                `json:"name,omitempty"`
+	ActionID        int                    `json:"actionId"`
+	Priority        *int                   `json:"priority,omitempty"`
+	Status          *domain.UserTodoStatus `json:"status,omitempty"`
+	PercentComplete *int                   `json:"percentComplete,omitempty"`
+	// ISO date, YYYY-MM-DD.
+	StartDate *string `json:"startDate,omitempty"`
+	// ISO date, YYYY-MM-DD.
+	EndDate *string `json:"endDate,omitempty"`
+	// ISO date, YYYY-MM-DD.
+	DueDate  *string         `json:"dueDate,omitempty"`
+	Comments *string         `json:"comments,omitempty"`
+	Privacy  *domain.Privacy `json:"privacy,omitempty"`
+	ListID   *int            `json:"listId,omitempty"`
+}
+
+type CreateUserTodoListInput struct {
+	Name        string          `json:"name"`
+	Description *string         `json:"description,omitempty"`
+	Privacy     *domain.Privacy `json:"privacy,omitempty"`
 }
 
 type CustomFieldStats struct {
@@ -213,6 +388,11 @@ type FeelingInput struct {
 	Note      *string `json:"note,omitempty"`
 }
 
+type FeelingKeyInput struct {
+	Emoji string  `json:"emoji"`
+	Label *string `json:"label,omitempty"`
+}
+
 type FeelingStats struct {
 	Emoji                 string   `json:"emoji"`
 	Label                 *string  `json:"label,omitempty"`
@@ -221,6 +401,123 @@ type FeelingStats struct {
 	AverageIntensity      *float64 `json:"averageIntensity,omitempty"`
 	StdDevIntensity       *float64 `json:"stdDevIntensity,omitempty"`
 	PercentOfPerspectives *float64 `json:"percentOfPerspectives,omitempty"`
+}
+
+type ImportChapter struct {
+	StartSeconds int    `json:"startSeconds"`
+	Title        string `json:"title"`
+}
+
+type ImportItem struct {
+	ID              string                   `json:"id"`
+	SourceID        string                   `json:"sourceId"`
+	DestinationType domain.ContentType       `json:"destinationType"`
+	ExternalID      string                   `json:"externalId"`
+	URL             string                   `json:"url"`
+	Title           string                   `json:"title"`
+	Facts           map[string]any           `json:"facts"`
+	Excluded        bool                     `json:"excluded"`
+	Position        int                      `json:"position"`
+	StatsFetchedAt  string                   `json:"statsFetchedAt"`
+	InLibrary       bool                     `json:"inLibrary"`
+	ContentID       *string                  `json:"contentId,omitempty"`
+	ImportStatus    *domain.ImportItemStatus `json:"importStatus,omitempty"`
+	ImportError     *string                  `json:"importError,omitempty"`
+	ImportedAt      *string                  `json:"importedAt,omitempty"`
+}
+
+type ImportItemDetails struct {
+	Item        *ImportItem      `json:"item"`
+	Description string           `json:"description"`
+	Tags        []string         `json:"tags"`
+	Chapters    []*ImportChapter `json:"chapters"`
+	Links       []string         `json:"links"`
+	People      []*ImportPerson  `json:"people"`
+	Genres      []string         `json:"genres"`
+	Language    *string          `json:"language,omitempty"`
+}
+
+type ImportItemLabelsInput struct {
+	ExternalID string   `json:"externalId"`
+	Labels     []string `json:"labels"`
+}
+
+type ImportItemsInput struct {
+	JobID   int   `json:"jobId"`
+	ItemIds []int `json:"itemIds"`
+}
+
+type ImportItemsResult struct {
+	Queued           int `json:"queued"`
+	AlreadyInLibrary int `json:"alreadyInLibrary"`
+	AlreadyQueued    int `json:"alreadyQueued"`
+	NotFound         int `json:"notFound"`
+	Excluded         int `json:"excluded"`
+}
+
+type ImportJob struct {
+	ID              string                     `json:"id"`
+	Name            string                     `json:"name"`
+	Description     *string                    `json:"description,omitempty"`
+	RequestStatus   domain.ImportRequestStatus `json:"requestStatus"`
+	RequestedBy     *User                      `json:"requestedBy,omitempty"`
+	ReviewNote      *string                    `json:"reviewNote,omitempty"`
+	ReviewedAt      *string                    `json:"reviewedAt,omitempty"`
+	ClosedAt        *string                    `json:"closedAt,omitempty"`
+	Sources         []*ImportSource            `json:"sources"`
+	CreatedAt       string                     `json:"createdAt"`
+	UpdatedAt       string                     `json:"updatedAt"`
+	Items           []*ImportItem              `json:"items"`
+	RequesterUserID int                        `json:"-"`
+}
+
+type ImportJobRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type ImportListingProgress struct {
+	JobID     string                         `json:"jobId"`
+	Listing   bool                           `json:"listing"`
+	Sources   []*ImportSourceListingProgress `json:"sources"`
+	UpdatedAt string                         `json:"updatedAt"`
+}
+
+type ImportPerson struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+type ImportProgress struct {
+	JobID     string `json:"jobId"`
+	Total     int    `json:"total"`
+	Done      int    `json:"done"`
+	Imported  int    `json:"imported"`
+	Skipped   int    `json:"skipped"`
+	Failed    int    `json:"failed"`
+	Running   bool   `json:"running"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+type ImportSource struct {
+	ID              string                    `json:"id"`
+	SourceType      domain.ImportSourceType   `json:"sourceType"`
+	SourceRef       string                    `json:"sourceRef"`
+	Title           *string                   `json:"title,omitempty"`
+	URL             *string                   `json:"url,omitempty"`
+	Role            *domain.ImportPersonRole  `json:"role,omitempty"`
+	DestinationType domain.ContentType        `json:"destinationType"`
+	Status          domain.ImportSourceStatus `json:"status"`
+	StatusDetail    *string                   `json:"statusDetail,omitempty"`
+	ItemCount       int                       `json:"itemCount"`
+	FetchedAt       *string                   `json:"fetchedAt,omitempty"`
+}
+
+type ImportSourceListingProgress struct {
+	SourceID string                    `json:"sourceId"`
+	Staged   int                       `json:"staged"`
+	Batches  int                       `json:"batches"`
+	Status   domain.ImportSourceStatus `json:"status"`
 }
 
 type InboxEvent struct {
@@ -281,6 +578,62 @@ type MessagePosted struct {
 
 func (MessagePosted) IsThreadEvent() {}
 
+type MetricAggregates struct {
+	Count  int      `json:"count"`
+	Avg    *float64 `json:"avg,omitempty"`
+	Median *float64 `json:"median,omitempty"`
+	Min    *float64 `json:"min,omitempty"`
+	Max    *float64 `json:"max,omitempty"`
+	Stddev *float64 `json:"stddev,omitempty"`
+}
+
+type MetricCell struct {
+	Value     *float64          `json:"value,omitempty"`
+	N         int               `json:"n"`
+	LowSample bool              `json:"lowSample"`
+	Mine      *float64          `json:"mine,omitempty"`
+	All       *MetricAggregates `json:"all,omitempty"`
+}
+
+type MetricColumnInput struct {
+	Metric     *MetricRefInput         `json:"metric"`
+	Aggregator domain.MetricAggregator `json:"aggregator"`
+}
+
+type MetricColumnRangeInput struct {
+	Column *MetricColumnInput `json:"column"`
+	Min    *float64           `json:"min,omitempty"`
+	Max    *float64           `json:"max,omitempty"`
+}
+
+type MetricRangeInput struct {
+	Metric *MetricRefInput `json:"metric"`
+	Min    *float64        `json:"min,omitempty"`
+	Max    *float64        `json:"max,omitempty"`
+}
+
+type MetricRefInput struct {
+	Metric  domain.PerspectiveMetric `json:"metric"`
+	Feeling *FeelingKeyInput         `json:"feeling,omitempty"`
+}
+
+type MovieSearchPage struct {
+	Items        []*MovieSearchResult `json:"items"`
+	Page         int                  `json:"page"`
+	TotalPages   int                  `json:"totalPages"`
+	TotalResults int                  `json:"totalResults"`
+}
+
+type MovieSearchResult struct {
+	TmdbID      int      `json:"tmdbId"`
+	Title       string   `json:"title"`
+	ReleaseDate *string  `json:"releaseDate,omitempty"`
+	Overview    string   `json:"overview"`
+	PosterPath  *string  `json:"posterPath,omitempty"`
+	VoteAverage *float64 `json:"voteAverage,omitempty"`
+	URL         string   `json:"url"`
+}
+
 type Mutation struct {
 }
 
@@ -301,6 +654,12 @@ type PaginatedPerspectives struct {
 	Items      []*Perspective `json:"items"`
 	PageInfo   *PageInfo      `json:"pageInfo"`
 	TotalCount *int           `json:"totalCount,omitempty"`
+}
+
+type PaginatedUserTodos struct {
+	Items      []*UserTodo `json:"items"`
+	PageInfo   *PageInfo   `json:"pageInfo"`
+	TotalCount *int        `json:"totalCount,omitempty"`
 }
 
 type ParticipantChanged struct {
@@ -342,7 +701,6 @@ type Perspective struct {
 	Privacy               domain.Privacy       `json:"privacy"`
 	Description           *string              `json:"description,omitempty"`
 	Category              *string              `json:"category,omitempty"`
-	ReviewStatus          *domain.ReviewStatus `json:"reviewStatus,omitempty"`
 	Parts                 []int                `json:"parts,omitempty"`
 	Labels                []string             `json:"labels,omitempty"`
 	CategorizedRatings    []*CategorizedRating `json:"categorizedRatings,omitempty"`
@@ -353,12 +711,22 @@ type Perspective struct {
 	Review                *string              `json:"review,omitempty"`
 	CreatedAt             string               `json:"createdAt"`
 	UpdatedAt             string               `json:"updatedAt"`
+	MetricValues          []*float64           `json:"metricValues"`
 }
 
 type PerspectiveFilter struct {
-	UserID    *int            `json:"userID,omitempty"`
-	ContentID *int            `json:"contentID,omitempty"`
-	Privacy   *domain.Privacy `json:"privacy,omitempty"`
+	UserID       *int                     `json:"userID,omitempty"`
+	ContentID    *int                     `json:"contentID,omitempty"`
+	Privacy      *domain.Privacy          `json:"privacy,omitempty"`
+	Scope        *domain.PerspectiveScope `json:"scope,omitempty"`
+	ContentTypes []domain.ContentType     `json:"contentTypes,omitempty"`
+	MetricRanges []*MetricRangeInput      `json:"metricRanges,omitempty"`
+	Search       *string                  `json:"search,omitempty"`
+}
+
+type PerspectiveMetricSortInput struct {
+	Metric *MetricRefInput  `json:"metric"`
+	Order  domain.SortOrder `json:"order"`
 }
 
 type PresenceChanged struct {
@@ -380,10 +748,33 @@ type ReadReceiptChanged struct {
 
 func (ReadReceiptChanged) IsThreadEvent() {}
 
+type ReviewImportJobInput struct {
+	JobID   int     `json:"jobId"`
+	Approve bool    `json:"approve"`
+	Note    *string `json:"note,omitempty"`
+}
+
 type SendMessageInput struct {
 	ThreadID    string `json:"threadId"`
 	Body        string `json:"body"`
 	ClientNonce string `json:"clientNonce"`
+}
+
+type SetImportItemLabelsInput struct {
+	SourceID int                      `json:"sourceId"`
+	Items    []*ImportItemLabelsInput `json:"items"`
+}
+
+type SetImportItemLabelsResult struct {
+	ItemsUpdated       int      `json:"itemsUpdated"`
+	PagesUpdated       int      `json:"pagesUpdated"`
+	UnknownExternalIds []string `json:"unknownExternalIds"`
+}
+
+type SetImportItemsExcludedInput struct {
+	JobID    int   `json:"jobId"`
+	ItemIds  []int `json:"itemIds"`
+	Excluded bool  `json:"excluded"`
 }
 
 type SetPassageDisplayTitleInput struct {
@@ -399,6 +790,27 @@ type SetPrimaryCategoryInput struct {
 	EntityType  *string `json:"entityType,omitempty"`
 }
 
+type SourceDataSweepResult struct {
+	RowsCleared int `json:"rowsCleared"`
+	MaxAgeDays  int `json:"maxAgeDays"`
+}
+
+type StageImportFromFileInput struct {
+	Name        string                  `json:"name"`
+	SourceTitle *string                 `json:"sourceTitle,omitempty"`
+	WebsiteURL  *string                 `json:"websiteUrl,omitempty"`
+	Items       []*StageImportItemInput `json:"items"`
+}
+
+type StageImportItemInput struct {
+	ExternalID string         `json:"externalId"`
+	URL        string         `json:"url"`
+	Title      string         `json:"title"`
+	Position   int            `json:"position"`
+	Facts      map[string]any `json:"facts"`
+	Details    map[string]any `json:"details,omitempty"`
+}
+
 type StreamReset struct {
 	ThreadID string `json:"threadId"`
 }
@@ -408,6 +820,16 @@ func (StreamReset) IsThreadEvent() {}
 type Subscription struct {
 }
 
+type TodoAction struct {
+	ID          string `json:"id"`
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	// Picker order for presets; null for actions the user entered.
+	TypicalSequence *int `json:"typicalSequence,omitempty"`
+	IsPreset        bool `json:"isPreset"`
+}
+
 type TypingChanged struct {
 	ThreadID string `json:"threadId"`
 	UserID   string `json:"userId"`
@@ -415,6 +837,18 @@ type TypingChanged struct {
 }
 
 func (TypingChanged) IsThreadEvent() {}
+
+type UpdateClaimInput struct {
+	Text          string          `json:"text"`
+	EffectiveDate *string         `json:"effectiveDate,omitempty"`
+	EvaluateBy    *string         `json:"evaluateBy,omitempty"`
+	Privacy       *domain.Privacy `json:"privacy,omitempty"`
+}
+
+type UpdateImportJobDescriptionInput struct {
+	JobID       int    `json:"jobId"`
+	Description string `json:"description"`
+}
 
 // Partial update: omit a field to leave it unchanged. For quality, agreement,
 // importance, confidence, like, review, customFields and feelings, sending an
@@ -437,7 +871,6 @@ type UpdatePerspectiveInput struct {
 	Privacy            *domain.Privacy            `json:"privacy,omitempty"`
 	Description        *string                    `json:"description,omitempty"`
 	Category           *string                    `json:"category,omitempty"`
-	ReviewStatus       *domain.ReviewStatus       `json:"reviewStatus,omitempty"`
 	Parts              []int                      `json:"parts,omitempty"`
 	Labels             []string                   `json:"labels,omitempty"`
 	CategorizedRatings []*CategorizedRatingInput  `json:"categorizedRatings,omitempty"`
@@ -457,6 +890,43 @@ type UpdateUserInput struct {
 	Email    *string `json:"email,omitempty"`
 }
 
+// Partial update: omit a field to leave it unchanged. For contentId, name,
+// priority, startDate, endDate, dueDate, comments and listId, an explicit null
+// clears the field. The other fields are not clearable: null is the same as omitted.
+type UpdateUserTodoInput struct {
+	ID int `json:"id"`
+	// Omit = unchanged; null = clear.
+	ContentID graphql.Omittable[*int] `json:"contentId,omitempty"`
+	// Omit = unchanged; null = clear.
+	Name     graphql.Omittable[*string] `json:"name,omitempty"`
+	ActionID *int                       `json:"actionId,omitempty"`
+	// Omit = unchanged; null = clear.
+	Priority        graphql.Omittable[*int] `json:"priority,omitempty"`
+	Status          *domain.UserTodoStatus  `json:"status,omitempty"`
+	PercentComplete *int                    `json:"percentComplete,omitempty"`
+	// Omit = unchanged; null = clear. ISO date, YYYY-MM-DD.
+	StartDate graphql.Omittable[*string] `json:"startDate,omitempty"`
+	// Omit = unchanged; null = clear. ISO date, YYYY-MM-DD.
+	EndDate graphql.Omittable[*string] `json:"endDate,omitempty"`
+	// Omit = unchanged; null = clear. ISO date, YYYY-MM-DD.
+	DueDate graphql.Omittable[*string] `json:"dueDate,omitempty"`
+	// Omit = unchanged; null = clear.
+	Comments graphql.Omittable[*string] `json:"comments,omitempty"`
+	Privacy  *domain.Privacy            `json:"privacy,omitempty"`
+	// Omit = unchanged; null = unlist.
+	ListID graphql.Omittable[*int] `json:"listId,omitempty"`
+}
+
+// Partial update: omit a field to leave it unchanged. An explicit null clears
+// description. Name and privacy are not clearable.
+type UpdateUserTodoListInput struct {
+	ID   int     `json:"id"`
+	Name *string `json:"name,omitempty"`
+	// Omit = unchanged; null = clear.
+	Description graphql.Omittable[*string] `json:"description,omitempty"`
+	Privacy     *domain.Privacy            `json:"privacy,omitempty"`
+}
+
 type User struct {
 	ID         string          `json:"id"`
 	Username   string          `json:"username"`
@@ -474,11 +944,97 @@ type UserOnboarding struct {
 	CompletedAt        *string `json:"completedAt,omitempty"`
 }
 
+type UserTodo struct {
+	ID      string   `json:"id"`
+	User    *User    `json:"user"`
+	Content *Content `json:"content,omitempty"`
+	// Free-text name; only meaningful when content is null.
+	Name            *string               `json:"name,omitempty"`
+	Action          *TodoAction           `json:"action"`
+	Priority        *int                  `json:"priority,omitempty"`
+	Status          domain.UserTodoStatus `json:"status"`
+	PercentComplete int                   `json:"percentComplete"`
+	// ISO date, YYYY-MM-DD.
+	StartDate *string `json:"startDate,omitempty"`
+	// ISO date, YYYY-MM-DD. When the todo was finished.
+	EndDate *string `json:"endDate,omitempty"`
+	// ISO date, YYYY-MM-DD. The target date.
+	DueDate *string `json:"dueDate,omitempty"`
+	// Sanitized HTML.
+	Comments     *string        `json:"comments,omitempty"`
+	Privacy      domain.Privacy `json:"privacy"`
+	List         *UserTodoList  `json:"list,omitempty"`
+	ListPosition *int           `json:"listPosition,omitempty"`
+	CreatedAt    string         `json:"createdAt"`
+	UpdatedAt    string         `json:"updatedAt"`
+	ActionID     int            `json:"-"`
+	ContentID    *int           `json:"-"`
+	ListID       *int           `json:"-"`
+	UserID       int            `json:"-"`
+}
+
+type UserTodoFilter struct {
+	UserID    *int `json:"userId,omitempty"`
+	ContentID *int `json:"contentId,omitempty"`
+	ListID    *int `json:"listId,omitempty"`
+	// Only todos in no list. Ignored when listId is set.
+	Unlisted *bool                   `json:"unlisted,omitempty"`
+	Status   []domain.UserTodoStatus `json:"status,omitempty"`
+	ActionID *int                    `json:"actionId,omitempty"`
+}
+
+type UserTodoList struct {
+	ID          string         `json:"id"`
+	User        *User          `json:"user"`
+	Name        string         `json:"name"`
+	Description *string        `json:"description,omitempty"`
+	Privacy     domain.Privacy `json:"privacy"`
+	CreatedAt   string         `json:"createdAt"`
+	UpdatedAt   string         `json:"updatedAt"`
+	UserID      int            `json:"-"`
+}
+
+type WebPageFetch struct {
+	Status     domain.FetchStatus `json:"status"`
+	HTTPStatus *int               `json:"httpStatus,omitempty"`
+	At         string             `json:"at"`
+}
+
+type WebPagePreview struct {
+	FinalURL               string        `json:"finalUrl"`
+	Domain                 string        `json:"domain"`
+	SiteName               *string       `json:"siteName,omitempty"`
+	Title                  *string       `json:"title,omitempty"`
+	Description            *string       `json:"description,omitempty"`
+	ImageURL               *string       `json:"imageUrl,omitempty"`
+	FaviconURL             *string       `json:"faviconUrl,omitempty"`
+	PublishedAt            *string       `json:"publishedAt,omitempty"`
+	Author                 *string       `json:"author,omitempty"`
+	Lang                   *string       `json:"lang,omitempty"`
+	Fetch                  *WebPageFetch `json:"fetch"`
+	AlreadyExistsContentID *int          `json:"alreadyExistsContentId,omitempty"`
+}
+
 type WikidataSearchResult struct {
 	Qid         string  `json:"qid"`
 	Label       string  `json:"label"`
 	Description *string `json:"description,omitempty"`
 	EntityType  *string `json:"entityType,omitempty"`
+}
+
+type YouTubeTrendingPage struct {
+	Items         []*YouTubeTrendingVideo `json:"items"`
+	NextPageToken *string                 `json:"nextPageToken,omitempty"`
+}
+
+type YouTubeTrendingVideo struct {
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	ChannelTitle string `json:"channelTitle"`
+	Description  string `json:"description"`
+	PublishedAt  string `json:"publishedAt"`
+	ThumbnailURL string `json:"thumbnailUrl"`
+	Duration     string `json:"duration"`
 }
 
 type ParticipantChangeKind string

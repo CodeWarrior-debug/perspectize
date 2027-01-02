@@ -1,9 +1,11 @@
-.PHONY: build run dev test docker-up docker-down clean migrate-up migrate-up-n migrate-down migrate-down-n migrate-create graphql-gen fmt lint test-coverage test-duplication install-hooks
+.PHONY: build run dev test docker-up docker-down clean migrate-up migrate-up-n migrate-down migrate-down-n migrate-create graphql-gen fmt lint deadcode test-coverage test-duplication install-hooks mutate mutate-diff
 
-# Load .env file if it exists
+# Load .env file if it exists, except for the mutation targets: their tests must see defaults, and no database
+ifeq (,$(filter mutate mutate-diff,$(MAKECMDGOALS)))
 ifneq (,$(wildcard .env))
     include .env
     export
+endif
 endif
 
 # Database connection: prefer DATABASE_URL from .env, fall back to local default
@@ -81,10 +83,16 @@ fmt:
 lint:
 	golangci-lint run ./...
 
+# Dead-code report (report-only, not gating). Pinned via the `tool` directive in go.mod.
+# Reachability from main packages with tests excluded, so a test calling a function does not
+# keep it live: the project rule is "live only with a non-test caller". Do not pass -test.
+deadcode:
+	go tool deadcode ./...
+
 # Install git hooks (shared hooks in repo root .hooks/)
 install-hooks:
 	git config core.hooksPath .hooks
-	@echo "Git hooks installed (.hooks/pre-commit)"
+	@echo "Git hooks installed (.hooks/pre-commit, .hooks/pre-push)"
 
 # Test duplication detection (requires jscpd: npm install -g jscpd)
 test-duplication:
@@ -94,3 +102,19 @@ test-duplication:
 test-coverage:
 	go test -v -coverpkg=./internal/...,./pkg/... -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out -o coverage.html
+
+# Mutation testing. Config lives in .gremlins.yaml, shared with CI; keep the version in step with
+# .github/workflows/mutation.yml. Gremlins runs the unmutated suite first and stops if it is red.
+# DATABASE_URL is unset so the DB-backed tests skip: they must never run many at once, against
+# mutated code, on whatever database the shell names.
+GREMLINS = env -u DATABASE_URL go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2
+MUTATE_BASE ?= origin/main
+GREMLINS_ARGS ?=
+
+# Every mutant in the backend: make mutate
+mutate:
+	$(GREMLINS) unleash $(GREMLINS_ARGS)
+
+# Only lines changed vs $(MUTATE_BASE), as CI does on PRs: make mutate-diff
+mutate-diff:
+	$(GREMLINS) unleash --diff $(MUTATE_BASE) $(GREMLINS_ARGS)

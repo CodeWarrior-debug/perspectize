@@ -15,7 +15,12 @@ import (
 )
 
 // stubMsgRepo is a no-op MessageRepository that returns a fixed message from GetByID.
-type stubMsgRepo struct{ msg domain.Message }
+type stubMsgRepo struct {
+	msg domain.Message
+	// unread is the per-viewer unread count ThreadStats reports (the real
+	// repository excludes the viewer's own messages).
+	unread map[int]int
+}
 
 func (s stubMsgRepo) Insert(ctx context.Context, m *domain.Message) (*domain.Message, error) {
 	return m, nil
@@ -34,14 +39,21 @@ func (s stubMsgRepo) MaxSeq(ctx context.Context, t int) (int64, error) { return 
 func (s stubMsgRepo) CountSince(ctx context.Context, t int, since int64) (int, error) {
 	return 0, nil
 }
-func (s stubMsgRepo) UpdateBody(ctx context.Context, id int64, body string, editedAt time.Time) (*domain.Message, error) {
+func (s stubMsgRepo) ThreadStats(ctx context.Context, viewerID int, threadIDs []int) (map[int]domain.ThreadStats, error) {
+	out := map[int]domain.ThreadStats{}
+	for _, id := range threadIDs {
+		out[id] = domain.ThreadStats{Unread: s.unread[viewerID]}
+	}
+	return out, nil
+}
+func (s stubMsgRepo) UpdateBody(ctx context.Context, id int64, senderID int, body string, editedAt time.Time) (*domain.Message, error) {
 	return nil, nil
 }
-func (s stubMsgRepo) SoftDelete(ctx context.Context, id int64, deletedAt time.Time) (*domain.Message, error) {
+func (s stubMsgRepo) SoftDelete(ctx context.Context, id int64, senderID int, deletedAt time.Time) (*domain.Message, error) {
 	return nil, nil
 }
 
-// stubThreadRepo is a ThreadRepository whose GetThread returns a caller-supplied
+// stubThreadRepo is a MessageThreadRepository whose GetThread returns a caller-supplied
 // thread; the Hub's inbox fan-out uses it to resolve participants.
 type stubThreadRepo struct{ thread *domain.MessageThread }
 
@@ -61,23 +73,23 @@ func (stubThreadRepo) FindDirectThread(ctx context.Context, userA, userB int) (*
 func (stubThreadRepo) ListThreadsForUser(ctx context.Context, userID int, limit int, beforeLastMessageAt *time.Time) ([]domain.MessageThread, error) {
 	return nil, nil
 }
-func (stubThreadRepo) AddParticipants(ctx context.Context, threadID int, userIDs []int) error {
-	return nil
+func (stubThreadRepo) AddParticipants(ctx context.Context, threadID int, userIDs []int) ([]domain.ThreadParticipant, error) {
+	return nil, nil
 }
 func (stubThreadRepo) SetLeft(ctx context.Context, threadID, userID int, at time.Time) error {
 	return nil
 }
-func (stubThreadRepo) SetLastRead(ctx context.Context, threadID, userID int, seq int64) error {
-	return nil
+func (stubThreadRepo) SetLastRead(ctx context.Context, threadID, userID int, seq int64) (int64, error) {
+	return seq, nil
 }
 func (stubThreadRepo) SetMuted(ctx context.Context, threadID, userID int, muted bool) error {
 	return nil
 }
 
 var (
-	_ repositories.MessageRepository = stubMsgRepo{}
-	_ repositories.ThreadRepository  = stubThreadRepo{}
-	_ portservices.EventPublisher    = (*realtime.Hub)(nil)
+	_ repositories.MessageRepository       = stubMsgRepo{}
+	_ repositories.MessageThreadRepository = stubThreadRepo{}
+	_ portservices.EventPublisher          = (*realtime.Hub)(nil)
 )
 
 // countingMsgRepo records how many times GetByID was called.
@@ -108,7 +120,13 @@ func TestHub_InboxFanout(t *testing.T) {
 		},
 	}
 	hub := realtime.NewHub(
-		stubMsgRepo{msg: domain.Message{ID: 10, ThreadID: 1, Seq: 5, Body: "hi", CreatedAt: now}},
+		// Participant 11 sent message 10, so ThreadStats (own messages excluded)
+		// says 0 even though seq 5 minus lastRead 2 would say 3; 12 has 3 unread
+		// from others even though seq 5 minus lastRead 5 would say 0.
+		stubMsgRepo{
+			msg:    domain.Message{ID: 10, ThreadID: 1, Seq: 5, Body: "hi", SenderID: 11, CreatedAt: now},
+			unread: map[int]int{11: 0, 12: 3},
+		},
 		stubThreadRepo{thread: thread},
 		nil,
 	)
@@ -125,7 +143,7 @@ func TestHub_InboxFanout(t *testing.T) {
 	defer unsubThread()
 
 	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{
-		Type: "MESSAGE_POSTED", ThreadID: 1, Seq: 5, MessageID: 10,
+		Type: domain.KindMessagePosted, ThreadID: 1, Seq: 5, MessageID: 10,
 	})
 
 	select {
@@ -140,7 +158,7 @@ func TestHub_InboxFanout(t *testing.T) {
 	case e := <-inbox11:
 		assert.Equal(t, 1, e.ThreadID)
 		assert.Equal(t, int64(5), e.LatestSeq)
-		assert.Equal(t, 3, e.UnreadCount, "seq 5 minus lastRead 2")
+		assert.Equal(t, 0, e.UnreadCount, "sender's own message is not unread")
 		assert.Equal(t, now, e.LastMessageAt)
 	case <-time.After(time.Second):
 		t.Fatal("participant 11 got no inbox event")
@@ -148,7 +166,7 @@ func TestHub_InboxFanout(t *testing.T) {
 
 	select {
 	case e := <-inbox12:
-		assert.Equal(t, 0, e.UnreadCount, "caught-up participant has no unread")
+		assert.Equal(t, 3, e.UnreadCount, "recipient counts unread from others")
 	case <-time.After(time.Second):
 		t.Fatal("participant 12 got no inbox event")
 	}
@@ -177,7 +195,7 @@ func TestHub_InboxFanoutToleratesMissingThread(t *testing.T) {
 	defer unsub()
 
 	assert.NotPanics(t, func() {
-		hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: "MESSAGE_POSTED", ThreadID: 7, MessageID: 1})
+		hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: domain.KindMessagePosted, ThreadID: 7, MessageID: 1})
 	})
 	select {
 	case <-ch:
@@ -191,7 +209,7 @@ func TestHub_FanOutMessagePosted(t *testing.T) {
 	ch, unsub := hub.Subscribe(1, 1)
 	defer unsub()
 
-	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: "MESSAGE_POSTED", ThreadID: 1, Seq: 3, MessageID: 10})
+	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: domain.KindMessagePosted, ThreadID: 1, Seq: 3, MessageID: 10})
 
 	select {
 	case evt := <-ch:
@@ -208,7 +226,7 @@ func TestHub_TypingEnvelopeBecomesTypingEvent(t *testing.T) {
 	ch, unsub := hub.Subscribe(2, 1)
 	defer unsub()
 
-	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: "TYPING_CHANGED", ThreadID: 2, UserID: 7, Typing: true})
+	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: domain.KindTypingChanged, ThreadID: 2, UserID: 7, Typing: true})
 
 	evt := <-ch
 	tc, ok := evt.(domain.TypingChangedEvent)
@@ -234,7 +252,7 @@ func TestHub_SlowConsumerDropped(t *testing.T) {
 
 	// Never drain ch. Publish 65 message events (buffer is 64) — the 65th forces a drop.
 	for i := 0; i < 65; i++ {
-		hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: "MESSAGE_POSTED", ThreadID: 4, MessageID: 1})
+		hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: domain.KindMessagePosted, ThreadID: 4, MessageID: 1})
 	}
 
 	// Drain what buffered, then expect a close. Reaching the end means the
@@ -274,7 +292,7 @@ func TestHub_ConcurrentPublishSubscribeUnsub(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := 0; i < 200; i++ {
-				hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: "TYPING_CHANGED", ThreadID: 1, UserID: i})
+				hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: domain.KindTypingChanged, ThreadID: 1, UserID: i})
 			}
 		}()
 	}
@@ -315,7 +333,7 @@ func TestHub_RemovedParticipantSubscriptionIsDropped(t *testing.T) {
 	defer unsubStaying()
 
 	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{
-		Type: "PARTICIPANT_CHANGED", ThreadID: 6, UserID: 42, Change: "REMOVED",
+		Type: domain.KindParticipantChanged, ThreadID: 6, UserID: 42, Change: "REMOVED",
 	})
 
 	// The departing user still sees its own REMOVED notice...
@@ -332,7 +350,7 @@ func TestHub_RemovedParticipantSubscriptionIsDropped(t *testing.T) {
 	// Everyone else keeps receiving: drain the REMOVED notice, then a new event.
 	<-staying
 	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{
-		Type: "TYPING_CHANGED", ThreadID: 6, UserID: 43, Typing: true,
+		Type: domain.KindTypingChanged, ThreadID: 6, UserID: 43, Typing: true,
 	})
 	select {
 	case e, open := <-staying:
@@ -370,14 +388,14 @@ func TestHub_MessagePostedSkipsLookupWithNoLocalSubscribers(t *testing.T) {
 	hub := realtime.NewHub(countingMsgRepo{loads: &loads}, stubThreadRepo{}, nil)
 
 	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{
-		Type: "MESSAGE_POSTED", ThreadID: 77, MessageID: 5,
+		Type: domain.KindMessagePosted, ThreadID: 77, MessageID: 5,
 	})
 	assert.Equal(t, 0, loads, "no subscribers: no message load")
 
 	ch, unsub := hub.Subscribe(77, 1)
 	defer unsub()
 	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{
-		Type: "MESSAGE_POSTED", ThreadID: 77, MessageID: 5,
+		Type: domain.KindMessagePosted, ThreadID: 77, MessageID: 5,
 	})
 	assert.Equal(t, 1, loads, "with a subscriber the message is loaded")
 	<-ch
@@ -388,7 +406,7 @@ func TestHub_PublishEnvelope_MessageEdited(t *testing.T) {
 	ch, unsub := hub.Subscribe(1, 1)
 	defer unsub()
 
-	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: "MESSAGE_EDITED", ThreadID: 1, MessageID: 10})
+	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{Type: domain.KindMessageEdited, ThreadID: 1, MessageID: 10})
 
 	select {
 	case evt := <-ch:
@@ -408,7 +426,7 @@ func TestHub_PublishEnvelope_MessageDeleted(t *testing.T) {
 	defer unsub()
 
 	hub.PublishEnvelope(context.Background(), domain.EventEnvelope{
-		Type: "MESSAGE_DELETED", ThreadID: 1, MessageID: 10, Seq: 7,
+		Type: domain.KindMessageDeleted, ThreadID: 1, MessageID: 10, Seq: 7,
 	})
 
 	select {
@@ -426,6 +444,6 @@ func TestHub_PublishEnvelope_MessageDeleted(t *testing.T) {
 
 func TestHub_PublishEphemeralSatisfiesPort(t *testing.T) {
 	var pub portservices.EventPublisher = newHub(domain.Message{})
-	err := pub.PublishEphemeral(context.Background(), domain.EventEnvelope{Type: "PRESENCE_CHANGED", ThreadID: 9, UserID: 1, State: "ONLINE"})
+	err := pub.PublishEphemeral(context.Background(), domain.EventEnvelope{Type: domain.KindPresenceChanged, ThreadID: 9, UserID: 1, State: "ONLINE"})
 	assert.NoError(t, err)
 }

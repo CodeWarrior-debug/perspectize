@@ -12,17 +12,6 @@ export interface WikidataSearchResponse {
 	wikidataSearch: WikidataSearchResult[];
 }
 
-export interface CategoryItem {
-	id: string;
-	wikidataQid: string;
-	label: string;
-	description: string | null;
-	entityType: string | null;
-	wikipediaUrl: string | null;
-	createdAt: string;
-	updatedAt: string;
-}
-
 export interface SetPrimaryCategoryResponse {
 	setPrimaryCategory: ContentItem;
 }

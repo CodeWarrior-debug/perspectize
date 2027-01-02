@@ -1,12 +1,28 @@
 name: "CodeQL"
 
 on:
+  # Code paths only: a docs-only change has nothing for CodeQL to analyse.
+  # The weekly schedule below still scans everything.
   push:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/codeql.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/codeql.yml'
   schedule:
     - cron: "0 6 * * 1" # Weekly Monday 6am UTC
+
+# A newer push to the same PR makes the older run pointless: cancel it. Any other event
+# gets its own group (github.run_id), so a main run is never cancelled.
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   analyze:

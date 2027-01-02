@@ -6,10 +6,9 @@ import {
 	filterToUrlParams,
 	urlParamsToFilter,
 	urlParamsToGraphQLFilter,
-	COL_TO_SORT,
-	SORT_TO_COL,
 	GRID_DEFAULTS,
-} from '$lib/utils/gridUrlState';
+} from '#lib/utils/gridUrlState.js';
+import { COL_TO_SORT } from '#lib/utils/libraryColumns/index.js';
 
 // ---------------------------------------------------------------------------
 // parseGridParams
@@ -98,7 +97,7 @@ describe('parseGridParams', () => {
 	});
 
 	it('defaults to the YouTube type filter when no f.* params are present', () => {
-		expect(parseGridParams(new URLSearchParams('')).filters).toEqual({ type: 'youtube' });
+		expect(parseGridParams(new URLSearchParams('')).filters).toEqual({ type: 'youtube_video' });
 	});
 
 	it('parses f=none as explicitly cleared filters', () => {
@@ -194,7 +193,7 @@ describe('serializeGridParams', () => {
 	});
 
 	it('serializes filters with f. prefix', () => {
-		const state = { ...GRID_DEFAULTS, filters: { type: 'youtube', views: '1000..' } };
+		const state = { ...GRID_DEFAULTS, filters: { type: 'youtube_video', views: '1000..' } };
 		const result = serializeGridParams(state);
 		expect(result).toContain('f.type=youtube');
 		expect(result).toContain('f.views=1000..');
@@ -228,7 +227,7 @@ describe('serializeGridParams', () => {
 			pageSize: 25,
 			q: 'tutorial',
 			qFields: GRID_DEFAULTS.qFields,
-			filters: { type: 'youtube', views: '1000..5000' },
+			filters: { type: 'youtube_video', views: '1000..5000' },
 		};
 		const serialized = serializeGridParams(state);
 		const parsed = parseGridParams(new URLSearchParams(serialized));
@@ -251,6 +250,15 @@ describe('filterToUrlParams', () => {
 		};
 		const result = filterToUrlParams(filterModel);
 		expect(result).toEqual({ type: 'youtube' });
+	});
+
+	it('converts a set filter to a comma-separated param', () => {
+		const filterModel = { type: { filterType: 'set', values: ['youtube_video', 'claim'] } };
+		expect(filterToUrlParams(filterModel)).toEqual({ type: 'youtube_video,claim' });
+	});
+
+	it('skips a set filter with no values', () => {
+		expect(filterToUrlParams({ type: { filterType: 'set', values: [] } })).toEqual({});
 	});
 
 	it('converts channel text filter', () => {
@@ -360,10 +368,10 @@ describe('filterToUrlParams', () => {
 
 	it('converts multiple filters', () => {
 		const filterModel = {
-			type: { filterType: 'text', type: 'contains', filter: 'youtube' },
+			type: { filterType: 'set', values: ['youtube_video'] },
 			views: { filterType: 'number', type: 'greaterThan', filter: 1000 },
 		};
-		expect(filterToUrlParams(filterModel)).toEqual({ type: 'youtube', views: '1000..' });
+		expect(filterToUrlParams(filterModel)).toEqual({ type: 'youtube_video', views: '1000..' });
 	});
 });
 
@@ -376,11 +384,21 @@ describe('urlParamsToFilter', () => {
 		expect(urlParamsToFilter({})).toEqual({});
 	});
 
-	it('converts text param to AG Grid text filter', () => {
-		const result = urlParamsToFilter({ type: 'youtube' });
-		expect(result).toEqual({
-			type: { filterType: 'text', type: 'contains', filter: 'youtube' },
+	it('converts a single type param to a set filter', () => {
+		expect(urlParamsToFilter({ type: 'youtube_video' })).toEqual({
+			type: { filterType: 'set', values: ['youtube_video'] },
 		});
+	});
+
+	it('converts a comma-separated type param to a set filter, normalizing case/blanks/duplicates', () => {
+		expect(urlParamsToFilter({ type: 'youtube, CLAIM,,claim' })).toEqual({
+			type: { filterType: 'set', values: ['youtube_video', 'claim'] },
+		});
+	});
+
+	it('round-trips a multi-value type filter', () => {
+		const model = urlParamsToFilter({ type: 'youtube_video,bible_passage' });
+		expect(filterToUrlParams(model)).toEqual({ type: 'youtube_video,bible_passage' });
 	});
 
 	it('converts channel text param', () => {
@@ -407,14 +425,14 @@ describe('urlParamsToFilter', () => {
 	it('converts range "1000.." to number greaterThan', () => {
 		const result = urlParamsToFilter({ views: '1000..' });
 		expect(result).toEqual({
-			views: { filterType: 'number', type: 'greaterThan', filter: 1000 },
+			views: { filterType: 'number', type: 'greaterThanOrEqual', filter: 1000 },
 		});
 	});
 
 	it('converts range "..5000" to number lessThan', () => {
 		const result = urlParamsToFilter({ views: '..5000' });
 		expect(result).toEqual({
-			views: { filterType: 'number', type: 'lessThan', filter: 5000 },
+			views: { filterType: 'number', type: 'lessThanOrEqual', filter: 5000 },
 		});
 	});
 
@@ -435,7 +453,7 @@ describe('urlParamsToFilter', () => {
 	it('converts likes range', () => {
 		const result = urlParamsToFilter({ likes: '500..' });
 		expect(result).toEqual({
-			likes: { filterType: 'number', type: 'greaterThan', filter: 500 },
+			likes: { filterType: 'number', type: 'greaterThanOrEqual', filter: 500 },
 		});
 	});
 
@@ -466,7 +484,7 @@ describe('urlParamsToFilter', () => {
 	});
 
 	it('converts multiple filters', () => {
-		const result = urlParamsToFilter({ type: 'youtube', views: '1000..' });
+		const result = urlParamsToFilter({ type: 'youtube_video', views: '1000..' });
 		expect(result.type).toBeDefined();
 		expect(result.views).toBeDefined();
 	});
@@ -499,9 +517,19 @@ describe('urlParamsToGraphQLFilter', () => {
 		expect(result).toEqual({ search: 'cooking', searchFields: ['TITLE', 'DESCRIPTION'] });
 	});
 
-	it('maps f.type to contentType (uppercased)', () => {
-		const result = urlParamsToGraphQLFilter({ type: 'youtube' }, '');
-		expect(result).toEqual({ contentType: 'YOUTUBE' });
+	it('maps f.type to contentTypes (uppercased)', () => {
+		const result = urlParamsToGraphQLFilter({ type: 'youtube_video' }, '');
+		expect(result).toEqual({ contentTypes: ['YOUTUBE_VIDEO'] });
+	});
+
+	it('maps a multi-value f.type to contentTypes', () => {
+		const result = urlParamsToGraphQLFilter({ type: 'youtube_video,bible_passage' }, '');
+		expect(result).toEqual({ contentTypes: ['YOUTUBE_VIDEO', 'BIBLE_PASSAGE'] });
+	});
+
+	it('drops unknown content types instead of sending an invalid enum value', () => {
+		expect(urlParamsToGraphQLFilter({ type: 'you,bible_passage' }, '')).toEqual({ contentTypes: ['BIBLE_PASSAGE'] });
+		expect(urlParamsToGraphQLFilter({ type: 'you' }, '')).toBeUndefined();
 	});
 
 	it('maps f.views range to minViewCount/maxViewCount', () => {
@@ -544,6 +572,11 @@ describe('urlParamsToGraphQLFilter', () => {
 		expect(result).toEqual({ channelTitle: 'mkbhd' });
 	});
 
+	it('maps f.user to addedByUsername', () => {
+		const result = urlParamsToGraphQLFilter({ user: 'ann' }, '');
+		expect(result).toEqual({ addedByUsername: 'ann' });
+	});
+
 	it('maps f.tags to tagContains', () => {
 		const result = urlParamsToGraphQLFilter({ tags: 'cooking' }, '');
 		expect(result).toEqual({ tagContains: 'cooking' });
@@ -565,11 +598,11 @@ describe('urlParamsToGraphQLFilter', () => {
 	});
 
 	it('combines multiple filters and search', () => {
-		const result = urlParamsToGraphQLFilter({ type: 'youtube', views: '1000..' }, 'cooking');
+		const result = urlParamsToGraphQLFilter({ type: 'youtube_video', views: '1000..' }, 'cooking');
 		expect(result).toEqual({
 			search: 'cooking',
 			searchFields: ['TITLE', 'DESCRIPTION', 'CHANNEL_TITLE', 'TAGS'],
-			contentType: 'YOUTUBE',
+			contentTypes: ['YOUTUBE_VIDEO'],
 			minViewCount: 1000,
 		});
 	});
@@ -592,48 +625,23 @@ describe('urlParamsToGraphQLFilter', () => {
 });
 
 // ---------------------------------------------------------------------------
-// COL_TO_SORT / SORT_TO_COL
+// COL_TO_SORT
 // ---------------------------------------------------------------------------
 
-describe('COL_TO_SORT / SORT_TO_COL', () => {
+describe('COL_TO_SORT', () => {
 	it('COL_TO_SORT has entries for all expected columns', () => {
 		expect(COL_TO_SORT.item).toBe('NAME');
 		expect(COL_TO_SORT.duration).toBe('LENGTH');
 		expect(COL_TO_SORT.views).toBe('VIEW_COUNT');
 		expect(COL_TO_SORT.likes).toBe('LIKE_COUNT');
-		expect(COL_TO_SORT.percentLiked).toBe('PERCENT_LIKED');
 		expect(COL_TO_SORT.publishDate).toBe('PUBLISHED_AT');
 		expect(COL_TO_SORT.channel).toBe('CHANNEL_TITLE');
+		expect(COL_TO_SORT.user).toBe('ADDED_BY');
 		expect(COL_TO_SORT.createdAt).toBe('CREATED_AT');
 		expect(COL_TO_SORT.updatedAt).toBe('UPDATED_AT');
 	});
-
-	it('SORT_TO_COL has entries for all sort values', () => {
-		expect(SORT_TO_COL.NAME).toBe('item');
-		expect(SORT_TO_COL.LENGTH).toBe('duration');
-		expect(SORT_TO_COL.VIEW_COUNT).toBe('views');
-		expect(SORT_TO_COL.LIKE_COUNT).toBe('likes');
-		expect(SORT_TO_COL.PERCENT_LIKED).toBe('percentLiked');
-		expect(SORT_TO_COL.PUBLISHED_AT).toBe('publishDate');
-		expect(SORT_TO_COL.CHANNEL_TITLE).toBe('channel');
-		expect(SORT_TO_COL.CREATED_AT).toBe('createdAt');
-		expect(SORT_TO_COL.UPDATED_AT).toBe('updatedAt');
-	});
-
-	it('round-trips all sortable columns (col → sort → col)', () => {
-		// All SORT_TO_COL values should appear as keys in COL_TO_SORT
-		const sortableColIds = Object.values(SORT_TO_COL);
-		for (const colId of sortableColIds) {
-			const sortBy = COL_TO_SORT[colId];
-			expect(sortBy).toBeDefined();
-			// Going back from sortBy to colId should give the same colId
-			expect(SORT_TO_COL[sortBy]).toBe(colId);
-		}
-	});
-
 	it('has item in COL_TO_SORT mapping to NAME', () => {
 		expect(COL_TO_SORT['item']).toBe('NAME');
-		expect(SORT_TO_COL['NAME']).toBe('item');
 	});
 });
 
@@ -648,10 +656,6 @@ describe('sortsToGraphQL', () => {
 
 	it('maps a single sort to the GraphQL shape', () => {
 		expect(sortsToGraphQL([{ col: 'views', dir: 'desc' }])).toEqual([{ field: 'VIEW_COUNT', order: 'DESC' }]);
-	});
-
-	it('round-trips percentLiked now that a backend ContentSortBy enum exists for it', () => {
-		expect(sortsToGraphQL([{ col: 'percentLiked', dir: 'desc' }])).toEqual([{ field: 'PERCENT_LIKED', order: 'DESC' }]);
 	});
 
 	it('preserves priority order across multiple columns', () => {

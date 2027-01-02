@@ -1,17 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
-import VideoCard from '$lib/components/discover/VideoCard.svelte';
-import type { VideoItem } from '$lib/services/youtubeApi';
-import type { ContentItem } from '$lib/queries/content';
+import VideoCard from '#lib/components/discover/VideoCard.svelte';
+import type { VideoItem } from '#lib/services/youtubeApi.js';
 
-// The real PerspectivePopover needs a QueryClientProvider/Clerk context (for
-// its useCreatePerspective/useUpdatePerspective mutations) that this test
-// doesn't set up — swap in a lightweight stub so we can assert VideoCard's
-// dynamic-import wiring (contentId/contentName/userId) without that.
-vi.mock('$lib/components/PerspectivePopover.svelte', async () => {
-	const mod = await import('../helpers/FakePerspectivePopover.svelte');
-	return { default: mod.default };
-});
+vi.mock('#lib/queries/users/useMe.svelte.js', () => ({ useMe: () => ({ me: null }) }));
 
 const video: VideoItem = {
 	id: 'abc123',
@@ -24,73 +16,20 @@ const video: VideoItem = {
 	},
 };
 
-const addedContent: ContentItem = {
-	id: '42',
-	name: 'A great video',
-	addedByUserID: '1',
-	url: 'https://www.youtube.com/watch?v=abc123',
-	contentType: 'YOUTUBE',
-	length: 253,
-	lengthUnits: 'seconds',
-	viewCount: 1_500_000,
-	likeCount: 42_000,
-	channelTitle: 'Great Channel',
-	publishedAt: '2024-06-15T12:00:00Z',
-	tags: null,
-	description: 'A description of the great video',
-	primaryCategory: {
-		id: '1',
-		wikidataQid: 'Q1',
-		label: 'Music',
-		description: null,
-		entityType: null,
-	},
-	createdAt: '2024-06-16T00:00:00Z',
-	updatedAt: '2024-06-16T00:00:00Z',
-};
-
 // jsdom doesn't implement scrollIntoView.
 Element.prototype.scrollIntoView = vi.fn();
 
-// Mirrors tests/setup.ts's default IntersectionObserver mock (fires
-// isIntersecting: true synchronously) — re-installed after every test so a
-// test that swaps in a PendingObserver doesn't leave later tests without any
-// IntersectionObserver at all (vi.unstubAllGlobals would unwind all the way
-// back to jsdom's real — nonexistent — implementation, not just this file's
-// override).
-class AutoIntersectObserverMock implements IntersectionObserver {
-	readonly root = null;
-	readonly rootMargin = '';
-	readonly scrollMargin = '';
-	readonly thresholds: ReadonlyArray<number> = [];
-	private callback: IntersectionObserverCallback;
-	constructor(callback: IntersectionObserverCallback) {
-		this.callback = callback;
-	}
-	observe(target: Element) {
-		this.callback([{ isIntersecting: true, target } as IntersectionObserverEntry], this);
-	}
-	unobserve() {}
-	disconnect() {}
-	takeRecords(): IntersectionObserverEntry[] {
-		return [];
-	}
-}
-
 afterEach(() => {
-	vi.stubGlobal('IntersectionObserver', AutoIntersectObserverMock);
 	vi.mocked(Element.prototype.scrollIntoView).mockClear();
 });
 
 describe('VideoCard', () => {
-	it('renders title, channel, description, and the embedded player', () => {
+	it('renders title, channel, and description', () => {
 		render(VideoCard, { props: { video, onAdd: vi.fn() } });
 
 		expect(screen.getByText('A great video')).toBeInTheDocument();
 		expect(screen.getByText('Great Channel')).toBeInTheDocument();
 		expect(screen.getByText('A description of the great video')).toBeInTheDocument();
-		const iframe = screen.getByTitle('A great video') as HTMLIFrameElement;
-		expect(iframe.src).toBe('https://www.youtube.com/embed/abc123');
 	});
 
 	describe('duration badge', () => {
@@ -105,31 +44,38 @@ describe('VideoCard', () => {
 		});
 	});
 
-	describe('inline player lazy-mount', () => {
-		it('does not mount the iframe until intersection fires', () => {
-			class PendingObserver implements IntersectionObserver {
-				readonly root = null;
-				readonly rootMargin = '';
-				readonly scrollMargin = '';
-				readonly thresholds: ReadonlyArray<number> = [];
-				observe() {}
-				unobserve() {}
-				disconnect() {}
-				takeRecords(): IntersectionObserverEntry[] {
-					return [];
-				}
-			}
-			vi.stubGlobal('IntersectionObserver', PendingObserver);
-
+	describe('thumbnail facade', () => {
+		it('renders the thumbnail img (with src/srcset/alt) and no iframe when not activated, even after an IntersectionObserver entry fires', () => {
+			// Default setup.ts mock fires isIntersecting: true synchronously for
+			// anything that still observes — VideoCard shouldn't be one of them
+			// any more (the iframe only ever mounts on explicit activation).
 			render(VideoCard, { props: { video, onAdd: vi.fn() } });
 
+			const img = screen.getByAltText(video.title) as HTMLImageElement;
+			expect(img.src).toBe('https://img.example/medium.jpg');
+			expect(img.srcset).toBe('https://img.example/medium.jpg 320w');
+			expect(img.getAttribute('loading')).toBe('lazy');
 			expect(screen.queryByTitle(video.title)).not.toBeInTheDocument();
 		});
 
-		it('mounts and focuses the iframe once intersection fires', () => {
-			// Default setup.ts mock fires isIntersecting: true synchronously.
-			render(VideoCard, { props: { video, onAdd: vi.fn() } });
-			expect(screen.getByTitle(video.title)).toBeInTheDocument();
+		it('gives the first two cards eager/high-priority loading via the index prop', () => {
+			render(VideoCard, { props: { video, onAdd: vi.fn(), index: 0 } });
+			const img = screen.getByAltText(video.title) as HTMLImageElement;
+			expect(img.getAttribute('loading')).toBe('eager');
+			expect(img.getAttribute('fetchpriority')).toBe('high');
+		});
+
+		it('lazy-loads thumbnails for cards after the first two', () => {
+			render(VideoCard, { props: { video, onAdd: vi.fn(), index: 2 } });
+			const img = screen.getByAltText(video.title) as HTMLImageElement;
+			expect(img.getAttribute('loading')).toBe('lazy');
+			expect(img.getAttribute('fetchpriority')).toBe('auto');
+		});
+
+		it('falls back to a placeholder (no broken img) when the video has no thumbnails', () => {
+			render(VideoCard, { props: { video: { ...video, thumbnails: {} }, onAdd: vi.fn() } });
+			expect(screen.queryByRole('img')).not.toBeInTheDocument();
+			expect(screen.queryByTitle(video.title)).not.toBeInTheDocument();
 		});
 	});
 
@@ -140,21 +86,7 @@ describe('VideoCard', () => {
 			expect(card).toHaveAttribute('tabindex', '0');
 		});
 
-		it('mounts and focuses the iframe immediately on click, even before intersection fires', async () => {
-			class PendingObserver implements IntersectionObserver {
-				readonly root = null;
-				readonly rootMargin = '';
-				readonly scrollMargin = '';
-				readonly thresholds: ReadonlyArray<number> = [];
-				observe() {}
-				unobserve() {}
-				disconnect() {}
-				takeRecords(): IntersectionObserverEntry[] {
-					return [];
-				}
-			}
-			vi.stubGlobal('IntersectionObserver', PendingObserver);
-
+		it('mounts the iframe (nocookie embed, autoplay) and focuses it on click, replacing the thumbnail img', async () => {
 			render(VideoCard, { props: { video, onAdd: vi.fn() } });
 			expect(screen.queryByTitle(video.title)).not.toBeInTheDocument();
 
@@ -162,19 +94,25 @@ describe('VideoCard', () => {
 			await fireEvent.click(card);
 
 			await waitFor(() => {
-				expect(screen.getByTitle(video.title)).toBeInTheDocument();
+				const iframe = screen.getByTitle(video.title) as HTMLIFrameElement;
+				expect(iframe.src).toBe('https://www.youtube-nocookie.com/embed/abc123?autoplay=1');
 			});
 			await waitFor(() => {
 				expect(document.activeElement?.tagName).toBe('IFRAME');
 			});
+			expect(screen.queryByAltText(video.title)).not.toBeInTheDocument();
 			expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
 		});
 
 		it('focuses (without remounting or navigating) when the player is already mounted', async () => {
 			render(VideoCard, { props: { video, onAdd: vi.fn() } });
-			const iframeBefore = screen.getByTitle(video.title);
-
 			const card = screen.getByRole('button', { name: `Watch ${video.title} inline` });
+
+			// First click activates and mounts the iframe.
+			await fireEvent.click(card);
+			const iframeBefore = await waitFor(() => screen.getByTitle(video.title));
+
+			// Second click should just refocus the same iframe, not remount it.
 			await fireEvent.click(card);
 
 			await waitFor(() => {
@@ -207,9 +145,9 @@ describe('VideoCard', () => {
 			await fireEvent.click(screen.getByRole('button', { name: 'Add to Perspectize' }));
 
 			expect(onAdd).toHaveBeenCalledWith('abc123');
-			// The card is already "watching" (intersection fired on mount), so a
-			// leaked click-to-watch handler would still call scrollIntoView again —
-			// asserting it was NOT called proves the button stopped propagation.
+			// A leaked click-to-watch handler would call activatePlayer, which calls
+			// scrollIntoView — asserting it was NOT called proves the button stopped
+			// propagation to the card's own click handler.
 			expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
 		});
 
@@ -219,53 +157,20 @@ describe('VideoCard', () => {
 			expect(button).toBeDisabled();
 		});
 
-		it('shows a disabled In Library button for pre-existing tracked videos with no addedContent', () => {
-			render(VideoCard, { props: { video, isInLibrary: true, onAdd: vi.fn() } });
-			const button = screen.getByRole('button', { name: /In Library/ });
-			expect(button).toBeDisabled();
-		});
-	});
+		it('shows the shared library actions instead of the Add button for a video already in the library', () => {
+			render(VideoCard, { props: { video, libraryItem: { id: '42', name: 'A great video' }, onAdd: vi.fn() } });
 
-	describe('content details card', () => {
-		it('renders duration/views/likes/channel/category once addedContent is present', () => {
-			render(VideoCard, { props: { video, onAdd: vi.fn(), addedContent } });
-
-			expect(screen.getByText('Added to Perspectize')).toBeInTheDocument();
-			expect(screen.getByText('4:13')).toBeInTheDocument();
-			expect(screen.getByText('1.5 M')).toBeInTheDocument();
-			expect(screen.getByText('42.0 K')).toBeInTheDocument();
-			// "Great Channel" also appears in the card's own byline, so the details
-			// card should push it to (at least) two occurrences.
-			expect(screen.getAllByText('Great Channel').length).toBeGreaterThanOrEqual(2);
-			expect(screen.getByText('Music')).toBeInTheDocument();
+			expect(screen.getByTestId('library-status')).toHaveTextContent('In Library');
+			expect(screen.queryByRole('button', { name: /Add to Perspectize/ })).not.toBeInTheDocument();
 		});
 
-		it('renders a working Compare link with the numeric contentId', () => {
-			render(VideoCard, { props: { video, onAdd: vi.fn(), addedContent } });
-
-			const compareLink = screen.getByRole('link', { name: 'Compare' });
-			expect(compareLink).toHaveAttribute('href', '/compare?contentId=42');
-		});
-
-		it('does not trigger the card click-to-watch handler when the Compare link is clicked', async () => {
-			render(VideoCard, { props: { video, onAdd: vi.fn(), addedContent } });
+		it('does not trigger the card click-to-watch handler when a library action is clicked', async () => {
+			render(VideoCard, { props: { video, libraryItem: { id: '42', name: 'A great video' }, onAdd: vi.fn() } });
 
 			await fireEvent.click(screen.getByRole('link', { name: 'Compare' }));
+			await fireEvent.click(screen.getByRole('link', { name: 'Go to item' }));
 
 			expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
-		});
-
-		it('opens PerspectivePopover via the Add perspective button without triggering the card click-to-watch handler', async () => {
-			render(VideoCard, { props: { video, onAdd: vi.fn(), addedContent, userId: 7 } });
-
-			await fireEvent.click(screen.getByRole('button', { name: 'Add perspective' }));
-
-			expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
-			await waitFor(() => {
-				const popover = screen.getByTestId('fake-perspective-popover');
-				expect(popover).toHaveAttribute('data-content-id', '42');
-				expect(popover).toHaveAttribute('data-user-id', '7');
-			});
 		});
 	});
 });

@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,64 +14,73 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/99designs/gqlgen/graphql/handler"
-	"github.com/99designs/gqlgen/graphql/handler/extension"
-	"github.com/99designs/gqlgen/graphql/handler/lru"
-	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/99designs/gqlgen/graphql/playground"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/assistant"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/auth"
-	graphqldl "github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/dataloader"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/directives"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/generated"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/resolvers"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/realtime"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/repositories/cached"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/repositories/postgres"
-	apimw "github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/web/middleware"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/wikidata"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/youtube"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/web/handlers"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/assembly"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/config"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/services"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/server"
 	"github.com/CodeWarrior-debug/perspectize/backend/pkg/database"
-	gqltiming "github.com/CodeWarrior-debug/perspectize/backend/pkg/graphql"
+	"github.com/CodeWarrior-debug/perspectize/backend/pkg/limiter"
 	"github.com/CodeWarrior-debug/perspectize/backend/pkg/logger"
-	perfmw "github.com/CodeWarrior-debug/perspectize/backend/pkg/middleware"
+	"github.com/CodeWarrior-debug/perspectize/backend/pkg/telemetry"
 	"github.com/clerk/clerk-sdk-go/v2"
-	coderws "github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-	"github.com/go-chi/cors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/joho/godotenv"
-	"github.com/vektah/gqlparser/v2/ast"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	otelruntime "go.opentelemetry.io/contrib/instrumentation/runtime"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	"go.opentelemetry.io/otel/sdk/resource"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	"gorm.io/gorm"
 )
 
 func main() {
 	// Configure structured JSON logging for Sevalla log viewer
 	logger.Setup()
 
-	// Initialize OTel tracing when OTEL_EXPORTER_OTLP_ENDPOINT is set.
-	// The OTLP HTTP exporter reads OTEL_EXPORTER_OTLP_ENDPOINT,
-	// OTEL_EXPORTER_OTLP_HEADERS, and OTEL_SERVICE_NAME automatically.
-	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" {
-		shutdown, err := initTracer(context.Background())
-		if err != nil {
-			slog.Warn("failed to initialize OpenTelemetry", "error", err)
-		} else {
-			defer shutdown(context.Background())
-			slog.Info("OpenTelemetry tracing enabled")
+	// Load .env file
+	envErr := godotenv.Load()
+	// production turns off the GraphQL playground, introspection and debug routes.
+	production := os.Getenv("APP_ENV") == "production"
+	if envErr != nil {
+		if !production {
+			slog.Warn(".env file not found", "hint", "set APP_ENV=production to suppress")
 		}
 	}
 
-	// Load .env file
-	if err := godotenv.Load(); err != nil {
-		if os.Getenv("APP_ENV") != "production" {
-			slog.Warn(".env file not found", "hint", "set APP_ENV=production to suppress")
+	// Initialize OpenTelemetry (Tracer/Meter/Logger providers). This is a
+	// no-op, warn-and-continue setup: when OTEL_EXPORTER_OTLP_ENDPOINT is
+	// unset (local dev, CI), telemetry.Setup leaves the default no-op
+	// providers in place and returns a no-op shutdown.
+	telemetryShutdown, err := telemetry.Setup(context.Background(), telemetry.Config{
+		Environment: os.Getenv("APP_ENV"),
+	})
+	if err != nil {
+		slog.Warn("failed to initialize OpenTelemetry", "error", err)
+	} else {
+		defer func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := telemetryShutdown(ctx); err != nil {
+				slog.Warn("failed to shut down OpenTelemetry", "error", err)
+			}
+		}()
+		if telemetry.Enabled() {
+			// stdout JSON stays as-is; Info+ records are also exported via OTLP.
+			logger.EnableOTLP(nil)
+			if err := otelruntime.Start(otelruntime.WithMeterProvider(otel.GetMeterProvider())); err != nil {
+				slog.Warn("go runtime metrics not started", "error", err)
+			}
+			if _, err := telemetry.RegisterBuildInfo(telemetry.Meter()); err != nil {
+				slog.Warn("app.build.info metric not registered", "error", err)
+			}
+			slog.Info("OpenTelemetry enabled")
 		}
 	}
 
@@ -92,7 +103,8 @@ func main() {
 
 	dsn := cfg.Database.GetDSN()
 
-	// Mask credentials in log output
+	// Say which database is in use here. The DSN carries the password, so it is
+	// never logged, including by the failure messages below.
 	if os.Getenv("DATABASE_URL") != "" {
 		slog.Info("connecting to database using DATABASE_URL")
 	} else {
@@ -103,32 +115,49 @@ func main() {
 	poolCfg := database.PoolConfigFromEnv()
 	db, err := database.ConnectGORM(dsn, poolCfg)
 	if err != nil {
-		log.Fatalf("Failed to connect to database %s: %v", config.SanitizeDSN(dsn), err)
+		var parseErr *pgconn.ParseConfigError
+		if errors.As(err, &parseErr) {
+			log.Fatal("Failed to connect to database: invalid PostgreSQL connection configuration")
+		} else {
+			log.Fatalf("Failed to connect to database: %v", err)
+		}
 	}
 	sqlDB, _ := db.DB()
 	defer sqlDB.Close()
 
+	// Pool gauges (idle/used/max/wait) — no-op until a MeterProvider is installed.
+	if _, err := database.RegisterPoolMetrics(telemetry.Meter(), sqlDB); err != nil {
+		slog.Warn("db pool metrics not registered", "error", err)
+	}
+
 	// Register slow query logger (logs queries >100ms)
 	database.RegisterSlowQueryLogger(db)
 
+	// Register the in-house GORM tracing callbacks: one span per SQL
+	// statement, no bind-variable recording (db.query.text is always the
+	// parameterized statement, never Dialector.Explain()'d). Warn-and-
+	// continue: a failure here must not prevent the server from starting.
+	if err := instrumentDB(db); err != nil {
+		slog.Warn("gorm tracing callbacks not registered", "error", err)
+	}
+
 	// Test connection
 	if err := database.PingGORM(context.Background(), db); err != nil {
-		log.Fatalf("Database ping failed for %s: %v", config.SanitizeDSN(dsn), err)
+		log.Fatalf("Database ping failed: %v", err)
 	}
 
 	slog.Info("successfully connected to database")
 
+	// Startup database work shares one parent span, so none of it shows up as a
+	// trace of its own with no hint of where it came from.
+	startupCtx, startupSpan := otel.Tracer("github.com/CodeWarrior-debug/perspectize/backend/cmd/server").Start(context.Background(), "startup")
+
 	// Quick query to verify
 	var version string
-	if err := db.Raw("SELECT version()").Scan(&version).Error; err != nil {
+	if err := db.WithContext(startupCtx).Raw("SELECT version()").Scan(&version).Error; err != nil {
 		log.Fatalf("Failed to query database: %v", err)
 	}
 	slog.Info("PostgreSQL version", "version", version)
-
-	// Validate YouTube API key
-	if cfg.YouTube.APIKey == "" {
-		slog.Warn("YOUTUBE_API_KEY is empty — YouTube metadata fetching will fail")
-	}
 
 	// Load security config
 	secCfg := config.LoadSecurity()
@@ -139,29 +168,76 @@ func main() {
 		slog.Info("Clerk SDK initialized")
 	}
 
-	// Initialize adapters
-	// Wrap the raw YouTube client with an in-memory TTL cache to avoid
-	// re-spending API quota on repeat lookups of the same video. TTL is
-	// configurable via YOUTUBE_API_CACHE_TTL_SECONDS (default 6 hours).
-	youtubeClient := youtube.NewCachingClient(
-		youtube.NewClient(cfg.YouTube.APIKey),
-		time.Duration(cfg.YouTube.CacheTTLSeconds)*time.Second,
-	)
-	slog.Info("YouTube API cache configured", "ttlSeconds", cfg.YouTube.CacheTTLSeconds)
-	wikidataClient := wikidata.NewClient()
+	// Outside-world adapters: real API clients, demo fixtures (DEMO_MODE=true,
+	// refused in production) or unconfigured clients, chosen in one place.
+	demoCfg, err := config.LoadDemo()
+	if err != nil {
+		log.Fatal(err)
+	}
+	limiterMeter := limiter.WithMeter(telemetry.Meter())
+	ext := assembly.NewExternals(assembly.SettingsFrom(cfg, demoCfg), limiterMeter)
+
+	// Global caps on import work, shared by every user's imports so their total
+	// load on the database and on TMDB stays bounded (IMPORT_ROW_CONCURRENCY,
+	// IMPORT_LISTING_CONCURRENCY). Too-high caps only warn: startup never refuses.
+	importLimits := config.LoadImportLimits()
+	slog.Info("import concurrency", "rows", importLimits.RowConcurrency, "listings", importLimits.ListingConcurrency)
+	if msg, warn := config.ImportPoolWarning(importLimits, poolCfg.MaxOpenConns); warn {
+		slog.Warn(msg)
+	}
+	importRowLimiter := limiter.New("import_rows", importLimits.RowConcurrency, limiterMeter)
+	importListingLimiter := limiter.New("import_listings", importLimits.ListingConcurrency, limiterMeter)
+
 	contentRepo := postgres.NewGormContentRepository(db)
-	userRepo := postgres.NewGormUserRepository(db)
+	// Cached: the auth middleware resolves the Clerk ID -> user on every
+	// authenticated request. All user writes go through this same instance so
+	// they invalidate it (see cached.UserRepository).
+	userRepo := cached.NewUserRepository(postgres.NewGormUserRepository(db), cached.DefaultUserTTL)
 	perspectiveRepo := postgres.NewGormPerspectiveRepository(db)
-	categoryRepo := postgres.NewGormCategoryRepository(db)
-	threadRepo := postgres.NewGormThreadRepository(db)
+	perspectiveMetricsRepo := postgres.NewGormPerspectiveMetricsRepository(db)
+	todoRepo := postgres.NewGormUserTodoRepository(db)
+	todoListRepo := postgres.NewGormUserTodoListRepository(db)
+	// Cached: presets never change at runtime and every Plan row resolves its action.
+	todoActionRepo := cached.NewTodoActionRepository(postgres.NewGormTodoActionRepository(db), cached.DefaultTodoActionTTL)
+	// Cached: the content grid resolves every row's primaryCategory through it.
+	categoryRepo := cached.NewCategoryRepository(postgres.NewGormCategoryRepository(db), cached.DefaultCategoryTTL)
+	threadRepo := postgres.NewGormMessageThreadRepository(db)
 	messageRepo := postgres.NewGormMessageRepository(db)
 	bibleReferenceRepo := postgres.NewGormBibleReferenceRepository(db)
+	buildInfoRepo := postgres.NewGormBuildInfoRepository(db)
+	importRepo := postgres.NewGormImportJobRepository(db)
 
 	// Initialize services
-	contentService := services.NewContentService(contentRepo, youtubeClient, services.WithBibleReference(bibleReferenceRepo))
-	userService := services.NewUserService(userRepo, contentRepo, perspectiveRepo)
-	perspectiveService := services.NewPerspectiveService(perspectiveRepo, userRepo)
-	categoryService := services.NewCategoryService(categoryRepo, contentRepo, wikidataClient)
+	contentService := services.NewContentService(contentRepo, ext.YouTube, ext.Movie,
+		append(ext.ContentOptions(), services.WithBibleReference(bibleReferenceRepo))...)
+	userService := services.NewUserService(userRepo, contentRepo, perspectiveRepo, todoRepo, todoListRepo, todoActionRepo,
+		services.WithImportJobRepository(importRepo))
+	perspectiveService := services.NewPerspectiveService(perspectiveRepo, userRepo,
+		services.WithContentRepository(contentRepo),
+		services.WithLinkedPerspectiveReader(perspectiveRepo))
+	perspectiveMetricsService := services.NewPerspectiveMetricsService(perspectiveMetricsRepo)
+	categoryService := services.NewCategoryService(categoryRepo, contentRepo, ext.Wikidata)
+	userTodoService := services.NewUserTodoService(todoRepo, todoListRepo, todoActionRepo)
+	buildInfoService := services.NewBuildInfoService(buildInfoRepo)
+
+	// Import staging runs listing and imports in background goroutines tied to
+	// this context, so shutdown cancels them; work a restart cut short is
+	// marked failed here. Assumes one server instance (Sevalla runs one).
+	importCtx, stopImports := context.WithCancel(context.Background())
+	defer stopImports()
+	var importCreator importContentCreator = contentService
+	if d := demoImportDelay(demoCfg.Enabled); d > 0 {
+		importCreator = slowImportCreator{inner: contentService, delay: d}
+		slog.Info("demo imports simulate API latency", "delayPerRow", d)
+	}
+	importService := services.NewImportService(importRepo, ext.ImportListers, importCreator,
+		services.WithImportBackground(importCtx),
+		services.WithImportRowLimiter(importRowLimiter),
+		services.WithImportListingLimiter(importListingLimiter))
+	if err := importService.RecoverInterrupted(startupCtx); err != nil {
+		slog.Warn("could not recover interrupted imports", "error", err)
+	}
+	startupSpan.End()
 
 	// Messaging realtime plumbing: the hub fans events out in-process, the
 	// listener feeds it from Postgres NOTIFY, the presence tracker records who
@@ -177,8 +253,8 @@ func main() {
 
 	hub := realtime.NewHub(messageRepo, threadRepo, notifier)
 	presence := realtime.NewPresenceTracker()
-	limiter := services.NewSlidingWindowLimiter(10, 10*time.Second)
-	messagingService := services.NewMessagingService(threadRepo, messageRepo, hub, limiter)
+	messageLimiter := services.NewSlidingWindowLimiter(10, 10*time.Second)
+	messagingService := services.NewMessagingService(threadRepo, messageRepo, hub, messageLimiter)
 
 	listener := realtime.NewListener(dsn, hub)
 	listenerCtx, stopListener := context.WithCancel(context.Background())
@@ -186,11 +262,11 @@ func main() {
 	defer stopListener()
 
 	// Application-side message retention sweep. Disabled unless
-	// MESSAGE_RETENTION_MAX is a positive value — since migration 000018 the
-	// database no longer prunes messages itself, so this is the only pruner.
+	// MESSAGE_RETENTION_MAX is a positive value. The database does not prune
+	// messages itself, so this is the only pruner.
 	if cfg.MessageRetentionMax > 0 {
 		sweeper := services.NewRetentionSweeper(
-			db, cfg.MessageRetentionMax,
+			messageRepo, cfg.MessageRetentionMax,
 			time.Duration(cfg.MessageRetentionSweepMinutes)*time.Minute,
 		)
 		go sweeper.Run(listenerCtx)
@@ -199,15 +275,63 @@ func main() {
 			"interval_minutes", cfg.MessageRetentionSweepMinutes)
 	}
 
-	// Shared Clerk token verifier — reused by HTTP middleware and the
-	// WebSocket InitFunc so both transports resolve identities identically.
-	tokenVerifier := auth.NewClerkTokenVerifier()
+	// Source-data retention: the window applies to every read; the daily sweep
+	// that deletes expired counts is opt-in (SOURCE_DATA_SWEEP_ENABLED=true).
+	// The admin runSourceDataSweep mutation runs the same sweep on demand.
+	domain.SetSourceDataMaxAgeDays(cfg.SourceDataMaxAgeDays)
+	if cfg.SourceDataMaxAgeDays > domain.DefaultSourceDataMaxAgeDays {
+		// An old SOURCE_DATA_MAX_AGE_DAYS=30 left in an environment overrides the
+		// default and keeps counts a day or two past the intended limit.
+		slog.Warn("SOURCE_DATA_MAX_AGE_DAYS is above the default; counts are kept longer than intended unless this is deliberate",
+			"max_age_days", cfg.SourceDataMaxAgeDays, "default_days", domain.DefaultSourceDataMaxAgeDays)
+	}
+	// A nil recorder (not a nil *SweepMetrics inside the interface) when the
+	// metrics could not be created: the sweep still runs, it is just not graphed.
+	var sweepRecorder services.SweepRecorder
+	if sm, err := telemetry.NewSweepMetrics(telemetry.Meter(),
+		string(services.SweepTriggerSchedule), string(services.SweepTriggerManual)); err != nil {
+		slog.Warn("source data sweep metrics not registered", "error", err)
+	} else {
+		sweepRecorder = sm
+	}
+	sourceDataRetention := services.NewSourceDataRetention(postgres.NewGormSourceDataRepository(db), sweepRecorder)
+	if cfg.SourceDataSweepEnabled {
+		go sourceDataRetention.RunSchedule(listenerCtx, wallClock{}, cfg.SourceDataSweepHourUTC)
+		slog.Info("source data sweep enabled",
+			"max_age_days", domain.SourceDataMaxAgeDays(),
+			"daily_at_hour_utc", cfg.SourceDataSweepHourUTC,
+			"next_run", services.NextDailyRun(time.Now(), cfg.SourceDataSweepHourUTC).Format(time.RFC3339))
+	} else {
+		slog.Info("source data sweep disabled; set SOURCE_DATA_SWEEP_ENABLED=true to run it daily",
+			"max_age_days", domain.SourceDataMaxAgeDays())
+	}
 
-	// Initialize GraphQL with directive wiring
-	resolver := resolvers.NewResolver(
-		contentService, userService, perspectiveService, categoryService,
-		messagingService, hub, presence,
-	)
+	// Identity resolution: the one place a verified Clerk identity becomes a
+	// local user.
+	identity := services.NewIdentityResolver(userRepo, ext.ClerkDirectory)
+
+	// GraphQL server + API middleware stack (shared with test/roundtrips). The
+	// token verifier is shared by HTTP middleware and the WebSocket InitFunc, so
+	// both transports resolve identities identically.
+	apiDeps := server.Deps{
+		ContentService:            contentService,
+		UserService:               userService,
+		PerspectiveService:        perspectiveService,
+		PerspectiveMetricsService: perspectiveMetricsService,
+		CategoryService:           categoryService,
+		UserTodoService:           userTodoService,
+		MessagingService:          messagingService,
+		ImportService:             importService,
+		SourceData:                sourceDataRetention,
+		Identity:                  identity,
+		ThreadRepo:                threadRepo,
+		Hub:                       hub,
+		Presence:                  presence,
+		TokenVerifier:             ext.TokenVerifier,
+		CORSOrigins:               secCfg.CORSOrigins,
+		RateLimitPerMin:           secCfg.RateLimitPerMin,
+		EnableIntrospection:       !production,
+	}
 	// In-app assistant (Jeeves): off unless JEEVES_ENABLED=true.
 	if cfg.Assistant.Enabled {
 		if os.Getenv("ANTHROPIC_API_KEY") == "" {
@@ -219,100 +343,23 @@ func main() {
 		if err != nil {
 			log.Fatalf("Failed to initialize assistant: %v", err)
 		}
-		resolver.Assistant = assistantSvc
+		apiDeps.Assistant = assistantSvc
 		slog.Info("assistant enabled", "model", cfg.Assistant.Model)
 	}
-	directiveRoot := directives.NewDirectiveRoot(contentService, perspectiveService)
-	gqlConfig := generated.Config{
-		Resolvers: resolver,
-		Directives: generated.DirectiveRoot{
-			Auth:  directiveRoot.Auth,
-			Owner: directiveRoot.Owner,
-		},
-	}
-	srv := handler.New(generated.NewExecutableSchema(gqlConfig))
-	srv.AddTransport(transport.Options{})
-	// WebSocket transport for GraphQL subscriptions. InitFunc authenticates the
-	// connection from the graphql-ws connection_init payload, then starts a
-	// presence session that marks the user ONLINE for the life of the socket
-	// and OFFLINE a grace period after the last one closes.
-	srv.AddTransport(transport.Websocket{
-		// gqlgen v0.17.95's default WebsocketImplementation (coder/websocket)
-		// rejects cross-origin upgrades unless told otherwise. Reuse the
-		// configured CORS allowlist instead of same-origin-only.
-		Implementation:        coderWebsocketImplementationFor(secCfg.CORSOrigins),
-		KeepAlivePingInterval: 10 * time.Second,
-		InitFunc: func(ctx context.Context, initPayload transport.InitPayload) (context.Context, *transport.InitPayload, error) {
-			token := initPayload.Authorization()
-			if token == "" {
-				if v, ok := initPayload["authToken"].(string); ok {
-					token = v
-				}
-			}
-			token = strings.TrimPrefix(token, "Bearer ")
-			if token == "" {
-				return ctx, nil, fmt.Errorf("unauthenticated websocket: missing token")
-			}
-			identity, err := tokenVerifier.Verify(ctx, token)
-			if err != nil || identity.ClerkID == "" {
-				return ctx, nil, fmt.Errorf("unauthenticated websocket: invalid token")
-			}
-			user, err := userRepo.GetByClerkID(ctx, identity.ClerkID)
-			if err != nil || user == nil {
-				return ctx, nil, fmt.Errorf("unauthenticated websocket: unknown user")
-			}
-			authUser := &domain.AuthenticatedUser{
-				ID:       user.ID,
-				ClerkID:  identity.ClerkID,
-				Username: user.Username,
-				Email:    user.Email,
-				Role:     user.Role,
-			}
-			go realtime.RunPresenceSession(ctx, presence, hub, threadRepo, user.ID, realtime.DefaultPresenceConfig())
-			return auth.WithAuthenticatedUser(ctx, authUser), &initPayload, nil
-		},
-	})
-	srv.AddTransport(transport.GET{})
-	srv.AddTransport(transport.POST{})
-	srv.AddTransport(transport.MultipartForm{})
-	srv.SetQueryCache(lru.New[*ast.QueryDocument](1000))
-	srv.Use(extension.AutomaticPersistedQuery{
-		Cache: lru.New[string](100),
-	})
-	// C-04: Query complexity limit — reject expensive queries
-	srv.Use(extension.FixedComplexityLimit(500))
-	// C-10: Enable introspection only in non-production
-	if os.Getenv("APP_ENV") != "production" {
-		srv.Use(extension.Introspection{})
-	}
-	srv.AroundOperations(gqltiming.OperationTimer())
+	srv := server.NewGraphQLServer(apiDeps)
 
 	// Setup chi router
 	r := chi.NewRouter()
-
-	// Middleware stack (order matters: rate limit before auth to prevent DoS)
-	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
-	r.Use(apimw.GlobalRateLimit(secCfg.RateLimitPerMin)) // H-11: rate limiting before auth
-	r.Use(cors.Handler(cors.Options{                     // C-05: CORS restricted to config origins
-		AllowedOrigins:   secCfg.CORSOrigins,
-		AllowedMethods:   []string{"GET", "POST", "OPTIONS"},
-		AllowedHeaders:   []string{"Content-Type", "Authorization"},
-		AllowCredentials: true,
-		MaxAge:           300,
-	}))
-	r.Use(apimw.SecureHeaders())       // M-14: security headers (HSTS, X-Content-Type-Options, X-Frame-Options)
-	r.Use(apimw.ContentTypeValidation) // M-15: CSRF protection via Content-Type
-	r.Use(auth.Middleware(userRepo, tokenVerifier))
-	r.Use(graphqldl.Middleware(categoryService, perspectiveService)) // per-request GraphQL dataloaders (batches Content.primaryCategory, Content.perspectiveCount/averageRating)
-	r.Use(perfmw.RequestTimer)                                       // structured request timing (replaces chi Logger)
-	r.Use(perfmw.Recoverer)                                          // structured panic recovery (JSON via slog)
+	for _, mw := range server.Middleware(apiDeps) {
+		r.Use(mw)
+	}
 
 	// Webhook routes — skip auth middleware; Svix signature provides verification
 	webhookSecret := os.Getenv("CLERK_WEBHOOK_SIGNING_SECRET")
 	if webhookSecret != "" {
 		webhookHandler := &auth.WebhookHandler{
 			WebhookSecret: webhookSecret,
+			Resolver:      identity,
 			UserRepo:      userRepo,
 		}
 		r.Post("/webhooks/clerk", webhookHandler.ServeHTTP)
@@ -337,11 +384,15 @@ func main() {
 		w.Write([]byte("ready"))
 	})
 
+	// Build/deploy info — unauthenticated, like /health and /ready. Backs the
+	// frontend's zzzv console hotkey.
+	r.Get("/version", handlers.Version(buildInfoService))
+
 	// GraphQL. The wrapper clears the per-request I/O deadlines for WebSocket
 	// upgrades so long-lived subscriptions are not killed by the server's
 	// Read/WriteTimeout.
 	r.Handle("/graphql", clearDeadlinesForWebsocket(srv))
-	if os.Getenv("APP_ENV") != "production" {
+	if !production {
 		r.Handle("/", playground.Handler("GraphQL Playground", "/graphql"))
 		r.Get("/debug/db-stats", database.StatsHandler(sqlDB))
 	}
@@ -350,55 +401,65 @@ func main() {
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
 	server := &http.Server{
 		Addr:         addr,
-		Handler:      r, // chi router
+		Handler:      withTracing(r), // chi router, wrapped in an otelhttp root span
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 
-	// Graceful shutdown
-	go func() {
-		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-		<-sigChan
+	// Graceful shutdown. Releasing the signal handler once the first signal
+	// arrives lets a second one kill a process that is stuck draining.
+	signalCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopSignals()
+	context.AfterFunc(signalCtx, func() {
+		stopSignals()
 		slog.Info("shutting down gracefully")
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := server.Shutdown(ctx); err != nil {
-			slog.Error("shutdown failed", "error", err)
-		}
-	}()
+	})
 
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatalf("Failed to start server: %v", err)
+	}
 	slog.Info("server running", "addr", addr)
-	if os.Getenv("APP_ENV") != "production" {
+	if !production {
 		slog.Info("GraphQL Playground available", "url", fmt.Sprintf("http://localhost%s/", addr))
 	}
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("Failed to start server: %v", err)
+	if err := serveUntilDone(signalCtx, server, ln, shutdownTimeout); err != nil {
+		if !errors.Is(err, errDrain) {
+			log.Fatalf("Server failed: %v", err) // nobody asked it to stop
+		}
+		// Not fatal: the deferred cleanup still has to run.
+		slog.Error("shutdown did not finish cleanly", "error", err)
 	}
 }
 
-// coderWebsocketImplementationFor builds the coder/websocket-backed
-// implementation gqlgen's transport.Websocket uses, honoring the same CORS
-// allowlist as the HTTP transport. A bare "*" (the configured allow-all case)
-// maps to InsecureSkipVerify, since coder/websocket's OriginPatterns
-// deliberately doesn't accept "*" as a pattern (it wants InsecureSkipVerify
-// used explicitly instead, to make an intentionally-open policy visible in
-// the code). Anything else is passed through as an OriginPatterns entry —
-// each pattern already matches "scheme://host" when it contains "://", which
-// is exactly the shape our configured origins are in. The InitFunc still
-// requires a valid token before any data flows regardless of origin.
-func coderWebsocketImplementationFor(allowedOrigins []string) transport.CoderWebsocketImplementation {
-	opts := coderws.AcceptOptions{}
-	for _, allowed := range allowedOrigins {
-		if allowed == "*" {
-			opts.InsecureSkipVerify = true
-			opts.OriginPatterns = nil
-			break
-		}
-		opts.OriginPatterns = append(opts.OriginPatterns, allowed)
-	}
-	return transport.CoderWebsocketImplementation{AcceptOptions: opts}
+// withTracing wraps h in an otelhttp root span per request. WebSocket
+// handshakes are excluded (a span held open for the life of a subscription
+// would be useless), as are /health and /ready, which are polled far too
+// often to be worth a span each. The span name is "METHOD path" — the route
+// set is small and static (/graphql, /webhooks/clerk), so this doesn't
+// create high cardinality.
+func withTracing(h http.Handler) http.Handler {
+	return otelhttp.NewHandler(h, "http.server",
+		otelhttp.WithFilter(func(req *http.Request) bool {
+			if isWebsocketHandshake(req) {
+				return false
+			}
+			return req.URL.Path != "/health" && req.URL.Path != "/ready"
+		}),
+		otelhttp.WithSpanNameFormatter(func(_ string, req *http.Request) string {
+			return req.Method + " " + req.URL.Path
+		}),
+	)
+}
+
+// instrumentDB registers the in-house GORM tracing callbacks (pkg/database):
+// one span per SQL statement, query bind variables never recorded. A nil
+// TracerProvider means the callbacks resolve otel.GetTracerProvider() (or
+// the specific provider passed) lazily on every call, so this can run
+// before telemetry.Setup installs the global provider.
+func instrumentDB(db *gorm.DB) error {
+	return database.RegisterTracing(db, nil)
 }
 
 // clearDeadlinesForWebsocket removes the connection deadlines that
@@ -431,23 +492,4 @@ func isWebsocketHandshake(r *http.Request) bool {
 		strings.EqualFold(r.Header.Get("Upgrade"), "websocket") &&
 		strings.Contains(strings.ToLower(r.Header.Get("Connection")), "upgrade") &&
 		r.Header.Get("Sec-WebSocket-Key") != ""
-}
-
-// initTracer sets up an OTel TracerProvider with an OTLP HTTP exporter.
-// Returns a shutdown function that flushes pending spans on exit.
-func initTracer(ctx context.Context) (func(context.Context) error, error) {
-	exporter, err := otlptracehttp.New(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("creating OTLP exporter: %w", err)
-	}
-
-	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exporter),
-		sdktrace.WithResource(resource.NewWithAttributes(
-			semconv.SchemaURL,
-			semconv.ServiceNameKey.String("perspectize-backend"),
-		)),
-	)
-	otel.SetTracerProvider(tp)
-	return tp.Shutdown, nil
 }

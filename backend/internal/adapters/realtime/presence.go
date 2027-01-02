@@ -1,121 +1,105 @@
 package realtime
 
 import (
+	"context"
 	"sync"
 	"time"
 )
 
-// presenceTTL is how long after a user's last activity they are still
-// considered online once every live connection has gone away.
-const presenceTTL = 45 * time.Second
-
-// presenceEntry tracks one user's live connection count and the wall-clock time
-// of their most recent activity (connect, disconnect or heartbeat).
-type presenceEntry struct {
-	refs     int
-	lastSeen time.Time
-}
-
-// PresenceTracker is an in-memory, concurrency-safe record of which users have
-// at least one live realtime connection, with a short grace period after the
-// last connection closes. It holds no database state.
+// PresenceTracker is an in-memory, concurrency-safe count of each user's live
+// realtime connections and their pending offline timers. It holds no
+// database state: liveness comes from the WebSocket
+// ping/pong, which closes a connection whose client stops answering, and
+// closing ends that connection's presence session (see RunPresenceSession).
 type PresenceTracker struct {
-	// NowFn supplies the current time. Defaults to time.Now; override in tests.
-	NowFn func() time.Time
-
 	mu      sync.Mutex
-	entries map[int]*presenceEntry
+	refs    map[int]int
+	pending map[int]*pendingOffline
+	gates   map[int]*presenceGate
 }
 
-// NewPresenceTracker returns an empty tracker using time.Now as its clock.
+type pendingOffline struct {
+	timer *time.Timer
+}
+
+// A gate exists only while a connection or timer callback is using or waiting
+// for it. Different users never wait on each other's notification.
+type presenceGate struct {
+	mu    sync.Mutex
+	users int
+}
+
+// NewPresenceTracker returns an empty tracker.
 func NewPresenceTracker() *PresenceTracker {
-	return &PresenceTracker{
-		NowFn:   time.Now,
-		entries: make(map[int]*presenceEntry),
-	}
+	return &PresenceTracker{refs: make(map[int]int), pending: make(map[int]*pendingOffline), gates: make(map[int]*presenceGate)}
 }
 
-// Connect records a new live connection for userID and stamps its activity.
-// It returns true when this is the user's first live connection.
-func (p *PresenceTracker) Connect(userID int) (firstConnection bool) {
+func (p *PresenceTracker) lockUser(userID int) func() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	e := p.entries[userID]
-	if e == nil {
-		e = &presenceEntry{}
-		p.entries[userID] = e
+	gate := p.gates[userID]
+	if gate == nil {
+		gate = &presenceGate{}
+		p.gates[userID] = gate
 	}
-	e.refs++
-	e.lastSeen = p.NowFn()
-	return e.refs == 1
-}
+	gate.users++
+	p.mu.Unlock()
 
-// Disconnect records that one live connection for userID has closed and stamps
-// its activity. It returns true when the user has no live connections left.
-func (p *PresenceTracker) Disconnect(userID int) (lastConnection bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	e := p.entries[userID]
-	if e == nil {
-		return true
-	}
-	if e.refs > 0 {
-		e.refs--
-	}
-	e.lastSeen = p.NowFn()
-	return e.refs == 0
-}
-
-// Touch records a heartbeat for userID, refreshing the grace-period window.
-func (p *PresenceTracker) Touch(userID int) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	e := p.entries[userID]
-	if e == nil {
-		e = &presenceEntry{}
-		p.entries[userID] = e
-	}
-	e.lastSeen = p.NowFn()
-}
-
-// RefCount reports the number of live connections currently held for userID
-// (0 if unknown). Used by the presence session to decide, after the offline
-// grace period, whether the user has genuinely gone away.
-func (p *PresenceTracker) RefCount(userID int) int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if e, ok := p.entries[userID]; ok {
-		return e.refs
-	}
-	return 0
-}
-
-// IsOnline reports whether userID has a live connection or was active within
-// the last presenceTTL.
-func (p *PresenceTracker) IsOnline(userID int) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	e := p.entries[userID]
-	if e == nil {
-		return false
-	}
-	return e.refs > 0 || p.NowFn().Sub(e.lastSeen) <= presenceTTL
-}
-
-// Expire drops entries that have no live connections and whose last activity is
-// older than presenceTTL. Call it periodically to bound memory use.
-func (p *PresenceTracker) Expire() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	now := p.NowFn()
-	for userID, e := range p.entries {
-		if e.refs == 0 && now.Sub(e.lastSeen) > presenceTTL {
-			delete(p.entries, userID)
+	gate.mu.Lock()
+	return func() {
+		gate.mu.Unlock()
+		p.mu.Lock()
+		gate.users--
+		if gate.users == 0 {
+			delete(p.gates, userID)
 		}
+		p.mu.Unlock()
 	}
+}
+
+// Connect records a new live connection for userID. It returns true when this
+// is the user's first live connection.
+func (p *PresenceTracker) Connect(userID int) (firstConnection bool) {
+	unlock := p.lockUser(userID)
+	defer unlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if pending := p.pending[userID]; pending != nil {
+		pending.timer.Stop()
+		delete(p.pending, userID)
+	}
+	p.refs[userID]++
+	return p.refs[userID] == 1
+}
+
+// disconnectAfterGrace records that one live connection for userID has closed.
+// When it was the last, the user's count entry is dropped, so refs holds only
+// online users, and offline runs after grace unless the user reconnects first.
+// The timer is registered under the same lock as the last disconnect, so a
+// reconnect cannot miss it.
+func (p *PresenceTracker) disconnectAfterGrace(userID int, grace time.Duration, offline func(context.Context)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.refs[userID] > 1 {
+		p.refs[userID]--
+		return
+	}
+	delete(p.refs, userID)
+	pending := &pendingOffline{}
+	pending.timer = time.AfterFunc(grace, func() {
+		// Serialize the final check and publication with Connect. Cancellation
+		// alone cannot retract a notification already in flight.
+		unlock := p.lockUser(userID)
+		defer unlock()
+		p.mu.Lock()
+		if p.pending[userID] != pending || p.refs[userID] != 0 {
+			p.mu.Unlock()
+			return
+		}
+		delete(p.pending, userID)
+		p.mu.Unlock()
+		offline(context.Background())
+	})
+	p.pending[userID] = pending
 }

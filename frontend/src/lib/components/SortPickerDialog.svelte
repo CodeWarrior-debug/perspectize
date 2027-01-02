@@ -11,9 +11,9 @@
 		SelectTrigger,
 		SelectContent,
 		SelectItem,
-	} from '$lib/components/shadcn';
-	import { SORTABLE_COLUMNS } from '$lib/utils/grid-config';
-	import type { SortSpec } from '$lib/utils/gridUrlState';
+	} from '#lib/components/shadcn/index.js';
+	import { SORTABLE_COLUMNS, type TogglableColumn } from '#lib/utils/libraryColumns/index.js';
+	import type { SortSpec } from '#lib/utils/gridUrlState.js';
 	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -26,9 +26,13 @@
 		sorts: SortSpec[];
 		/** Called with the full replacement list on every change (add/remove/reorder/direction). */
 		onApply: (sorts: SortSpec[]) => void;
+		/** Columns offered in the picker; defaults to every sortable column. */
+		columns?: readonly TogglableColumn[];
+		/** Most sorts that may be stacked; no limit by default. */
+		max?: number;
 	}
 
-	let { open = $bindable(false), sorts, onApply }: Props = $props();
+	let { open = $bindable(false), sorts, onApply, columns = SORTABLE_COLUMNS, max = Infinity }: Props = $props();
 
 	// Local draft so the row list doesn't jump while editing (parent re-render churn
 	// on every apply is fine functionally, but the direction toggle feels laggy
@@ -39,8 +43,9 @@
 	});
 
 	const usedCols = $derived(new Set(draft.map((s) => s.col)));
-	const availableCols = $derived(SORTABLE_COLUMNS.filter((c) => !usedCols.has(c.colId)));
-	const columnLabel = (colId: string) => SORTABLE_COLUMNS.find((c) => c.colId === colId)?.label ?? colId;
+	const availableCols = $derived(columns.filter((c) => !usedCols.has(c.colId)));
+	const columnLabel = (colId: string) =>
+		(columns.find((c) => c.colId === colId) ?? SORTABLE_COLUMNS.find((c) => c.colId === colId))?.label ?? colId;
 
 	function commit(next: SortSpec[]) {
 		draft = next;
@@ -156,7 +161,7 @@
 				</div>
 			{/each}
 
-			{#if availableCols.length > 0}
+			{#if availableCols.length > 0 && draft.length < max}
 				<button
 					type="button"
 					onclick={addRow}

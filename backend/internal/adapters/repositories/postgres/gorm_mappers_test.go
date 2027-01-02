@@ -15,6 +15,47 @@ func intPtr(i int) *int       { return &i }
 
 var mapperFixedTime = time.Date(2026, 3, 14, 15, 9, 26, 0, time.UTC)
 
+// --- Content length_display (JSONB) ---
+
+func TestLengthDisplayJSON(t *testing.T) {
+	t.Run("domain enum is stored lowercase", func(t *testing.T) {
+		raw := lengthDisplayToJSON(&domain.LengthDisplay{Source: "tmdb", Precision: domain.LengthPrecisionMinutes})
+		assert.JSONEq(t, `{"source":"tmdb","precision":"minutes"}`, string(raw))
+	})
+
+	t.Run("stored lowercase reads back as the domain enum", func(t *testing.T) {
+		got := lengthDisplayFromJSON(json.RawMessage(`{"source":"youtube","precision":"seconds"}`))
+		assert.Equal(t, &domain.LengthDisplay{Source: "youtube", Precision: domain.LengthPrecisionSeconds}, got)
+	})
+
+	t.Run("round trip", func(t *testing.T) {
+		in := &domain.LengthDisplay{Source: "tmdb", Precision: domain.LengthPrecisionMinutes}
+		assert.Equal(t, in, lengthDisplayFromJSON(lengthDisplayToJSON(in)))
+	})
+
+	t.Run("nil writes NULL", func(t *testing.T) {
+		assert.Nil(t, lengthDisplayToJSON(nil))
+	})
+
+	for name, raw := range map[string]json.RawMessage{
+		"SQL NULL":   nil,
+		"JSON null":  json.RawMessage(`null`),
+		"malformed":  json.RawMessage(`{"source":`),
+		"wrong type": json.RawMessage(`[1,2]`),
+	} {
+		t.Run(name+" reads as nil", func(t *testing.T) {
+			assert.Nil(t, lengthDisplayFromJSON(raw))
+		})
+	}
+
+	t.Run("content mappers carry it both ways", func(t *testing.T) {
+		d := &domain.Content{ContentType: domain.ContentTypeMovie, LengthDisplay: &domain.LengthDisplay{Source: "tmdb", Precision: domain.LengthPrecisionMinutes}}
+		m := contentDomainToModel(d)
+		assert.JSONEq(t, `{"source":"tmdb","precision":"minutes"}`, string(m.LengthDisplay))
+		assert.Equal(t, d.LengthDisplay, contentModelToDomain(m).LengthDisplay)
+	})
+}
+
 // --- User ---
 
 func TestUserModelToDomain(t *testing.T) {
@@ -143,7 +184,7 @@ func TestContentModelToDomain(t *testing.T) {
 		ID:                11,
 		Name:              "Some Video",
 		URL:               strPtr("https://youtube.com/watch?v=abc"),
-		ContentType:       "youtube",
+		ContentType:       "youtube_video",
 		AddedByUserID:     4,
 		Length:            intPtr(300),
 		LengthUnits:       strPtr("seconds"),
@@ -155,7 +196,7 @@ func TestContentModelToDomain(t *testing.T) {
 	require.NotNil(t, got)
 	assert.Equal(t, 11, got.ID)
 	assert.Equal(t, "Some Video", got.Name)
-	assert.Equal(t, domain.ContentTypeYouTube, got.ContentType, "content_type must be uppercased into the domain enum")
+	assert.Equal(t, domain.ContentTypeYouTubeVideo, got.ContentType, "content_type must be uppercased into the domain enum")
 	assert.Equal(t, 4, got.AddedByUserID)
 	assert.Equal(t, json.RawMessage(`{"items":[]}`), got.Response)
 	require.NotNil(t, got.PrimaryCategoryID)
@@ -193,7 +234,6 @@ func TestPerspectiveModelToDomain(t *testing.T) {
 		got := perspectiveModelToDomain(&PerspectiveModel{ID: 1, UserID: 2})
 		require.NotNil(t, got)
 		assert.Equal(t, domain.PrivacyPublic, got.Privacy)
-		assert.Nil(t, got.ReviewStatus)
 		assert.Nil(t, got.Parts)
 		assert.Nil(t, got.Labels)
 		assert.Nil(t, got.CategorizedRatings)
@@ -215,7 +255,6 @@ func TestPerspectiveModelToDomain(t *testing.T) {
 			Category:              strPtr("film"),
 			Labels:                StringArray{"a", "b"},
 			Description:           strPtr("desc"),
-			ReviewStatus:          strPtr("approved"),
 			CategorizedRatings:    JSONBArray{`{"category":"acting","rating":7}`},
 			PrimaryPerspectiveID:  intPtr(4),
 			RelatedPerspectiveIDs: Int64Array{10, 20},
@@ -226,8 +265,6 @@ func TestPerspectiveModelToDomain(t *testing.T) {
 		})
 		require.NotNil(t, got)
 		assert.Equal(t, domain.PrivacyPublic, got.Privacy)
-		require.NotNil(t, got.ReviewStatus)
-		assert.Equal(t, domain.ReviewStatusApproved, *got.ReviewStatus)
 		assert.Equal(t, []int{1, 2, 3}, got.Parts)
 		assert.Equal(t, []string{"a", "b"}, got.Labels)
 		assert.Equal(t, []domain.CategorizedRating{{Category: "acting", Rating: 7}}, got.CategorizedRatings)
@@ -271,7 +308,6 @@ func TestPerspectiveDomainToModel(t *testing.T) {
 	})
 
 	t.Run("full domain maps every field with case conversion", func(t *testing.T) {
-		rs := domain.ReviewStatusPending
 		got := perspectiveDomainToModel(&domain.Perspective{
 			ID:                    5,
 			UserID:                2,
@@ -284,7 +320,6 @@ func TestPerspectiveDomainToModel(t *testing.T) {
 			Privacy:               domain.PrivacyPublic,
 			Description:           strPtr("desc"),
 			Category:              strPtr("film"),
-			ReviewStatus:          &rs,
 			Parts:                 []int{1, 2, 3},
 			Labels:                []string{"a", "b"},
 			CategorizedRatings:    []domain.CategorizedRating{{Category: "acting", Rating: 7}},
@@ -296,8 +331,6 @@ func TestPerspectiveDomainToModel(t *testing.T) {
 			UpdatedAt:             mapperFixedTime,
 		})
 		require.NotNil(t, got)
-		require.NotNil(t, got.ReviewStatus)
-		assert.Equal(t, "pending", *got.ReviewStatus)
 		assert.Equal(t, Int64Array{1, 2, 3}, got.Parts)
 		assert.Equal(t, StringArray{"a", "b"}, got.Labels)
 		assert.Equal(t, JSONBArray{`{"category":"acting","rating":7}`}, got.CategorizedRatings)
@@ -309,13 +342,11 @@ func TestPerspectiveDomainToModel(t *testing.T) {
 }
 
 func TestPerspectiveMappers_RoundTrip(t *testing.T) {
-	rs := domain.ReviewStatusRejected
 	original := &domain.Perspective{
 		ID:                    5,
 		UserID:                2,
 		ContentID:             intPtr(11),
 		Privacy:               domain.PrivacyPublic,
-		ReviewStatus:          &rs,
 		Parts:                 []int{1, 2},
 		Labels:                []string{"x"},
 		CategorizedRatings:    []domain.CategorizedRating{{Category: "pace", Rating: 4}},
@@ -329,8 +360,6 @@ func TestPerspectiveMappers_RoundTrip(t *testing.T) {
 	assert.Equal(t, original.ID, roundTripped.ID)
 	assert.Equal(t, original.UserID, roundTripped.UserID)
 	assert.Equal(t, original.Privacy, roundTripped.Privacy)
-	require.NotNil(t, roundTripped.ReviewStatus)
-	assert.Equal(t, *original.ReviewStatus, *roundTripped.ReviewStatus)
 	assert.Equal(t, original.Parts, roundTripped.Parts)
 	assert.Equal(t, original.Labels, roundTripped.Labels)
 	assert.Equal(t, original.CategorizedRatings, roundTripped.CategorizedRatings)
@@ -352,4 +381,72 @@ func TestContentMapper_BiblePassageFields_RoundTrip(t *testing.T) {
 	assert.Equal(t, intPtr(1), back.VerseStartID)
 	assert.Equal(t, intPtr(3), back.VerseEndID)
 	assert.Equal(t, strPtr("Creation"), back.DisplayTitle)
+}
+
+func TestContentMapper_Privacy(t *testing.T) {
+	tests := []struct {
+		name   string
+		in     domain.Privacy
+		wantDB string
+		want   domain.Privacy
+	}{
+		{"unset defaults to public", "", "public", domain.PrivacyPublic},
+		{"public", domain.PrivacyPublic, "public", domain.PrivacyPublic},
+		{"private", domain.PrivacyPrivate, "private", domain.PrivacyPrivate},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := contentDomainToModel(&domain.Content{Name: "x", Privacy: tt.in})
+			assert.Equal(t, tt.wantDB, m.Privacy)
+			assert.Equal(t, tt.want, contentModelToDomain(m).Privacy)
+		})
+	}
+	assert.Equal(t, domain.PrivacyPublic, contentModelToDomain(&ContentModel{}).Privacy)
+}
+
+// --- Content custom_fields (JSONB) ---
+
+func TestContentMapper_CustomFields_RoundTrip(t *testing.T) {
+	t.Run("set value survives both directions", func(t *testing.T) {
+		in := &domain.Content{
+			Name:          "Claim",
+			ContentType:   domain.ContentTypeClaim,
+			AddedByUserID: 1,
+			CustomFields:  json.RawMessage(`{"effectiveDate":"2026-10-23"}`),
+		}
+		m := contentDomainToModel(in)
+		assert.JSONEq(t, `{"effectiveDate":"2026-10-23"}`, string(m.CustomFields))
+
+		out := contentModelToDomain(m)
+		require.NotNil(t, out)
+		assert.JSONEq(t, `{"effectiveDate":"2026-10-23"}`, string(out.CustomFields))
+	})
+
+	t.Run("nil stays nil, not {}", func(t *testing.T) {
+		m := contentDomainToModel(&domain.Content{Name: "x"})
+		assert.Nil(t, m.CustomFields)
+		assert.Nil(t, contentModelToDomain(m).CustomFields)
+	})
+
+	t.Run("empty slice maps to nil", func(t *testing.T) {
+		m := contentDomainToModel(&domain.Content{Name: "x", CustomFields: json.RawMessage{}})
+		assert.Nil(t, m.CustomFields)
+	})
+}
+
+func TestContentParentIDRoundTrip(t *testing.T) {
+	t.Run("nil stays nil", func(t *testing.T) {
+		m := contentDomainToModel(&domain.Content{Name: "x", ContentType: domain.ContentTypeWebsite})
+		assert.Nil(t, m.ParentContentID)
+		assert.Nil(t, contentModelToDomain(m).ParentContentID)
+	})
+	t.Run("value round-trips and website is lowercased", func(t *testing.T) {
+		m := contentDomainToModel(&domain.Content{Name: "x", ContentType: domain.ContentTypeWebsite, ParentContentID: intPtr(7)})
+		assert.Equal(t, "website", m.ContentType)
+		require.NotNil(t, m.ParentContentID)
+		back := contentModelToDomain(m)
+		require.NotNil(t, back.ParentContentID)
+		assert.Equal(t, 7, *back.ParentContentID)
+		assert.Equal(t, domain.ContentTypeWebsite, back.ContentType)
+	})
 }

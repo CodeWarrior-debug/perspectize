@@ -5,11 +5,33 @@ import {
 	LIST_PERSPECTIVES_BY_USER,
 	LIST_PERSPECTIVES_BY_CONTENT,
 	MAX_PERSPECTIVES_PER_LIST,
+	OPTIMISTIC_PREFIX,
+	isOptimisticId,
 	type PerspectiveItem,
 	type CreatePerspectiveResponse,
 	type UpdatePerspectiveResponse,
 	type ListPerspectivesByUserResponse,
-} from '$lib/queries/perspectives';
+} from '#lib/queries/perspectives/index.js';
+
+const emptyRow: PerspectiveItem = {
+	id: '1',
+	userID: '42',
+	contentID: null,
+	quality: null,
+	agreement: null,
+	importance: null,
+	confidence: null,
+	like: null,
+	review: null,
+	privacy: 'PUBLIC',
+	description: null,
+	primaryPerspectiveID: null,
+	relatedPerspectiveIDs: null,
+	customFields: null,
+	feelings: null,
+	createdAt: '2024-01-01T12:00:00Z',
+	updatedAt: '2024-01-01T12:00:00Z',
+};
 
 describe('Perspective GraphQL query definitions', () => {
 	describe('Type exports', () => {
@@ -37,75 +59,16 @@ describe('Perspective GraphQL query definitions', () => {
 		});
 
 		it('accepts null for optional fields in PerspectiveItem', () => {
-			const item: PerspectiveItem = {
-				id: '1',
-				userID: '42',
-				contentID: null,
-				quality: null,
-				agreement: null,
-				importance: null,
-				confidence: null,
-				like: null,
-				review: null,
-				privacy: 'PUBLIC',
-				description: null,
-				primaryPerspectiveID: null,
-				relatedPerspectiveIDs: null,
-				customFields: null,
-				feelings: null,
-				createdAt: '2024-01-01T12:00:00Z',
-				updatedAt: '2024-01-01T12:00:00Z',
-			};
-			expect(item).toBeDefined();
+			expect(emptyRow).toBeDefined();
 		});
 
 		it('exports CreatePerspectiveResponse interface', () => {
-			const response: CreatePerspectiveResponse = {
-				createPerspective: {
-					id: '1',
-					userID: '42',
-					contentID: null,
-					quality: 7500,
-					agreement: null,
-					importance: null,
-					confidence: null,
-					like: null,
-					review: null,
-					privacy: 'PUBLIC',
-					description: null,
-					primaryPerspectiveID: null,
-					relatedPerspectiveIDs: null,
-					customFields: null,
-					feelings: null,
-					createdAt: '2024-01-01T12:00:00Z',
-					updatedAt: '2024-01-01T12:00:00Z',
-				},
-			};
+			const response: CreatePerspectiveResponse = { createPerspective: { ...emptyRow, quality: 7500 } };
 			expect(response).toBeDefined();
 		});
 
 		it('exports UpdatePerspectiveResponse interface', () => {
-			const response: UpdatePerspectiveResponse = {
-				updatePerspective: {
-					id: '1',
-					userID: '42',
-					contentID: null,
-					quality: 8000,
-					agreement: null,
-					importance: null,
-					confidence: null,
-					like: null,
-					review: null,
-					privacy: 'PUBLIC',
-					description: null,
-					primaryPerspectiveID: null,
-					relatedPerspectiveIDs: null,
-					customFields: null,
-					feelings: null,
-					createdAt: '2024-01-01T12:00:00Z',
-					updatedAt: '2024-01-01T12:00:00Z',
-				},
-			};
+			const response: UpdatePerspectiveResponse = { updatePerspective: { ...emptyRow, quality: 8000 } };
 			expect(response).toBeDefined();
 		});
 
@@ -237,5 +200,24 @@ describe('Perspective GraphQL query definitions', () => {
 		it('matches the backend cap on perspectives(first: Int) (see perspective_service.go)', () => {
 			expect(MAX_PERSPECTIVES_PER_LIST).toBe(100);
 		});
+	});
+});
+
+describe('isOptimisticId', () => {
+	it('is true for ids carrying the optimistic prefix', () => {
+		expect(OPTIMISTIC_PREFIX).toBe('optimistic-');
+		expect(isOptimisticId('optimistic-1700000000000')).toBe(true);
+	});
+
+	it('is false for real server ids', () => {
+		expect(isOptimisticId('7')).toBe(false);
+		expect(isOptimisticId('12345')).toBe(false);
+	});
+
+	it('is false for a prefix that is not at the start, and for empty/nullish ids', () => {
+		expect(isOptimisticId('x-optimistic-1')).toBe(false);
+		expect(isOptimisticId('')).toBe(false);
+		expect(isOptimisticId(null)).toBe(false);
+		expect(isOptimisticId(undefined)).toBe(false);
 	});
 });

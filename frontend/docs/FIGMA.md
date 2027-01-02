@@ -22,10 +22,10 @@ The main design file where pages, layouts, and custom components are built.
 | Page            | Contents                                                                               | Key Node IDs               |
 | --------------- | -------------------------------------------------------------------------------------- | -------------------------- |
 | youtube initial | Main app layout — "Perspectize Youtube W/ Reviews 1" frame with table, buttons, inputs | `0:1`, main frame: `3:408` |
-| youtube initial | Code capture — Activity Page Desktop (1440px), real data, all columns | `52:2` |
-| youtube initial | Code capture — Activity Page Tablet (768px), 5 columns | `50:2` |
-| youtube initial | Code capture — Activity Page Desktop (1392px), first capture | `49:2` |
-| youtube initial | Activity Page - Mobile (Make-generated, good layer names) | `42:2` |
+| youtube initial | Code capture — Activity Page Desktop (1440px), real data, all columns                  | `52:2`                     |
+| youtube initial | Code capture — Activity Page Tablet (768px), 5 columns                                 | `50:2`                     |
+| youtube initial | Code capture — Activity Page Desktop (1392px), first capture                           | `49:2`                     |
+| youtube initial | Activity Page - Mobile (Make-generated, good layer names)                              | `42:2`                     |
 
 ### Perspectize - Radix 3.0 Implementation (Design System)
 
@@ -198,15 +198,15 @@ Maps Svelte components to their Figma counterparts. Updated as components are bu
 
 | Svelte Component                        | Figma Component          | File     | Figma Node ID | Notes            |
 | --------------------------------------- | ------------------------ | -------- | ------------- | ---------------- |
-| `$lib/components/shadcn/button`         | Button                   | Design 1 | —             | Step 3 (pending) |
-| `$lib/components/shadcn/input`          | Input                    | Design 1 | —             | Step 4 (pending) |
-| `$lib/components/shadcn/label`          | Label                    | Design 1 | —             | Step 4 (pending) |
-| `$lib/components/shadcn/dialog`         | Dialog                   | Design 1 | —             | Step 6 (pending) |
-| `$lib/components/Header.svelte`         | Header                   | Design 1 | —             | Step 7 (pending) |
-| `$lib/components/AddVideoDialog.svelte` | Add Video Dialog         | Design 1 | —             | Step 9 (pending) |
-| `$lib/components/ActivityTable.svelte`  | Activity Table / AG Grid | Design 1 | —             | —                |
-| `$lib/components/UserSelector.svelte`   | User Selector            | Design 1 | —             | —                |
-| `$lib/components/PageWrapper.svelte`    | Page Wrapper             | Design 1 | —             | —                |
+| `#lib/components/shadcn/button`         | Button                   | Design 1 | —             | Step 3 (pending) |
+| `#lib/components/shadcn/input`          | Input                    | Design 1 | —             | Step 4 (pending) |
+| `#lib/components/shadcn/label`          | Label                    | Design 1 | —             | Step 4 (pending) |
+| `#lib/components/shadcn/dialog`         | Dialog                   | Design 1 | —             | Step 6 (pending) |
+| `#lib/components/Header.svelte`         | Header                   | Design 1 | —             | Step 7 (pending) |
+| `#lib/components/AddVideoDialog.svelte` | Add Video Dialog         | Design 1 | —             | Step 9 (pending) |
+| `#lib/components/library/ContentLibrary.svelte`  | Activity Table / AG Grid | Design 1 | —             | —                |
+| `#lib/components/UserSelector.svelte`   | User Selector            | Design 1 | —             | —                |
+| `#lib/components/PageWrapper.svelte`    | Page Wrapper             | Design 1 | —             | —                |
 
 ---
 

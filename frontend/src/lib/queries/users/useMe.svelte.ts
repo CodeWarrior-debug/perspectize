@@ -1,23 +1,24 @@
 import { createQuery } from '@tanstack/svelte-query';
-import { useClerkContext } from 'svelte-clerk';
-import { graphqlRequest } from '$lib/queries/client';
-import { ME, type MeResponse, type Me } from '$lib/queries/users';
+import { useAuthState } from '#lib/auth/useAuthState.js';
+import { graphqlRequest } from '#lib/queries/client.js';
+import { ME, type MeResponse, type Me } from '#lib/queries/users/index.js';
+import { queryKeys } from '#lib/queries/keys.js';
 
 /**
  * Reactive access to the signed-in user and whether they are an admin.
  *
- * Reuses the exact query key / staleTime that `AuthUserSync.svelte` registers
- * (`['me', clerkUserId]`), so consumers read from the shared TanStack cache and
- * never trigger a second network request.
+ * Every consumer (and the account sync in `AuthUserSync.svelte`) reads this one
+ * query, so they share the TanStack cache entry under `queryKeys.me.current`
+ * and never trigger a second network request.
  */
 export function useMe() {
-	const clerk = useClerkContext();
-	const clerkUserId = $derived(clerk.auth.userId);
+	const auth = useAuthState();
+	const clerkUserId = $derived(auth.userId);
 
 	const meQuery = createQuery(() => ({
-		queryKey: ['me', clerkUserId],
+		queryKey: queryKeys.me.current(clerkUserId),
 		queryFn: () => graphqlRequest<MeResponse>(ME),
-		enabled: clerk.isLoaded && !!clerkUserId,
+		enabled: auth.isLoaded && !!clerkUserId,
 		staleTime: 5 * 60 * 1000,
 	}));
 

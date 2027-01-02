@@ -17,6 +17,7 @@ import (
 	"strconv"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/auth"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/generated"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/model"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 )
@@ -35,53 +36,54 @@ func (r *mutationResolver) CreatePerspective(ctx context.Context, input model.Cr
 	}
 	userID := authUser.ID
 
-	perspective, err := r.PerspectiveService.Create(ctx, modelToCreatePerspectiveInput(userID, input))
+	perspective, err := r.PerspectiveService.Create(ctx, modelToCreatePerspectiveInput(userID, input), userID)
 	if err != nil {
-		if errors.Is(err, domain.ErrInvalidRating) {
-			return nil, fmt.Errorf("invalid rating: %w", err)
-		}
-		if errors.Is(err, domain.ErrInvalidInput) {
-			return nil, fmt.Errorf("invalid input: %w", err)
-		}
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, fmt.Errorf("user not found: %w", err)
-		}
-		slog.Error("creating perspective failed", "error", err)
-		return nil, fmt.Errorf("failed to create perspective: %v", err)
+		return nil, createPerspectiveError(err, input.Privacy)
 	}
 
 	return perspectiveDomainToModel(perspective), nil
 }
 
 // UpdatePerspective is the resolver for the updatePerspective field.
+// Ownership is enforced by PerspectiveService.Update (against the row it
+// already reads) and by the owner-scoped UPDATE beneath it, not by an @owner
+// directive -- the directive's own GetByID was a duplicate database round trip
+// on every save. The actor comes from the session, never from client input.
 func (r *mutationResolver) UpdatePerspective(ctx context.Context, input model.UpdatePerspectiveInput) (*model.Perspective, error) {
-	perspective, err := r.PerspectiveService.Update(ctx, modelToUpdatePerspectiveInput(input))
+	authUser, err := auth.RequireAuth(ctx)
 	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, fmt.Errorf("perspective not found")
-		}
-		if errors.Is(err, domain.ErrInvalidRating) {
-			return nil, fmt.Errorf("invalid rating: %w", err)
-		}
-		if errors.Is(err, domain.ErrInvalidInput) {
-			return nil, fmt.Errorf("invalid input: %w", err)
-		}
-		slog.Error("updating perspective failed", "error", err)
-		return nil, fmt.Errorf("failed to update perspective: %v", err)
+		return nil, fmt.Errorf("access denied: authentication required")
+	}
+
+	perspective, err := r.PerspectiveService.Update(ctx, modelToUpdatePerspectiveInput(input), authUser.ID)
+	if err != nil {
+		return nil, updatePerspectiveError(err, input.Privacy)
 	}
 
 	return perspectiveDomainToModel(perspective), nil
 }
 
 // DeletePerspective is the resolver for the deletePerspective field.
+// The actor is derived from the session (never from client input) and handed
+// to the service, which enforces ownership with an owner-scoped DELETE -- see
+// PerspectiveService.Delete. (No @owner directive: its lookup was a separate
+// round trip in front of a DELETE that already can't touch another user's row.)
 func (r *mutationResolver) DeletePerspective(ctx context.Context, id string) (bool, error) {
+	authUser, err := auth.RequireAuth(ctx)
+	if err != nil {
+		return false, fmt.Errorf("access denied: authentication required")
+	}
+
 	intID, err := strconv.Atoi(id)
 	if err != nil {
 		return false, fmt.Errorf("invalid perspective ID: %s", id)
 	}
 
-	err = r.PerspectiveService.Delete(ctx, intID)
+	err = r.PerspectiveService.Delete(ctx, intID, authUser.ID)
 	if err != nil {
+		if errors.Is(err, domain.ErrForbidden) {
+			return false, fmt.Errorf("access denied: you can only delete your own perspectives")
+		}
 		if errors.Is(err, domain.ErrNotFound) {
 			return false, fmt.Errorf("perspective not found")
 		}
@@ -102,8 +104,8 @@ func (r *queryResolver) PerspectiveByID(ctx context.Context, id string) (*model.
 		return nil, fmt.Errorf("invalid perspective ID: %s", id)
 	}
 
-	// GetVisible hides other users' private perspectives as not-found, so a
-	// hidden id returns null exactly like a missing one. See
+	// GetVisible hides a perspective the viewer may not read as not-found, so
+	// it comes back as null exactly like a missing id. See
 	// docs/superpowers/specs/2026-09-09-perspective-privacy-design.md.
 	var viewerID *int
 	if viewer, ok := auth.ForContext(ctx); ok {
@@ -122,11 +124,28 @@ func (r *queryResolver) PerspectiveByID(ctx context.Context, id string) (*model.
 		return nil, fmt.Errorf("failed to get perspective")
 	}
 
+	// Content privacy dominates perspective privacy: a perspective on a private
+	// claim is visible only to that claim's owner, so the same nil as above.
+	if perspective.ContentID != nil {
+		viewerID := 0
+		if viewer, ok := auth.ForContext(ctx); ok {
+			viewerID = viewer.ID
+		}
+		content, err := r.ContentService.GetByID(ctx, *perspective.ContentID)
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			slog.Error("getting perspective content failed", "id", id, "error", err)
+			return nil, fmt.Errorf("failed to get perspective")
+		}
+		if err != nil || !content.VisibleTo(viewerID) {
+			return nil, nil
+		}
+	}
+
 	return perspectiveDomainToModel(perspective), nil
 }
 
 // Perspectives is the resolver for the perspectives field.
-func (r *queryResolver) Perspectives(ctx context.Context, first *int, after *string, last *int, before *string, sortBy *domain.PerspectiveSortBy, sortOrder *domain.SortOrder, includeTotalCount *bool, filter *model.PerspectiveFilter) (*model.PaginatedPerspectives, error) {
+func (r *queryResolver) Perspectives(ctx context.Context, first *int, after *string, last *int, before *string, sortBy *domain.PerspectiveSortBy, sortOrder *domain.SortOrder, includeTotalCount *bool, filter *model.PerspectiveFilter, metricSort *model.PerspectiveMetricSortInput) (*model.PaginatedPerspectives, error) {
 	params := domain.PerspectiveListParams{
 		First:  first,
 		After:  after,
@@ -151,19 +170,8 @@ func (r *queryResolver) Perspectives(ctx context.Context, first *int, after *str
 		params.IncludeTotalCount = *includeTotalCount
 	}
 
-	// Map filter
-	if filter != nil {
-		params.Filter = &domain.PerspectiveFilter{}
-		if filter.UserID != nil {
-			params.Filter.UserID = filter.UserID
-		}
-		if filter.ContentID != nil {
-			params.Filter.ContentID = filter.ContentID
-		}
-		if filter.Privacy != nil {
-			params.Filter.Privacy = filter.Privacy
-		}
-	}
+	params.Filter = modelToPerspectiveFilter(filter)
+	params.MetricSort = modelToPerspectiveMetricSort(metricSort)
 
 	// Scope the listing to what this viewer may see (public rows + their own).
 	// See docs/superpowers/specs/2026-09-09-perspective-privacy-design.md.
@@ -174,8 +182,8 @@ func (r *queryResolver) Perspectives(ctx context.Context, first *int, after *str
 
 	result, err := r.PerspectiveService.ListPerspectives(ctx, params)
 	if err != nil {
-		if errors.Is(err, domain.ErrInvalidInput) {
-			return nil, fmt.Errorf("invalid pagination parameters: %w", err)
+		if domain.KindOf(err) == domain.KindInvalid {
+			return nil, invalidPagingError(err)
 		}
 		slog.Error("listing perspectives failed", "error", err)
 		return nil, fmt.Errorf("failed to list perspectives")
@@ -188,13 +196,8 @@ func (r *queryResolver) Perspectives(ctx context.Context, first *int, after *str
 	}
 
 	conn := &model.PaginatedPerspectives{
-		Items: items,
-		PageInfo: &model.PageInfo{
-			HasNextPage:     result.HasNext,
-			HasPreviousPage: result.HasPrev,
-			StartCursor:     result.StartCursor,
-			EndCursor:       result.EndCursor,
-		},
+		Items:      items,
+		PageInfo:   pageInfoToModel(result.HasNext, result.HasPrev, result.StartCursor, result.EndCursor),
 		TotalCount: result.TotalCount,
 	}
 
@@ -203,7 +206,7 @@ func (r *queryResolver) Perspectives(ctx context.Context, first *int, after *str
 
 // FeelingStats is the resolver for the feelingStats field.
 func (r *queryResolver) FeelingStats(ctx context.Context, contentID *int, emoji string, label *string) (*model.FeelingStats, error) {
-	stats, err := r.PerspectiveService.FeelingStats(ctx, contentID, emoji, label)
+	stats, err := r.PerspectiveService.FeelingStats(ctx, contentID, emoji, label, statsViewer(ctx))
 	if err != nil {
 		if errors.Is(err, domain.ErrInvalidInput) {
 			return nil, fmt.Errorf("invalid feelingStats arguments: %w", err)
@@ -225,7 +228,7 @@ func (r *queryResolver) FeelingStats(ctx context.Context, contentID *int, emoji 
 
 // CustomFieldStats is the resolver for the customFieldStats field.
 func (r *queryResolver) CustomFieldStats(ctx context.Context, contentID *int, key string) (*model.CustomFieldStats, error) {
-	stats, err := r.PerspectiveService.CustomFieldStats(ctx, contentID, key)
+	stats, err := r.PerspectiveService.CustomFieldStats(ctx, contentID, key, statsViewer(ctx))
 	if err != nil {
 		if errors.Is(err, domain.ErrInvalidInput) {
 			return nil, fmt.Errorf("invalid customFieldStats arguments: %w", err)
@@ -241,3 +244,47 @@ func (r *queryResolver) CustomFieldStats(ctx context.Context, contentID *int, ke
 		PercentOfPerspectives: stats.PercentOfPerspectives(),
 	}, nil
 }
+
+// User is the resolver for the user field: batched through the per-request
+// user loader, so a list of perspectives costs one users query in total.
+func (r *perspectiveResolver) User(ctx context.Context, obj *model.Perspective) (*model.User, error) {
+	id, err := strconv.Atoi(obj.UserID)
+	if err != nil {
+		return nil, nil
+	}
+	u, err := r.userByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return userDomainToModel(u), nil
+}
+
+// Content is the resolver for the content field: batched through the
+// per-request content loader.
+func (r *perspectiveResolver) Content(ctx context.Context, obj *model.Perspective) (*model.Content, error) {
+	if obj.ContentID == nil {
+		return nil, nil
+	}
+	id, err := strconv.Atoi(*obj.ContentID)
+	if err != nil {
+		return nil, nil
+	}
+	c, err := r.contentByID(ctx, id)
+	if err != nil || c == nil {
+		return nil, err
+	}
+	// Backstop for the write-side check: a perspective never shows content the
+	// viewer can't read, so a private row someone else owns resolves to null.
+	if !canViewContent(ctx, c.Privacy, c.AddedByUserID) {
+		return nil, nil
+	}
+	return domainToModel(c), nil
+}
+
+// Perspective returns generated.PerspectiveResolver implementation.
+func (r *Resolver) Perspective() generated.PerspectiveResolver { return &perspectiveResolver{r} }
+
+type perspectiveResolver struct{ *Resolver }
