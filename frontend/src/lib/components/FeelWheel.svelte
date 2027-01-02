@@ -105,7 +105,7 @@
 				title={f.label}
 			>
 				<span class="text-2xl leading-none">{f.emoji}</span>
-				<span class="text-[9px] leading-none text-muted-foreground text-center max-w-[52px] truncate">
+				<span class="text-[11px] leading-none text-muted-foreground text-center max-w-[52px] truncate">
 					{f.label}
 				</span>
 			</button>
@@ -173,7 +173,7 @@
 							<button
 								type="button"
 								onclick={() => removeFeeling(f.emoji)}
-								class="text-muted-foreground hover:opacity-70"
+								class="flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:opacity-70"
 								aria-label="Remove {f.label}"
 							>
 								<XIcon class="size-3.5" />

@@ -138,6 +138,31 @@
 		setDisplay(newVal);
 	}
 
+	/** The slider's keyboard path: the same steps the buttons take, plus the ends. */
+	function handleSliderKeydown(e: KeyboardEvent) {
+		if (readOnly) return;
+		switch (e.key) {
+			case 'ArrowUp':
+			case 'ArrowRight':
+				e.preventDefault();
+				stepDisplay(RATING_STEP);
+				break;
+			case 'ArrowDown':
+			case 'ArrowLeft':
+				e.preventDefault();
+				stepDisplay(-RATING_STEP);
+				break;
+			case 'Home':
+				e.preventDefault();
+				setDisplay(RATING_MIN);
+				break;
+			case 'End':
+				e.preventDefault();
+				setDisplay(RATING_MAX);
+				break;
+		}
+	}
+
 	function clearRating() {
 		value = null;
 		displayValue = RATING_DEFAULT_DISPLAY;
@@ -176,7 +201,7 @@
 					onmouseleave={stopRepeat}
 					ontouchstart={startDecrement}
 					ontouchend={stopRepeat}
-					class="flex items-center justify-center transition-opacity hover:opacity-70 select-none text-muted-foreground"
+					class="flex min-w-7 min-h-7 items-center justify-center rounded-md transition-opacity hover:opacity-70 select-none text-muted-foreground"
 					aria-label="Decrease {label}"
 				>
 					<ChevronDownIcon class="size-3.5" strokeWidth={2} />
@@ -198,7 +223,7 @@
 				onchange={handleInputChange}
 				onfocus={handleFocus}
 				onkeydown={handleKeydown}
-				class="text-center bg-transparent border-none outline-none font-mono text-sm font-medium placeholder:text-muted-foreground [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+				class="h-6 text-center bg-transparent border-none outline-none font-mono text-sm font-medium placeholder:text-muted-foreground [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
 				style="width: 60px; color: {numberColor};"
 				aria-label="{label} rating"
 			/>
@@ -212,7 +237,7 @@
 					onmouseleave={stopRepeat}
 					ontouchstart={startIncrement}
 					ontouchend={stopRepeat}
-					class="flex items-center justify-center transition-opacity hover:opacity-70 select-none text-muted-foreground"
+					class="flex min-w-7 min-h-7 items-center justify-center rounded-md transition-opacity hover:opacity-70 select-none text-muted-foreground"
 					aria-label="Increase {label}"
 				>
 					<ChevronUpIcon class="size-3.5" strokeWidth={2} />
@@ -224,7 +249,7 @@
 				<button
 					type="button"
 					onclick={clearRating}
-					class="absolute -top-2 -left-3 flex items-center justify-center transition-opacity hover:opacity-70 text-destructive"
+					class="absolute -top-[14px] -left-[18px] flex size-6 items-center justify-center transition-opacity hover:opacity-70 text-destructive"
 					aria-label="Clear {label} rating"
 				>
 					<XIcon class="size-3" strokeWidth={1.25} />
@@ -239,26 +264,35 @@
 			type="button"
 			onclick={onRemove}
 			class="hover-tooltip flex items-center justify-center bg-card border border-border rounded-full shadow-sm text-muted-foreground hover:opacity-70 transition-opacity z-10"
-			style="position: absolute; top: -6px; left: -6px; width: 16px; height: 16px;"
+			style="position: absolute; top: -8px; left: -8px; width: 24px; height: 24px;"
 			aria-label="Remove {label}"
 			data-tooltip="Remove {label}"
 		>
-			<XIcon class="size-2" strokeWidth={3} />
+			<XIcon class="size-2.5" strokeWidth={3} />
 		</button>
 	{/if}
 
-	<!-- Progress bar -->
-	<!-- svelte-ignore a11y_click_events_have_key_events -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<!-- Rating slider. The 4 px track keeps its look; the 24 px hit area around it is the
+	     control, so a finger can hit it and assistive technology can read and move it. -->
 	<div
+		role="slider"
+		tabindex={readOnly ? -1 : 0}
+		aria-label="{label} slider"
+		aria-valuemin={RATING_MIN}
+		aria-valuemax={RATING_MAX}
+		aria-valuenow={isSet ? Number(displayValue.toFixed(3)) : undefined}
+		aria-valuetext={isSet ? displayValue.toFixed(3) : 'unset'}
+		aria-disabled={readOnly}
 		onclick={handleProgressBarClick}
-		class={['h-1 rounded-full overflow-hidden mx-auto', !readOnly && 'cursor-pointer']}
-		style="background-color: var(--color-muted); width: {trackWidth ?? 90}px;"
-		role="presentation"
+		onkeydown={handleSliderKeydown}
+		class={['mx-auto flex h-6 items-center justify-center', !readOnly && 'cursor-pointer']}
+		style="width: {trackWidth ?? 90}px;"
 	>
-		<div
-			class="h-full transition-all duration-300 ease-out"
-			style="width: {percentage}%; background-color: {barColor()};"
-		></div>
+		<div class="h-1 w-full rounded-full overflow-hidden" style="background-color: var(--color-muted);">
+			<div
+				class="h-full transition-all duration-300 ease-out"
+				style="width: {percentage}%; background-color: {barColor()};"
+			></div>
+		</div>
 	</div>
 </div>

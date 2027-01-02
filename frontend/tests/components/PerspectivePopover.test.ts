@@ -98,6 +98,11 @@ function renderPopover(props?: {
 	return render(PerspectivePopover, { props: defaultProps });
 }
 
+/** The editor mounts one section at a time, so a test opens the one it reads. */
+const showSection = async (name: 'Ratings' | 'Feelings' | 'Review' | 'Sharing') => {
+	await fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }));
+};
+
 // Pay the component's first-render cost before any test, not inside the first
 // one: under full-suite load it alone can pass the 5 s testTimeout (#728).
 warmUp(() => renderPopover());
@@ -518,6 +523,7 @@ describe('PerspectivePopover component', () => {
 				},
 			});
 			await tick();
+			await showSection('Review');
 			const editor = screen.getByLabelText('Comment');
 			const before = mocks.mockUpdateMutateAsync.mock.calls.length;
 
@@ -577,6 +583,7 @@ describe('PerspectivePopover component', () => {
 			});
 			await tick();
 
+			await showSection('Review');
 			await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '' } });
 			await fireEvent.click(screen.getByRole('button', { name: 'Save perspective' }));
 
@@ -707,45 +714,85 @@ describe('PerspectivePopover component', () => {
 		});
 	});
 
-	describe('feel-wheel', () => {
-		const wheelSearch = () => screen.queryByPlaceholderText(/Search more feelings/);
-		const wheelColumn = () => screen.getByTestId('feel-wheel-column');
-		const addFeelingButton = () => screen.queryByRole('button', { name: /Add a feeling/ });
+	describe('sections', () => {
+		const tab = (name: 'Ratings' | 'Feelings' | 'Review' | 'Sharing') =>
+			screen.getByRole('tab', { name: new RegExp(`^${name}`) });
 
-		it('desktop: the wheel column is open beside the ratings from the first render, in a 760px dialog', async () => {
+		it('names all four sections and marks the one on screen', async () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
-			expect(wheelColumn()).toContainElement(wheelSearch() as HTMLElement);
-			expect(wheelColumn()).toHaveClass('sm:w-[346px]', 'sm:shrink-0', 'hidden', 'sm:block');
-			expect(wheelColumn().parentElement).toHaveClass('sm:flex-row');
-			expect(screen.getByRole('dialog').className).toContain('sm:max-w-[760px]');
-			expect(addFeelingButton()).toHaveClass('sm:hidden');
+
+			expect(screen.getByRole('tablist', { name: 'Perspective sections' })).toBeInTheDocument();
+			expect(screen.getAllByRole('tab')).toHaveLength(4);
+			expect(tab('Ratings')).toHaveAttribute('aria-selected', 'true');
+			for (const name of ['Feelings', 'Review', 'Sharing'] as const) {
+				expect(tab(name)).toHaveAttribute('aria-selected', 'false');
+			}
 		});
 
-		it('desktop: expanding the comment editor leaves the dialog at 760px and the wheel in place', async () => {
+		it('shows one panel at a time', async () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
-			await fireEvent.click(screen.getByRole('button', { name: 'Expand comment' }));
-			expect(screen.getByRole('dialog').className).toContain('sm:max-w-[760px]');
-			expect(wheelColumn()).toContainElement(wheelSearch() as HTMLElement);
+
+			expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'perspective-tab-ratings');
+			expect(screen.getByLabelText('Quality rating')).toBeInTheDocument();
+			expect(screen.queryByTestId('feelings-panel')).not.toBeInTheDocument();
+
+			await showSection('Feelings');
+			const tabpanel = screen.getByRole('tabpanel');
+			expect(tabpanel).toHaveAttribute('aria-labelledby', 'perspective-tab-feelings');
+			expect(tabpanel).toContainElement(screen.getByTestId('feelings-panel'));
+			expect(screen.queryByLabelText('Quality rating')).not.toBeInTheDocument();
 		});
 
-		it('mobile: the wheel stays hidden below the ratings until "Add a feeling" opens it inline', async () => {
+		it('summarises every section, so a section can be read without opening it', async () => {
+			renderPopover({
+				existingPerspective: {
+					id: '5',
+					quality: 7500,
+					agreement: 5000,
+					importance: 6000,
+					confidence: 8000,
+					review: '<p>Worth reading in full.</p>',
+					privacy: 'PRIVATE',
+					feelings: [{ emoji: '😊', label: 'Happy', intensity: 7000, note: null }],
+				},
+			});
+			await tick();
+
+			expect(tab('Ratings')).toHaveTextContent('4 rated');
+			expect(tab('Feelings')).toHaveTextContent('1 added');
+			expect(tab('Review')).toHaveTextContent('22 chars');
+			expect(tab('Sharing')).toHaveTextContent('Private');
+		});
+
+		it('says a section is empty rather than leaving its line blank', async () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
-			const button = addFeelingButton() as HTMLElement;
-			expect(wheelColumn()).toHaveClass('hidden');
-			// Stacked order on narrow screens: the button sits above the wheel it opens.
-			expect(button.compareDocumentPosition(wheelColumn()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-			await fireEvent.click(button);
-			expect(wheelColumn()).not.toHaveClass('hidden');
-			expect(wheelSearch()).toBeInTheDocument();
-			expect(screen.queryByText(/Loading feel-wheel/)).not.toBeInTheDocument();
-			expect(addFeelingButton()).not.toBeInTheDocument();
+			expect(tab('Ratings')).toHaveTextContent('nothing yet');
+			expect(tab('Feelings')).toHaveTextContent('nothing yet');
+			expect(tab('Review')).toHaveTextContent('nothing yet');
+			expect(tab('Sharing')).toHaveTextContent('Public');
 		});
 
-		it('edit mode with saved feelings: the wheel shows them on every width and no button is offered', async () => {
+		it('moves between sections with the arrow keys, Home and End', async () => {
+			renderPopover({ existingPerspective: null });
+			await tick();
+
+			await fireEvent.keyDown(tab('Ratings'), { key: 'ArrowDown' });
+			expect(tab('Feelings')).toHaveAttribute('aria-selected', 'true');
+			expect(screen.getByTestId('feelings-panel')).toBeInTheDocument();
+
+			await fireEvent.keyDown(tab('Feelings'), { key: 'End' });
+			expect(tab('Sharing')).toHaveAttribute('aria-selected', 'true');
+
+			await fireEvent.keyDown(tab('Sharing'), { key: 'Home' });
+			expect(tab('Ratings')).toHaveAttribute('aria-selected', 'true');
+			expect(screen.getByLabelText('Quality rating')).toBeInTheDocument();
+		});
+
+		it('keeps the saved feelings in the Feelings panel', async () => {
 			renderPopover({
 				existingPerspective: {
 					id: '4',
@@ -758,27 +805,56 @@ describe('PerspectivePopover component', () => {
 				},
 			});
 			await tick();
-			expect(wheelColumn()).not.toHaveClass('hidden');
-			expect(wheelColumn()).toContainElement(screen.getByRole('button', { name: 'Remove Happy' }));
-			expect(addFeelingButton()).not.toBeInTheDocument();
+			await showSection('Feelings');
+
+			const panel = screen.getByTestId('feelings-panel');
+			expect(panel).toContainElement(screen.getByRole('button', { name: 'Remove Happy' }));
+			expect(panel).toContainElement(screen.getByPlaceholderText(/Search more feelings/));
+		});
+	});
+
+	describe('about hint', () => {
+		it('opens on click, so it is reachable without a pointer that hovers', async () => {
+			renderPopover({ existingPerspective: null });
+			await tick();
+			const button = screen.getByLabelText('About perspectives');
+			const tip = screen.getByText('Add as much or as little as you like');
+			expect(button).toHaveAttribute('aria-expanded', 'false');
+			expect(tip.className.split(' ')).not.toContain('opacity-100');
+
+			await fireEvent.click(button);
+			expect(button).toHaveAttribute('aria-expanded', 'true');
+			expect(tip.className.split(' ')).toContain('opacity-100');
+
+			await fireEvent.click(button);
+			expect(button).toHaveAttribute('aria-expanded', 'false');
+		});
+	});
+
+	describe('Save button state', () => {
+		const hint = () => screen.queryByText('Add a rating, a feeling or a comment to save');
+
+		it('stays off with a hint until the form holds something to save', async () => {
+			renderPopover({ existingPerspective: null });
+			await tick();
+			const save = screen.getByRole('button', { name: 'Save perspective' });
+			expect(save).toBeDisabled();
+			expect(hint()).toBeInTheDocument();
+
+			await fireEvent.click(screen.getByLabelText('Thumbs up'));
+			expect(save).toBeEnabled();
+			expect(hint()).not.toBeInTheDocument();
 		});
 
-		it('edit mode without feelings: the column is desktop-only and the mobile button is still offered', async () => {
-			renderPopover({
-				existingPerspective: {
-					id: '5',
-					quality: 7000,
-					agreement: null,
-					importance: null,
-					confidence: null,
-					like: null,
-					feelings: [],
-				},
-			});
+		it('counts a typed rating as content, and clearing it turns Save off again', async () => {
+			renderPopover({ existingPerspective: null });
 			await tick();
-			expect(wheelColumn()).toHaveClass('hidden', 'sm:block');
-			expect(addFeelingButton()).toHaveClass('sm:hidden');
-			expect(screen.getByRole('dialog').className).toContain('sm:max-w-[760px]');
+			const save = screen.getByRole('button', { name: 'Save perspective' });
+			await fireEvent.change(screen.getByLabelText('Quality rating'), { target: { value: '8' } });
+			expect(save).toBeEnabled();
+
+			await fireEvent.click(screen.getByLabelText('Remove Quality'));
+			expect(save).toBeDisabled();
 		});
 	});
 
@@ -820,6 +896,7 @@ describe('PerspectivePopover component', () => {
 			renderPopover();
 			await tick();
 			await fireEvent.click(screen.getByLabelText('Thumbs up'));
+			await showSection('Sharing');
 			await fireEvent.click(screen.getByRole('switch', { name: /private/i }));
 			await fireEvent.click(screen.getByRole('button', { name: 'Save perspective' }));
 			expect(mocks.mockCreateMutateAsync).toHaveBeenCalled();
@@ -840,6 +917,7 @@ describe('PerspectivePopover component', () => {
 				},
 			});
 			await tick();
+			await showSection('Sharing');
 			expect(screen.getByRole('switch', { name: /private/i })).toBeChecked();
 		});
 	});
@@ -851,6 +929,7 @@ describe('PerspectivePopover component', () => {
 				renderPopover();
 				await tick();
 
+				await showSection('Review');
 				const editor = screen.getByLabelText('Comment');
 				await fireEvent.input(editor, { target: { value: '<p>hello</p>' } });
 
@@ -868,6 +947,7 @@ describe('PerspectivePopover component', () => {
 				mocks.mockSaveDraft.mockReturnValue(true);
 				renderPopover();
 				await tick();
+				await showSection('Review');
 				const editor = screen.getByLabelText('Comment');
 				await fireEvent.input(editor, { target: { value: '<p>hello</p>' } });
 				expect(screen.getByTestId('editor-status').textContent).toBe('');
@@ -886,6 +966,7 @@ describe('PerspectivePopover component', () => {
 				mocks.mockSaveDraft.mockReturnValue(false);
 				renderPopover();
 				await tick();
+				await showSection('Review');
 				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>hello</p>' } });
 				await vi.advanceTimersByTimeAsync(1000);
 				expect(mocks.mockSaveDraft).toHaveBeenCalled();
@@ -900,6 +981,7 @@ describe('PerspectivePopover component', () => {
 			try {
 				renderPopover();
 				await tick();
+				await showSection('Review');
 				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>quick</p>' } });
 				expect(mocks.mockSaveDraft).not.toHaveBeenCalled();
 				window.dispatchEvent(new Event('pagehide'));
@@ -914,6 +996,7 @@ describe('PerspectivePopover component', () => {
 			try {
 				renderPopover();
 				await tick();
+				await showSection('Review');
 				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>away</p>' } });
 				const vis = vi.spyOn(document, 'visibilityState', 'get');
 				vis.mockReturnValue('visible');
@@ -933,6 +1016,7 @@ describe('PerspectivePopover component', () => {
 			renderPopover();
 			await tick();
 
+			await showSection('Review');
 			expect(screen.getByText('Restored unsaved draft')).toBeInTheDocument();
 			expect(screen.getByLabelText('Comment')).toHaveValue('<p>draft content</p>');
 		});
@@ -941,6 +1025,7 @@ describe('PerspectivePopover component', () => {
 			mocks.mockLoadDraft.mockReturnValue(null);
 			renderPopover();
 			await tick();
+			await showSection('Review');
 
 			expect(screen.queryByText('Restored unsaved draft')).not.toBeInTheDocument();
 		});
@@ -982,8 +1067,9 @@ describe('PerspectivePopover component', () => {
 		it('saves an image-only review alongside a rating instead of dropping it', async () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
-			await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: imageOnly } });
 			await fireEvent.click(screen.getByLabelText('Thumbs up'));
+			await showSection('Review');
+			await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: imageOnly } });
 			await fireEvent.click(screen.getByRole('button', { name: 'Save perspective' }));
 
 			expect(mocks.mockCreateMutateAsync).toHaveBeenCalled();
@@ -994,6 +1080,7 @@ describe('PerspectivePopover component', () => {
 		it('counts an image-only review as content, so it can be saved on its own', async () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
+			await showSection('Review');
 			await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: imageOnly } });
 			await fireEvent.click(screen.getByRole('button', { name: 'Save perspective' }));
 
@@ -1007,8 +1094,9 @@ describe('PerspectivePopover component', () => {
 			try {
 				renderPopover({ existingPerspective: null });
 				await tick();
-				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>typed</p>' } });
 				await fireEvent.click(screen.getByLabelText('Thumbs up'));
+				await showSection('Review');
+				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>typed</p>' } });
 				await fireEvent.click(screen.getByRole('button', { name: 'Save perspective' }));
 				await vi.advanceTimersByTimeAsync(0);
 				expect(mocks.mockClearDraft).toHaveBeenCalledWith('draft:1:42');
@@ -1028,6 +1116,7 @@ describe('PerspectivePopover component', () => {
 			try {
 				const { unmount } = renderPopover({ existingPerspective: null });
 				await tick();
+				await showSection('Review');
 				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>almost lost</p>' } });
 				expect(mocks.mockSaveDraft).not.toHaveBeenCalled();
 
@@ -1057,6 +1146,7 @@ describe('PerspectivePopover component', () => {
 				await tick();
 				expect(mocks.mockLoadDraft).toHaveBeenCalledWith('draft:1:42', '<p>server copy</p>');
 
+				await showSection('Review');
 				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>edited</p>' } });
 				await vi.advanceTimersByTimeAsync(1000);
 				expect(mocks.mockSaveDraft).toHaveBeenCalledWith('draft:1:42', '<p>edited</p>', '<p>server copy</p>');
@@ -1079,6 +1169,7 @@ describe('PerspectivePopover component', () => {
 				},
 			});
 			await tick();
+			await showSection('Review');
 			expect(screen.getByLabelText('Comment')).toHaveValue('<p>stale draft</p>');
 
 			await fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
@@ -1290,8 +1381,9 @@ describe('PerspectivePopover component', () => {
 				mocks.mockCreateMutateAsync.mockReturnValue(new Promise(() => {})); // never settles
 				renderPopover({ existingPerspective: null });
 				await tick();
-				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>latest</p>' } });
 				await fireEvent.click(screen.getByLabelText('Thumbs up'));
+				await showSection('Review');
+				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>latest</p>' } });
 				expect(mocks.mockSaveDraft).not.toHaveBeenCalled();
 
 				await fireEvent.click(screen.getByRole('button', { name: 'Save perspective' }));
@@ -1368,6 +1460,7 @@ describe('PerspectivePopover component', () => {
 			renderPopover();
 			await tick();
 
+			await showSection('Review');
 			expect(screen.getByLabelText('Comment')).toHaveAttribute('data-expanded', 'false');
 			expect(screen.getByRole('button', { name: 'Expand comment' })).toBeInTheDocument();
 		});
@@ -1376,6 +1469,7 @@ describe('PerspectivePopover component', () => {
 			renderPopover();
 			await tick();
 
+			await showSection('Review');
 			await fireEvent.click(screen.getByRole('button', { name: 'Expand comment' }));
 			expect(screen.getByLabelText('Comment')).toHaveAttribute('data-expanded', 'true');
 			expect(screen.getByRole('button', { name: 'Save perspective' })).toBeInTheDocument();
@@ -1389,6 +1483,7 @@ describe('PerspectivePopover component', () => {
 			renderPopover();
 			await tick();
 
+			await showSection('Review');
 			await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>draft</p>' } });
 			await fireEvent.click(screen.getByRole('button', { name: 'Expand comment' }));
 			expect(screen.getByLabelText('Comment')).toHaveValue('<p>draft</p>');
@@ -1636,12 +1731,17 @@ describe("PerspectivePopover read-only (someone else's perspective)", () => {
 		await tick();
 		const dialog = screen.getByRole('dialog', { name: 'Perspective' });
 		expect(dialog).toHaveTextContent('ada');
-		expect(dialog).toHaveTextContent('Worth reading in full.');
-		expect(dialog).toHaveTextContent('And a longer note.');
-		expect(dialog).toHaveTextContent('made my day');
 		expect(screen.getByRole('spinbutton', { name: 'Quality rating' })).toHaveValue(9);
 		expect(screen.getByRole('spinbutton', { name: 'Clarity rating' })).toHaveValue(6.5);
+
+		await showSection('Review');
+		expect(dialog).toHaveTextContent('Worth reading in full.');
+		expect(dialog).toHaveTextContent('And a longer note.');
+
+		await showSection('Feelings');
+		expect(dialog).toHaveTextContent('made my day');
 		expect(screen.getByRole('spinbutton', { name: 'Intensity rating' })).toHaveValue(8);
+
 		expect(screen.queryByText('MY OWN DRAFT')).toBeNull();
 		expect(mocks.mockLoadDraft).not.toHaveBeenCalled();
 	});
@@ -1654,6 +1754,8 @@ describe("PerspectivePopover read-only (someone else's perspective)", () => {
 		expect(screen.queryByPlaceholderText(/add a field|search more feelings/i)).toBeNull();
 		expect(screen.getByRole('spinbutton', { name: 'Quality rating' })).toBeDisabled();
 		expect(screen.getByRole('button', { name: 'Thumbs down' })).toBeDisabled();
+
+		await showSection('Feelings');
 		for (const feeling of screen.getAllByRole('button', { pressed: true })) {
 			if (feeling.getAttribute('aria-label') === 'Happy') expect(feeling).toBeDisabled();
 		}

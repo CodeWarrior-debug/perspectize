@@ -73,6 +73,8 @@
 	let query = $state('');
 	let isOpen = $state(false);
 	let isFocused = $state(false);
+	// The row Enter will take. Shown, so the keyboard cannot commit a field by surprise.
+	let activeIndex = $state(0);
 	let wrapperEl: HTMLDivElement;
 
 	const filtered = $derived(() => {
@@ -109,12 +111,20 @@
 	}
 
 	// The input sits inside the perspective form, so Enter would submit (and close) it.
-	// Treat Enter as "add what I typed": the top match, else a custom field.
+	// Treat Enter as "add the highlighted row", and let the arrow keys move that highlight;
+	// with nothing matching, Enter creates the custom field the dropdown offers.
 	function handleKeydown(e: KeyboardEvent) {
+		const rows = filtered();
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			if (rows.length === 0) return;
+			e.preventDefault();
+			activeIndex = (activeIndex + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+			return;
+		}
 		if (e.key !== 'Enter') return;
 		e.preventDefault();
-		const top = filtered()[0];
-		if (top && query.trim()) addExisting(top);
+		const picked = rows[activeIndex] ?? rows[0];
+		if (picked && query.trim()) addExisting(picked);
 		else if (canCreateCustom()) addCustom();
 	}
 
@@ -141,11 +151,13 @@
 			bind:value={query}
 			oninput={() => {
 				isOpen = true;
+				activeIndex = 0;
 			}}
 			onkeydown={handleKeydown}
 			onfocus={() => {
 				isOpen = true;
 				isFocused = true;
+				activeIndex = 0;
 			}}
 			onblur={() => {
 				isFocused = false;
@@ -172,12 +184,13 @@
 		<div
 			class="absolute top-[calc(100%+6px)] left-0 right-0 bg-popover border border-border rounded-[10px] shadow-lg p-1 z-50 max-h-[260px] overflow-y-auto"
 		>
-			{#each filtered() as field (field.key)}
+			{#each filtered() as field, i (field.key)}
 				<button
 					type="button"
 					onmousedown={(e) => e.preventDefault()}
 					onclick={() => addExisting(field)}
 					class="flex items-center justify-between w-full px-2.5 py-2 rounded-md bg-transparent border-none cursor-pointer text-left hover:bg-accent transition-colors"
+					class:bg-accent={i === activeIndex}
 				>
 					<div class="flex flex-col gap-0.5">
 						<span class="font-sans font-medium text-[13px] text-foreground">{field.label}</span>

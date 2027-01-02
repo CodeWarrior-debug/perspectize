@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { useSheetHistory } from '#lib/utils/sheetHistory.svelte.js';
-	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import InfoIcon from '@lucide/svelte/icons/info';
 	import {
 		Dialog,
 		DialogContent,
@@ -16,17 +14,22 @@
 		Label,
 		Switch,
 	} from '#lib/components/shadcn/index.js';
-	import RatingInput from '#lib/components/RatingInput.svelte';
-	import Thumbs from '#lib/components/Thumbs.svelte';
 	import CommentsEditor from '#lib/components/CommentsEditor.svelte';
 	import SafeHtml from '#lib/components/SafeHtml.svelte';
 	import PerspectiveActions from '#lib/components/PerspectiveActions.svelte';
-	import AddFieldSearch from '#lib/components/AddFieldSearch.svelte';
+	import PerspectiveEditorHeader from '#lib/components/PerspectiveEditorHeader.svelte';
+	import PerspectiveEditorNav, { type NavSection } from '#lib/components/PerspectiveEditorNav.svelte';
+	import PerspectiveRatingsPanel from '#lib/components/PerspectiveRatingsPanel.svelte';
+	import PerspectiveFeelingsPanel from '#lib/components/PerspectiveFeelingsPanel.svelte';
 	import { hasReviewContent, reviewPreviewText } from '#lib/utils/reviewContent.js';
 	import type { FieldDef } from '#lib/components/AddFieldSearch.svelte';
-	import { usePerspectiveSave, type PerspectiveFormValues } from '#lib/queries/perspectives/usePerspectiveSave.js';
+	import {
+		usePerspectiveSave,
+		isPerspectiveFormEmpty,
+		type PerspectiveFormValues,
+	} from '#lib/queries/perspectives/usePerspectiveSave.js';
 	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
-	import FeelWheel, { type Feeling } from '#lib/components/FeelWheel.svelte';
+	import type { Feeling } from '#lib/components/FeelWheel.svelte';
 
 	/**
 	 * PerspectivePopover — centered modal for creating or editing a perspective.
@@ -95,7 +98,11 @@
 	// Feel-wheel — bundled with the popover rather than lazy-loaded: a separate
 	// chunk could fail to fetch after a deploy and leave the picker stuck loading.
 	let feelings = $state<Feeling[]>([]);
-	let feelWheelOpen = $state(false);
+
+	// Which section of the editor is on screen. The nav beside the panel names all four and
+	// carries what each one holds, so nothing has to be found by scrolling.
+	type SectionKey = 'ratings' | 'feelings' | 'review' | 'sharing';
+	let section = $state<SectionKey>('ratings');
 
 	// Comment (rich text HTML)
 	let comment = $state('');
@@ -146,14 +153,7 @@
 		}
 	}
 
-	import { getFieldLabel, STANDARD_DIMENSIONS } from '#lib/utils/comparePerspectives.js';
-
-	// Tracks the most recently added field so its newly-rendered row can be
-	// scrolled into view — the ratings grid grows downward inside a scroll
-	// container whose search box sits below it, so an added field can land
-	// off-screen with no visual cue that it was added at all.
-	let lastAddedKey = $state<string | null>(null);
-	let fieldRefs: Record<string, HTMLDivElement> = {};
+	import { STANDARD_DIMENSIONS } from '#lib/utils/comparePerspectives.js';
 
 	function addField(field: FieldDef) {
 		// AddFieldSearch prefixes freeform entries with "custom:"; the UI label and
@@ -164,18 +164,8 @@
 		// display, so the GraphQL payload is guaranteed lowercase.
 		const bare = field.key.replace(/^custom:/, '').toLowerCase();
 		const key = DEFAULT_FIELDS.includes(bare) ? field.key : bare;
-		if (!activeFields.includes(key)) {
-			activeFields = [...activeFields, key];
-			lastAddedKey = key;
-		}
+		if (!activeFields.includes(key)) activeFields = [...activeFields, key];
 	}
-
-	$effect(() => {
-		if (!lastAddedKey) return;
-		const el = fieldRefs[lastAddedKey];
-		el?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-		lastAddedKey = null;
-	});
 
 	function removeField(key: string) {
 		activeFields = activeFields.filter((k) => k !== key);
@@ -201,9 +191,10 @@
 		commentExpanded = false;
 		confirmingDelete = false;
 		isPrivate = String(existingPerspective?.privacy ?? '').toUpperCase() === 'PRIVATE';
-		const nextFeelings = existingPerspective?.feelings ?? [];
-		feelings = nextFeelings;
-		feelWheelOpen = nextFeelings.length > 0;
+		feelings = existingPerspective?.feelings ?? [];
+		// Every open starts on the ratings: that is what most edits are about, and it is the
+		// section a create form can finish from.
+		section = 'ratings';
 		// Restore dynamic fields from customFields if editing
 		const cf = existingPerspective?.customFields as Record<string, number> | null;
 		if (cf && Object.keys(cf).length > 0) {
@@ -225,10 +216,49 @@
 	const restoredFromDraft = $derived(draft.restored);
 	const isPending = $derived(saver.status.busy);
 
+	// The form the submit handler sends, kept reactive so Save can read it: a button that
+	// saves nothing is disabled before the click, not explained after it.
+	const formValues = $derived<PerspectiveFormValues>({
+		quality,
+		agreement,
+		importance,
+		confidence,
+		like: likeValue,
+		comment,
+		dynamicValues,
+		feelings,
+		isPrivate,
+	});
+	const saveDisabled = $derived(!readOnly && isPerspectiveFormEmpty(formValues));
+
 	// Closing the popover within the debounce window must not lose the last edits.
 	onDestroy(() => draft.flush());
 
 	const hasComment = $derived(hasReviewContent(comment));
+
+	/** The nav's rows: what every section holds right now, so nothing has to be opened to be read. */
+	const navSections = $derived<NavSection[]>([
+		{
+			key: 'ratings',
+			label: 'Ratings',
+			status: `${activeFields.filter((key) => getFieldValue(key) !== null).length} rated`,
+			empty: likeValue === null && activeFields.every((key) => getFieldValue(key) === null),
+		},
+		{
+			key: 'feelings',
+			label: 'Feelings',
+			status: `${feelings.length} added`,
+			empty: feelings.length === 0,
+		},
+		{
+			key: 'review',
+			label: 'Review',
+			// A restored draft is worth saying out loud on the nav, since it lives one section away.
+			status: `${reviewPreviewText(comment).length.toLocaleString()} chars${restoredFromDraft ? ' · draft' : ''}`,
+			empty: !hasComment,
+		},
+		{ key: 'sharing', label: 'Sharing', status: isPrivate ? 'Private' : 'Public', empty: false },
+	]);
 
 	// Write the pending draft now (page hidden, or the popover is closing).
 	const flushPendingDraft = () => draft.flush();
@@ -274,17 +304,7 @@
 	function handleSubmit(e: Event) {
 		e.preventDefault();
 		if (readOnly) return;
-		const form: PerspectiveFormValues = {
-			quality,
-			agreement,
-			importance,
-			confidence,
-			like: likeValue,
-			comment,
-			dynamicValues,
-			feelings,
-			isPrivate,
-		};
+		const form: PerspectiveFormValues = formValues;
 		// Close at once rather than waiting for the server: the cache is already patched, so the
 		// change is on screen. A failed save offers Retry from the module's error handling.
 		if (saver.save(form, existingPerspective, { onSaved: onSuccess }) === 'sent') onClose();
@@ -292,47 +312,11 @@
 </script>
 
 {#snippet modalBody(mobile: boolean)}
-	<!-- Header -->
-	<div class="shrink-0 px-5 pt-4 pb-3 border-b border-border relative">
-		{#if mobile}
-			<!-- Grabber handle -->
-			<div class="flex justify-center pb-2">
-				<div class="w-9 h-1 rounded-full bg-foreground/20"></div>
-			</div>
-		{/if}
-		<div class="flex items-center justify-center gap-2">
-			<h2 class="text-lg font-semibold text-center tracking-tight">{dialogName}</h2>
-			<div class={['relative group', readOnly && 'hidden']}>
-				<button
-					type="button"
-					class="p-1 rounded-full text-muted-foreground hover:opacity-70 transition-opacity"
-					aria-label="About perspectives"
-				>
-					<InfoIcon class="size-4" />
-				</button>
-				<div
-					class="absolute left-1/2 -translate-x-1/2 top-full mt-2 px-3 py-2 rounded-lg shadow-xl text-xs w-56 text-center z-[100] bg-foreground text-background opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity"
-				>
-					Add as much or as little as you like
-					<div class="absolute left-1/2 -translate-x-1/2 -top-1 w-2 h-2 rotate-45 bg-foreground"></div>
-				</div>
-			</div>
-		</div>
-		<p class="font-slot-cell text-[13px] font-serif text-muted-foreground text-center mt-0.5 line-clamp-1 max-w-full">
-			{contentName}
-		</p>
-		{#if readOnly && byline}
-			<p class="text-xs text-muted-foreground text-center">{byline}</p>
-		{/if}
-	</div>
+	<PerspectiveEditorHeader {mobile} {readOnly} {dialogName} {contentName} {byline} />
 
-	<!-- Desktop pins the comment rows under the header. On mobile they live inside the
-	     scroll area below, so an expanded editor can never squeeze the Save button out. -->
-	{#if !mobile}
-		{@render commentRows(false)}
-	{/if}
-
-	<!-- Scrollable body — ratings + add field -->
+	<!-- The nav (a rail on wide screens, segmented control on phones) beside the one panel it
+	     selects. The nav is the map: each row carries what its section holds, so a section can
+	     be read without being opened, and the footer never moves out of reach. -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -- the shortcut listens for keys bubbling from the fields inside -->
 	<form
 		bind:this={formEl}
@@ -340,193 +324,107 @@
 		onkeydown={submitOnModEnter}
 		class="flex flex-col flex-1 min-h-0 overflow-hidden"
 	>
-		<div class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-			{#if mobile}
-				{@render commentRows(true)}
-			{/if}
-			<div class="px-5 py-4 flex flex-col gap-3.5">
-				<!-- Wide screens put the feel wheel beside the ratings; narrow screens stack it below. -->
-				<div class="flex flex-col gap-3.5 sm:flex-row sm:items-start sm:gap-5">
-					<div class="flex min-w-0 flex-1 flex-col gap-3.5">
-						<div class="grid grid-cols-2 gap-3">
-							{#each activeFields as fieldKey (fieldKey)}
-								<div class="relative" bind:this={fieldRefs[fieldKey]}>
-									<RatingInput
-										label={getFieldLabel(fieldKey)}
-										name={fieldKey}
-										bind:value={() => getFieldValue(fieldKey), (v) => setFieldValue(fieldKey, v)}
-										compact
-										trackWidth={110}
-										{readOnly}
-										onRemove={() => removeField(fieldKey)}
-									/>
-								</div>
-							{/each}
+		<div class={['flex flex-1 min-h-0', mobile ? 'flex-col' : 'flex-row']}>
+			<PerspectiveEditorNav
+				sections={navSections}
+				current={section}
+				onSelect={(key) => (section = key as SectionKey)}
+				frame={mobile ? 'phone' : 'desktop'}
+			/>
+
+			<div
+				role="tabpanel"
+				id="perspective-panel-{section}"
+				aria-labelledby="perspective-tab-{section}"
+				tabindex="-1"
+				class="flex-1 min-w-0 overflow-y-auto overscroll-contain px-5 py-4"
+			>
+				{#if section === 'ratings'}
+					<PerspectiveRatingsPanel
+						like={likeValue}
+						onLike={(value) => (likeValue = value)}
+						{activeFields}
+						{readOnly}
+						{getFieldValue}
+						{setFieldValue}
+						{addField}
+						{removeField}
+					/>
+				{:else if section === 'feelings'}
+					<PerspectiveFeelingsPanel bind:feelings {readOnly} />
+				{:else if section === 'review'}
+					{#if readOnly}
+						<div class="font-slot-longform font-serif text-sm leading-relaxed flex flex-col gap-2">
+							{#if hasComment}
+								<SafeHtml html={comment} />
+							{/if}
+							{#if existingPerspective?.description}
+								<p class="whitespace-pre-wrap">{existingPerspective.description}</p>
+							{:else if !hasComment}
+								<p class="text-muted-foreground">No written review.</p>
+							{/if}
 						</div>
-
-						{#if !readOnly}
-							<AddFieldSearch
-								addedKeys={activeFields}
-								onAdd={addField}
-								placeholder="Add a field — e.g. clarity"
-								dense
-							/>
-						{/if}
-
-						{#if !feelWheelOpen && !readOnly}
-							<button
-								type="button"
-								onclick={() => (feelWheelOpen = true)}
-								class="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border py-2 text-sm text-muted-foreground hover:opacity-70 sm:hidden"
+					{:else}
+						<CommentsEditor
+							value={comment}
+							onChange={handleCommentChange}
+							minHeight={mobile ? 160 : 200}
+							autofocus={!mobile}
+							showPopout={true}
+							expanded={commentExpanded}
+							onPopout={() => (commentExpanded = !commentExpanded)}
+							isMobile={mobile}
+							status={draftStatus}
+						/>
+						{#if restoredFromDraft}
+							<div
+								class="mt-2 flex items-center justify-between gap-2 rounded-md border border-border bg-muted px-3 py-2 text-[12px] text-muted-foreground"
 							>
-								<span class="text-base leading-none">🙂</span>
-								Add a feeling
-							</button>
+								<span>Restored unsaved draft</span>
+								<button type="button" class="underline hover:opacity-70" onclick={discardDraft}> Discard draft </button>
+							</div>
+						{/if}
+					{/if}
+				{:else}
+					<!-- One perspective has one audience, so this panel states it in words either way. -->
+					<div class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
+						<div class="flex flex-col">
+							<Label for="perspective-private">Private</Label>
+							<span class="text-xs text-muted-foreground">
+								{isPrivate ? 'Only you can see this perspective' : 'Anyone on Perspectize can read this'}
+							</span>
+						</div>
+						{#if !readOnly}
+							<Switch id="perspective-private" bind:checked={isPrivate} aria-label="Private" />
 						{/if}
 					</div>
-
-					<!-- Always mounted (one instance): wide screens show it beside the ratings,
-					     narrow screens show it below them only once it has been opened. -->
-					<div
-						class={[
-							'rounded-md border border-border p-3 sm:w-[346px] sm:shrink-0',
-							!feelWheelOpen && 'hidden sm:block',
-						]}
-						data-testid="feel-wheel-column"
-					>
-						<FeelWheel bind:value={feelings} {readOnly} />
-					</div>
-				</div>
-
-				<div
-					class={[
-						'flex items-center justify-between rounded-md border border-border px-3 py-2',
-						readOnly && !isPrivate && 'hidden',
-					]}
-				>
-					<div class="flex flex-col">
-						<Label for="perspective-private">Private</Label>
-						<span class="text-xs text-muted-foreground">Only you can see private perspectives</span>
-					</div>
-					{#if !readOnly}
-						<Switch id="perspective-private" bind:checked={isPrivate} aria-label="Private" />
-					{/if}
-				</div>
+				{/if}
 			</div>
 		</div>
 
 		<!-- Action buttons — extra bottom padding on mobile for home indicator -->
 		<div
-			class="shrink-0 flex gap-2.5 px-5 border-t border-border bg-background"
+			class="shrink-0 flex flex-col gap-2 px-5 border-t border-border bg-background"
 			style="padding-top: 14px; padding-bottom: {mobile ? 'calc(22px + env(safe-area-inset-bottom))' : '14px'};"
 		>
-			<PerspectiveActions
-				{readOnly}
-				{canDelete}
-				bind:confirmingDelete
-				{isPending}
-				deleting={saver.status.deleting}
-				{isEditMode}
-				onDelete={handleDelete}
-				{onClose}
-			/>
+			{#if saveDisabled}
+				<p class="text-xs text-muted-foreground text-center">Add a rating, a feeling or a comment to save</p>
+			{/if}
+			<div class="flex gap-2.5">
+				<PerspectiveActions
+					{readOnly}
+					{canDelete}
+					{saveDisabled}
+					bind:confirmingDelete
+					{isPending}
+					deleting={saver.status.deleting}
+					{isEditMode}
+					onDelete={handleDelete}
+					{onClose}
+				/>
+			</div>
 		</div>
 	</form>
-{/snippet}
-
-{#snippet commentRows(mobile: boolean)}
-	{@const stackedEditor = mobile && commentExpanded}
-	<!-- Overall + Comment row -->
-	<!-- On desktop this row sits outside the form, so it carries its own Cmd/Ctrl+Enter handler. -->
-	<div
-		class="shrink-0 flex gap-3.5 px-5 py-3.5 border-b border-border {stackedEditor
-			? 'flex-col items-stretch'
-			: 'items-center'}"
-		onkeydown={submitOnModEnter}
-		role="presentation"
-	>
-		<!-- A phone's open editor gets the full sheet width: the thumbs sit in a row above it instead of beside it. -->
-		<div class="flex items-center gap-1.5 flex-shrink-0 {stackedEditor ? 'flex-row gap-3' : 'flex-col'}">
-			<span class="font-sans text-[11px] font-medium text-muted-foreground uppercase tracking-[0.06em]"> Overall </span>
-			<fieldset disabled={readOnly} class="contents">
-				<Thumbs
-					value={likeValue}
-					onChange={(val) => {
-						likeValue = val;
-					}}
-					size="md"
-				/>
-			</fieldset>
-		</div>
-
-		{#if readOnly}
-			<div
-				class="font-slot-longform font-serif text-sm leading-relaxed flex-1 min-w-0 overflow-y-auto rounded-lg border border-border bg-card px-3 py-2 {mobile
-					? 'max-h-40'
-					: 'h-[170px]'}"
-			>
-				{#if hasComment}
-					<SafeHtml html={comment} />
-				{/if}
-				{#if existingPerspective?.description}
-					<p class="whitespace-pre-wrap">{existingPerspective.description}</p>
-				{:else if !hasComment}
-					<p class="text-muted-foreground">No written review.</p>
-				{/if}
-			</div>
-		{:else if mobile && !commentExpanded}
-			<button
-				type="button"
-				onclick={() => {
-					commentExpanded = true;
-				}}
-				aria-label={hasComment ? 'Edit comment' : 'Add a comment'}
-				class="flex flex-1 items-center justify-between gap-2 h-14 px-3 rounded-lg border border-border bg-card cursor-pointer text-left"
-			>
-				<span
-					class="font-slot-longform font-serif text-[13px] line-clamp-2 flex-1"
-					class:text-foreground={hasComment}
-					class:text-muted-foreground={!hasComment}
-				>
-					{#if hasComment}
-						{reviewPreviewText(comment)}
-					{:else}
-						Add a comment
-					{/if}
-				</span>
-				<span class="text-muted-foreground flex-shrink-0">
-					<ExternalLinkIcon class="size-4" />
-				</span>
-			</button>
-		{:else}
-			<div class="flex-1 min-w-0 relative">
-				<CommentsEditor
-					value={comment}
-					onChange={handleCommentChange}
-					minHeight={mobile ? 68 : 140}
-					autofocus={!mobile}
-					showPopout={true}
-					expanded={commentExpanded}
-					onPopout={() => {
-						commentExpanded = !commentExpanded;
-					}}
-					isMobile={mobile}
-					status={draftStatus}
-				/>
-			</div>
-		{/if}
-	</div>
-
-	{#if restoredFromDraft}
-		<div
-			class="shrink-0 flex items-center justify-between gap-2 px-5 py-2 border-b border-border bg-muted text-[12px] text-muted-foreground"
-		>
-			<span>Restored unsaved draft</span>
-			<button type="button" class="text-muted-foreground underline hover:opacity-70" onclick={discardDraft}>
-				Discard draft
-			</button>
-		</div>
-	{/if}
 {/snippet}
 
 <!-- Desktop: centered dialog -->

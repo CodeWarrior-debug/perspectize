@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import RatingInput from '#lib/components/RatingInput.svelte';
 
-function renderRatingInput(props?: { label?: string; value?: number | null; name?: string }) {
+function renderRatingInput(props?: { label?: string; value?: number | null; name?: string; readOnly?: boolean }) {
 	const defaultProps = {
 		label: 'Test Rating',
 		value: null,
@@ -291,17 +291,48 @@ describe('RatingInput component', () => {
 		});
 	});
 
-	describe('progress bar', () => {
-		it('renders a progress bar element', () => {
-			const { container } = renderRatingInput({ value: 5000 });
-			const bars = container.querySelectorAll('[role="presentation"]');
-			expect(bars.length).toBeGreaterThan(0);
+	describe('rating slider', () => {
+		it('exposes the bar as a slider carrying the stored value', () => {
+			renderRatingInput({ value: 5000 });
+			const slider = screen.getByRole('slider');
+			expect(slider).toHaveAttribute('aria-valuemin', '0');
+			expect(slider).toHaveAttribute('aria-valuemax', '10');
+			expect(slider).toHaveAttribute('aria-valuenow', '5');
 		});
 
-		it('progress bar is clickable (has cursor-pointer class)', () => {
+		it('reports an unset rating as unset instead of inventing a number', () => {
+			renderRatingInput({ value: null });
+			const slider = screen.getByRole('slider');
+			expect(slider).not.toHaveAttribute('aria-valuenow');
+			expect(slider).toHaveAttribute('aria-valuetext', 'unset');
+		});
+
+		it('is clickable and carries a 24px hit area around its 4px track', () => {
 			const { container } = renderRatingInput();
-			const bar = container.querySelector('[role="presentation"]');
-			expect(bar?.classList.contains('cursor-pointer')).toBe(true);
+			const bar = container.querySelector('[role="slider"]') as HTMLElement;
+			expect(bar.classList.contains('cursor-pointer')).toBe(true);
+			expect(bar.className).toContain('h-6');
+			expect(bar.querySelector('div')?.className).toContain('h-1');
+		});
+
+		it('steps, and jumps to the ends, from the keyboard', async () => {
+			renderRatingInput({ value: null });
+			const slider = screen.getByRole('slider');
+			await fireEvent.keyDown(slider, { key: 'ArrowRight' });
+			expect(slider).toHaveAttribute('aria-valuenow', '5');
+			await fireEvent.keyDown(slider, { key: 'End' });
+			expect(slider).toHaveAttribute('aria-valuenow', '10');
+			await fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+			expect(slider).toHaveAttribute('aria-valuenow', '9.75');
+			await fireEvent.keyDown(slider, { key: 'Home' });
+			expect(slider).toHaveAttribute('aria-valuenow', '0');
+		});
+
+		it('is not in the tab order when read-only', () => {
+			renderRatingInput({ value: 5000, readOnly: true });
+			const slider = screen.getByRole('slider');
+			expect(slider).toHaveAttribute('tabindex', '-1');
+			expect(slider).toHaveAttribute('aria-disabled', 'true');
 		});
 	});
 

@@ -569,7 +569,7 @@
 		{#if showPopout && onPopout && expanded}
 			<button
 				type="button"
-				class="absolute top-1.5 right-8 p-1 border-none bg-transparent text-muted-foreground cursor-pointer rounded hover:opacity-70"
+				class="absolute top-1.5 right-8 p-1.5 border-none bg-transparent text-muted-foreground cursor-pointer rounded hover:opacity-70"
 				class:text-foreground={focusMode}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={() => {
@@ -586,7 +586,7 @@
 		{#if showPopout && onPopout}
 			<button
 				type="button"
-				class="absolute top-1.5 right-1.5 p-1 border-none bg-transparent text-muted-foreground cursor-pointer rounded hover:opacity-70"
+				class="absolute top-1.5 right-1.5 p-1.5 border-none bg-transparent text-muted-foreground cursor-pointer rounded hover:opacity-70"
 				onmousedown={(e) => e.preventDefault()}
 				onclick={() => {
 					onPopout?.();
@@ -746,7 +746,7 @@
 <style>
 	.tool-btn {
 		width: 26px;
-		height: 22px;
+		height: 24px;
 		border: none;
 		background: transparent;
 		border-radius: 4px;
