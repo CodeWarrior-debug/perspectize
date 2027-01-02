@@ -25,6 +25,8 @@
 
 **Opening or updating a PR:** use the `open-pr` skill. **Issues, labels, merging:** follow [.docs/PR_WORKFLOW.md](.docs/PR_WORKFLOW.md) — the `needs-demo-evidence` / `ready for review` / `needs-local-session-takeover` labels, the `new-content-type` label (specs and first implementations of a new content type), the `complexity:` / `risk:` issue labels (low/medium/high; how much owner supervision the work needs), the migration labels (synced automatically on open PRs; `migrations-applied` is set by hand after rollout), and `--squash --delete-branch --admin` merges (stacked PRs merge differently: PR_WORKFLOW.md → Stacked PRs).
 
+**"Stacked PRs" always means GitHub's official stacks.** Chaining base branches isn't enough: register the stack. Which PR strategy to use, and the default: [PR_WORKFLOW.md → PR strategies](.docs/PR_WORKFLOW.md#pr-strategies).
+
 **`@claude` GitHub workflow (`.github/workflows/claude.yml`):** comment-triggered runs use the file from `main`, so workflow edits take effect only once merged (ship them as their own `chore` PR). Deps are installed in workflow steps before Claude starts; `--allowed-tools` in `claude_args` is a narrow allowlist: never add `pnpm install`/`curl`/`gh api`. Claude starts at the repo root, so allowlisted commands use `pnpm --dir frontend run ...` / `go -C backend ...`. Never give it `DATABASE_URL` (DB tests skip without it).
 
 **Never create a GitHub issue just to have something for a PR to close.** Link only an issue that existed before the PR work started; otherwise omit it and drop the issue segments from the branch name.
@@ -62,7 +64,7 @@
 - [Security](.docs/SECURITY.md) — secret management, rotation, incident response
 - [Migration Rollout](.docs/MIGRATION_ROLLOUT.md) — applying a migration to production Neon
 - [Neon Preview Branches](.docs/NEON_BRANCHING.md) — one Neon branch per open PR
-- [Release Approaches](.docs/RELEASE_APPROACHES.md) — shipping multi-PR features unseen; default is "**dark backend**"
+- [Release Approaches](.docs/RELEASE_APPROACHES.md) — how work reaches users, with a default for each case; multi-PR features default to "**dark backend**"
 - [Worktrees](.docs/WORKTREES.md) — location convention, 5 numbered reusable worktrees
 - [Agent registry](.claude/agent-registry/README.md) — per-machine checkout claims and the verification slot. Setup once per machine: `node .claude/agent-registry/agent-registry.mjs install`
 - [Demo Mode](.docs/DEMO_MODE.md) — Docker demo stack, Playwright tours (`make demo-test`, `make demo-record`)
