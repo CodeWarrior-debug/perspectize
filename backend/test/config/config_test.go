@@ -13,7 +13,7 @@ import (
 // run against config file values only. t.Setenv restores originals on cleanup.
 func clearConfigEnvVars(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"DATABASE_URL", "DATABASE_PASSWORD", "YOUTUBE_API_KEY", "TMDB_API_READ_ACCESS_TOKEN", "YOUTUBE_API_CACHE_TTL_SECONDS", "YOUTUBE_TRENDING_CACHE_TTL_SECONDS", "MESSAGE_RETENTION_MAX", "MESSAGE_RETENTION_SWEEP_MINUTES", "SOURCE_DATA_MAX_AGE_DAYS", "SOURCE_DATA_SWEEP_ENABLED", "SOURCE_DATA_SWEEP_HOUR_UTC", "SERVER_PORT", "PORT", "JEEVES_ENABLED", "ASSISTANT_MODEL"} {
+	for _, key := range []string{"DATABASE_URL", "DATABASE_PASSWORD", "YOUTUBE_API_KEY", "TMDB_API_READ_ACCESS_TOKEN", "YOUTUBE_API_CACHE_TTL_SECONDS", "YOUTUBE_TRENDING_CACHE_TTL_SECONDS", "MESSAGE_RETENTION_MAX", "MESSAGE_RETENTION_SWEEP_MINUTES", "SOURCE_DATA_MAX_AGE_DAYS", "SOURCE_DATA_SWEEP_ENABLED", "SOURCE_DATA_SWEEP_HOUR_UTC", "SERVER_PORT", "PORT", "JEEVES_ENABLED", "ASSISTANT_MODEL", "WEBMCP_ENABLED"} {
 		t.Setenv(key, "")
 	}
 }
@@ -306,4 +306,11 @@ func TestLoad_Assistant(t *testing.T) {
 	cfg, err = config.Load("nonexistent.json")
 	assert.NoError(t, err)
 	assert.False(t, cfg.Assistant.Enabled, "only true/1 enable it")
+
+	assert.False(t, cfg.Assistant.WebMCP, "WebMCP tools are off by default")
+	t.Setenv("WEBMCP_ENABLED", "1")
+	cfg, err = config.Load("nonexistent.json")
+	assert.NoError(t, err)
+	assert.True(t, cfg.Assistant.WebMCP)
+	assert.False(t, cfg.Assistant.Enabled, "WebMCP is independent of JEEVES_ENABLED")
 }
