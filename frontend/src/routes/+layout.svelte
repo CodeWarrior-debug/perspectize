@@ -18,6 +18,8 @@
 	import MessagingWidget from '#lib/components/messaging/MessagingWidget.svelte';
 	import GuestLanding from '#lib/components/onboarding/GuestLanding.svelte';
 	import OnboardingShell from '#lib/components/onboarding/OnboardingShell.svelte';
+	import AssistantPanel from '#lib/components/assistant/AssistantPanel.svelte';
+	import { JEEVES_DEV } from '#lib/assistant/config';
 	import { initTelemetry } from '#lib/telemetry.js';
 	import { pageTitleFor } from '#lib/utils/pageTitle.js';
 	import { watchForNewVersion } from '#lib/utils/versionWatch.js';
@@ -94,6 +96,9 @@
 				<MessagingWidget />
 			{/if}
 			<OnboardingShell />
+			{#if JEEVES_DEV}
+				<AssistantPanel />
+			{/if}
 			{#if !openToGuests}
 				{@render children()}
 			{/if}

@@ -24,6 +24,7 @@ components:
   services:      { in: internal/core/services/** }
   gql:           { in: internal/adapters/graphql/** }
   auth:          { in: internal/adapters/auth/** }
+  assistant:     { in: internal/adapters/assistant/** }
   repo-postgres: { in: internal/adapters/repositories/postgres/** }
   repo-cached:   { in: internal/adapters/repositories/cached/** }
   realtime:      { in: internal/adapters/realtime/** }
@@ -51,6 +52,9 @@ deps:
     mayDependOn: [gql, domain, ports, auth, pkg]
     anyVendorDeps: true
   auth:
+    mayDependOn: [domain, ports]
+    anyVendorDeps: true
+  assistant:
     mayDependOn: [domain, ports]
     anyVendorDeps: true
   repo-postgres:

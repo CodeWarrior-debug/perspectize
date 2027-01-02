@@ -13,7 +13,7 @@ import (
 // run against config file values only. t.Setenv restores originals on cleanup.
 func clearConfigEnvVars(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"DATABASE_URL", "DATABASE_PASSWORD", "YOUTUBE_API_KEY", "TMDB_API_READ_ACCESS_TOKEN", "YOUTUBE_API_CACHE_TTL_SECONDS", "YOUTUBE_TRENDING_CACHE_TTL_SECONDS", "MESSAGE_RETENTION_MAX", "MESSAGE_RETENTION_SWEEP_MINUTES", "SOURCE_DATA_MAX_AGE_DAYS", "SOURCE_DATA_SWEEP_ENABLED", "SOURCE_DATA_SWEEP_HOUR_UTC", "SERVER_PORT", "PORT"} {
+	for _, key := range []string{"DATABASE_URL", "DATABASE_PASSWORD", "YOUTUBE_API_KEY", "TMDB_API_READ_ACCESS_TOKEN", "YOUTUBE_API_CACHE_TTL_SECONDS", "YOUTUBE_TRENDING_CACHE_TTL_SECONDS", "MESSAGE_RETENTION_MAX", "MESSAGE_RETENTION_SWEEP_MINUTES", "SOURCE_DATA_MAX_AGE_DAYS", "SOURCE_DATA_SWEEP_ENABLED", "SOURCE_DATA_SWEEP_HOUR_UTC", "SERVER_PORT", "PORT", "JEEVES_ENABLED", "ASSISTANT_MODEL"} {
 		t.Setenv(key, "")
 	}
 }
@@ -285,4 +285,25 @@ func TestLoad_PlatformPortIsNotRead(t *testing.T) {
 	cfg, err := config.Load("../../config/config.example.json")
 	assert.NoError(t, err)
 	assert.Equal(t, 8080, cfg.Server.Port)
+}
+
+func TestLoad_Assistant(t *testing.T) {
+	clearConfigEnvVars(t)
+
+	cfg, err := config.Load("nonexistent.json")
+	assert.NoError(t, err)
+	assert.False(t, cfg.Assistant.Enabled, "assistant is off by default")
+	assert.Equal(t, config.DefaultAssistantModel, cfg.Assistant.Model)
+
+	t.Setenv("JEEVES_ENABLED", "true")
+	t.Setenv("ASSISTANT_MODEL", "claude-sonnet-5")
+	cfg, err = config.Load("nonexistent.json")
+	assert.NoError(t, err)
+	assert.True(t, cfg.Assistant.Enabled)
+	assert.Equal(t, "claude-sonnet-5", cfg.Assistant.Model)
+
+	t.Setenv("JEEVES_ENABLED", "yes-please")
+	cfg, err = config.Load("nonexistent.json")
+	assert.NoError(t, err)
+	assert.False(t, cfg.Assistant.Enabled, "only true/1 enable it")
 }

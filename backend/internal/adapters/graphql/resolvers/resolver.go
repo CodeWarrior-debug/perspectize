@@ -34,6 +34,12 @@ type Resolver struct {
 	// Messaging feature dependencies.
 	Messaging portservices.MessagingService
 	Hub       portservices.MessageHub
+
+	// Assistant is the in-app assistant (Jeeves). Nil when JEEVES_ENABLED is
+	// off; the subscription then returns ErrAssistantDisabled. Set after
+	// NewResolver by server.NewGraphQLServer, so existing callers and tests
+	// are unaffected.
+	Assistant portservices.AssistantService
 }
 
 // NewResolver creates a new resolver with dependencies

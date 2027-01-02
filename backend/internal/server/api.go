@@ -56,6 +56,11 @@ type Deps struct {
 	Hub      *realtime.Hub
 	Presence *realtime.PresenceTracker
 
+	// Assistant is optional (the in-app assistant, Jeeves); nil when
+	// JEEVES_ENABLED is off, and the assistantReply subscription then reports
+	// it as disabled.
+	Assistant portservices.AssistantService
+
 	// TokenVerifier is shared by the HTTP middleware and the WebSocket
 	// InitFunc so both transports resolve identities identically.
 	TokenVerifier portservices.TokenVerifier
@@ -75,6 +80,7 @@ func NewGraphQLServer(d Deps) *handler.Server {
 	resolver.ImportService = d.ImportService
 	resolver.SourceData = d.SourceData
 	resolver.PerspectiveMetricsService = d.PerspectiveMetricsService
+	resolver.Assistant = d.Assistant
 	directiveRoot := directives.NewDirectiveRoot(d.ContentService, d.PerspectiveService)
 	gqlConfig := generated.Config{
 		Resolvers: resolver,

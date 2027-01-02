@@ -23,6 +23,7 @@ interface ImportMetaEnv {
 	readonly VITE_SUPPORT_MONTHLY_URL?: string;
 	readonly VITE_SUPPORT_ANNUAL_URL?: string;
 	readonly VITE_FEATURE_CONTRIBUTE_TAB?: string;
+	readonly VITE_JEEVES_DEV?: string;
 }
 
 interface ImportMeta {

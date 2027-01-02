@@ -44,7 +44,21 @@ type Config struct {
 	// Default 8, which is 3 AM US Eastern in winter (4 AM in summer; it does
 	// not follow daylight saving). Set via SOURCE_DATA_SWEEP_HOUR_UTC.
 	SourceDataSweepHourUTC int `json:"source_data_sweep_hour_utc"`
+
+	// Assistant configures the in-app assistant (Jeeves). Off unless
+	// JEEVES_ENABLED=true. The API key is read by the provider SDK directly
+	// from ANTHROPIC_API_KEY and never stored here.
+	Assistant AssistantConfig `json:"assistant"`
 }
+
+// AssistantConfig holds in-app assistant settings.
+type AssistantConfig struct {
+	Enabled bool   `json:"enabled"` // JEEVES_ENABLED
+	Model   string `json:"model"`   // ASSISTANT_MODEL
+}
+
+// DefaultAssistantModel is used when ASSISTANT_MODEL is unset.
+const DefaultAssistantModel = "claude-opus-5"
 
 // DefaultSourceDataSweepHourUTC is 3 AM US Eastern Standard Time.
 const DefaultSourceDataSweepHourUTC = 8
@@ -198,6 +212,16 @@ func Load(configPath string) (*Config, error) {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 23 {
 			cfg.SourceDataSweepHourUTC = n
 		}
+	}
+
+	if v := os.Getenv("JEEVES_ENABLED"); v != "" {
+		cfg.Assistant.Enabled = v == "true" || v == "1"
+	}
+	if v := os.Getenv("ASSISTANT_MODEL"); v != "" {
+		cfg.Assistant.Model = v
+	}
+	if cfg.Assistant.Model == "" {
+		cfg.Assistant.Model = DefaultAssistantModel
 	}
 
 	return &cfg, nil
