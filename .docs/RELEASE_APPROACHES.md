@@ -7,7 +7,7 @@ Named ways of getting work to users without exposing unfinished parts. Refer to 
 | **Direct release** (default) | The change is complete when it merges: fixes, small features, docs. Merging to `main` releases it. |
 | **[Dark backend](#dark-backend-merge-gated-frontend)** (default for multi-PR features) | The backend can ship first and the frontend can wait on a branch |
 | **[Environment flag](#environment-flag)** | Unfinished or optional work should be on `main` but off |
-| **[Role-gated](#role-gated-release-planned)** | Not available yet |
+| **[Role-gated](#role-gated-release-planned)** | Only testers and admins should see it first. Arrives with Jeeves |
 
 Perspectize has **no runtime or per-user feature flags**: an environment flag is on or off for everyone in that environment.
 
@@ -63,8 +63,22 @@ The backend ships to production early but unused. The frontend reaches users onl
 
 ## Role-gated release (planned)
 
-**Status:** not available. It needs RBAC, which doesn't exist yet.
+**Status:** arrives with Jeeves, its first user, which adds a `tester` role. Testers and admins see the feature; everyone else doesn't. An environment flag can still switch the whole feature off.
 
-Once roles or permissions exist, unfinished UI can merge to `main` and stay hidden behind a role or permission check. The frontend hides it, and the resolvers enforce it. This replaces "merge-gated" for features that need production testing with real data, or that are only ever for certain users.
+With it, unfinished UI can merge to `main` and stay hidden behind a role or permission check. The frontend hides it, and the resolvers enforce it. This replaces "merge-gated" for features that need production testing with real data, or that are only ever for certain users.
 
 Also known as entitlement-based rollout, or permission-gated features.
+
+---
+
+## Feature flag service (not now)
+
+**Decision (2027-01-02):** no Flagsmith or similar service yet. Roles decide who sees a feature and environment flags decide whether it runs, which covers a small user base with one environment. A service would add another dependency and another place to check when something is missing.
+
+**Revisit when** one of these is a real need:
+
+- switching a feature on or off without a redeploy, more than occasionally
+- releasing to a percentage of users, or comparing two versions
+- several features in test at once, each with a different group of people
+
+This doesn't depend on adding more environments.
