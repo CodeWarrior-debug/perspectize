@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**Perspectize** — platform for storing, refining, and sharing perspectives on content (initially YouTube videos). Monorepo: `backend/` (Go GraphQL API, see `backend/AGENTS.md`) and `frontend/` (SvelteKit, see `frontend/AGENTS.md`).
+**Perspectize** — platform for storing, refining, and sharing perspectives on content (initially YouTube videos). Monorepo: `backend/` (Go GraphQL API, see `backend/AGENTS.md`), `frontend/` (SvelteKit, see `frontend/AGENTS.md`) and `ai-tooling/` (Go module for the Jeeves assistant, evals and the `botler` CLI, see `ai-tooling/AGENTS.md`; **teaching mode is on there**).
 
 **Where rules go:**
 
