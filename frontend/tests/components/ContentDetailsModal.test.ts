@@ -75,6 +75,10 @@ const content = {
 	tags: ['tom brady', 'tom brady goat'],
 };
 
+/** The open modal for the YouTube row above, unless a test passes other props. */
+const renderModal = (props: Record<string, unknown> = {}) =>
+	render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn(), ...props } });
+
 // Pay the component's first-render cost before any test, not inside the first
 // one: under full-suite load it alone can pass the 5 s testTimeout (#728).
 warmUpRender(ContentDetailsModal, { content, open: true, onClose: () => {} });
@@ -88,7 +92,7 @@ describe('ContentDetailsModal', () => {
 	});
 
 	it('renders the video title, channel, link, and stats when open', () => {
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 
 		expect(screen.getByText(content.name)).toBeInTheDocument();
 		expect(screen.getByText('TBD tribute')).toBeInTheDocument();
@@ -99,7 +103,7 @@ describe('ContentDetailsModal', () => {
 	});
 
 	it('labels the length tile "Duration" to match the grid column', () => {
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 
 		expect(screen.getByText('Duration')).toBeInTheDocument();
 		expect(screen.queryByText('Length')).not.toBeInTheDocument();
@@ -109,7 +113,7 @@ describe('ContentDetailsModal', () => {
 	// hard-coded "YouTube Video" regardless of content type -- even though all
 	// three were already on the ContentItem rows both callers pass in.
 	it('shows the primary category and the date added to Perspectize', () => {
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 
 		expect(screen.getByText('Category')).toBeInTheDocument();
 		expect(screen.getByText('Powerlifting')).toBeInTheDocument();
@@ -118,20 +122,14 @@ describe('ContentDetailsModal', () => {
 	});
 
 	it('shows an em dash for category and date added when the content has neither', () => {
-		render(ContentDetailsModal, {
-			props: {
-				content: { ...content, primaryCategory: null, createdAt: undefined },
-				open: true,
-				onClose: vi.fn(),
-			},
-		});
+		renderModal({ content: { ...content, primaryCategory: null, createdAt: undefined } });
 
 		const dashes = screen.getAllByText('—');
 		expect(dashes.length).toBeGreaterThanOrEqual(2);
 	});
 
 	it('labels the header "YouTube Video" for a YOUTUBE content item', () => {
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 		expect(screen.getByText('YouTube Video')).toBeInTheDocument();
 	});
 
@@ -139,43 +137,37 @@ describe('ContentDetailsModal', () => {
 		const TMDB_NOTICE = 'This product uses the TMDB API but is not endorsed or certified by TMDB.';
 
 		it('is shown for a MOVIE row', () => {
-			render(ContentDetailsModal, {
-				props: { content: { ...content, contentType: 'MOVIE' }, open: true, onClose: vi.fn() },
-			});
+			renderModal({ content: { ...content, contentType: 'MOVIE' } });
 			expect(screen.getByText(TMDB_NOTICE)).toBeInTheDocument();
 		});
 
 		it('is hidden for a YOUTUBE_VIDEO row', () => {
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+			renderModal();
 			expect(screen.queryByText(TMDB_NOTICE)).not.toBeInTheDocument();
 		});
 	});
 
 	it('labels the header "Claim" for a CLAIM content item', () => {
-		render(ContentDetailsModal, {
-			props: { content: { ...content, contentType: 'CLAIM' }, open: true, onClose: vi.fn() },
-		});
+		renderModal({ content: { ...content, contentType: 'CLAIM' } });
 		expect(screen.getByText('Claim')).toBeInTheDocument();
 		expect(screen.queryByText('YouTube Video')).not.toBeInTheDocument();
 	});
 
 	it('shows the claim type icon, not an empty box, where the thumbnail goes for a CLAIM', () => {
-		render(ContentDetailsModal, {
-			props: { content: { ...content, contentType: 'CLAIM', url: null }, open: true, onClose: vi.fn() },
-		});
+		renderModal({ content: { ...content, contentType: 'CLAIM', url: null } });
 		expect(document.querySelector('[data-icon="claim"]')).not.toBeNull();
 		expect(document.querySelector('img')).toBeNull();
 	});
 
 	it('falls back to "YouTube Video" when contentType is not provided (backward compatibility)', () => {
 		const { contentType, ...withoutType } = content;
-		render(ContentDetailsModal, { props: { content: withoutType, open: true, onClose: vi.fn() } });
+		renderModal({ content: withoutType });
 		expect(screen.getByText('YouTube Video')).toBeInTheDocument();
 	});
 
 	it('shows a loading indicator for perspectives and avg rating while the aggregates query is in flight', () => {
 		mocks.mockQueryState.isPending = true;
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 
 		expect(screen.getByText('Perspectives')).toBeInTheDocument();
 		expect(screen.getByText('Avg. Rating')).toBeInTheDocument();
@@ -186,7 +178,7 @@ describe('ContentDetailsModal', () => {
 		mocks.mockQueryState.data = {
 			contentByID: { id: content.id, perspectiveCount: 7, averageRating: 8234, qualityRatingCount: 5 },
 		};
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 
 		expect(screen.getByText('7')).toBeInTheDocument();
 		expect(screen.getByText('8.234')).toBeInTheDocument();
@@ -196,7 +188,7 @@ describe('ContentDetailsModal', () => {
 		mocks.mockQueryState.data = {
 			contentByID: { id: content.id, perspectiveCount: 0, averageRating: null, qualityRatingCount: 0 },
 		};
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 
 		expect(screen.getByText('0')).toBeInTheDocument();
 		expect(screen.getByText('—')).toBeInTheDocument();
@@ -206,7 +198,7 @@ describe('ContentDetailsModal', () => {
 		mocks.mockQueryState.data = {
 			contentByID: { id: content.id, perspectiveCount: 7, averageRating: 8234, qualityRatingCount: 5 },
 		};
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 
 		expect(screen.getByText('Avg. Rating').closest('[data-tooltip]')).toHaveAttribute(
 			'data-tooltip',
@@ -218,7 +210,7 @@ describe('ContentDetailsModal', () => {
 		mocks.mockQueryState.data = {
 			contentByID: { id: content.id, perspectiveCount: 1, averageRating: 8234, qualityRatingCount: 1 },
 		};
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 
 		expect(screen.getByText('Avg. Rating').closest('[data-tooltip]')).toHaveAttribute(
 			'data-tooltip',
@@ -227,32 +219,28 @@ describe('ContentDetailsModal', () => {
 	});
 
 	it('renders tags when present', () => {
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 		expect(screen.getByText('tom brady, tom brady goat')).toBeInTheDocument();
 	});
 
 	it('renders the description above the tags when present', () => {
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 		expect(screen.getByText('Description')).toBeInTheDocument();
 		expect(screen.getByText(content.description)).toBeInTheDocument();
 	});
 
 	it('omits the description section when there is none', () => {
-		render(ContentDetailsModal, {
-			props: { content: { ...content, description: null }, open: true, onClose: vi.fn() },
-		});
+		renderModal({ content: { ...content, description: null } });
 		expect(screen.queryByText('Description')).not.toBeInTheDocument();
 	});
 
 	it('omits the tags section when there are none', () => {
-		render(ContentDetailsModal, {
-			props: { content: { ...content, tags: null }, open: true, onClose: vi.fn() },
-		});
+		renderModal({ content: { ...content, tags: null } });
 		expect(screen.queryByText('Tags')).not.toBeInTheDocument();
 	});
 
 	it('renders an "Update source data" button that triggers the update mutation for this item', async () => {
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 		const button = screen.getByRole('button', { name: 'Update source data' });
 		expect(button).toBeInTheDocument();
 
@@ -263,7 +251,7 @@ describe('ContentDetailsModal', () => {
 
 	it('disables the Update source data button while the mutation is pending', () => {
 		mocks.mockMutationState.isPending = true;
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 
 		const button = screen.getByRole('button', { name: /update source data/i });
 		expect(button).toBeDisabled();
@@ -271,14 +259,14 @@ describe('ContentDetailsModal', () => {
 
 	it('calls onClose when the close button is clicked', async () => {
 		const onClose = vi.fn();
-		render(ContentDetailsModal, { props: { content, open: true, onClose } });
+		renderModal({ onClose });
 
 		await fireEvent.click(screen.getByRole('button', { name: /close/i }));
 		expect(onClose).toHaveBeenCalled();
 	});
 
 	it('renders a Compare link pointing at /compare for this content', () => {
-		render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+		renderModal();
 		const link = screen.getByRole('link', { name: /compare/i });
 		expect(link).toHaveAttribute('href', `/compare?contentId=${content.id}`);
 	});
@@ -318,8 +306,7 @@ describe('ContentDetailsModal', () => {
 			primaryCategory: null,
 			movie,
 		});
-		const open = (movie: unknown) =>
-			render(ContentDetailsModal, { props: { content: movieRow(movie), open: true, onClose: vi.fn() } });
+		const open = (movie: unknown) => renderModal({ content: movieRow(movie) });
 
 		it('labels the header Movie and drops the YouTube-only tiles', () => {
 			open(baseMovie);
@@ -410,7 +397,7 @@ describe('ContentDetailsModal', () => {
 		});
 
 		it('keeps Views, Likes and Update source data for a YouTube row', () => {
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+			renderModal();
 			expect(screen.getByText('Views')).toBeInTheDocument();
 			expect(screen.getByText('Likes')).toBeInTheDocument();
 			expect(screen.getByRole('button', { name: 'Update source data' })).toBeInTheDocument();
@@ -449,7 +436,7 @@ describe('ContentDetailsModal', () => {
 		});
 
 		it('shows the position bar, a versioned Bible Gateway link, and collapsed commentaries', () => {
-			render(ContentDetailsModal, { props: { content: passage, open: true, onClose: vi.fn() } });
+			renderModal({ content: passage });
 
 			expect(screen.getByText(/Verses 1–3 of 31,102 · Genesis \(book 1 of 66\)/)).toBeInTheDocument();
 			expect(screen.getByRole('link', { name: /read on bible gateway/i })).toHaveAttribute(
@@ -460,17 +447,17 @@ describe('ContentDetailsModal', () => {
 		});
 
 		it('does not show the raw version-less Bible Gateway url as a link (it would serve a different translation)', () => {
-			render(ContentDetailsModal, { props: { content: passage, open: true, onClose: vi.fn() } });
+			renderModal({ content: passage });
 			expect(screen.queryByText(passage.url)).not.toBeInTheDocument();
 		});
 
 		it('does not show passage links for a YouTube video', () => {
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+			renderModal();
 			expect(screen.queryByRole('link', { name: /read on bible gateway/i })).not.toBeInTheDocument();
 		});
 
 		it('shows the passage header, reference, and passage text with no video stat tiles', () => {
-			render(ContentDetailsModal, { props: { content: passage, open: true, onClose: vi.fn() } });
+			renderModal({ content: passage });
 
 			expect(screen.getByText('Bible Passage')).toBeInTheDocument();
 			expect(screen.queryByText('YouTube Video')).not.toBeInTheDocument();
@@ -486,7 +473,7 @@ describe('ContentDetailsModal', () => {
 		});
 
 		it('offers a title form while untitled and submits the trimmed title', async () => {
-			render(ContentDetailsModal, { props: { content: passage, open: true, onClose: vi.fn() } });
+			renderModal({ content: passage });
 
 			const save = screen.getByRole('button', { name: /save title/i });
 			expect(save).toBeDisabled();
@@ -499,9 +486,7 @@ describe('ContentDetailsModal', () => {
 		});
 
 		it('shows the display title with the reference as subtitle and hides the form once titled', () => {
-			render(ContentDetailsModal, {
-				props: { content: { ...passage, displayTitle: 'Creation' }, open: true, onClose: vi.fn() },
-			});
+			renderModal({ content: { ...passage, displayTitle: 'Creation' } });
 
 			expect(screen.getByTestId('passage-title')).toHaveTextContent('Creation');
 			expect(screen.getByText('Genesis 1:1-3')).toBeInTheDocument();
@@ -511,26 +496,26 @@ describe('ContentDetailsModal', () => {
 
 		it('disables Save title while the mutation is pending', async () => {
 			mocks.mockMutationState.isPending = true;
-			render(ContentDetailsModal, { props: { content: passage, open: true, onClose: vi.fn() } });
+			renderModal({ content: passage });
 
 			await fireEvent.input(screen.getByLabelText('Passage title'), { target: { value: 'Creation' } });
 			expect(screen.getByRole('button', { name: /save title/i })).toBeDisabled();
 		});
 
 		it('sizes Save title like the other dialog actions and its input to match (#667)', () => {
-			render(ContentDetailsModal, { props: { content: passage, open: true, onClose: vi.fn() } });
+			renderModal({ content: passage });
 			const save = screen.getByRole('button', { name: /save title/i });
 			for (const c of MODAL_ACTION_CLASS.split(' ')) expect(save).toHaveClass(c);
 			expect(screen.getByLabelText('Passage title')).toHaveClass('h-9');
 		});
 
 		it('offers original language for a passage', () => {
-			render(ContentDetailsModal, { props: { content: passage, open: true, onClose: vi.fn() } });
+			renderModal({ content: passage });
 			expect(screen.getByRole('button', { name: /show original language/i })).toBeInTheDocument();
 		});
 
 		it('does not offer original language for a YouTube video', () => {
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+			renderModal();
 			expect(screen.queryByRole('button', { name: /original language/i })).not.toBeInTheDocument();
 		});
 	});
@@ -547,7 +532,7 @@ describe('ContentDetailsModal', () => {
 					importedFrom: { id: '12', name: 'Spring 2026 watchlist' },
 				},
 			};
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+			renderModal();
 
 			expect(screen.getByText('Imported from')).toBeInTheDocument();
 			const link = screen.getByRole('link', { name: 'Spring 2026 watchlist' });
@@ -564,7 +549,7 @@ describe('ContentDetailsModal', () => {
 					importedFrom: null,
 				},
 			};
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+			renderModal();
 
 			expect(screen.queryByText('Imported from')).not.toBeInTheDocument();
 			expect(screen.queryByRole('link', { name: /spring/i })).not.toBeInTheDocument();
@@ -573,20 +558,14 @@ describe('ContentDetailsModal', () => {
 		it('shows no row and no error while the aggregates are still loading', () => {
 			mocks.mockQueryState.isPending = true;
 			mocks.mockQueryState.data = undefined;
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+			renderModal();
 
 			expect(screen.queryByText('Imported from')).not.toBeInTheDocument();
 			expect(screen.getByText('Perspectives')).toBeInTheDocument();
 		});
 
 		it('ignores an importedFrom carried on the row itself (only the viewer-scoped query is trusted)', () => {
-			render(ContentDetailsModal, {
-				props: {
-					content: { ...content, importedFrom: { id: '12', name: 'Spring 2026 watchlist' } } as any,
-					open: true,
-					onClose: vi.fn(),
-				},
-			});
+			renderModal({ content: { ...content, importedFrom: { id: '12', name: 'Spring 2026 watchlist' } } as any });
 			expect(screen.queryByText('Imported from')).not.toBeInTheDocument();
 		});
 	});
@@ -621,8 +600,7 @@ describe('ContentDetailsModal', () => {
 			primaryCategory: null,
 			book,
 		});
-		const open = (book: unknown) =>
-			render(ContentDetailsModal, { props: { content: bookRow(book), open: true, onClose: vi.fn() } });
+		const open = (book: unknown) => renderModal({ content: bookRow(book) });
 
 		it('labels the header Book, shows the author under the title, and the Open Library attribution', () => {
 			open(eastOfEden);
@@ -680,8 +658,7 @@ describe('ContentDetailsModal', () => {
 			primaryCategory: null,
 			movie: null,
 		};
-		const renderRow = (row: unknown) =>
-			render(ContentDetailsModal, { props: { content: row as any, open: true, onClose: vi.fn() } });
+		const renderRow = (row: unknown) => renderModal({ content: row as any });
 
 		it('is visible and enabled for a movie updated more than 6h ago', () => {
 			renderRow({ ...movie, updatedAt: updatedAgo(7 * HOUR_MS) });
@@ -749,7 +726,7 @@ describe('ContentDetailsModal', () => {
 		it('shows Add to plan for a signed-in user and passes the content to onAddToPlan', async () => {
 			authState.userId = 'user_1';
 			const onAddToPlan = vi.fn();
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn(), onAddToPlan } });
+			renderModal({ onAddToPlan });
 
 			await fireEvent.click(screen.getByRole('button', { name: 'Add to plan' }));
 			expect(onAddToPlan).toHaveBeenCalledTimes(1);
@@ -761,7 +738,7 @@ describe('ContentDetailsModal', () => {
 			async (contentType) => {
 				const onAddPerspective = vi.fn();
 				const row = { ...content, contentType };
-				render(ContentDetailsModal, { props: { content: row, open: true, onClose: vi.fn(), onAddPerspective } });
+				renderModal({ content: row, onAddPerspective });
 
 				await fireEvent.click(screen.getByRole('button', { name: 'Add perspective' }));
 				expect(onAddPerspective).toHaveBeenCalledTimes(1);
@@ -770,18 +747,18 @@ describe('ContentDetailsModal', () => {
 		);
 
 		it('hides Add perspective when no handler is provided', () => {
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+			renderModal();
 			expect(screen.queryByRole('button', { name: 'Add perspective' })).toBeNull();
 		});
 
 		it('hides Add to plan for a signed-out user', () => {
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn(), onAddToPlan: vi.fn() } });
+			renderModal({ onAddToPlan: vi.fn() });
 			expect(screen.queryByRole('button', { name: 'Add to plan' })).toBeNull();
 		});
 
 		it('renders no Add to plan action when the parent does not handle it', () => {
 			authState.userId = 'user_1';
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn() } });
+			renderModal();
 			expect(screen.queryByRole('button', { name: 'Add to plan' })).toBeNull();
 		});
 	});
@@ -802,7 +779,7 @@ describe('ContentDetailsModal', () => {
 		}
 
 		it('gives Compare, Add to plan and Update source data the same size and look', () => {
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn(), onAddToPlan: vi.fn() } });
+			renderModal({ onAddToPlan: vi.fn() });
 			for (const el of actions()) {
 				for (const c of shared) expect(el).toHaveClass(c);
 				expect(el).toHaveClass('grow', 'basis-36');
@@ -810,13 +787,13 @@ describe('ContentDetailsModal', () => {
 		});
 
 		it('gives every action one leading icon, so none sits lower or narrower than its neighbours', () => {
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn(), onAddToPlan: vi.fn() } });
+			renderModal({ onAddToPlan: vi.fn() });
 			for (const el of actions()) expect(el.querySelectorAll('svg')).toHaveLength(1);
 		});
 
 		it('swaps the refresh icon for a spinner while updating, keeping one icon so the width holds', () => {
 			mocks.mockMutationState.isPending = true;
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn(), onAddToPlan: vi.fn() } });
+			renderModal({ onAddToPlan: vi.fn() });
 			const button = screen.getByRole('button', { name: 'Update source data' });
 			const icons = button.querySelectorAll('svg');
 			expect(icons).toHaveLength(1);
@@ -824,7 +801,7 @@ describe('ContentDetailsModal', () => {
 		});
 
 		it('puts the actions on their own row under the date instead of beside it', () => {
-			render(ContentDetailsModal, { props: { content, open: true, onClose: vi.fn(), onAddToPlan: vi.fn() } });
+			renderModal({ onAddToPlan: vi.fn() });
 			const row = screen.getByTestId('details-actions');
 			expect(row).toHaveClass('flex', 'flex-wrap', 'gap-2');
 			expect(row).not.toHaveTextContent(/last updated/i);

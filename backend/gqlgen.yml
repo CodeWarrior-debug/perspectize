@@ -18,6 +18,7 @@ resolver:
   dir: internal/adapters/graphql/resolvers
   package: resolvers
   filename_template: "{name}.resolvers.go"
+  omit_template_comment: true
 
 # Map GraphQL types to Go types
 models:

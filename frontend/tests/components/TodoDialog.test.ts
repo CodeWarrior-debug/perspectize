@@ -95,6 +95,14 @@ const LISTS: UserTodoListItem[] = [
 	},
 ];
 
+const ADD_TO_PLAN = { newContent: { id: 9, name: 'A great video' }, defaultActionId: 2 };
+
+const linkedTodo = (overrides: Partial<UserTodoItem> = {}) =>
+	todo({ content: { id: '9', name: 'A great video' }, name: null, ...overrides });
+
+const renderDialog = (props: Record<string, unknown> = {}) =>
+	render(TodoDialog, { props: { open: true, lists: LISTS, ...props } });
+
 /** The dialog renders in a portal, so query the document rather than the render container. */
 function field(selector: string): HTMLElement {
 	const el = document.querySelector<HTMLElement>(selector);
@@ -138,9 +146,7 @@ describe('TodoDialog', () => {
 
 	describe('default action (Add to plan)', () => {
 		it('preselects the default action and shows its label, with no pick needed', async () => {
-			render(TodoDialog, {
-				props: { open: true, lists: LISTS, newContent: { id: 9, name: 'A great video' }, defaultActionId: 2 },
-			});
+			renderDialog(ADD_TO_PLAN);
 			expect(field('#todo-action')).toHaveValue('Consume');
 
 			submit();
@@ -149,9 +155,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('lets a pick override the default action', async () => {
-			render(TodoDialog, {
-				props: { open: true, lists: LISTS, newContent: { id: 9, name: 'A great video' }, defaultActionId: 2 },
-			});
+			renderDialog(ADD_TO_PLAN);
 			await pickAction('Acquire');
 			submit();
 			await waitFor(() => expect(mocks.createMutateAsync).toHaveBeenCalledTimes(1));
@@ -159,9 +163,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('still asks for an action when no default has arrived yet', async () => {
-			render(TodoDialog, {
-				props: { open: true, lists: LISTS, newContent: { id: 9, name: 'A great video' }, defaultActionId: null },
-			});
+			renderDialog({ ...ADD_TO_PLAN, defaultActionId: null });
 			submit();
 			expect(await screen.findByRole('alert')).toHaveTextContent('Choose an action.');
 			expect(mocks.createMutateAsync).not.toHaveBeenCalled();
@@ -170,24 +172,24 @@ describe('TodoDialog', () => {
 
 	describe('title', () => {
 		it('says Add Todo when creating and Edit Todo when editing', () => {
-			const { unmount } = render(TodoDialog, { props: { open: true, lists: LISTS } });
+			const { unmount } = renderDialog();
 			expect(screen.getByRole('heading', { name: 'Add Todo' })).toBeInTheDocument();
 			unmount();
 
-			render(TodoDialog, { props: { open: true, lists: LISTS, todo: todo() } });
+			renderDialog({ todo: todo() });
 			expect(screen.getByRole('heading', { name: 'Edit Todo' })).toBeInTheDocument();
 		});
 	});
 
 	describe('password managers', () => {
 		it('labels the todo title "Title", never "Name" (LastPass treats a Name label as an identity form and ignores data-lpignore)', () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			expect(screen.getByLabelText('Title')).toBe(field('#todo-name'));
 			expect(screen.queryByLabelText('Name')).toBeNull();
 		});
 
 		it('are asked not to offer to fill the todo Name (a title, not a person), even while it is locked', () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			const name = field('#todo-name');
 			expect(name).toBeDisabled();
 			expect(name).toHaveAttribute('data-lpignore', 'true');
@@ -198,7 +200,7 @@ describe('TodoDialog', () => {
 
 	describe('layout', () => {
 		it('pins Save and Cancel outside the scrolling body, so they show in the first view on a small phone', () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			const body = screen.getByTestId('todo-form-body');
 			const footer = screen.getByTestId('todo-form-footer');
 
@@ -209,7 +211,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('keeps a validation error in the pinned footer, not scrolled out of sight', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			submit();
 			expect(screen.getByTestId('todo-form-footer')).toContainElement(await screen.findByRole('alert'));
 		});
@@ -217,7 +219,7 @@ describe('TodoDialog', () => {
 
 	describe('item picker (create mode, no content given)', () => {
 		it('puts the item picker and action before the name, and greys the name out', () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			const picker = screen.getByRole('button', { name: 'Not in Perspectize' });
 			const action = field('#todo-action');
 			const name = field('#todo-name');
@@ -229,7 +231,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('creates a todo for the picked item, showing its title in the greyed name', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			fireEvent.click(screen.getByRole('option', { name: /A great video/ }));
 
 			expect(await screen.findByTestId('todo-item-picked')).toHaveTextContent('A great video');
@@ -246,7 +248,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('Change drops the picked item and returns to the search, with an empty name', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			fireEvent.click(screen.getByRole('option', { name: /A great video/ }));
 			fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
 
@@ -257,7 +259,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('Not in Perspectize unlocks the name, and the todo is created with that name only', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			fireEvent.click(screen.getByRole('button', { name: 'Not in Perspectize' }));
 
 			await waitFor(() => expect(field('#todo-name')).toBeEnabled());
@@ -279,7 +281,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('Search instead goes back to the picker and locks the name again', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			fireEvent.click(screen.getByRole('button', { name: 'Not in Perspectize' }));
 			fireEvent.click(await screen.findByRole('button', { name: 'Search instead' }));
 
@@ -288,7 +290,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('blocks saving when no item is picked and the name was never unlocked', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			await pickAction('Consume');
 			submit();
 			expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -298,7 +300,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('blocks saving a free-text todo whose name is blank', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			fireEvent.click(screen.getByRole('button', { name: 'Not in Perspectize' }));
 			await pickAction('Consume');
 			submit();
@@ -309,16 +311,14 @@ describe('TodoDialog', () => {
 		});
 
 		it('does not show the picker when content was handed in (Add to plan)', () => {
-			render(TodoDialog, {
-				props: { open: true, lists: LISTS, newContent: { id: 9, name: 'A great video' }, defaultActionId: 2 },
-			});
+			renderDialog(ADD_TO_PLAN);
 			expect(screen.queryByRole('button', { name: 'Not in Perspectize' })).toBeNull();
 			expect(field('[data-testid="todo-content-name"]')).toHaveTextContent('A great video');
 			expect(document.querySelector('#todo-name')).toBeNull();
 		});
 
 		it('edits a name-only todo with an editable name and no picker', () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS, todo: todo() } });
+			renderDialog({ todo: todo() });
 			expect(field('#todo-name')).toBeEnabled();
 			expect(field('#todo-name')).toHaveValue('Read the paper');
 			expect(screen.queryByRole('button', { name: 'Not in Perspectize' })).toBeNull();
@@ -327,13 +327,13 @@ describe('TodoDialog', () => {
 
 	describe('comments', () => {
 		it('keeps the editor collapsed behind Add comments on a new todo', () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			expect(screen.getByRole('button', { name: 'Add comments' })).toBeInTheDocument();
 			expect(screen.queryByLabelText('Comment')).toBeNull();
 		});
 
 		it('opens a basic-toolbar editor when Add comments is clicked, and sends what was typed', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			fireEvent.click(screen.getByRole('button', { name: 'Add comments' }));
 
 			const editor = await screen.findByLabelText('Comment');
@@ -353,43 +353,33 @@ describe('TodoDialog', () => {
 		});
 
 		it('shows the editor already open when the todo being edited has comments', () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS, todo: todo({ comments: '<p>chapter 2</p>' }) } });
+			renderDialog({ todo: todo({ comments: '<p>chapter 2</p>' }) });
 			expect(screen.getByLabelText('Comment')).toHaveValue('<p>chapter 2</p>');
 			expect(screen.queryByRole('button', { name: 'Add comments' })).toBeNull();
 		});
 
 		it('keeps it collapsed when editing a todo that has none', () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS, todo: todo({ comments: null }) } });
+			renderDialog({ todo: todo({ comments: null }) });
 			expect(screen.getByRole('button', { name: 'Add comments' })).toBeInTheDocument();
 		});
 	});
 
 	describe('content modes', () => {
 		it('shows the content read-only, with no name field, when the todo has content', () => {
-			render(TodoDialog, {
-				props: {
-					open: true,
-					lists: LISTS,
-					todo: todo({ content: { id: '9', name: 'A great video' }, name: null }),
-				},
-			});
+			renderDialog({ todo: linkedTodo() });
 			expect(field('[data-testid="todo-content-name"]')).toHaveTextContent('A great video');
 			expect(document.querySelector('#todo-name')).toBeNull();
 		});
 
 		it('saves an edit with every editable field, sending null for cleared ones', async () => {
-			render(TodoDialog, {
-				props: {
-					open: true,
-					lists: LISTS,
-					todo: todo({
-						content: { id: '9', name: 'A great video' },
-						name: null,
-						priority: 5000,
-						list: { id: '3', name: 'Reading' },
-						listPosition: 1,
-					}),
-				},
+			renderDialog({
+				todo: todo({
+					content: { id: '9', name: 'A great video' },
+					name: null,
+					priority: 5000,
+					list: { id: '3', name: 'Reading' },
+					listPosition: 1,
+				}),
 			});
 			fireEvent.change(field('#todo-list'), { target: { value: '' } });
 			submit();
@@ -415,13 +405,7 @@ describe('TodoDialog', () => {
 
 	describe('Done <-> 100% prompts', () => {
 		it('asks to mark 100% when status is set to Done below 100, and sends nothing without Yes', () => {
-			render(TodoDialog, {
-				props: {
-					open: true,
-					lists: LISTS,
-					todo: todo({ content: { id: '9', name: 'Video' }, name: null, percentComplete: 40, status: 'IN_PROGRESS' }),
-				},
-			});
+			renderDialog({ todo: linkedTodo({ percentComplete: 40, status: 'IN_PROGRESS' }) });
 			fireEvent.change(field('#todo-status'), { target: { value: 'DONE' } });
 
 			expect(mocks.toastWithAction).toHaveBeenCalledTimes(1);
@@ -431,13 +415,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('sets percent to 100 and the end date (when empty) only after Yes', async () => {
-			render(TodoDialog, {
-				props: {
-					open: true,
-					lists: LISTS,
-					todo: todo({ content: { id: '9', name: 'Video' }, name: null, percentComplete: 40, status: 'IN_PROGRESS' }),
-				},
-			});
+			renderDialog({ todo: linkedTodo({ percentComplete: 40, status: 'IN_PROGRESS' }) });
 			fireEvent.change(field('#todo-status'), { target: { value: 'DONE' } });
 			lastPrompt().action.onClick();
 
@@ -450,13 +428,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('asks to mark Done when percent is set to 100 and status is not Done', () => {
-			render(TodoDialog, {
-				props: {
-					open: true,
-					lists: LISTS,
-					todo: todo({ content: { id: '9', name: 'Video' }, name: null, percentComplete: 40, status: 'IN_PROGRESS' }),
-				},
-			});
+			renderDialog({ todo: linkedTodo({ percentComplete: 40, status: 'IN_PROGRESS' }) });
 			fireEvent.change(field('#todo-percent'), { target: { value: '100' } });
 
 			expect(lastPrompt().message).toBe('Mark as done too?');
@@ -464,13 +436,7 @@ describe('TodoDialog', () => {
 		});
 
 		it('Yes on the Done prompt sends status DONE with the end date', () => {
-			render(TodoDialog, {
-				props: {
-					open: true,
-					lists: LISTS,
-					todo: todo({ content: { id: '9', name: 'Video' }, name: null, percentComplete: 100, status: 'IN_PROGRESS' }),
-				},
-			});
+			renderDialog({ todo: linkedTodo({ percentComplete: 100, status: 'IN_PROGRESS' }) });
 			fireEvent.change(field('#todo-percent'), { target: { value: '100' } });
 			lastPrompt().action.onClick();
 
@@ -478,19 +444,13 @@ describe('TodoDialog', () => {
 		});
 
 		it('raises no prompt when the other field already agrees', () => {
-			render(TodoDialog, {
-				props: {
-					open: true,
-					lists: LISTS,
-					todo: todo({ content: { id: '9', name: 'Video' }, name: null, percentComplete: 100, status: 'IN_PROGRESS' }),
-				},
-			});
+			renderDialog({ todo: linkedTodo({ percentComplete: 100, status: 'IN_PROGRESS' }) });
 			fireEvent.change(field('#todo-status'), { target: { value: 'DONE' } });
 			expect(mocks.toastWithAction).not.toHaveBeenCalled();
 		});
 
 		it('in create mode, Yes only changes the form, so nothing is sent until Save', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS } });
+			renderDialog();
 			fireEvent.change(field('#todo-status'), { target: { value: 'DONE' } });
 			lastPrompt().action.onClick();
 
@@ -501,8 +461,6 @@ describe('TodoDialog', () => {
 	});
 
 	describe('focusField (the clicked Plan cell)', () => {
-		const withContent = () => todo({ content: { id: '9', name: 'A great video' }, name: null });
-
 		it.each([
 			['action', '#todo-action'],
 			['name', '#todo-name'],
@@ -515,19 +473,19 @@ describe('TodoDialog', () => {
 			['list', '#todo-list'],
 			['privacy', '#todo-privacy'],
 		] as const)('%s focuses %s', async (focusField, selector) => {
-			render(TodoDialog, { props: { open: true, lists: LISTS, todo: todo(), focusField } });
+			renderDialog({ todo: todo(), focusField });
 			await waitFor(() => expect(document.activeElement).toBe(field(selector)));
 		});
 
 		it('comments expands the collapsed editor and focuses it', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS, todo: todo(), focusField: 'comments' } });
+			renderDialog({ todo: todo(), focusField: 'comments' });
 			await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Comment')));
 			expect(screen.queryByRole('button', { name: 'Add comments' })).not.toBeInTheDocument();
 		});
 
 		/** Where the dialog's own autofocus lands (bits-ui's first tabbable; jsdom has no layout, so not always Action). */
 		async function defaultFocus(props: Record<string, unknown>): Promise<string> {
-			const { unmount } = render(TodoDialog, { props: { open: true, lists: LISTS, ...props } });
+			const { unmount } = renderDialog(props);
 			let where = '';
 			await waitFor(() => {
 				const el = document.activeElement as HTMLElement | null;
@@ -540,19 +498,19 @@ describe('TodoDialog', () => {
 		}
 
 		it('name on a todo with content (no Title field) keeps the default focus', async () => {
-			const baseline = await defaultFocus({ todo: withContent() });
-			const withField = await defaultFocus({ todo: withContent(), focusField: 'name' });
+			const baseline = await defaultFocus({ todo: linkedTodo() });
+			const withField = await defaultFocus({ todo: linkedTodo(), focusField: 'name' });
 			expect(withField).toBe(baseline);
 		});
 
 		it('focusing Action does not open its list', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS, todo: todo(), focusField: 'action' } });
+			renderDialog({ todo: todo(), focusField: 'action' });
 			await waitFor(() => expect(document.activeElement).toBe(field('#todo-action')));
 			expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
 		});
 
 		it('a programmatic focus of Action (as the default autofocus does) does not open its list', async () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS, todo: todo() } });
+			renderDialog({ todo: todo() });
 			field('#todo-action').focus();
 			expect(document.activeElement).toBe(field('#todo-action'));
 			expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
@@ -562,27 +520,18 @@ describe('TodoDialog', () => {
 	describe('View content', () => {
 		it('reports the linked content', () => {
 			const onViewContent = vi.fn();
-			render(TodoDialog, {
-				props: {
-					open: true,
-					lists: LISTS,
-					todo: todo({ content: { id: '9', name: 'A great video' }, name: null }),
-					onViewContent,
-				},
-			});
+			renderDialog({ todo: linkedTodo(), onViewContent });
 			fireEvent.click(screen.getByRole('button', { name: 'View content' }));
 			expect(onViewContent).toHaveBeenCalledWith({ id: '9', name: 'A great video' });
 		});
 
 		it('is not offered for a free-text todo', () => {
-			render(TodoDialog, { props: { open: true, lists: LISTS, todo: todo(), onViewContent: vi.fn() } });
+			renderDialog({ todo: todo(), onViewContent: vi.fn() });
 			expect(screen.queryByRole('button', { name: 'View content' })).not.toBeInTheDocument();
 		});
 
 		it('is not offered when the caller has no details view', () => {
-			render(TodoDialog, {
-				props: { open: true, lists: LISTS, todo: todo({ content: { id: '9', name: 'A great video' }, name: null }) },
-			});
+			renderDialog({ todo: linkedTodo() });
 			expect(screen.queryByRole('button', { name: 'View content' })).not.toBeInTheDocument();
 		});
 	});

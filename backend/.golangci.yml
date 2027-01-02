@@ -27,7 +27,6 @@ linters:
         - name: dot-imports
         - name: error-return
         - name: error-strings
-        - name: exported
         - name: increment-decrement
         - name: receiver-naming
         - name: unexported-return

@@ -29,25 +29,19 @@ overrides:
   # Kit 3 needs cookie v2 (a different API: parseCookie, not parse). The global
   # override above still pins express and other 0.x consumers.
   '@sveltejs/kit>cookie': ^2.0.1
-  serialize-javascript: ^7.1.0
   brace-expansion: ^5.0.12
   picomatch: ^4.0.4
   'vitest>picomatch': ^4.0.5
-  '@xmldom/xmldom': ^0.9.12
   ws: ^8.23.0
   esbuild: ^0.28.2
-  tar: ^7.5.22
   prosemirror-transform: 1.12.0
   fast-uri: ^3.1.9
-  undici: ^7.24.0
-  devalue: ^5.9.2
   qs: ^6.16.1
   basic-ftp: ^6.2.1
   ip-address: ^10.7.4
   body-parser: ^1.20.9
   'chromium-bidi>zod': ^4.6.6
   'mutation-server-protocol>zod': ^4.6.6
-  tmp: ^0.2.6
   source-map-js: ^1.2.2
 # Dropped when the two override sources were reconciled: `rollup: ^4.59.0`,
 # `minimatch: ^10.2.3` and `tinyglobby>picomatch: ^4.0.4`. The first two were

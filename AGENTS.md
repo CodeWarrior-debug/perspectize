@@ -41,9 +41,7 @@
 
 **zsh traps:** quote globs and `?` in `gh api` paths, and use `${=VAR}` to split a variable ([details](.docs/LOCAL_DEVELOPMENT.md#zsh-shell-traps)).
 
-**Learning comments:** mark temporary explanatory comments with `*TEMP*` (e.g. `// *TEMP* - defer runs after function returns`) for easy grep/removal.
-
-**Comments explain the code as it stands, and why:** no ticket, PR or issue numbers and no "used to / previously / now uses" history; that belongs in the commit message. The pre-push hook (`make install-hooks`) cleans flagged comments before a push ([.docs/HOOKS.md](.docs/HOOKS.md#pre-push-comment-hygiene)); mark an intentional exception `history-ok: <reason>`.
+**No new comments.** Put the reason in a name, type, test, lint rule, ADR or commit message. Allowed: tool directives, a URL to a constraint outside this repo, `why-ok: <reason>`, and the header of a migration. `*TEMP*` learning comments may be committed but not pushed. Files your feature commits touch must also shed their old comments before a push ([comment-trim skill](.claude/skills/comment-trim/SKILL.md)), in separate `chore(comments)`, `refactor(names)` and `docs` commits. Enforced by the hooks in `.hooks/` (`make install-hooks`; [.docs/HOOKS.md](.docs/HOOKS.md#comment-gate)).
 
 **Import and picker previews must show enough to decide without leaving the page** (what it is, how big, how current, how well received, full detail on click; missing ≠ 0). Applies to every content type and to throwaway artifact previews: [add-content-type → Decision 8](.claude/skills/add-content-type/DECISIONS.md#decision-8-import-preview--enough-for-an-informed-decision).
 

@@ -84,4 +84,14 @@ $FILE_HITS"
     fi
 fi
 
+# --- Block newly added comments (.hooks/no-new-comments.mjs) ---
+GATE="$(dirname "$0")/no-new-comments.mjs"
+if [ -f "$GATE" ]; then
+    if ! command -v node >/dev/null 2>&1; then
+        echo "Blocked commit: node is required for the comment check."
+        exit 1
+    fi
+    node "$GATE" --staged || exit 1
+fi
+
 exit 0

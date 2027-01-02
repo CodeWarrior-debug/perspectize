@@ -562,6 +562,8 @@ func TestGormContentRepository_List(t *testing.T) {
 		// The filter reads the same published-date expression as the sort, so a web page filters by its own date.
 		{"published after", &domain.ContentFilter{PublishedAfter: cStr("2026-01-01")}, `THEN response->>'publishedAt' ELSE response->'items'->0->'snippet'->>'publishedAt' END >= `},
 		{"published before", &domain.ContentFilter{PublishedBefore: cStr("2026-12-31")}, `THEN response->>'publishedAt' ELSE response->'items'->0->'snippet'->>'publishedAt' END <= `},
+		// The Site column shows the domain when a page declares no site name, so the filter matches it too.
+		{"web page site", &domain.ContentFilter{WebPageSiteContains: cStr("verge")}, `content_type = 'web_page' AND COALESCE\(NULLIF\(response->>'siteName', ''\), response->>'domain'\) ILIKE `},
 		{"channel title", &domain.ContentFilter{ChannelTitle: cStr("chan")}, `'snippet'->>'channelTitle' ILIKE `},
 		{"tag contains", &domain.ContentFilter{TagContains: cStr("tag")}, `'snippet'->'tags'.*ILIKE `},
 		{"description search", &domain.ContentFilter{DescriptionSearch: cStr("desc")}, `'snippet'->>'description' ILIKE `},
