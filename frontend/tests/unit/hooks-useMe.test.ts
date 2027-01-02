@@ -93,6 +93,23 @@ describe('useMe', () => {
 		expect(useMe().isAdmin).toBe(true);
 	});
 
+	it.each([
+		['ADMIN', true],
+		['TESTER', true],
+		['DEFAULT', false],
+		['SENTINEL', false],
+		[undefined, false],
+	])('canPreview for role %s is %s', async (role, expected) => {
+		const { createQuery } = await import('@tanstack/svelte-query');
+		(createQuery as any).mockReturnValueOnce({
+			data: role && { me: { id: '1', role } },
+			isSuccess: true,
+			isError: false,
+		});
+		const { useMe } = await import('#lib/queries/users/useMe.svelte.js');
+		expect(useMe().canPreview).toBe(expected);
+	});
+
 	it('isSettled/isError reflect a failed query', async () => {
 		const { createQuery } = await import('@tanstack/svelte-query');
 		(createQuery as any).mockReturnValueOnce({ data: undefined, isSuccess: false, isError: true });

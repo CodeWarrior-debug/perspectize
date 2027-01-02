@@ -8,15 +8,14 @@ package resolvers
 import (
 	"context"
 
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/auth"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/model"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 )
 
 // AssistantTools is the resolver for the assistantTools field.
 func (r *queryResolver) AssistantTools(ctx context.Context) ([]*model.AssistantToolSpec, error) {
-	if _, ok := auth.ForContext(ctx); !ok {
-		return nil, domain.ErrForbidden
+	if _, err := assistantActor(ctx); err != nil {
+		return nil, err
 	}
 	if r.ToolRunner == nil {
 		return []*model.AssistantToolSpec{}, nil
@@ -36,9 +35,9 @@ func (r *queryResolver) AssistantTools(ctx context.Context) ([]*model.AssistantT
 
 // RunAssistantTool is the resolver for the runAssistantTool field.
 func (r *queryResolver) RunAssistantTool(ctx context.Context, name string, input string) (string, error) {
-	actor, ok := auth.ForContext(ctx)
-	if !ok {
-		return "", domain.ErrForbidden
+	actor, err := assistantActor(ctx)
+	if err != nil {
+		return "", err
 	}
 	if r.ToolRunner == nil {
 		return "", domain.ErrAssistantToolsDisabled
@@ -49,9 +48,9 @@ func (r *queryResolver) RunAssistantTool(ctx context.Context, name string, input
 
 // AssistantReply is the resolver for the assistantReply field.
 func (r *subscriptionResolver) AssistantReply(ctx context.Context, input model.AssistantAskInput) (<-chan model.AssistantEvent, error) {
-	actor, ok := auth.ForContext(ctx)
-	if !ok {
-		return nil, domain.ErrForbidden
+	actor, err := assistantActor(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if r.Assistant == nil {
 		return nil, domain.ErrAssistantDisabled

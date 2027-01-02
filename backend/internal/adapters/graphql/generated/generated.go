@@ -4391,6 +4391,8 @@ directive @owner(idField: String!) on FIELD_DEFINITION
 # User enums
 enum UserRole {
   ADMIN
+  "Sees features before everyone else does; no admin rights."
+  TESTER
   SENTINEL
   DEFAULT
 }

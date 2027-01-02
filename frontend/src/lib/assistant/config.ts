@@ -1,6 +1,6 @@
 /**
- * The assistant (Jeeves) sidebar is dev-only for now: it renders only when
- * VITE_JEEVES_DEV=true at build time, and the backend must also run with
+ * The assistant (Jeeves) sidebar shows only when VITE_JEEVES_DEV=true at build
+ * time and the user is a tester or above. The backend must also run with
  * JEEVES_ENABLED=true. Production builds leave it unset, so the feature is dark.
  */
 export const JEEVES_DEV = import.meta.env.VITE_JEEVES_DEV === 'true';

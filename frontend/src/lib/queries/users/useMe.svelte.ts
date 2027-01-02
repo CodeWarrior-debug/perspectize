@@ -29,6 +29,11 @@ export function useMe() {
 		get isAdmin(): boolean {
 			return meQuery.data?.me?.role === 'ADMIN';
 		},
+		/** Testers and above see features that aren't released to everyone. Hides UI only; the backend enforces it. */
+		get canPreview(): boolean {
+			const role = meQuery.data?.me?.role;
+			return role === 'TESTER' || role === 'ADMIN';
+		},
 		/** True once the ME query finished successfully (data or explicit null me). */
 		get isSettled(): boolean {
 			return meQuery.isSuccess || meQuery.isError;

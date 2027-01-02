@@ -18,8 +18,7 @@
 	import MessagingWidget from '#lib/components/messaging/MessagingWidget.svelte';
 	import GuestLanding from '#lib/components/onboarding/GuestLanding.svelte';
 	import OnboardingShell from '#lib/components/onboarding/OnboardingShell.svelte';
-	import AssistantPanel from '#lib/components/assistant/AssistantPanel.svelte';
-	import WebMCPTools from '#lib/components/assistant/WebMCPTools.svelte';
+	import AssistantMount from '#lib/components/assistant/AssistantMount.svelte';
 	import { JEEVES_DEV, WEBMCP } from '#lib/assistant/config';
 	import { initTelemetry } from '#lib/telemetry.js';
 	import { pageTitleFor } from '#lib/utils/pageTitle.js';
@@ -97,11 +96,8 @@
 				<MessagingWidget />
 			{/if}
 			<OnboardingShell />
-			{#if JEEVES_DEV}
-				<AssistantPanel />
-			{/if}
-			{#if WEBMCP}
-				<WebMCPTools />
+			{#if JEEVES_DEV || WEBMCP}
+				<AssistantMount />
 			{/if}
 			{#if !openToGuests}
 				{@render children()}
