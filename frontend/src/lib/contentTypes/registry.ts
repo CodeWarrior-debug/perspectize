@@ -9,7 +9,6 @@ import { website } from './descriptors/website';
 import { youtubeVideo } from './descriptors/youtubeVideo';
 
 export type { ContentTypeDescriptor, FallbackDescriptor, TypeIcon } from './descriptor';
-export type { AddFlowHook } from './descriptor';
 
 /**
  * One descriptor per backend ContentType. The Record forces a new union member to get a descriptor, and

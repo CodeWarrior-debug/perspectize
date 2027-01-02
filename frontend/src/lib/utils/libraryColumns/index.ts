@@ -63,7 +63,7 @@ import {
 	sourceUrlColumn,
 } from './columnsInternal';
 
-export type { LibraryColumn, RowValue, SortRule, FilterRule, ViewTiers } from './definition';
+export type { LibraryColumn } from './definition';
 export type { ContentFilterInput } from './filterCodec';
 
 /**

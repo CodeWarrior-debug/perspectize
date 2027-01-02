@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
 	summarize,
 	binRows,
-	histogram,
 	frequencyPoints,
 	cumulative,
 	boxStats,
@@ -11,6 +10,13 @@ import {
 	coverage,
 	topBottom,
 } from '#lib/utils/columnStats';
+
+/** The bins alone, without their member rows. */
+const histogram = (values: number[], binCount: number) =>
+	binRows(
+		values.map((value) => ({ value })),
+		binCount,
+	).map((b) => b.bin);
 
 describe('summarize', () => {
 	it('computes count, min, median, mean, max and sample std dev', () => {

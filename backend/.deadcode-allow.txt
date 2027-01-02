@@ -1,0 +1,24 @@
+# Functions that only tests call, on purpose: file | func | reason.
+# Only test seams and test helpers belong here; delete any other dead function.
+internal/adapters/realtime/listener.go | WithDialer | tests replace the LISTEN connection
+internal/adapters/realtime/listener.go | WithGracePeriod | tests shorten the linger timer
+internal/adapters/realtime/listener.go | WithBackoff | tests shorten the reconnect backoff
+internal/core/domain/event_kind.go | AllEventKinds | a test checks that the hub routes every kind
+internal/core/services/build_info_service.go | WithBuildInfoClock | tests inject the clock
+internal/core/services/content_service.go | WithClock | tests inject the clock
+internal/core/services/import_service.go | WithImportBatchTimeout | tests shorten the batch timeout
+internal/core/services/import_service.go | WithImportClock | tests inject the clock
+internal/core/services/import_service.go | WithImportProgressInterval | tests shorten the progress interval
+internal/core/services/import_service.go | WithImportSpawn | tests run background work inline
+internal/core/services/messaging_service.go | WithMessagingClock | tests inject the clock
+internal/core/services/user_service.go | WithUserClock | tests inject the clock
+internal/core/services/user_todo_service_setup.go | WithUserTodoClock | tests inject the clock
+pkg/database/postgres.go | WithTracer | the round-trip tests attach their statement counter
+internal/perf/querycount/querycount.go | Attach | test helper package for query budgets (.docs/QUERY_BUDGET.md)
+internal/perf/querycount/querycount.go | AssertAtMost | test helper package for query budgets (.docs/QUERY_BUDGET.md)
+internal/perf/querycount/querycount.go | Counter.AssertAtMost | test helper package for query budgets (.docs/QUERY_BUDGET.md)
+internal/perf/querycount/querycount.go | Counter.AssertExactly | test helper package for query budgets (.docs/QUERY_BUDGET.md)
+internal/perf/querycount/querycount.go | Counter.Count | test helper package for query budgets (.docs/QUERY_BUDGET.md)
+internal/perf/querycount/querycount.go | Counter.Reset | test helper package for query budgets (.docs/QUERY_BUDGET.md)
+internal/perf/querycount/querycount.go | Counter.Statements | test helper package for query budgets (.docs/QUERY_BUDGET.md)
+internal/perf/querycount/querycount.go | Counter.record | test helper package for query budgets (.docs/QUERY_BUDGET.md)

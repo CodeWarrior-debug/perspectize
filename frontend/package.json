@@ -4,7 +4,6 @@
 	"version": "0.0.1",
 	"type": "module",
 	"imports": {
-		"#lib": "./src/lib/index.ts",
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
@@ -32,7 +31,7 @@
 		"format:check": "prettier --check .",
 		"lint:arch": "eslint src && depcruise src --config .dependency-cruiser.cjs --ignore-known",
 		"lint:arch:update": "eslint src --suppress-all && depcruise src --config .dependency-cruiser.cjs --output-type baseline > .dependency-cruiser-known-violations.json",
-		"lint:unused": "knip --no-exit-code"
+		"lint:unused": "scripts/deadcode-check.sh"
 	},
 	"devDependencies": {
 		"@grafana/faro-rollup-plugin": "0.13.3",
@@ -42,12 +41,10 @@
 		"@playwright/test": "1.66.1",
 		"@stryker-mutator/core": "^10.3.0",
 		"@stryker-mutator/vitest-runner": "^10.3.0",
-		"@sveltejs/adapter-auto": "^10.0.0",
 		"@sveltejs/adapter-static": "^4.0.2",
 		"@sveltejs/kit": "~3.7.0",
 		"@sveltejs/vite-plugin-svelte": "^7.4.0",
 		"@tailwindcss/vite": "^4.3.5",
-		"@testing-library/dom": "^10.4.2",
 		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/svelte": "^5.4.2",
 		"@typescript-eslint/parser": "^8.79.0",
@@ -81,7 +78,6 @@
 		"@grafana/faro-web-sdk": "2.18.0",
 		"@grafana/faro-web-tracing": "2.18.0",
 		"@jaames/iro": "^5.5.2",
-		"@tanstack/svelte-form": "^1.33.6",
 		"@tanstack/svelte-query": "^6.4.15",
 		"@tiptap/core": "^3.35.3",
 		"@tiptap/extension-bubble-menu": "3.35.3",

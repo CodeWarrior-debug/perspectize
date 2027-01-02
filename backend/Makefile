@@ -83,11 +83,9 @@ fmt:
 lint:
 	golangci-lint run ./...
 
-# Dead-code report (report-only, not gating). Pinned via the `tool` directive in go.mod.
-# Reachability from main packages with tests excluded, so a test calling a function does not
-# keep it live: the project rule is "live only with a non-test caller". Do not pass -test.
+# Dead-code check, as CI runs it (scripts/deadcode-check.sh). Tests do not count as callers.
 deadcode:
-	go tool deadcode ./...
+	scripts/deadcode-check.sh
 
 # Install git hooks (shared hooks in repo root .hooks/)
 install-hooks:

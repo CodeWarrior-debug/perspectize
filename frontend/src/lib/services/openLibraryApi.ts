@@ -137,7 +137,6 @@ export async function lookupBookByIsbn(isbn: string): Promise<BookSearchResult |
 }
 
 // The cover URL is pure, so it lives in bookFormatting (cell renderers use it without this module's client).
-export { openLibraryCoverUrl, type CoverSize } from '#lib/utils/bookFormatting.js';
 
 export const openLibraryKeys = {
 	all: ['openlibrary'] as const,

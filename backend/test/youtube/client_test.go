@@ -289,12 +289,6 @@ func TestGetVideoMetadata_TableDriven(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Skip("Requires Client refactoring to support dependency injection")
-			// When implemented, the test would look like:
-			// server := createMockServer(tt.mockResponse, tt.mockStatusCode)
-			// defer server.Close()
-			// client := youtube.NewClientWithBaseURL("test-key", server.URL)
-			// result, err := client.GetVideoMetadata(context.Background(), tt.videoID)
-			// ... assertions ...
 		})
 	}
 }
@@ -322,14 +316,6 @@ func validVideoResponse() string {
 			}
 		]
 	}`
-}
-
-func createMockServer(response string, statusCode int) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(statusCode)
-		w.Write([]byte(response))
-	}))
 }
 
 // --- Documentation Test ---

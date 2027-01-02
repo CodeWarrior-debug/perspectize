@@ -400,16 +400,16 @@ For a quick "what am I actually running" check without touching the UI:
 
 ## Dead code
 
-The rule itself is in [CODING_STANDARDS.md](../CODING_STANDARDS.md#dead-code). Both tools below are report-only (not CI gates); the monthly routine runs them.
+The rule itself is in [CODING_STANDARDS.md](../CODING_STANDARDS.md#dead-code). CI gates both stacks; run the same checks locally:
 
 ```bash
-make -C backend deadcode          # backend: functions unreachable from main packages
-pnpm --dir frontend run lint:unused   # frontend: unused files, exports, dependencies
+backend/scripts/deadcode-check.sh    # Go functions unreachable from main packages
+frontend/scripts/deadcode-check.sh   # unused files, exports, dependencies (needs jq)
 ```
 
-- **Backend:** `golang.org/x/tools/cmd/deadcode`, pinned as a `tool` directive in `backend/go.mod` and run with `go tool deadcode ./...`. It excludes tests by default, so do not add `-test`. Do not use `golangci-lint`'s `unused` linter for this rule: `run.tests` defaults to true, so a test call keeps code "used".
-- **Frontend:** `knip`, configured in `frontend/knip.json`. Test files are not entry points and are not in the project, so only `src/` (plus `scripts/` and the tool configs) counts as usage. Test-only devDependencies such as `@testing-library/*` show as unused: that is the rule, not a bug.
-- Triage the output in a separate PR, not the PR that introduces a change. Keep a deliberate keep (an owner decision) in the tool's ignore list with a reason, not by adding a test caller.
+- **A finding** fails the check. Delete the code or call it; keeping it instead is the owner's decision. A baseline entry or allow-list line that no longer matches a finding also fails.
+- **Backend:** `golang.org/x/tools/cmd/deadcode`, pinned as a `tool` directive in `backend/go.mod`. It excludes tests and generated code; do not add `-test`. Test seams and test helpers are listed in `backend/.deadcode-allow.txt` as `file | func | reason`. Do not use `golangci-lint`'s `unused` linter for this rule: `run.tests` defaults to true, so a test call keeps code "used".
+- **Frontend:** `knip`, pinned by the lockfile and configured in `frontend/knip.jsonc`. Tests are outside the project, so a dependency that only tests import is listed in `ignoreDependencies`. Vendored shadcn components are ignored. knip does not report a private helper that nothing uses.
 
 ## Troubleshooting
 

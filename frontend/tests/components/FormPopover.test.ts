@@ -9,7 +9,6 @@ import FormPopover from '#lib/components/FormPopover.svelte';
 // real icon/field markup) but fails the type check, so it's cast through `unknown`.
 const noopSnippet = (() => {}) as unknown as Snippet;
 
-// Mock CreateUserPopover's dependencies that FormPopover doesn't directly need
 vi.mock('@tanstack/svelte-query', () => ({
 	createMutation: vi.fn(() => ({
 		mutate: vi.fn(),

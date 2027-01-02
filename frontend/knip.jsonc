@@ -1,0 +1,33 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"project": ["src/**/*.{ts,js,svelte}", "scripts/**/*.{ts,js,mjs}", "gen-preset-css.mjs"],
+	"entry": [
+		"src/routes/**/+*.{ts,js,svelte}",
+		"src/hooks.*.{ts,js}",
+		"src/env.ts",
+		"src/params/**/*.{ts,js}",
+		"vite.config.ts",
+		"gen-preset-css.mjs",
+		"scripts/**/*.{ts,js,mjs}",
+		"stryker-chunked.mjs",
+		"lighthouserc.cjs",
+		"vitest.config.browser.ts",
+		"vitest.config.stryker.ts",
+	],
+	// Vendored shadcn components: installed whole, not trimmed to what is used.
+	"ignore": ["src/lib/components/shadcn/**"],
+	"ignoreDependencies": [
+		// The TypeScript 7 compiler, used by `svelte-check --tsgo`.
+		"@typescript/native",
+		// Imported only by tests, which are deliberately outside `project`.
+		"@testing-library/jest-dom",
+		"@testing-library/svelte",
+		"vitest-browser-svelte",
+	],
+	// The test runners stay off so that a test never counts as a caller.
+	"vite": false,
+	"vitest": false,
+	"playwright": false,
+	// A symbol its own file uses is live; only its `export` is for tests.
+	"ignoreExportsUsedInFile": true,
+}

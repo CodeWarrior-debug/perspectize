@@ -1,1 +1,1 @@
-export { evictAllExceptViewerIndependentQueries, isViewerIndependentKey } from './userScoped';
+export { evictAllExceptViewerIndependentQueries } from './userScoped';

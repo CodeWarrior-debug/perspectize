@@ -164,6 +164,12 @@ jobs:
           go install github.com/fe3dback/go-arch-lint@v1.19.2
           scripts/arch-check.sh
 
+      # A function with no non-test caller fails here (CODING_STANDARDS.md -> Dead code).
+      - name: Dead code
+        run: |
+          scripts/test-deadcode-check.sh
+          scripts/deadcode-check.sh
+
       - name: Verify formatting
         run: |
           gofmt -l .

@@ -12,7 +12,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/svelte-query';
 import { queryKeys } from '#lib/queries/keys.js';
-import { evictAllExceptViewerIndependentQueries, isViewerIndependentKey } from '#lib/queries/account/index.js';
+import { evictAllExceptViewerIndependentQueries } from '#lib/queries/account/index.js';
+import { isViewerIndependentKey } from '#lib/queries/account/userScoped.js';
 import { makeClient, seed } from '../helpers/queryBudget';
 
 /**
@@ -147,7 +148,10 @@ describe('evictAllExceptViewerIndependentQueries on a real QueryClient', () => {
 			queryKeys.me.current('clerk_user_a'),
 			queryKeys.perspectives.listByUser(7),
 			queryKeys.perspectives.listByQuery({ first: 25, viewerId: 'anonymous' }),
-			queryKeys.metrics.list({ columns: [{ metric: { metric: 'QUALITY' }, aggregator: 'AVG' }], viewerId: 'anonymous' }),
+			queryKeys.metrics.list({
+				columns: [{ metric: { metric: 'QUALITY' }, aggregator: 'AVG' }],
+				viewerId: 'anonymous',
+			}),
 			queryKeys.content.list({ fields: '', sortBy: 'UPDATED_AT', first: 50 }),
 			queryKeys.userTodos.list({ fields: 'PlanCol_priority', first: 100, filter: { userId: 7 } }),
 			queryKeys.userTodos.lookup({ first: 50, filter: { userId: 7, contentId: 3 } }),
