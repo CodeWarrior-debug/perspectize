@@ -490,16 +490,12 @@ func (r *threadParticipantResolver) User(ctx context.Context, obj *model.ThreadP
 	return userDomainToModel(u), nil
 }
 
-// Message returns generated.MessageResolver implementation.
 func (r *Resolver) Message() generated.MessageResolver { return &messageResolver{r} }
 
-// MessageThread returns generated.MessageThreadResolver implementation.
 func (r *Resolver) MessageThread() generated.MessageThreadResolver { return &messageThreadResolver{r} }
 
-// Subscription returns generated.SubscriptionResolver implementation.
 func (r *Resolver) Subscription() generated.SubscriptionResolver { return &subscriptionResolver{r} }
 
-// ThreadParticipant returns generated.ThreadParticipantResolver implementation.
 func (r *Resolver) ThreadParticipant() generated.ThreadParticipantResolver {
 	return &threadParticipantResolver{r}
 }

@@ -33,6 +33,17 @@ Two independent hook systems. The root [AGENTS.md](../AGENTS.md) keeps only what
 
 `.hooks/pre-commit`, a real `core.hooksPath` hook — not a Claude Code hook. It auto-formats staged `backend/*.go` (gofmt) and `frontend/src/*.{svelte,ts,js}` (prettier) files and re-stages them on every `git commit`, regardless of what tool/human is committing. It also **blocks** (does not auto-fix) new raw hex/rgb colour literals in frontend components — see [frontend/AGENTS.md](../frontend/AGENTS.md).
 
+### Comment gate
+
+`.hooks/no-new-comments.mjs` runs locally only, from the git hooks. Moving an existing comment passes. Generated code and `components/ui` are skipped.
+
+- **pre-commit:** blocks newly added comments.
+- **pre-push:** blocks new comments including `*TEMP*`, rejects a `chore(comments)` commit that changes code, and blocks old comments left in files the pushed feature commits touch.
+- **Allowed:** tool directives, a comment block holding a URL, `why-ok:` / `hex-ok:` / `history-ok:` with a reason, and the header block of a migration.
+- **Hotfix or mechanical sweep:** `SKIP_COMMENT_TRIM=1 git push` skips only the touched-file trim.
+- **Turn it off:** delete the gate block in `pre-commit` and the `comment_gate` call in `pre-push`.
+- Needs `pnpm --dir frontend install` to parse TS and Svelte. Test: `sh .hooks/test-no-new-comments.sh`.
+
 ### Pre-push comment hygiene
 
 `.hooks/pre-push` keeps comments that cite a ticket or narrate a past implementation out of pushed commits. A comment explains the code as it stands and why; the story of a change belongs in the commit message. The hook scans only the lines the pushed commits **add** (`.hooks/comment-history-scan.sh`), in Go, TS/JS/Svelte, shell and SQL, skipping generated code.
