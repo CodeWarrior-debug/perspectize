@@ -1,6 +1,6 @@
 ---
 name: monthly-maintenance
-description: Run the monthly repo maintenance routine (merged-branch cleanup, dependabot/security PR merges, harvesting merged-PR learnings and follow-ups, graphify update, gsd map-codebase refresh, bundle size + lines-of-code measurement, video-capture demo tool compaction). Use when prompted by the SessionStart monthly-routine check, or when the user asks to "run the monthly routine" / "run monthly maintenance".
+description: Run the monthly repo maintenance routine (merged-branch cleanup, dependabot/security PR merges, harvesting merged-PR learnings and follow-ups, graphify update, codebase map refresh, bundle size + lines-of-code measurement, video-capture demo tool compaction). Use when prompted by the SessionStart monthly-routine check, or when the user asks to "run the monthly routine" / "run monthly maintenance".
 model: sonnet
 ---
 
@@ -12,7 +12,7 @@ The run log lives in [ROUTINES.md](../../../ROUTINES.md) at the repo root — re
 
 ## Steps
 
-1. **Confirm scope with the user** before making changes — this routine touches branches and merges PRs. A quick one-line heads-up is enough ("Running monthly maintenance: cleaning merged branches, merging dependabot/security PRs, updating graphify, re-running gsd map-codebase — proceeding unless you'd like to skip any of these").
+1. **Confirm scope with the user** before making changes — this routine touches branches and merges PRs. A quick one-line heads-up is enough ("Running monthly maintenance: cleaning merged branches, merging dependabot/security PRs, updating graphify, refreshing the codebase map — proceeding unless you'd like to skip any of these").
 
 1b. **Clean up worktrees first** (a branch checked out in a worktree cannot be deleted in step 2).
    - Run `bash .claude/scripts/worktree-report.sh` (read-only).
@@ -46,8 +46,10 @@ The run log lives in [ROUTINES.md](../../../ROUTINES.md) at the repo root — re
 4. **Update graphify.**
    - `graphify update .` in the main checkout (AST-only refresh, no API cost) to keep the shared knowledge graph current. Set `GRAPHIFY_NO_BACKUP=1` to skip dated copies. A pipx install needs `pipx inject graphifyy tree-sitter-sql` or `.sql` files add nothing; a new `.graphifyignore` entry also drops its existing nodes.
 
-5. **Re-run `gsd:map-codebase`.**
-   - Invoke the `gsd:map-codebase` command/skill to refresh `.planning/codebase/` docs.
+5. **Refresh the codebase map and the tracking.**
+   - Run `/gsd-map-codebase` to refresh `.planning/codebase/` docs, then `/gsd-map-codebase --query refresh` for the searchable index.
+   - Run `/gsd-health` and `node .claude/skills/track-work/track.mjs status`. Report plans whose work has shipped but that are still open.
+   - GSD is installed per machine, not in this repo. If no `gsd-map-codebase` skill is listed (cloud sessions), skip the first step and say so in the Comments column.
 
 6. **Check dependency freshness.**
    - Frontend: `npx npm-check-updates` in `frontend/`, refresh [FRONTEND_DEPENDENCY_ANALYSIS.md](FRONTEND_DEPENDENCY_ANALYSIS.md) with current findings.
@@ -81,7 +83,7 @@ The run log lives in [ROUTINES.md](../../../ROUTINES.md) at the repo root — re
 8. **Count files, lines of code and tokens.**
    - Run `python3 .claude/skills/monthly-maintenance/codebase-metrics.py --md` (drop `--md` for plain text). It reports files, lines, bytes and estimated tokens (bytes/4) for the repo total, `backend/`, `frontend/`, `.claude/` and every other top-level folder, using `git ls-files` and excluding lockfiles, generated code, binaries and bulk data (`*.tsv`). Add folders to `FOLDERS` in the script when they become worth tracking.
    - The script is hand-rolled (no `cloc`/`tokei`/`scc` installed in cloud containers). Keep it until a standard tool is judged better; if switching, keep the exclusion list and the bytes/4 token estimate so history stays comparable.
-   - Note that `.claude/` includes the vendored GSD subset, so its size is mostly not hand-written.
+   - The vendored GSD subset left `.claude/` in January 2027, so its size drops from the 2027-02 row on.
    - Record total files / LOC / tokens in ROUTINES.md and paste the full table into the routine's PR body, with notable deltas versus last month.
 
 9. **Compact the video-capture demo tools.**

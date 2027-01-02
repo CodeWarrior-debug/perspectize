@@ -8,5 +8,8 @@
   },
   "git": {
     "branching_strategy": "phase"
+  },
+  "intel": {
+    "enabled": true
   }
 }

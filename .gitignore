@@ -68,6 +68,7 @@ CLAUDE.local.md
 # Private bug tracking (not for public exposure)
 .planning/phases/bugs/
 .planning/codebase/CONCERNS.md
+.planning/state.json
 
 # Figma Make reference artifacts (large generated code, not for commit)
 .planning/phases/*/figma-make-ref/
