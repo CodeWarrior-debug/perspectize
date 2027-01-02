@@ -1,6 +1,7 @@
 name: Mutation Testing
 
-# Report-only for now: no score thresholds, so this never fails a PR. It surfaces
+# Report-only for now: no score thresholds, so surviving mutants never fail a PR (a red
+# unmutated suite or a Gremlins error does). It surfaces
 # LIVED mutants (code changes no test noticed) on the lines a PR touches. Once a
 # baseline is settled, gate with Gremlins `--threshold-efficacy` and Stryker
 # `thresholds.break` (see docs/superpowers/specs/*-test-hardening-spike.md).
@@ -26,7 +27,7 @@ concurrency:
 jobs:
   backend:
     name: Gremlins (changed lines)
-    # A diff-scoped run is meaningless on a push to main or a manual dispatch.
+    # A diff-scoped run is meaningless on a manual dispatch.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
@@ -57,56 +58,56 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      - name: Install Gremlins
-        if: steps.changes.outputs.changed == 'true'
-        run: |
-          go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-
-      # No Postgres service on purpose. Gremlins runs several `go test ./...` at once
+      # No Postgres service on purpose. Gremlins runs several `go test` processes at once
       # and the DB-backed tests are not safe to run concurrently against one database
       # (see the -p 1 note in ci.yml) — a flaky failure would be counted as a KILLED
       # mutant and inflate the score. The DB tests skip cleanly without DATABASE_URL,
       # so repositories are measured through their sqlmock tests only.
-      # Goes through the Make target on purpose: it first runs the unmutated suite in an
-      # isolated copy of backend/ (`mutate-preflight`) and applies the skip list for tests
-      # that read files outside backend/. Without those, every mutant "dies" of the same
-      # unrelated failure and Gremlins reports a bogus 100% score.
+      #
+      # The mode (cross-package, schemata) comes from backend/.gremlins.yaml, shared with
+      # `make mutate-diff`. Keep the version in step with backend/Makefile.
+      #
+      # `cache` keeps the map of which tests run which lines between pushes to the same PR.
+      # Nothing warms it on main: a source change invalidates the map of every package that depends on it, and those are
+      # the only packages a --diff run maps, so a PR would reuse almost none of main's map.
+      #
+      # Gremlins runs the unmutated suite first and exits 1 if it is red. A diff with no mutants
+      # exits 0. Exit codes: https://gremlins.dev/0.10/usage/commands/unleash/#exit-codes
       - name: Run Gremlins on changed lines
         if: steps.changes.outputs.changed == 'true'
-        run: |
-          set -o pipefail
-          make mutate-diff \
-            MUTATE_BASE="origin/${{ github.base_ref }}" \
-            GREMLINS_ARGS="--workers 2 -o $RUNNER_TEMP/gremlins.json" 2>&1 | tee "$RUNNER_TEMP/gremlins.log"
+        uses: go-gremlins/gremlins-action@v2
+        with:
+          version: v0.10.2
+          workdir: backend
+          cache: true
+          args: >-
+            --diff "origin/${{ github.base_ref }}"
+            --output "${{ runner.temp }}/gremlins.json"
 
       - name: Summarize
         if: always() && steps.changes.outputs.changed == 'true'
         run: |
+          report="$RUNNER_TEMP/gremlins.json"
           {
             echo '### Gremlins — mutants on changed lines'
             echo
-            # `make mutate-preflight` runs the UNMUTATED suite first and stops if it is red. That is
-            # a broken test on this PR, not a mutation result: say so instead of printing a clean-looking summary.
-            if grep -q 'mutate-preflight\] Error' "$RUNNER_TEMP/gremlins.log"; then
-              echo '> **No mutants were run.** The unmutated test suite failed first (`make mutate-preflight`).'
-              echo '> Fix the failing test(s) below, then re-run; this is not a mutation-testing problem.'
-              echo
-              echo '```'
-              grep -E '^(--- FAIL|FAIL\s|\s+\S+_test\.go:[0-9]+:)' "$RUNNER_TEMP/gremlins.log" || tail -20 "$RUNNER_TEMP/gremlins.log"
-              echo '```'
+            if [ ! -f "$report" ]; then
+              echo '> **No mutation result.** Gremlins stopped before testing any mutant, usually because the'
+              echo '> unmutated test suite is red. See the "Run Gremlins on changed lines" step log.'
             else
               echo '```'
-              grep -E 'LIVED|TIMED OUT' "$RUNNER_TEMP/gremlins.log" || echo 'No LIVED or TIMED OUT mutants.'
+              jq -r '[.files[]? | .file_name as $f | .mutations[] | select(.status == "LIVED" or .status == "TIMED OUT" or .status == "RUN TIMED OUT")
+                | "\(.status) \(.type) at \($f):\(.line):\(.column)"]
+                | if length == 0 then "No LIVED or TIMED OUT mutants." else .[] end' "$report"
               echo
-              tail -7 "$RUNNER_TEMP/gremlins.log"
+              jq -r '[.files[]?.mutations[] | select(.status != "SKIPPED") | .status] | group_by(.)
+                | map("\(.[0]): \(length)") | join(", ")' "$report"
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # A run that mutates nothing looks exactly like a clean run ("Skipped: N", green). That is how
-      # the diff-path mismatch (see mutate-diff in backend/Makefile) went unnoticed for weeks. If the PR
-      # changed non-test Go source but not one mutant was executed, say so loudly. Warning only: this
+      # A run that mutates nothing looks exactly like a clean run (green). If the PR changed
+      # non-test Go source but not one mutant was in scope, say so loudly. Warning only: this
       # job stays report-only, and a PR that only touches lines Gremlins can't mutate (imports,
       # constants, struct tags, excluded paths) legitimately has none.
       - name: Warn if nothing was mutated
@@ -116,13 +117,11 @@ jobs:
           src=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- 'backend/**/*.go' \
             | grep -v -E '_test\.go$|/test/|generated|^backend/cmd/|^backend/internal/perf/' || true)
           [ -z "$src" ] && exit 0
-          [ -f "$RUNNER_TEMP/gremlins.log" ] || exit 0
-          # A red unmutated suite is reported by the Summarize step; don't also claim "mutated nothing".
-          grep -q 'mutate-preflight\] Error' "$RUNNER_TEMP/gremlins.log" && exit 0
-          executed=$(grep -E '^(Killed|Timed out):' "$RUNNER_TEMP/gremlins.log" \
-            | grep -oE '(Killed|Lived|Not covered|Timed out): [0-9]+' | awk -F': ' '{s+=$2} END{print s+0}')
-          if [ "$executed" -eq 0 ]; then
-            msg="Gremlins ran 0 mutants although this PR changes non-test Go source. Check the diff-path handling in make mutate-diff before trusting this green job."
+          # No report means Gremlins itself failed, which the Summarize step covers.
+          [ -f "$RUNNER_TEMP/gremlins.json" ] || exit 0
+          in_scope=$(jq '[.files[]?.mutations[] | select(.status != "SKIPPED")] | length' "$RUNNER_TEMP/gremlins.json")
+          if [ "$in_scope" -eq 0 ]; then
+            msg="Gremlins found 0 mutants although this PR changes non-test Go source. Check that the diff matched before trusting this green job."
             echo "::warning title=Gremlins mutated nothing::$msg"
             { echo; echo "> **Warning:** $msg"; } >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -132,9 +131,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: gremlins-report
-          path: |
-            ${{ runner.temp }}/gremlins.json
-            ${{ runner.temp }}/gremlins.log
+          path: ${{ runner.temp }}/gremlins.json
 
   frontend:
     name: Stryker (incremental)

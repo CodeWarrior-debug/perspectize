@@ -20,6 +20,7 @@ export function useDeleteClaim() {
 			toast.success(keepAnonymous ? 'Claim kept as anonymous' : 'Claim deleted');
 			queryClient.invalidateQueries({ queryKey: queryKeys.content.lists() });
 			queryClient.invalidateQueries({ queryKey: queryKeys.content.row(id) });
+			queryClient.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 		},
 		onError: (err: unknown) => {
 			if (claimHasOthersError(err)) return;

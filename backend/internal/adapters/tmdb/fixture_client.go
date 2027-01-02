@@ -24,9 +24,6 @@ var (
 	_ services.MovieTrendingClient = FixtureClient{}
 )
 
-// NewFixtureClient builds the offline movie client.
-func NewFixtureClient() FixtureClient { return FixtureClient{} }
-
 // GetMovie returns the shaped fixture metadata for any id.
 func (FixtureClient) GetMovie(_ context.Context, tmdbID int) (*services.MovieMetadata, error) {
 	meta, err := ShapeMovie(fixtureMovie603)

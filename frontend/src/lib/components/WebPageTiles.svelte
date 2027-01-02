@@ -1,9 +1,16 @@
 <script lang="ts">
-	import { EMPTY_VALUE, formatDate, formatDateTime, formatPublishDate } from '$lib/utils/formatting';
-	import { webPageAuthor, webPageFetchedAt, webPageRolesLabel, webPageRolesOf, webPageSite } from '$lib/utils/webPage';
+	import { EMPTY_VALUE, formatDate, formatDateTime, formatPublishDate } from '#lib/utils/formatting.js';
+	import {
+		webPageAuthor,
+		webPageFetchedAt,
+		webPageLabelsOf,
+		webPageRolesLabel,
+		webPageRolesOf,
+		webPageSite,
+	} from '#lib/utils/webPage.js';
 
 	// Webpage stat tiles, rendered as children of the modal's tile grid. Unknown is a dash, never a
-	// guess. The Author tile appears only when the page declares an author.
+	// guess. The Labels and Author tiles appear only when the page has them.
 	let {
 		row,
 		loading = false,
@@ -22,6 +29,7 @@
 
 	const author = $derived(webPageAuthor(row));
 	const fetchedAt = $derived(webPageFetchedAt(row));
+	const labels = $derived(webPageLabelsOf(row).join(', '));
 	const tiles = $derived([
 		{ label: 'Type', value: webPageRolesLabel(webPageRolesOf(row)) },
 		{ label: 'Site', value: webPageSite(row) ?? EMPTY_VALUE },
@@ -29,6 +37,7 @@
 		{ label: 'Fetched', value: loading ? '…' : fetchedAt ? formatDateTime(fetchedAt) : EMPTY_VALUE },
 		{ label: 'Category', value: row.primaryCategory?.label ?? EMPTY_VALUE },
 		{ label: 'Date Added', value: row.createdAt ? formatDate(row.createdAt) : EMPTY_VALUE },
+		...(labels ? [{ label: 'Labels', value: labels }] : []),
 	]);
 </script>
 

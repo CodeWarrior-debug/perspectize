@@ -54,6 +54,24 @@ func (r *utTodoRepo) List(_ context.Context, p domain.UserTodoListParams) (*doma
 	return &domain.PaginatedUserTodos{Items: items}, nil
 }
 
+// ListOwnedByContentIDs mirrors the owner-scoped SQL: the owner's rows on the
+// given content, PRIVATE ones included.
+func (r *utTodoRepo) ListOwnedByContentIDs(_ context.Context, ownerID int, contentIDs []int) ([]*domain.UserTodo, error) {
+	out := []*domain.UserTodo{}
+	for _, t := range r.todos {
+		if t.UserID != ownerID || t.ContentID == nil {
+			continue
+		}
+		for _, id := range contentIDs {
+			if *t.ContentID == id {
+				out = append(out, t)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 func (r *utTodoRepo) GetByID(_ context.Context, id int) (*domain.UserTodo, error) {
 	for _, t := range r.todos {
 		if t.ID == id {
@@ -254,7 +272,7 @@ func utServer(t *testing.T, fx utFixture, viewer int) *httptest.Server {
 	categoryService := services.NewCategoryService(&mockCategoryRepository{}, contentRepo, &mockWikidataClient{})
 	todoService := services.NewUserTodoService(fx.todos, fx.lists, fx.actions)
 
-	resolver := resolvers.NewResolver(contentService, userService, perspectiveService, categoryService, todoService, nil, nil, nil)
+	resolver := resolvers.NewResolver(contentService, userService, perspectiveService, categoryService, todoService, nil, nil)
 	directiveRoot := directives.NewDirectiveRoot(contentService, perspectiveService)
 	gqlConfig := generated.Config{
 		Resolvers: resolver,

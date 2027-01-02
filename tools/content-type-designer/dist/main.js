@@ -1,11 +1,13 @@
-import { COLUMNS, GROUP_LABELS, MUSEUM_TYPES, TMDB_TYPES, TYPES } from './catalog.js';
+import { COLUMNS, GROUP_LABELS, MUSEUM_TYPES, TMDB_TYPES, TYPES, columnWideFields, fieldSource } from './catalog.js';
 import { detailsFor } from './details.js';
 import { detect } from './detect.js';
 import { el } from './dom.js';
 import { buildMatrix, buildSoloViews, buildSpec } from './emit.js';
 import { openDetails } from './modal.js';
+import { renderMobileScreen } from './mobile.js';
+import { MOBILE_CARDS } from './mobile-data.js';
 import { THUMBS } from './thumbs.js';
-import { bindingFor, cellSortValue, cellText, gapText, previewRowsFor, profileFor, resolveGrid, samplesFor, sortConflict, typeLabel, unitsFor } from './model.js';
+import { bindingFor, cellSortValue, cellText, gapText, previewRowsFor, profileFor, resolveGrid, mixedPrimary, samplesFor, typeLabel, unitKey, unitKeysFor } from './model.js';
 import { attachTip, cellTipContent } from './tip.js';
 const STORAGE_KEY = 'perspectize.content-type-designer.v1';
 /** Seed the type currently being designed, so a fresh open / reset lands on a filled-in form. */
@@ -216,7 +218,14 @@ function renderColumnRow(col) {
     const on = el('input', { type: 'checkbox', checked: current !== null });
     on.addEventListener('change', () => {
         state.decisions[col.id] = on.checked
-            ? { label: col.generic, applicability: 'typical', source: 'user', path: `response->>'${col.id}'`, defaultVisible: true }
+            ? {
+                label: col.generic,
+                applicability: 'typical',
+                source: 'user',
+                path: `response->>'${col.id}'`,
+                defaultVisible: true,
+                graphqlFields: columnWideFields(col.id)
+            }
             : null;
         if (!on.checked)
             delete state.decisions[col.id];
@@ -240,7 +249,15 @@ function renderColumnRow(col) {
         field('Value path', input(b.path, (v) => (b.path = v), "response->>'field'")),
         field('Unit / format', input(b.unit ?? '', (v) => (b.unit = v || undefined), 'minutes, pages, minor units…')),
         field('Tooltip override', input(b.tooltip ?? '', (v) => (b.tooltip = v || undefined), col.tooltip)),
-        field('Cell appearance', input(b.appearance ?? '', (v) => (b.appearance = v || undefined), 'font, icon, subtitle, alignment, sort comparator…'), 'How the cell renders for this type — carried into the spec.')
+        field('Cell appearance', input(b.appearance ?? '', (v) => (b.appearance = v || undefined), 'font, icon, subtitle, alignment, sort comparator…'), 'How the cell renders for this type — carried into the spec.'),
+        field('GraphQL fields', input((b.graphqlFields ?? []).join(', '), (v) => {
+            const fields = v.split(',').map((f) => f.trim()).filter(Boolean);
+            b.graphqlFields = fields.length ? fields : undefined;
+        }, 'movie, publishedAt…'), `Fields on Content the column's data fragment selects (comma-separated). ${fieldSource(b.graphqlFields) === 'base'
+            ? 'All in the Library base: no fragment needed.'
+            : fieldSource(b.graphqlFields) === 'own fragment'
+                ? 'Needs its own data fragment.'
+                : 'Empty = undecided.'}`)
     ]);
     const flags = el('div', { class: 'flags' }, [
         checkbox(b.defaultVisible, (v) => (b.defaultVisible = v), 'Visible by default'),
@@ -260,10 +277,11 @@ function layoutFor(typeId) {
 function accentFor(typeId) {
     return profileFor(typeId, state.draft)?.accent || '#3B6FD4';
 }
-function showDetails(typeId, row) {
+function showDetails(typeId, row, container, image) {
     const img = typeof row.item === 'object' ? row.item.img : undefined;
     openDetails({
-        image: img ? THUMBS[img] ?? img : undefined,
+        container,
+        image: image ?? (img ? THUMBS[img] ?? img : undefined),
         layout: layoutFor(typeId),
         row,
         typeLabel: typeLabel(typeId, state.draft),
@@ -301,9 +319,9 @@ function headerTip(rc, current) {
     else if (rc.aliases.length > 1) {
         for (const a of rc.aliases)
             meta.push(`${typeLabel(a.typeId, current.draft)} → ${a.label}${a.unit ? ` (${a.unit})` : ''}`);
-        const units = unitsFor(rc);
+        const units = unitKeysFor(rc);
         if (units.length > 1)
-            meta.push(`Mixed units: ${units.join(' · ')} — sorting it alone raises the alert`);
+            meta.push(`Mixed units: ${units.join(' · ')} — sorting it groups rows by unit`);
     }
     if (rc.unbound.length)
         meta.push(`Gap (${rc.col.gapFallback}) for ${rc.unbound.map((t) => typeLabel(t, current.draft)).join(', ')}`);
@@ -374,8 +392,19 @@ function bodyCell(rc, typeId, row, current) {
     }), { pinOnClick: true });
     return td;
 }
-function sortRows(rows, keys, valueOf) {
+/**
+ * Sorts by the keys in priority order. When `groupOf` is given, rows are first
+ * grouped by its key, in the primary key's direction, so a mixed-unit column
+ * only ever compares numbers that share a unit.
+ */
+function sortRows(rows, keys, valueOf, groupOf) {
     rows.sort((a, b) => {
+        if (groupOf) {
+            const ga = groupOf(a);
+            const gb = groupOf(b);
+            if (ga !== gb)
+                return (ga < gb ? -1 : 1) * (keys[0].dir === 'asc' ? 1 : -1);
+        }
         for (const k of keys) {
             const va = cellSortValue(valueOf(a, k.colId));
             const vb = cellSortValue(valueOf(b, k.colId));
@@ -493,6 +522,37 @@ function renderSolo() {
     if (!grid.warnings.length)
         warn.append(el('li', { class: 'w-ok' }, ['No gaps flagged with this type alone.']));
     const offCount = grid.columns.filter((rc) => !rc.visible && rc.bound.length > 0 && !rc.col.hideWhenSolo).length;
+    const viewport = state.soloViewport ?? 'desktop';
+    const vseg = el('div', { class: 'seg', role: 'group' });
+    for (const [mode, text] of [
+        ['desktop', 'Desktop'],
+        ['mobile', 'Mobile'],
+        ['both', 'Both']
+    ]) {
+        const b = el('button', { type: 'button', class: mode === viewport ? 'on' : '' }, [text]);
+        b.setAttribute('aria-pressed', String(mode === viewport));
+        b.addEventListener('click', () => {
+            state.soloViewport = mode;
+            save();
+            render();
+        });
+        vseg.append(b);
+    }
+    const desktop = el('div', { class: 'solo-desktop' }, [
+        picker,
+        el('div', { class: 'row' }, [openFirst, resetBtn]),
+        el('p', { class: 'muted small' }, [
+            synthetic ? 'No sample rows for this type — the placeholder row still carries every tooltip. ' : '',
+            'Hover a header or cell for its tooltip. Click a cell to pin its popover and try Copy. Click a title to open the details view. Click a chip above to try a column on or off.'
+        ]),
+        table,
+        warn
+    ]);
+    const views = [];
+    if (viewport !== 'mobile')
+        views.push(desktop);
+    if (viewport !== 'desktop')
+        views.push(renderPhone(typeId));
     return section('Single-type view — suggested columns, tooltips, details', 'What the Activity table shows when this is the only type filtered in. Headers use the type’s own labels; Type is dropped because every row would repeat it.', [
         tabs,
         el('p', { class: 'solo-summary' }, [
@@ -500,17 +560,35 @@ function renderSolo() {
             ` on by default for ${label} alone · ${offCount} more in the column picker`,
             ...(forcedCount ? [` · ${forcedCount} what-if change${forcedCount > 1 ? 's' : ''}`] : [])
         ]),
-        picker,
-        el('div', { class: 'row' }, [openFirst, resetBtn]),
-        el('p', { class: 'muted small' }, [
-            synthetic
-                ? 'No sample rows for this type — the placeholder row still carries every tooltip. '
-                : '',
-            'Hover a header or cell for its tooltip. Click a cell to pin its popover and try Copy. Click a title to open the details view. Click a chip above to try a column on or off.'
-        ]),
-        table,
-        warn
+        el('div', { class: 'viewport-bar' }, [el('span', { class: 'field-label' }, ['Viewport']), vseg, el('span', { class: 'muted small' }, ['Mobile is the Library page below 860px, drawn at 390×844.'])]),
+        el('div', { class: 'solo-views' }, views)
     ], 'solo');
+}
+/** The type's mobile card list in a phone frame; tapping a card opens the details view as a full-screen sheet. */
+function renderPhone(typeId) {
+    const source = typeId === state.draft.id ? state.seed ?? typeId : typeId;
+    const spec = MOBILE_CARDS[source];
+    if (!spec) {
+        return el('div', { class: 'phone-figure mobile-missing' }, [
+            el('p', { class: 'w-warn' }, [
+                `No mobile drawing for ${typeLabel(typeId, state.draft)} yet. The phone view covers YouTube video so far; a type is added by giving it an entry in MOBILE_CARDS (src/mobile-data.ts).`
+            ])
+        ]);
+    }
+    const rows = samplesFor(typeId, state);
+    const cards = spec.cards(rows);
+    const viewport = el('div', { class: 'phone-viewport' });
+    viewport.append(renderMobileScreen({
+        spec,
+        cards,
+        onOpen: (i) => showDetails(typeId, rows[i], viewport, cards[i].thumb?.src)
+    }));
+    return el('figure', { class: 'phone-figure' }, [
+        el('div', { class: 'phone' }, [viewport]),
+        el('figcaption', { class: 'muted small' }, [
+            `ActivityCardList at 390px with ${typeLabel(typeId, state.draft)} filtered in. Tap a card for its details sheet; tap + to flip it to the glasses (has a perspective) state.`
+        ])
+    ]);
 }
 /* ------------------------------------------------------ cross-type preview */
 function renderPreview() {
@@ -596,51 +674,35 @@ function toggleSort(colId) {
         next = keys.map((k) => (k.colId === colId ? { colId, dir: 'desc' } : k));
     else
         next = keys.filter((k) => k.colId !== colId);
+    if (next[0]?.colId !== keys[0]?.colId)
+        state.sortNoteDismissed = false;
     state.sort = next;
     save();
     render();
 }
-/** The alert raised when a sort would order numbers that mean different things. */
-function renderSortAlert(current, grid) {
-    const conflicted = sortConflict(current.sort, grid);
-    if (!conflicted)
+/** Non-blocking explanation shown while a mixed-unit column leads the sort. */
+function renderSortNote(current, mixed) {
+    if (!mixed || current.sortNoteDismissed)
         return null;
-    const header = conflicted.header || conflicted.col.generic;
-    const units = unitsFor(conflicted);
-    const key = current.sort[0];
-    const actions = [];
-    const typeCol = grid.visible.find((rc) => rc.col.id === 'type');
-    if (typeCol) {
-        const multi = el('button', { type: 'button', class: 'primary' }, [`Sort by Type, then ${header}`]);
-        multi.addEventListener('click', () => {
-            state.sort = [{ colId: 'type', dir: 'asc' }, key];
-            save();
-            render();
-        });
-        actions.push(multi);
-    }
-    for (const typeId of conflicted.bound) {
-        const unit = conflicted.aliases.find((a) => a.typeId === typeId)?.unit;
-        const only = el('button', { type: 'button' }, [`Only ${typeLabel(typeId, current.draft)}${unit ? ` (${unit})` : ''}`]);
+    const header = mixed.header || mixed.col.generic;
+    const actions = mixed.bound.map((typeId) => {
+        const only = el('button', { type: 'button' }, [`Show only ${typeLabel(typeId, current.draft)}`]);
         only.addEventListener('click', () => {
             state.selected = [typeId];
             save();
             render();
         });
-        actions.push(only);
-    }
-    const cancel = el('button', { type: 'button' }, ['Cancel sort']);
-    cancel.addEventListener('click', () => {
-        state.sort = [];
+        return only;
+    });
+    const dismiss = el('button', { type: 'button', class: 'link' }, ['Dismiss']);
+    dismiss.addEventListener('click', () => {
+        state.sortNoteDismissed = true;
         save();
         render();
     });
-    actions.push(cancel);
-    return el('div', { class: 'sort-alert', role: 'alert' }, [
-        el('strong', {}, [`"${header}" mixes units: ${units.join(' · ')}.`]),
-        el('span', {}, [
-            ' Sorting it on its own would put 453 words next to 453 seconds as if they were the same number. Rows stay unsorted until you pick one:'
-        ]),
+    actions.push(dismiss);
+    return el('div', { class: 'sort-note', role: 'status' }, [
+        el('span', {}, [`"${header}" mixes units, so it is sorted within each unit (${unitKeysFor(mixed).join(', ')}). A divider marks each group.`]),
         el('div', { class: 'row' }, actions)
     ]);
 }
@@ -660,13 +722,16 @@ function renderSamples(current, grid) {
         return pc && (pc.state === 'value' || pc.state === 'placeholder') ? cellText(pc.cell) : undefined;
     };
     const keys = (current.sort ?? []).filter((k) => visible.some((rc) => rc.col.id === k.colId && rc.col.sortable));
-    const alert = renderSortAlert(current, grid);
-    if (keys.length && !alert)
-        sortRows(rows, keys, valueOf);
+    const mixed = mixedPrimary(keys, grid);
+    const note = renderSortNote(current, mixed);
+    // Grouping by unit key first means only numbers that share a unit are compared.
+    const groupOf = (row) => (mixed ? unitKey(bindingFor(mixed.col, row.typeId, current)?.unit) ?? '~' : '');
+    if (keys.length)
+        sortRows(rows, keys, valueOf, mixed ? groupOf : undefined);
     const head = el('tr', {}, visible.map((rc) => {
         const idx = keys.findIndex((k) => k.colId === rc.col.id);
         const key = keys[idx];
-        const units = unitsFor(rc);
+        const units = unitKeysFor(rc);
         const label = [
             rc.header || '◎',
             ...(key ? [` ${key.dir === 'asc' ? '▲' : '▼'}`] : []),
@@ -683,7 +748,7 @@ function renderSamples(current, grid) {
         return th;
     }));
     const focus = current.focus;
-    const body = rows.map((row) => {
+    const rowEls = rows.map((row) => {
         const tr = el('tr', {}, visible.map((rc) => {
             if (rc.col.id === 'perspectize') {
                 const btn = el('button', { type: 'button', class: 'cell-btn', title: 'Add perspective — shows the form in section 5' }, ['◎']);
@@ -705,6 +770,26 @@ function renderSamples(current, grid) {
         if (focus && focus.typeId === row.typeId && focus.index === row.index)
             tr.classList.add('focused');
         return tr;
+    });
+    const body = [];
+    let lastGroup;
+    rows.forEach((row, i) => {
+        if (mixed) {
+            const group = groupOf(row);
+            if (group !== lastGroup) {
+                lastGroup = group;
+                const members = rows.filter((r) => groupOf(r) === group);
+                const labels = [...new Set(members.map((r) => bindingFor(mixed.col, r.typeId, current)?.label ?? ''))].filter(Boolean);
+                const types = [...new Set(members.map((r) => typeLabel(r.typeId, current.draft)))];
+                body.push(el('tr', { class: 'group-divider' }, [
+                    el('td', { colSpan: visible.length }, [
+                        el('strong', {}, [group === '~' ? 'No unit' : group]),
+                        ` · ${labels.join(' / ')} · ${types.join(', ')} · ${members.length} row${members.length === 1 ? '' : 's'}`
+                    ])
+                ]));
+            }
+        }
+        body.push(rowEls[i]);
     });
     const modes = [
         ['full', 'Full'],
@@ -744,7 +829,7 @@ function renderSamples(current, grid) {
         el('p', { class: 'muted small' }, [
             'Click a title to see its details view and the add-perspective form below. The thumbnail opens the source page. Hover any cell for its tooltip; click a header to sort (again to reverse, a third time to clear). A dashed header mixes units.'
         ]),
-        ...(alert ? [alert] : []),
+        ...(note ? [note] : []),
         el('div', { class: 'sample-scroll app-grid' }, [el('table', {}, [el('thead', {}, [head]), el('tbody', {}, body)])])
     ]);
 }
@@ -933,7 +1018,7 @@ function renderPerspectiveMock(row) {
 }
 function renderSurfaces() {
     const row = focusedRow();
-    const blurb = 'What a row opens into. Pick a row by clicking its title in the preview above, or choose one here. These are mockups of ActivityDetailsModal.svelte and PerspectivePopover.svelte, drawn from the bindings, not the real components.';
+    const blurb = 'What a row opens into. Pick a row by clicking its title in the preview above, or choose one here. These are mockups of ContentDetailsModal.svelte and PerspectivePopover.svelte, drawn from the bindings, not the real components.';
     if (!row)
         return el('section', { id: 'surfaces' }, [el('h2', {}, ['5 · Row details & perspective']), el('p', { class: 'blurb' }, [blurb]), el('p', { class: 'muted' }, ['Select a type with sample rows in section 4.'])]);
     const fullness = state.fullness ?? 'usual';
@@ -1288,5 +1373,13 @@ reset?.addEventListener('click', () => {
     save();
     render();
 });
-render();
+/** `?phone=<typeId>` draws only that type's phone screen at the page origin, for pixel comparison with the app. */
+const phoneOnly = new URLSearchParams(location.search).get('phone');
+if (phoneOnly) {
+    document.body.className = 'phone-only';
+    document.body.replaceChildren(el('div', { id: 'phone-only' }, [renderPhone(phoneOnly).querySelector('.phone-viewport') ?? el('p', {}, ['No mobile drawing for that type.'])]));
+}
+else {
+    render();
+}
 //# sourceMappingURL=main.js.map

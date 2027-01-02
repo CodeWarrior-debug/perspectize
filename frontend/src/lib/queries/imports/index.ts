@@ -46,7 +46,8 @@ export type ImportDestinationType = 'YOUTUBE_VIDEO' | 'MOVIE';
 
 export interface ImportSource {
 	id: string;
-	sourceType: ImportSourceType;
+	/** A requestable type, or `CANDIDATE_FILE` for a staged file. */
+	sourceType: ImportSourceType | 'CANDIDATE_FILE';
 	sourceRef: string;
 	title: string | null;
 	url: string | null;
@@ -316,6 +317,19 @@ export const IMPORT_ITEMS = gql`
 		}
 	}
 `;
+
+/** Admin: stage a candidates file as an approved import (no listing call). Returns the new job's id. */
+export const STAGE_IMPORT_FROM_FILE = gql`
+	mutation StageImportFromFile($input: StageImportFromFileInput!) {
+		stageImportFromFile(input: $input) {
+			id
+		}
+	}
+`;
+
+export interface StageImportFromFileResponse {
+	stageImportFromFile: { id: string };
+}
 
 export const CREATE_IMPORT_JOB = gql`
 	${IMPORT_JOB_FIELDS}

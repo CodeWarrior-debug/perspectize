@@ -47,29 +47,29 @@ vi.mock('svelte-sonner', () => ({
 	},
 }));
 
-vi.mock('$lib/queries/client', () => ({
+vi.mock('#lib/queries/client.js', () => ({
 	graphqlRequest: vi.fn(),
 }));
 
 // The tests import these inside their bodies; load them once up front so the first
 // test doesn't pay the module transform, which balloons under full-suite load (#728).
 preloadLazy(
-	() => import('$lib/queries/client'),
-	() => import('$lib/queries/perspectives'),
-	() => import('$lib/queries/perspectives/useCreatePerspective'),
+	() => import('#lib/queries/client.js'),
+	() => import('#lib/queries/perspectives/index.js'),
+	() => import('#lib/queries/perspectives/useCreatePerspective.js'),
 );
 
 describe('useCreatePerspective hook', () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		capturedMutationOptions = undefined;
-		const { useCreatePerspective } = await import('$lib/queries/perspectives/useCreatePerspective');
+		const { useCreatePerspective } = await import('#lib/queries/perspectives/useCreatePerspective.js');
 		useCreatePerspective();
 	});
 
 	describe('hook initialization', () => {
 		it('returns a mutation object with mutate method', async () => {
-			const { useCreatePerspective } = await import('$lib/queries/perspectives/useCreatePerspective');
+			const { useCreatePerspective } = await import('#lib/queries/perspectives/useCreatePerspective.js');
 			const mutation = useCreatePerspective();
 			expect(mutation).toBeDefined();
 			expect(mutation.mutate).toBeDefined();
@@ -83,8 +83,8 @@ describe('useCreatePerspective hook', () => {
 		});
 
 		it('calls graphqlRequest with CREATE_PERSPECTIVE and input', async () => {
-			const { graphqlRequest } = await import('$lib/queries/client');
-			const { CREATE_PERSPECTIVE } = await import('$lib/queries/perspectives');
+			const { graphqlRequest } = await import('#lib/queries/client.js');
+			const { CREATE_PERSPECTIVE } = await import('#lib/queries/perspectives/index.js');
 			(graphqlRequest as any).mockResolvedValue({
 				createPerspective: { id: '1', userID: '42', quality: 7500, privacy: 'PUBLIC', createdAt: '', updatedAt: '' },
 			});
@@ -96,7 +96,7 @@ describe('useCreatePerspective hook', () => {
 		});
 
 		it('passes partial input (only quality)', async () => {
-			const { graphqlRequest } = await import('$lib/queries/client');
+			const { graphqlRequest } = await import('#lib/queries/client.js');
 			(graphqlRequest as any).mockResolvedValue({
 				createPerspective: { id: '1', userID: '42', quality: 5000, privacy: 'PUBLIC', createdAt: '', updatedAt: '' },
 			});
@@ -159,8 +159,8 @@ describe('useCreatePerspective hook', () => {
 
 	describe('privacy', () => {
 		it('forwards privacy to the mutation and the optimistic row', async () => {
-			const { graphqlRequest } = await import('$lib/queries/client');
-			const { CREATE_PERSPECTIVE } = await import('$lib/queries/perspectives');
+			const { graphqlRequest } = await import('#lib/queries/client.js');
+			const { CREATE_PERSPECTIVE } = await import('#lib/queries/perspectives/index.js');
 			(graphqlRequest as any).mockResolvedValue({
 				createPerspective: { id: '1', userID: '42', quality: 9000, privacy: 'PRIVATE', createdAt: '', updatedAt: '' },
 			});
@@ -294,9 +294,29 @@ describe('useCreatePerspective hook', () => {
 			expect(mockToastError).toHaveBeenCalledWith('Please fill in at least one field');
 		});
 
+		it('a duplicate (ALREADY_EXISTS code) shows a non-retryable message, with no Retry action', () => {
+			const err = new Error('you already have a private perspective on this content') as Error & {
+				response: unknown;
+			};
+			err.response = { errors: [{ message: err.message, extensions: { code: 'ALREADY_EXISTS' } }] };
+			capturedMutationOptions.onError(err, { userID: 42, contentID: 10, quality: 7500 });
+			expect(mockToastError).toHaveBeenCalledWith(
+				'You already have a perspective on this content with this privacy setting.',
+			);
+		});
+
+		it('a typed refusal shows its owner message once, with no Retry action', () => {
+			const err = new Error('access denied: you can only modify your own perspectives') as Error & { response: unknown };
+			err.response = { errors: [{ message: err.message, extensions: { code: 'FORBIDDEN' } }] };
+			capturedMutationOptions.onError(err, { userID: 42, contentID: 10, quality: 7500 });
+			expect(mockToastError).toHaveBeenCalledWith('You can only change your own perspectives');
+		});
+
 		it('shows generic message with a Retry action for unknown errors', () => {
 			capturedMutationOptions.onError(new Error('connection timeout'), { userID: 42, contentID: 10, quality: 7500 });
 			expect(mockToastError).toHaveBeenCalledWith('Failed to add perspective.', {
+				duration: Infinity,
+				closeButton: true,
 				action: { label: 'Retry', onClick: expect.any(Function) },
 			});
 		});

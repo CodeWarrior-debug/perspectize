@@ -41,7 +41,6 @@ type UpdatePerspectiveInput struct {
 	Privacy               *domain.Privacy
 	Description           *string
 	Category              *string
-	ReviewStatus          *domain.ReviewStatus
 	Parts                 []int
 	Labels                []string
 	CategorizedRatings    []domain.CategorizedRating
@@ -71,7 +70,7 @@ type UpdatePerspectiveInput struct {
 // PerspectiveService defines the contract for perspective business logic
 type PerspectiveService interface {
 	// Create creates a new perspective with validation
-	Create(ctx context.Context, input CreatePerspectiveInput) (*domain.Perspective, error)
+	Create(ctx context.Context, input CreatePerspectiveInput, actorUserID int) (*domain.Perspective, error)
 
 	// GetByID retrieves a perspective by ID
 	GetByID(ctx context.Context, id int) (*domain.Perspective, error)
@@ -101,10 +100,10 @@ type PerspectiveService interface {
 	// FeelingStats computes count/average/stddev for perspectives carrying the
 	// given feeling (see domain.FeelingStats), scoped to one content ID or,
 	// when contentID is nil, every perspective.
-	FeelingStats(ctx context.Context, contentID *int, emoji string, label *string) (*domain.FeelingStats, error)
+	FeelingStats(ctx context.Context, contentID *int, emoji string, label *string, viewerID *int) (*domain.FeelingStats, error)
 
 	// CustomFieldStats computes how many perspectives set the given
 	// CustomFields top-level key (see domain.CustomFieldStats), scoped to one
 	// content ID or, when contentID is nil, every perspective.
-	CustomFieldStats(ctx context.Context, contentID *int, key string) (*domain.CustomFieldStats, error)
+	CustomFieldStats(ctx context.Context, contentID *int, key string, viewerID *int) (*domain.CustomFieldStats, error)
 }

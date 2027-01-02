@@ -22,6 +22,7 @@ type UserService struct {
 	listRepo        repositories.UserTodoListRepository
 	actionRepo      repositories.TodoActionRepository
 	importRepo      repositories.ImportJobRepository
+	now             func() time.Time
 }
 
 // UserServiceOption configures optional UserService dependencies.
@@ -30,6 +31,11 @@ type UserServiceOption func(*UserService)
 // WithImportJobRepository lets Delete reassign the imports a user created.
 func WithImportJobRepository(repo repositories.ImportJobRepository) UserServiceOption {
 	return func(s *UserService) { s.importRepo = repo }
+}
+
+// WithUserClock overrides the time source that stamps new users' onboarding (tests only).
+func WithUserClock(now func() time.Time) UserServiceOption {
+	return func(s *UserService) { s.now = now }
 }
 
 // NewUserService creates a new user service
@@ -49,6 +55,7 @@ func NewUserService(
 		todoRepo:        todoRepo,
 		listRepo:        listRepo,
 		actionRepo:      actionRepo,
+		now:             time.Now,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -300,7 +307,7 @@ func (s *UserService) MarkOnboardingSeen(ctx context.Context, userID int, versio
 		return nil, fmt.Errorf("%w: version must be non-negative", domain.ErrInvalidInput)
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := s.now().UTC().Format(time.RFC3339)
 	onboarding := domain.UserOnboarding{
 		Version:            version,
 		DisplayNextSession: false,

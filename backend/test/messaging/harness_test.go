@@ -82,7 +82,6 @@ func newServer(t *testing.T) *testServer {
 	t.Cleanup(notifier.Close)
 
 	ts.hub = realtime.NewHub(ts.messageRepo, ts.threadRepo, notifier)
-	presence := realtime.NewPresenceTracker()
 	limiter := services.NewSlidingWindowLimiter(10, 10*time.Second)
 	ts.messaging = services.NewMessagingService(ts.threadRepo, ts.messageRepo, ts.hub, limiter)
 
@@ -103,7 +102,7 @@ func newServer(t *testing.T) *testServer {
 	t.Cleanup(cancelListener)
 	t.Cleanup(func() { ts.cleanupRows(t) })
 
-	resolver := resolvers.NewResolver(nil, userService, nil, nil, nil, ts.messaging, ts.hub, presence)
+	resolver := resolvers.NewResolver(nil, userService, nil, nil, nil, ts.messaging, ts.hub)
 	directiveRoot := directives.NewDirectiveRoot(nil, nil)
 	gqlConfig := generated.Config{
 		Resolvers: resolver,

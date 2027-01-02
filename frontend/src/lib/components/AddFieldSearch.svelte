@@ -16,10 +16,11 @@
 </script>
 
 <script lang="ts">
+	import { NO_AUTOFILL } from '#lib/utils/noAutofill.js';
 	import XIcon from '@lucide/svelte/icons/x';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { STANDARD_DIMENSIONS } from '$lib/utils/comparePerspectives';
+	import { STANDARD_DIMENSIONS } from '#lib/utils/comparePerspectives.js';
 
 	/** Search-box description shown for each standard dimension, keyed by STANDARD_DIMENSIONS' key. */
 	const STANDARD_DIMENSION_DESCRIPTIONS: Record<(typeof STANDARD_DIMENSIONS)[number]['key'], string> = {
@@ -107,6 +108,16 @@
 		isOpen = false;
 	}
 
+	// The input sits inside the perspective form, so Enter would submit (and close) it.
+	// Treat Enter as "add what I typed": the top match, else a custom field.
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key !== 'Enter') return;
+		e.preventDefault();
+		const top = filtered()[0];
+		if (top && query.trim()) addExisting(top);
+		else if (canCreateCustom()) addCustom();
+	}
+
 	$effect(() => {
 		document.addEventListener('mousedown', handleClickOutside);
 		return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -125,11 +136,13 @@
 	>
 		<SearchIcon class="size-3.5 text-muted-foreground flex-shrink-0" />
 		<input
+			{...NO_AUTOFILL}
 			type="text"
 			bind:value={query}
 			oninput={() => {
 				isOpen = true;
 			}}
+			onkeydown={handleKeydown}
 			onfocus={() => {
 				isOpen = true;
 				isFocused = true;

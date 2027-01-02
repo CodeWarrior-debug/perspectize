@@ -5,12 +5,20 @@
  * the Activity grid. Nothing here touches the DOM.
  */
 import type { ColDef, ICellRendererParams, ValueFormatterParams, ValueGetterParams } from '@ag-grid-community/core';
-import type { TodoPrivacy, UserTodoItem, UserTodoSortBy, UserTodoStatus } from '$lib/queries/userTodos';
+import type { ColumnFragment } from '#lib/queries/fieldSelection/index.js';
+import type { ColumnLayout } from './columnLayouts';
+import type { TodoPrivacy, UserTodoItem, UserTodoSortBy, UserTodoStatus } from '#lib/queries/userTodos/index.js';
 import { contentTypeLabel, type ResponsiveTier } from './grid-config';
 import { EMPTY_VALUE } from './formatting';
+import { headerMinWidth } from './grid-header-width';
+import { PLAN_HEADER_CHROME } from './grid-theme';
 import { ratingToDisplay } from './ratings';
 import { addPerspectiveDisabledReason, type TodoFocusField } from './plan-todo-helpers';
 import { planItemCellRenderer } from './planItemCellRenderer';
+import { planContentLabel } from './plan-content-label';
+import { PLAN_COLUMN_FRAGMENTS as F } from './planColumnFragments';
+
+export { planContentLabel };
 
 export type PlanColId =
 	| 'action'
@@ -46,13 +54,37 @@ export interface PlanColumnMeta {
 	serverSort?: UserTodoSortBy;
 	/** The Edit Todo field a click on this column's cell focuses; omitted to keep the dialog's default focus. */
 	editField?: TodoFocusField;
+	/** Column-chooser visibility: 'data' (the user can hide or show it), 'none' (pinned, always shown). */
+	picker: 'data' | 'none';
+	/**
+	 * The fields this column reads beyond the Plan base (PLAN_BASE). Omitted when the base already
+	 * holds them: the pinned columns, and the ones the card list reads too.
+	 */
+	data?: ColumnFragment;
 }
 
 /** Column order = header order. Widths sum to ~1.5k px at lg, so the grid scrolls sideways on small screens. */
 export const PLAN_COLUMNS: readonly PlanColumnMeta[] = [
-	{ colId: 'action', label: 'Action', minWidth: 140, minTier: 'xs', sortable: true, editField: 'action' },
-	{ colId: 'content', label: 'Item', minWidth: 200, flex: 2, minTier: 'xs', sortable: true, editField: 'name' },
-	{ colId: 'type', label: 'Type', minWidth: 140, minTier: 'md', sortable: true, editField: 'name' },
+	{
+		colId: 'action',
+		label: 'Action',
+		minWidth: 140,
+		minTier: 'xs',
+		sortable: true,
+		editField: 'action',
+		picker: 'none',
+	},
+	{
+		colId: 'content',
+		label: 'Item',
+		minWidth: 200,
+		flex: 2,
+		minTier: 'xs',
+		sortable: true,
+		editField: 'name',
+		picker: 'none',
+	},
+	{ colId: 'type', label: 'Type', minWidth: 140, minTier: 'md', sortable: true, editField: 'name', picker: 'data' },
 	{
 		colId: 'priority',
 		label: 'Priority',
@@ -61,8 +93,18 @@ export const PLAN_COLUMNS: readonly PlanColumnMeta[] = [
 		sortable: true,
 		serverSort: 'PRIORITY',
 		editField: 'priority',
+		picker: 'data',
+		data: F.priority,
 	},
-	{ colId: 'status', label: 'Status', minWidth: 110, minTier: 'sm', sortable: false, editField: 'status' },
+	{
+		colId: 'status',
+		label: 'Status',
+		minWidth: 110,
+		minTier: 'sm',
+		sortable: false,
+		editField: 'status',
+		picker: 'data',
+	},
 	{
 		colId: 'percentComplete',
 		label: '% Complete',
@@ -70,9 +112,28 @@ export const PLAN_COLUMNS: readonly PlanColumnMeta[] = [
 		minTier: 'md',
 		sortable: true,
 		editField: 'percentComplete',
+		picker: 'data',
 	},
-	{ colId: 'startDate', label: 'Start', minWidth: 100, minTier: 'lg', sortable: true, editField: 'startDate' },
-	{ colId: 'endDate', label: 'End', minWidth: 100, minTier: 'lg', sortable: true, editField: 'endDate' },
+	{
+		colId: 'startDate',
+		label: 'Start',
+		minWidth: 100,
+		minTier: 'lg',
+		sortable: true,
+		editField: 'startDate',
+		picker: 'data',
+		data: F.startDate,
+	},
+	{
+		colId: 'endDate',
+		label: 'End',
+		minWidth: 100,
+		minTier: 'lg',
+		sortable: true,
+		editField: 'endDate',
+		picker: 'data',
+		data: F.endDate,
+	},
 	{
 		colId: 'dueDate',
 		label: 'Due',
@@ -81,6 +142,8 @@ export const PLAN_COLUMNS: readonly PlanColumnMeta[] = [
 		sortable: true,
 		serverSort: 'DUE_DATE',
 		editField: 'dueDate',
+		picker: 'data',
+		data: F.dueDate,
 	},
 	{
 		colId: 'list',
@@ -90,8 +153,18 @@ export const PLAN_COLUMNS: readonly PlanColumnMeta[] = [
 		sortable: true,
 		serverSort: 'LIST_POSITION',
 		editField: 'list',
+		picker: 'data',
 	},
-	{ colId: 'privacy', label: 'Privacy', minWidth: 90, minTier: 'lg', sortable: false, editField: 'privacy' },
+	{
+		colId: 'privacy',
+		label: 'Privacy',
+		minWidth: 90,
+		minTier: 'lg',
+		sortable: false,
+		editField: 'privacy',
+		picker: 'data',
+		data: F.privacy,
+	},
 	{
 		colId: 'comments',
 		label: 'Comments',
@@ -100,15 +173,36 @@ export const PLAN_COLUMNS: readonly PlanColumnMeta[] = [
 		minTier: 'lg',
 		sortable: true,
 		editField: 'comments',
+		picker: 'data',
+		data: F.comments,
 	},
-	{ colId: 'addPerspective', label: 'Perspective', minWidth: 120, minTier: 'sm', sortable: false },
+	{ colId: 'addPerspective', label: 'Perspective', minWidth: 120, minTier: 'sm', sortable: false, picker: 'data' },
 ];
+
+/**
+ * The colIds whose data the Plan list fetches, in column order: the pinned columns, the layout's
+ * shown columns (unknown colIds dropped) and every column it has no entry for (the default is on,
+ * so a column added after the layout was saved is fetched when it shows); or every column when
+ * there is no saved layout. The responsive tier is not consulted: a resize must never fetch.
+ */
+export function planChosenColIds(layout: ColumnLayout | null): PlanColId[] {
+	return PLAN_COLUMNS.filter((c) => c.picker === 'none' || !layout || layout[c.colId] !== false).map((c) => c.colId);
+}
 
 const TIER_RANK: Record<ResponsiveTier, number> = { xs: 0, sm: 1, md: 2, lg: 3 };
 
 /** The columns that show at a tier, in header order. */
 export function planColumnsForTier(tier: ResponsiveTier): PlanColId[] {
 	return PLAN_COLUMNS.filter((c) => TIER_RANK[c.minTier] <= TIER_RANK[tier]).map((c) => c.colId);
+}
+
+/**
+ * The columns the grid shows: those of the tier that are also chosen (planChosenColIds). The tier
+ * hides narrow-screen columns; the chooser hides the rest. Pinned columns are always chosen.
+ */
+export function planVisibleColIds(tier: ResponsiveTier, chosen: readonly PlanColId[]): PlanColId[] {
+	const picked = new Set(chosen);
+	return planColumnsForTier(tier).filter((id) => picked.has(id));
 }
 
 /** Every Plan colId, for toggling visibility at a tier change. */
@@ -198,11 +292,6 @@ export function planPrivacyLabel(privacy: TodoPrivacy | null | undefined): strin
 	return privacy === 'PRIVATE' ? 'Private' : 'Public';
 }
 
-/** The content's name, else the free-text name, else a placeholder. */
-export function planContentLabel(todo: Pick<UserTodoItem, 'content' | 'name'>): string {
-	return todo.content?.name || todo.name || 'Untitled';
-}
-
 /** The content's type as the Activity Type column labels it, or a dash for a free-text todo. */
 export function planTypeLabel(todo: Pick<UserTodoItem, 'content'>): string {
 	const type = todo.content?.contentType;
@@ -243,9 +332,13 @@ export function buildPlanColumnDefs(listMode: boolean, tier: ResponsiveTier = 'l
 
 	const sizing = (colId: PlanColId): Partial<ColDef<UserTodoItem>> => {
 		const meta = metaFor(colId);
-		return meta.flex !== undefined
-			? { flex: meta.flex, minWidth: meta.minWidth }
-			: { width: meta.minWidth, minWidth: meta.minWidth };
+		// Never narrower than the whole heading + sort arrow, as on the Activity grid. Uses the
+		// column's own sortability, not list mode's, so widths don't change when list mode toggles.
+		const minWidth = Math.max(
+			meta.minWidth,
+			headerMinWidth(meta.label, { filter: false, sortable: meta.sortable }, PLAN_HEADER_CHROME),
+		);
+		return meta.flex !== undefined ? { flex: meta.flex, minWidth } : { width: minWidth, minWidth };
 	};
 
 	const common = (colId: PlanColId): ColDef<UserTodoItem> => {

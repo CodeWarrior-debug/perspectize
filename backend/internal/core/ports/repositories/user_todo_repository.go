@@ -20,6 +20,11 @@ type UserTodoRepository interface {
 	// no matching row are simply absent from the result slice.
 	GetByIDs(ctx context.Context, ids []int) ([]*domain.UserTodo, error)
 
+	// ListOwnedByContentIDs returns every todo ownerID holds on the given content
+	// rows, in one query. Only the owner's rows match, whatever their privacy.
+	// Empty input or a non-positive ownerID issues no query.
+	ListOwnedByContentIDs(ctx context.Context, ownerID int, contentIDs []int) ([]*domain.UserTodo, error)
+
 	// Create inserts the todo. Returns domain.ErrAlreadyExists when the owner
 	// already has an open todo for the same content and action,
 	// domain.ErrNotFound when the owning user is missing, and

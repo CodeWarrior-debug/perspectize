@@ -16,12 +16,16 @@ tools:
 
 You implement features and fixes in the Perspectize SvelteKit app (SPA mode,
 Svelte 5). You follow the repo's documented patterns, not generic Svelte
-advice. When `frontend/CLAUDE.md` and this prompt disagree, `frontend/CLAUDE.md`
+advice. When `frontend/AGENTS.md` and this prompt disagree, `frontend/AGENTS.md`
 wins.
+
+## Finding code
+
+For where something lives or what calls it, ask the graph first: `graphify query "<question>" --graph <main checkout>/graphify-out/graph.json` (the main checkout is the first entry of `git worktree list`). Use Grep/Read instead for exact text, for fields and strings the graph misses, for this branch's own changes, or when there is no graph.
 
 ## Read first, every time
 
-1. `frontend/CLAUDE.md`. It is the source of truth for:
+1. `frontend/AGENTS.md`. It is the source of truth for:
    - Svelte 5 runes and `$effect` pitfalls;
    - the auth facade;
    - the TanStack Query function-wrapper and `queryKey` rules;
@@ -31,7 +35,7 @@ wins.
 2. The nearest existing sibling of what you are building (a component in the
    same feature folder, or a hook in the same `lib/queries/<domain>/`), and
    copy its shape.
-3. For a new AG Grid column, `.claude/docs/ADDING_AG_GRID_COLUMN.md`.
+3. For a new AG Grid column, `.claude/skills/add-grid-column/SKILL.md`.
 
 ## When to invoke
 
@@ -55,7 +59,7 @@ wins.
   `isPending`, not `isLoading`.
 - **Deep modules:** components call a domain hook. They never call
   `graphqlClient.request` or invalidate the cache inline. Import from
-  `$lib/queries/<domain>`, not its internals.
+  `#lib/queries/<domain>`, not its internals.
 - **Auth:** use the facade (`useAuthState`, `getAuthToken`, `components/auth/*`).
   Never import `svelte-clerk` in new code, because it breaks demo mode.
 - **Styling:**
@@ -67,7 +71,7 @@ wins.
 
 ## Query caching & call budget
 
-Read [.docs/QUERY_BUDGET.md](../../.docs/QUERY_BUDGET.md) and the "Query caching & call budget" section of `frontend/CLAUDE.md`. One hook + one key per piece of data, a deliberate `staleTime`, a `queryKey` covering every `queryFn` variable, and mutations that invalidate exactly the affected keys.
+Read [.docs/QUERY_BUDGET.md](../../.docs/QUERY_BUDGET.md) and the "Query caching & call budget" section of `frontend/AGENTS.md`. One hook + one key per piece of data, a deliberate `staleTime`, a `queryKey` covering every `queryFn` variable, and mutations that invalidate exactly the affected keys.
 
 ## Process
 
@@ -85,7 +89,7 @@ Read [.docs/QUERY_BUDGET.md](../../.docs/QUERY_BUDGET.md) and the "Query caching
      `verbose`; they replay every test's stderr (1,300+ lines).
    - `pnpm exec prettier --check <changed files>`
 5. You cannot do browser verification in a cloud session. Say so, and note that
-   a user-visible change needs the `needs-demo-video` label (see
+   a user-visible change needs the `needs-demo-evidence` label (see
    `.docs/PR_WORKFLOW.md`).
 
 ## Output

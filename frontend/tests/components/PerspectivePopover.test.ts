@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import PerspectivePopover from '$lib/components/PerspectivePopover.svelte';
+import PerspectivePopover from '#lib/components/PerspectivePopover.svelte';
 import { tick } from 'svelte';
 import { toast } from 'svelte-sonner';
-import type { PerspectiveItem } from '$lib/queries/perspectives';
+import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
 import { warmUp } from '../helpers/warmUp';
 
 const mocks = vi.hoisted(() => ({
@@ -19,48 +19,48 @@ const mocks = vi.hoisted(() => ({
 	mockToastWithAction: vi.fn(),
 }));
 
-vi.mock('$lib/queries/userTodos/useFetchUserTodos', () => ({
+vi.mock('#lib/queries/userTodos/useFetchUserTodos.js', () => ({
 	useFetchUserTodos: vi.fn(() => mocks.mockFetchTodos),
 }));
 
-vi.mock('$lib/queries/userTodos/useUpdateUserTodo', () => ({
+vi.mock('#lib/queries/userTodos/useUpdateUserTodo.js', () => ({
 	useUpdateUserTodo: vi.fn(() => ({
 		mutateAsync: mocks.mockUpdateTodoMutateAsync,
 		isPending: false,
 	})),
 }));
 
-vi.mock('$lib/utils/toast', () => ({
+vi.mock('#lib/utils/toast.js', () => ({
 	toastWithAction: mocks.mockToastWithAction,
 }));
 
-vi.mock('$lib/utils/perspectiveDraft', () => ({
+vi.mock('#lib/utils/perspectiveDraft.js', () => ({
 	draftKey: (contentId: number, userId: number) => `draft:${contentId}:${userId}`,
 	saveDraft: mocks.mockSaveDraft,
 	loadDraft: mocks.mockLoadDraft,
 	clearDraft: mocks.mockClearDraft,
 }));
 
-vi.mock('$lib/components/CommentsEditor.svelte', async () => {
+vi.mock('#lib/components/CommentsEditor.svelte', async () => {
 	const mod = await import('../helpers/FakeCommentsEditor.svelte');
 	return { default: mod.default };
 });
 
-vi.mock('$lib/queries/perspectives/useCreatePerspective', () => ({
+vi.mock('#lib/queries/perspectives/useCreatePerspective.js', () => ({
 	useCreatePerspective: vi.fn(() => ({
 		mutateAsync: mocks.mockCreateMutateAsync,
 		isPending: false,
 	})),
 }));
 
-vi.mock('$lib/queries/perspectives/useUpdatePerspective', () => ({
+vi.mock('#lib/queries/perspectives/useUpdatePerspective.js', () => ({
 	useUpdatePerspective: vi.fn(() => ({
 		mutateAsync: mocks.mockUpdateMutateAsync,
 		isPending: false,
 	})),
 }));
 
-vi.mock('$lib/queries/perspectives/useDeletePerspective', () => ({
+vi.mock('#lib/queries/perspectives/useDeletePerspective.js', () => ({
 	useDeletePerspective: vi.fn(() => ({
 		mutate: mocks.mockDeleteMutate,
 		isPending: false,
@@ -84,6 +84,8 @@ function renderPopover(props?: {
 	userId?: number;
 	open?: boolean;
 	onClose?: () => void;
+	readOnly?: boolean;
+	byline?: string;
 }) {
 	const defaultProps = {
 		contentId: 1,
@@ -120,6 +122,18 @@ describe('PerspectivePopover component', () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
 			expect(screen.getByText('Add perspective')).toBeInTheDocument();
+		});
+
+		it('names the dialog itself so screen readers announce it on open', async () => {
+			renderPopover({ existingPerspective: null });
+			await tick();
+			expect(screen.getByRole('dialog', { name: 'Add perspective' })).toBeInTheDocument();
+		});
+
+		it('names the dialog "Edit perspective" when editing', async () => {
+			renderPopover({ existingPerspective: { id: '1', quality: 7500, like: null } });
+			await tick();
+			expect(screen.getByRole('dialog', { name: 'Edit perspective' })).toBeInTheDocument();
 		});
 
 		it('renders dialog with "Edit perspective" title when editing', async () => {
@@ -492,6 +506,42 @@ describe('PerspectivePopover component', () => {
 			expect(payload.agreement).toBe(5000);
 		});
 
+		it('Cmd/Ctrl+Enter inside the writing area saves; plain Enter does not', async () => {
+			renderPopover({
+				existingPerspective: {
+					id: '5',
+					quality: 7500,
+					agreement: 5000,
+					importance: null,
+					confidence: null,
+					like: null,
+				},
+			});
+			await tick();
+			const editor = screen.getByLabelText('Comment');
+			const before = mocks.mockUpdateMutateAsync.mock.calls.length;
+
+			await fireEvent.keyDown(editor, { key: 'Enter' });
+			expect(mocks.mockUpdateMutateAsync.mock.calls.length).toBe(before);
+
+			await fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: true });
+			expect(mocks.mockUpdateMutateAsync.mock.calls.length).toBe(before + 1);
+
+			await fireEvent.keyDown(editor, { key: 'Enter', metaKey: true });
+			expect(mocks.mockUpdateMutateAsync.mock.calls.length).toBe(before + 2);
+
+			// The editor row may be nested in the form (phones): one keypress is still one save.
+			const form = editor.closest('form');
+			if (form) {
+				const handler = vi.fn();
+				document.addEventListener('keydown', handler);
+				await fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: true });
+				document.removeEventListener('keydown', handler);
+				expect(handler).not.toHaveBeenCalled();
+				expect(mocks.mockUpdateMutateAsync.mock.calls.length).toBe(before + 3);
+			}
+		});
+
 		it('clearing the thumb (toggling it off) sends like: null, keeping the untouched rating', async () => {
 			renderPopover({
 				existingPerspective: {
@@ -659,24 +709,43 @@ describe('PerspectivePopover component', () => {
 
 	describe('feel-wheel', () => {
 		const wheelSearch = () => screen.queryByPlaceholderText(/Search more feelings/);
+		const wheelColumn = () => screen.getByTestId('feel-wheel-column');
+		const addFeelingButton = () => screen.queryByRole('button', { name: /Add a feeling/ });
 
-		it('starts closed in create mode, showing only the "Add a feeling" button', async () => {
+		it('desktop: the wheel column is open beside the ratings from the first render, in a 760px dialog', async () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
-			expect(screen.getByRole('button', { name: /Add a feeling/ })).toBeInTheDocument();
-			expect(wheelSearch()).not.toBeInTheDocument();
+			expect(wheelColumn()).toContainElement(wheelSearch() as HTMLElement);
+			expect(wheelColumn()).toHaveClass('sm:w-[346px]', 'sm:shrink-0', 'hidden', 'sm:block');
+			expect(wheelColumn().parentElement).toHaveClass('sm:flex-row');
+			expect(screen.getByRole('dialog').className).toContain('sm:max-w-[760px]');
+			expect(addFeelingButton()).toHaveClass('sm:hidden');
 		});
 
-		it('opens the wheel on the same tick as the click, with no loading state', async () => {
+		it('desktop: expanding the comment editor leaves the dialog at 760px and the wheel in place', async () => {
 			renderPopover({ existingPerspective: null });
 			await tick();
-			await fireEvent.click(screen.getByRole('button', { name: /Add a feeling/ }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Expand comment' }));
+			expect(screen.getByRole('dialog').className).toContain('sm:max-w-[760px]');
+			expect(wheelColumn()).toContainElement(wheelSearch() as HTMLElement);
+		});
+
+		it('mobile: the wheel stays hidden below the ratings until "Add a feeling" opens it inline', async () => {
+			renderPopover({ existingPerspective: null });
+			await tick();
+			const button = addFeelingButton() as HTMLElement;
+			expect(wheelColumn()).toHaveClass('hidden');
+			// Stacked order on narrow screens: the button sits above the wheel it opens.
+			expect(button.compareDocumentPosition(wheelColumn()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+			await fireEvent.click(button);
+			expect(wheelColumn()).not.toHaveClass('hidden');
 			expect(wheelSearch()).toBeInTheDocument();
 			expect(screen.queryByText(/Loading feel-wheel/)).not.toBeInTheDocument();
-			expect(screen.queryByRole('button', { name: /Add a feeling/ })).not.toBeInTheDocument();
+			expect(addFeelingButton()).not.toBeInTheDocument();
 		});
 
-		it('opens already expanded when editing a perspective that has feelings', async () => {
+		it('edit mode with saved feelings: the wheel shows them on every width and no button is offered', async () => {
 			renderPopover({
 				existingPerspective: {
 					id: '4',
@@ -689,9 +758,27 @@ describe('PerspectivePopover component', () => {
 				},
 			});
 			await tick();
-			expect(wheelSearch()).toBeInTheDocument();
-			expect(screen.getByRole('button', { name: 'Remove Happy' })).toBeInTheDocument();
-			expect(screen.queryByRole('button', { name: /Add a feeling/ })).not.toBeInTheDocument();
+			expect(wheelColumn()).not.toHaveClass('hidden');
+			expect(wheelColumn()).toContainElement(screen.getByRole('button', { name: 'Remove Happy' }));
+			expect(addFeelingButton()).not.toBeInTheDocument();
+		});
+
+		it('edit mode without feelings: the column is desktop-only and the mobile button is still offered', async () => {
+			renderPopover({
+				existingPerspective: {
+					id: '5',
+					quality: 7000,
+					agreement: null,
+					importance: null,
+					confidence: null,
+					like: null,
+					feelings: [],
+				},
+			});
+			await tick();
+			expect(wheelColumn()).toHaveClass('hidden', 'sm:block');
+			expect(addFeelingButton()).toHaveClass('sm:hidden');
+			expect(screen.getByRole('dialog').className).toContain('sm:max-w-[760px]');
 		});
 	});
 
@@ -770,6 +857,72 @@ describe('PerspectivePopover component', () => {
 				expect(mocks.mockSaveDraft).not.toHaveBeenCalled();
 				await vi.advanceTimersByTimeAsync(1000);
 				expect(mocks.mockSaveDraft).toHaveBeenCalledWith('draft:1:42', '<p>hello</p>', '');
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('says where the draft is kept once it is stored, and clears the note on the next keystroke', async () => {
+			vi.useFakeTimers();
+			try {
+				mocks.mockSaveDraft.mockReturnValue(true);
+				renderPopover();
+				await tick();
+				const editor = screen.getByLabelText('Comment');
+				await fireEvent.input(editor, { target: { value: '<p>hello</p>' } });
+				expect(screen.getByTestId('editor-status').textContent).toBe('');
+				await vi.advanceTimersByTimeAsync(1000);
+				expect(screen.getByTestId('editor-status')).toHaveTextContent('Draft saved on this device');
+				await fireEvent.input(editor, { target: { value: '<p>hello again</p>' } });
+				expect(screen.getByTestId('editor-status').textContent).toBe('');
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('does not claim the draft was saved when the browser refused to store it', async () => {
+			vi.useFakeTimers();
+			try {
+				mocks.mockSaveDraft.mockReturnValue(false);
+				renderPopover();
+				await tick();
+				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>hello</p>' } });
+				await vi.advanceTimersByTimeAsync(1000);
+				expect(mocks.mockSaveDraft).toHaveBeenCalled();
+				expect(screen.getByTestId('editor-status').textContent).toBe('');
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('pagehide writes the pending draft at once (reload or tab close inside the debounce window)', async () => {
+			vi.useFakeTimers();
+			try {
+				renderPopover();
+				await tick();
+				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>quick</p>' } });
+				expect(mocks.mockSaveDraft).not.toHaveBeenCalled();
+				window.dispatchEvent(new Event('pagehide'));
+				expect(mocks.mockSaveDraft).toHaveBeenCalledWith('draft:1:42', '<p>quick</p>', '');
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('backgrounding the page (visibility hidden) writes the pending draft; becoming visible does not', async () => {
+			vi.useFakeTimers();
+			try {
+				renderPopover();
+				await tick();
+				await fireEvent.input(screen.getByLabelText('Comment'), { target: { value: '<p>away</p>' } });
+				const vis = vi.spyOn(document, 'visibilityState', 'get');
+				vis.mockReturnValue('visible');
+				document.dispatchEvent(new Event('visibilitychange'));
+				expect(mocks.mockSaveDraft).not.toHaveBeenCalled();
+				vis.mockReturnValue('hidden');
+				document.dispatchEvent(new Event('visibilitychange'));
+				expect(mocks.mockSaveDraft).toHaveBeenCalledWith('draft:1:42', '<p>away</p>', '');
+				vis.mockRestore();
 			} finally {
 				vi.useRealTimers();
 			}
@@ -1184,6 +1337,30 @@ describe('PerspectivePopover component', () => {
 				expect(mocks.mockUpdateMutateAsync).toHaveBeenCalledTimes(1);
 			});
 		});
+
+		describe('offline save', () => {
+			const offlineMsg = "You're offline. This will save when you reconnect.";
+			const setOnline = (value: boolean) => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value);
+
+			it('tells the person the save is waiting for a connection, and still submits', async () => {
+				const online = setOnline(false);
+				renderPopover({ existingPerspective: existing });
+				await tick();
+				await fireEvent.click(screen.getByRole('button', { name: 'Save perspective' }));
+				expect(toast.info).toHaveBeenCalledWith(offlineMsg, { duration: 6000 });
+				expect(mocks.mockUpdateMutateAsync).toHaveBeenCalledTimes(1);
+				online.mockRestore();
+			});
+
+			it('says nothing while online', async () => {
+				const online = setOnline(true);
+				renderPopover({ existingPerspective: existing });
+				await tick();
+				await fireEvent.click(screen.getByRole('button', { name: 'Save perspective' }));
+				expect(toast.info).not.toHaveBeenCalled();
+				online.mockRestore();
+			});
+		});
 	});
 
 	describe('expanding the comment editor in place', () => {
@@ -1357,5 +1534,132 @@ describe('PerspectivePopover mobile layout', () => {
 		const scroller = screen.getByText('Overall').closest('.overflow-y-auto');
 		expect(scroller).not.toBeNull();
 		expect(scroller?.contains(screen.getByRole('button', { name: /save perspective/i }))).toBe(false);
+	});
+
+	// The sheet is a history entry: Back closes it instead of leaving the page.
+	describe('sheet as a history entry', () => {
+		let push: ReturnType<typeof vi.spyOn>;
+		let back: ReturnType<typeof vi.spyOn>;
+
+		beforeEach(() => {
+			push = vi.spyOn(window.history, 'pushState');
+			back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+		});
+
+		afterEach(() => {
+			push.mockRestore();
+			back.mockRestore();
+		});
+
+		it('open on a phone: pushes one history entry', async () => {
+			renderPopover({ open: true });
+			await tick();
+
+			expect(push).toHaveBeenCalledTimes(1);
+		});
+
+		it('Back while open: the sheet closes through onClose and no second history step is taken', async () => {
+			renderPopover({ open: true });
+			await tick();
+
+			window.dispatchEvent(new PopStateEvent('popstate'));
+			await tick();
+
+			expect(mocks.mockOnClose).toHaveBeenCalledTimes(1);
+			expect(back).not.toHaveBeenCalled();
+		});
+
+		it('closed by the parent (Cancel, Save, swipe): the pushed entry is removed with history.back', async () => {
+			const { rerender } = renderPopover({ open: true });
+			await tick();
+
+			await rerender({ open: false, onClose: mocks.mockOnClose });
+			await tick();
+
+			expect(back).toHaveBeenCalledTimes(1);
+			expect(mocks.mockOnClose).not.toHaveBeenCalled();
+		});
+
+		it('closed by the parent after a navigation pushed its own entry: the top entry is not popped', async () => {
+			const { rerender } = renderPopover({ open: true });
+			await tick();
+
+			// Top entry no longer carries the sheet marker, so history.back would undo the navigation.
+			window.history.replaceState({}, '');
+			await rerender({ open: false, onClose: mocks.mockOnClose });
+			await tick();
+
+			expect(back).not.toHaveBeenCalled();
+		});
+
+		it('desktop dialog: no history entry is added', async () => {
+			vi.stubGlobal(
+				'matchMedia',
+				vi.fn((query: string) => ({
+					matches: false,
+					media: query,
+					addEventListener: vi.fn(),
+					removeEventListener: vi.fn(),
+					addListener: vi.fn(),
+					removeListener: vi.fn(),
+					dispatchEvent: vi.fn(),
+				})),
+			);
+			renderPopover({ open: true });
+			await tick();
+
+			expect(push).not.toHaveBeenCalled();
+		});
+	});
+});
+
+describe("PerspectivePopover read-only (someone else's perspective)", () => {
+	const theirs = {
+		id: '9',
+		userID: '42',
+		quality: 9000,
+		like: 'THUMBS_UP',
+		review: '<p>Worth reading in full.</p>',
+		description: 'And a longer note.',
+		customFields: { clarity: 6500 },
+		feelings: [{ emoji: '😄', label: 'Happy', intensity: 8000, note: 'made my day' }],
+	};
+	const open = () => renderPopover({ existingPerspective: theirs, readOnly: true, byline: 'ada' });
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mocks.mockLoadDraft.mockReturnValue('<p>MY OWN DRAFT</p>');
+	});
+
+	it('shows their ratings, feelings and full text, never the viewer draft', async () => {
+		open();
+		await tick();
+		const dialog = screen.getByRole('dialog', { name: 'Perspective' });
+		expect(dialog).toHaveTextContent('ada');
+		expect(dialog).toHaveTextContent('Worth reading in full.');
+		expect(dialog).toHaveTextContent('And a longer note.');
+		expect(dialog).toHaveTextContent('made my day');
+		expect(screen.getByRole('spinbutton', { name: 'Quality rating' })).toHaveValue(9);
+		expect(screen.getByRole('spinbutton', { name: 'Clarity rating' })).toHaveValue(6.5);
+		expect(screen.getByRole('spinbutton', { name: 'Intensity rating' })).toHaveValue(8);
+		expect(screen.queryByText('MY OWN DRAFT')).toBeNull();
+		expect(mocks.mockLoadDraft).not.toHaveBeenCalled();
+	});
+
+	it('locks every control and offers only Close, even to a matching user id', async () => {
+		open();
+		await tick();
+		expect(screen.queryByRole('button', { name: /save|delete|cancel|remove|increase|decrease|clear/i })).toBeNull();
+		expect(screen.queryByRole('switch')).toBeNull();
+		expect(screen.queryByPlaceholderText(/add a field|search more feelings/i)).toBeNull();
+		expect(screen.getByRole('spinbutton', { name: 'Quality rating' })).toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Thumbs down' })).toBeDisabled();
+		for (const feeling of screen.getAllByRole('button', { pressed: true })) {
+			if (feeling.getAttribute('aria-label') === 'Happy') expect(feeling).toBeDisabled();
+		}
+		await fireEvent.click(screen.getByRole('button', { name: 'Close perspective' }));
+		expect(mocks.mockOnClose).toHaveBeenCalled();
+		expect(mocks.mockSaveDraft).not.toHaveBeenCalled();
+		expect(mocks.mockUpdateMutateAsync).not.toHaveBeenCalled();
 	});
 });

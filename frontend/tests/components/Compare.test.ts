@@ -8,7 +8,7 @@ const { mockRequest, clerkState } = vi.hoisted(() => ({
 	clerkState: { isLoaded: true, auth: { userId: '1' as string | null } },
 }));
 
-vi.mock('$lib/queries/client', () => ({
+vi.mock('#lib/queries/client.js', () => ({
 	graphqlRequest: mockRequest,
 }));
 
@@ -18,7 +18,7 @@ vi.mock('svelte-clerk', () => ({
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
-import Compare from '$lib/components/Compare.svelte';
+import Compare from '#lib/components/Compare.svelte';
 import { goto } from '$app/navigation';
 
 const meResponse = {
@@ -63,6 +63,48 @@ function renderCompare(props: { contentId: string; initialLeftId: string | null;
 	});
 }
 
+function perspective({
+	username = 'me',
+	...fields
+}: {
+	id: string;
+	userID: string;
+	username?: string;
+	[field: string]: unknown;
+}) {
+	return {
+		user: { id: fields.userID, username },
+		contentID: '10',
+		quality: null,
+		agreement: null,
+		importance: null,
+		confidence: null,
+		like: null,
+		review: null,
+		privacy: 'PUBLIC',
+		description: null,
+		primaryPerspectiveID: null,
+		relatedPerspectiveIDs: null,
+		customFields: null,
+		feelings: null,
+		createdAt: '2026-01-01T00:00:00Z',
+		updatedAt: '2026-01-01T00:00:00Z',
+		...fields,
+	};
+}
+
+// Answers each query Compare sends. A list of rows is the perspectives result; a
+// promise stands in for it to test loading and failure.
+function mockApi(rows: object[] | Promise<unknown>, content: Promise<unknown> = Promise.resolve(contentResponse)) {
+	mockRequest.mockImplementation((query: string) => {
+		if (query.includes('ListPerspectivesByContent'))
+			return Array.isArray(rows) ? Promise.resolve({ perspectives: { items: rows } }) : rows;
+		if (query.includes('GetContent')) return content;
+		if (query.includes('query Me')) return Promise.resolve(meResponse);
+		return Promise.resolve({});
+	});
+}
+
 describe('Compare', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -78,12 +120,7 @@ describe('Compare', () => {
 	});
 
 	it('shows the loading state, not an empty state, while perspectives are still in flight', async () => {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListPerspectivesByContent')) return new Promise(() => {});
-			if (query.includes('GetContent')) return Promise.resolve(contentResponse);
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi(new Promise(() => {}));
 
 		renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
 
@@ -93,40 +130,7 @@ describe('Compare', () => {
 	});
 
 	it('shows an empty state when only one perspective exists on the content', async () => {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListUsers')) return Promise.resolve({ users: [{ id: '1', username: 'me' }] });
-			if (query.includes('ListPerspectivesByContent')) {
-				return Promise.resolve({
-					perspectives: {
-						items: [
-							{
-								id: 'p1',
-								userID: '1',
-								user: { id: '1', username: 'me' },
-								contentID: '10',
-								quality: 8000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: null,
-								review: 'x',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-01T00:00:00Z',
-							},
-						],
-					},
-				});
-			}
-			if (query.includes('GetContent')) return Promise.resolve(contentResponse);
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi([perspective({ id: 'p1', userID: '1', quality: 8000, review: 'x' })]);
 
 		renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
 
@@ -136,66 +140,17 @@ describe('Compare', () => {
 	});
 
 	it('renders the comparison summary line when two perspectives exist', async () => {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListUsers'))
-				return Promise.resolve({
-					users: [
-						{ id: '1', username: 'me' },
-						{ id: '2', username: 'Jamie Lee' },
-					],
-				});
-			if (query.includes('ListPerspectivesByContent')) {
-				return Promise.resolve({
-					perspectives: {
-						items: [
-							{
-								id: 'p1',
-								userID: '1',
-								user: { id: '1', username: 'me' },
-								contentID: '10',
-								quality: 8000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: 'THUMBS_UP',
-								review: 'Great',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-02T00:00:00Z',
-							},
-							{
-								id: 'p2',
-								userID: '2',
-								user: { id: '2', username: 'Jamie Lee' },
-								contentID: '10',
-								quality: 7000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: 'THUMBS_UP',
-								review: 'Good',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-01T00:00:00Z',
-							},
-						],
-					},
-				});
-			}
-			if (query.includes('GetContent')) return Promise.resolve(contentResponse);
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi([
+			perspective({
+				id: 'p1',
+				userID: '1',
+				quality: 8000,
+				like: 'THUMBS_UP',
+				review: 'Great',
+				updatedAt: '2026-01-02T00:00:00Z',
+			}),
+			perspective({ id: 'p2', userID: '2', username: 'Jamie Lee', quality: 7000, like: 'THUMBS_UP', review: 'Good' }),
+		]);
 
 		renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
 
@@ -208,87 +163,27 @@ describe('Compare', () => {
 	// distinguishing: user 3's perspective is newer than user 2's, so the default
 	// right side must be user 3, not simply "the other" user or list order.
 	function threeUserFixture() {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListUsers'))
-				return Promise.resolve({
-					users: [
-						{ id: '1', username: 'me' },
-						{ id: '2', username: 'Jamie Lee' },
-						{ id: '3', username: 'Sam Rivera' },
-					],
-				});
-			if (query.includes('ListPerspectivesByContent')) {
-				return Promise.resolve({
-					perspectives: {
-						items: [
-							{
-								id: 'p1',
-								userID: '1',
-								user: { id: '1', username: 'me' },
-								contentID: '10',
-								quality: 8000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: 'THUMBS_UP',
-								review: 'Great',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-01T00:00:00Z',
-							},
-							{
-								id: 'p2',
-								userID: '2',
-								user: { id: '2', username: 'Jamie Lee' },
-								contentID: '10',
-								quality: 7000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: 'THUMBS_UP',
-								review: 'Good',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-02T00:00:00Z',
-							},
-							{
-								id: 'p3',
-								userID: '3',
-								user: { id: '3', username: 'Sam Rivera' },
-								contentID: '10',
-								quality: 6000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: 'THUMBS_UP',
-								review: 'Fine',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-03T00:00:00Z',
-							},
-						],
-					},
-				});
-			}
-			if (query.includes('GetContent')) return Promise.resolve(contentResponse);
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi([
+			perspective({ id: 'p1', userID: '1', quality: 8000, like: 'THUMBS_UP', review: 'Great' }),
+			perspective({
+				id: 'p2',
+				userID: '2',
+				username: 'Jamie Lee',
+				quality: 7000,
+				like: 'THUMBS_UP',
+				review: 'Good',
+				updatedAt: '2026-01-02T00:00:00Z',
+			}),
+			perspective({
+				id: 'p3',
+				userID: '3',
+				username: 'Sam Rivera',
+				quality: 6000,
+				like: 'THUMBS_UP',
+				review: 'Fine',
+				updatedAt: '2026-01-03T00:00:00Z',
+			}),
+		]);
 	}
 
 	it('defaults the left picker to the viewer and the right picker to the most-recently-updated other user', async () => {
@@ -324,7 +219,7 @@ describe('Compare', () => {
 
 		expect(vi.mocked(goto)).toHaveBeenCalledWith(
 			expect.stringContaining('left=p3'),
-			expect.objectContaining({ replaceState: true }),
+			expect.objectContaining({ replace: true }),
 		);
 		const [calledUrl] = vi.mocked(goto).mock.calls[0];
 		expect(calledUrl).toContain('left=p3');
@@ -336,67 +231,18 @@ describe('Compare', () => {
 	// ListUsers result — otherwise a user with no visible perspective on this
 	// content could be picked, defeating privacy gating.
 	it('derives picker options from perspectives, not the full users list', async () => {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListUsers'))
-				return Promise.resolve({
-					users: [
-						{ id: '1', username: 'me' },
-						{ id: '2', username: 'Jamie Lee' },
-						{ id: '3', username: 'Sam Rivera' },
-					],
-				});
-			if (query.includes('ListPerspectivesByContent')) {
-				return Promise.resolve({
-					perspectives: {
-						items: [
-							{
-								id: 'p1',
-								userID: '1',
-								user: { id: '1', username: 'me' },
-								contentID: '10',
-								quality: 8000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: 'THUMBS_UP',
-								review: 'Great',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-01T00:00:00Z',
-							},
-							{
-								id: 'p2',
-								userID: '2',
-								user: { id: '2', username: 'Jamie Lee' },
-								contentID: '10',
-								quality: 7000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: 'THUMBS_UP',
-								review: 'Good',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-02T00:00:00Z',
-							},
-						],
-					},
-				});
-			}
-			if (query.includes('GetContent')) return Promise.resolve(contentResponse);
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi([
+			perspective({ id: 'p1', userID: '1', quality: 8000, like: 'THUMBS_UP', review: 'Great' }),
+			perspective({
+				id: 'p2',
+				userID: '2',
+				username: 'Jamie Lee',
+				quality: 7000,
+				like: 'THUMBS_UP',
+				review: 'Good',
+				updatedAt: '2026-01-02T00:00:00Z',
+			}),
+		]);
 
 		renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
 
@@ -407,15 +253,14 @@ describe('Compare', () => {
 		const leftSelect = screen.getByTestId('picker-left') as HTMLSelectElement;
 		const rightSelect = screen.getByTestId('picker-right') as HTMLSelectElement;
 
-		// 3 users fetched, but only 2 have a fetched perspective. Each picker
-		// excludes the other picker's current selection, so with only 2
-		// perspective options each select shows exactly 1 option — if options
-		// were wrongly derived from the full 3-user list, each would show 2.
+		// Each picker excludes the other picker's current selection, so with 2
+		// perspectives each select shows exactly 1 option. The afterEach check that
+		// ListUsers is never sent guards where the options come from.
 		const leftValues = Array.from(leftSelect.options).map((o) => o.value);
 		const rightValues = Array.from(rightSelect.options).map((o) => o.value);
 		expect(leftValues).toHaveLength(1);
 		expect(rightValues).toHaveLength(1);
-		// Neither select ever offers user 3, who has no fetched perspective.
+		// Neither select ever offers a user id in place of a perspective id.
 		expect(leftValues).not.toContain('3');
 		expect(rightValues).not.toContain('3');
 	});
@@ -433,71 +278,23 @@ describe('Compare', () => {
 		const leftSelect = screen.getByTestId('picker-left') as HTMLSelectElement;
 		expect(leftSelect.value).toBe('p1');
 		const leftAvatar = leftSelect.parentElement?.querySelector('span[style*="background-color"]');
-		expect(leftAvatar).toHaveStyle({ backgroundColor: 'var(--color-primary)' });
+		// Inline value, not toHaveStyle: jsdom 31's getComputedStyle resolves var() to the initial colour.
+		expect((leftAvatar as HTMLElement).style.backgroundColor).toBe('var(--color-primary)');
 	});
 
 	it("prompts the signed-in viewer to add their own perspective when they haven't shared one", async () => {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListUsers'))
-				return Promise.resolve({
-					users: [
-						{ id: '1', username: 'me' },
-						{ id: '2', username: 'Jamie Lee' },
-						{ id: '3', username: 'Sam Rivera' },
-					],
-				});
-			if (query.includes('ListPerspectivesByContent')) {
-				return Promise.resolve({
-					perspectives: {
-						items: [
-							{
-								id: 'p2',
-								userID: '2',
-								user: { id: '2', username: 'Jamie Lee' },
-								contentID: '10',
-								quality: 8000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: 'THUMBS_UP',
-								review: 'Great',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-01T00:00:00Z',
-							},
-							{
-								id: 'p3',
-								userID: '3',
-								user: { id: '3', username: 'Sam Rivera' },
-								contentID: '10',
-								quality: 6000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: 'THUMBS_UP',
-								review: 'Fine',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-02T00:00:00Z',
-							},
-						],
-					},
-				});
-			}
-			if (query.includes('GetContent')) return Promise.resolve(contentResponse);
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi([
+			perspective({ id: 'p2', userID: '2', username: 'Jamie Lee', quality: 8000, like: 'THUMBS_UP', review: 'Great' }),
+			perspective({
+				id: 'p3',
+				userID: '3',
+				username: 'Sam Rivera',
+				quality: 6000,
+				like: 'THUMBS_UP',
+				review: 'Fine',
+				updatedAt: '2026-01-02T00:00:00Z',
+			}),
+		]);
 
 		renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
 
@@ -519,41 +316,10 @@ describe('Compare', () => {
 	});
 
 	it("links the content banner to the content's source URL when one exists", async () => {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListUsers')) return Promise.resolve({ users: [{ id: '1', username: 'me' }] });
-			if (query.includes('ListPerspectivesByContent')) {
-				return Promise.resolve({
-					perspectives: {
-						items: [
-							{
-								id: 'p1',
-								userID: '1',
-								user: { id: '1', username: 'me' },
-								contentID: '10',
-								quality: 8000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: null,
-								review: 'x',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-01T00:00:00Z',
-							},
-						],
-					},
-				});
-			}
-			if (query.includes('GetContent'))
-				return Promise.resolve({ contentByID: { ...contentResponse.contentByID, url: 'https://youtu.be/abc123' } });
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi(
+			[perspective({ id: 'p1', userID: '1', quality: 8000, review: 'x' })],
+			Promise.resolve({ contentByID: { ...contentResponse.contentByID, url: 'https://youtu.be/abc123' } }),
+		);
 
 		renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
 
@@ -568,66 +334,19 @@ describe('Compare', () => {
 	// as an empty state, not "0 similar · 0 diverge · 0 conflict" (which looks
 	// like either perfect agreement or a broken page).
 	it('shows a plain empty-state message and no sort toggle when the two perspectives share no rated dimensions', async () => {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListUsers'))
-				return Promise.resolve({
-					users: [
-						{ id: '1', username: 'me' },
-						{ id: '2', username: 'jjagent' },
-					],
-				});
-			if (query.includes('ListPerspectivesByContent')) {
-				return Promise.resolve({
-					perspectives: {
-						items: [
-							{
-								id: 'p1',
-								userID: '1',
-								user: { id: '1', username: 'me' },
-								contentID: '10',
-								quality: 8000,
-								agreement: 7000,
-								importance: 6000,
-								confidence: 9000,
-								like: 'THUMBS_UP',
-								review: 'Great',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-01T00:00:00Z',
-							},
-							{
-								id: 'p2',
-								userID: '2',
-								user: { id: '2', username: 'jjagent' },
-								contentID: '10',
-								quality: null,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: null,
-								review: null,
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-02T00:00:00Z',
-							},
-						],
-					},
-				});
-			}
-			if (query.includes('GetContent')) return Promise.resolve(contentResponse);
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi([
+			perspective({
+				id: 'p1',
+				userID: '1',
+				quality: 8000,
+				agreement: 7000,
+				importance: 6000,
+				confidence: 9000,
+				like: 'THUMBS_UP',
+				review: 'Great',
+			}),
+			perspective({ id: 'p2', userID: '2', username: 'jjagent', updatedAt: '2026-01-02T00:00:00Z' }),
+		]);
 
 		renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
 
@@ -641,13 +360,7 @@ describe('Compare', () => {
 	});
 
 	it('shows a retry action when the comparison fails to load', async () => {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListUsers')) return Promise.reject(new Error('network error'));
-			if (query.includes('ListPerspectivesByContent')) return Promise.reject(new Error('network error'));
-			if (query.includes('GetContent')) return Promise.resolve(contentResponse);
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi(Promise.reject(new Error('network error')));
 
 		renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
 
@@ -658,40 +371,10 @@ describe('Compare', () => {
 	});
 
 	it('shows a retry action for the content banner when only the content query fails', async () => {
-		mockRequest.mockImplementation((query: string) => {
-			if (query.includes('ListUsers')) return Promise.resolve({ users: [{ id: '1', username: 'me' }] });
-			if (query.includes('ListPerspectivesByContent')) {
-				return Promise.resolve({
-					perspectives: {
-						items: [
-							{
-								id: 'p1',
-								userID: '1',
-								user: { id: '1', username: 'me' },
-								contentID: '10',
-								quality: 8000,
-								agreement: null,
-								importance: null,
-								confidence: null,
-								like: null,
-								review: 'x',
-								privacy: 'PUBLIC',
-								description: null,
-								primaryPerspectiveID: null,
-								relatedPerspectiveIDs: null,
-								customFields: null,
-								feelings: null,
-								createdAt: '2026-01-01T00:00:00Z',
-								updatedAt: '2026-01-01T00:00:00Z',
-							},
-						],
-					},
-				});
-			}
-			if (query.includes('GetContent')) return Promise.reject(new Error('network error'));
-			if (query.includes('query Me')) return Promise.resolve(meResponse);
-			return Promise.resolve({});
-		});
+		mockApi(
+			[perspective({ id: 'p1', userID: '1', quality: 8000, review: 'x' })],
+			Promise.reject(new Error('network error')),
+		);
 
 		renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
 
@@ -708,38 +391,8 @@ describe('Compare', () => {
 	describe('perspective-level selection (#738)', () => {
 		type Row = { id: string; userID: string; username: string; updatedAt: string };
 
-		function row({ id, userID, username, updatedAt }: Row) {
-			return {
-				id,
-				userID,
-				user: { id: userID, username },
-				contentID: '10',
-				quality: 5000,
-				agreement: null,
-				importance: null,
-				confidence: null,
-				like: null,
-				review: 'x',
-				privacy: 'PUBLIC',
-				description: null,
-				primaryPerspectiveID: null,
-				relatedPerspectiveIDs: null,
-				customFields: null,
-				feelings: null,
-				createdAt: '2026-01-01T00:00:00Z',
-				updatedAt,
-			};
-		}
-
-		function mockPerspectives(rows: Row[]) {
-			mockRequest.mockImplementation((query: string) => {
-				if (query.includes('ListPerspectivesByContent'))
-					return Promise.resolve({ perspectives: { items: rows.map(row) } });
-				if (query.includes('GetContent')) return Promise.resolve(contentResponse);
-				if (query.includes('query Me')) return Promise.resolve(meResponse);
-				return Promise.resolve({});
-			});
-		}
+		const mockPerspectives = (rows: Row[]) =>
+			mockApi(rows.map((row) => perspective({ quality: 5000, review: 'x', ...row })));
 
 		const mineThree: Row[] = [
 			{ id: 'a1', userID: '1', username: 'me', updatedAt: '2026-01-01T00:00:00Z' },
@@ -848,6 +501,82 @@ describe('Compare', () => {
 
 			expect(await screen.findByText(/no one has shared a perspective/i)).toBeInTheDocument();
 			expect(screen.queryByTestId('picker-left')).not.toBeInTheDocument();
+		});
+	});
+
+	// Privacy markers: "Private" is the only labelled state (public has no
+	// marker). Option labels are text (native <select>), and each Take column
+	// header carries the lock icon plus the visible word, so the state is never
+	// conveyed by colour alone.
+	describe('privacy markers', () => {
+		type PrivacyRow = { id: string; userID: string; username: string; privacy: string; updatedAt: string };
+
+		const mockPrivacyRows = (rows: PrivacyRow[]) =>
+			mockApi(rows.map((row) => perspective({ quality: 5000, review: 'x', ...row })));
+
+		function optionTexts(testId: string): (string | null)[] {
+			return Array.from((screen.getByTestId(testId) as HTMLSelectElement).options).map((o) => o.textContent);
+		}
+
+		it('public only: no Private marker on the cards or in any option label', async () => {
+			mockPrivacyRows([
+				{ id: 'p1', userID: '1', username: 'me', privacy: 'PUBLIC', updatedAt: '2026-01-02T12:00:00Z' },
+				{ id: 'p2', userID: '2', username: 'Jamie Lee', privacy: 'PUBLIC', updatedAt: '2026-01-01T12:00:00Z' },
+			]);
+			renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
+
+			await waitFor(() => {
+				expect(screen.getByTestId('picker-left')).toBeInTheDocument();
+			});
+			expect(screen.queryByTestId('take-private')).not.toBeInTheDocument();
+			expect(screen.queryByText('Private')).not.toBeInTheDocument();
+			expect([...optionTexts('picker-left'), ...optionTexts('picker-right')].some((t) => t?.includes('Private'))).toBe(
+				false,
+			);
+		});
+
+		it('private only: both cards show the Private marker and both option labels carry it', async () => {
+			mockPrivacyRows([
+				{ id: 'p1', userID: '1', username: 'me', privacy: 'PRIVATE', updatedAt: '2026-01-02T12:00:00Z' },
+				{ id: 'p2', userID: '2', username: 'Jamie Lee', privacy: 'PRIVATE', updatedAt: '2026-01-01T12:00:00Z' },
+			]);
+			renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
+
+			await waitFor(() => {
+				expect(screen.getByTestId('picker-left')).toBeInTheDocument();
+			});
+			expect(screen.getAllByTestId('take-private')).toHaveLength(2);
+			// Left is the viewer's own take, right the other author's; each select
+			// offers only the opposite side's row, and both carry the marker.
+			expect(optionTexts('picker-left')).toEqual(['You · Private']);
+			expect(optionTexts('picker-right')).toEqual(['Jamie Lee · Private']);
+		});
+
+		it('one author, one public and one private: labels differ, both are shown, the marker sits on the private take only', async () => {
+			mockPrivacyRows([
+				{ id: 'a1', userID: '1', username: 'me', privacy: 'PRIVATE', updatedAt: '2026-01-02T12:00:00Z' },
+				{ id: 'a2', userID: '1', username: 'me', privacy: 'PUBLIC', updatedAt: '2026-01-01T12:00:00Z' },
+			]);
+			renderCompare({ contentId: '10', initialLeftId: null, initialRightId: null });
+
+			await waitFor(() => {
+				expect(screen.getByTestId('picker-left')).toBeInTheDocument();
+			});
+			// Left defaults to the latest (the private one), right to the public one.
+			expect((screen.getByTestId('picker-left') as HTMLSelectElement).value).toBe('a1');
+			expect((screen.getByTestId('picker-right') as HTMLSelectElement).value).toBe('a2');
+
+			const privateLabel = optionTexts('picker-left')[0] ?? '';
+			const publicLabel = optionTexts('picker-right')[0] ?? '';
+			expect(privateLabel).toContain('Private');
+			expect(publicLabel).not.toContain('Private');
+			expect(privateLabel).not.toBe(publicLabel);
+			expect(privateLabel.startsWith('You · ')).toBe(true);
+			expect(publicLabel.startsWith('You · ')).toBe(true);
+
+			// Only the private take's column header carries the marker.
+			expect(screen.getAllByTestId('take-private')).toHaveLength(1);
+			expect(screen.getByTestId('take-private')).toHaveTextContent('Private');
 		});
 	});
 });

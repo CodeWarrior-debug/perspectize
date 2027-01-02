@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push to the same PR makes the older run pointless: cancel it. Any other event
+# gets its own group (github.run_id), so a main run is never cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   code-changes:
     # Decides whether test and build run: skipped when a change touches only docs
@@ -34,6 +40,7 @@ jobs:
           code_paths=(
             backend
             frontend
+            ai-tooling
             .github
           )
           if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -50,6 +57,18 @@ jobs:
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
+
+  agent-files:
+    # Not gated on code-changes: what it checks lives outside the code folders.
+    name: Agent files
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: omp agents match .claude/agents, CLAUDE.md links intact
+        run: node --test .claude/scripts/omp-agents.test.mjs
 
   test:
     name: Test & Lint
@@ -106,14 +125,7 @@ jobs:
         # concurrently lets one package's in-flight message inserts get
         # swept mid-test by another package's retention test, producing
         # flaky counts (see PR #384 CI failure: "deleted = 624, want 20").
-        run: go test -p 1 -v -race -coverprofile=coverage.out ./...
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v7
-        with:
-          file: backend/coverage.out
-          flags: unittests
-          fail_ci_if_error: false
+        run: go test -p 1 -v -race ./...
 
   build:
     name: Build
@@ -127,6 +139,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          # arch-check's repository-method gate diffs against origin/main
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -143,6 +158,13 @@ jobs:
       - name: Compile perf-tagged harness
         run: go vet -tags perf ./internal/perf/...
 
+      # Layer and convention rules with a baseline of known violations (backend/CLAUDE.md -> Architecture rules).
+      # Fails on a violation that is not in .arch-baseline.txt or a file that grows past its .size-ceilings.txt entry.
+      - name: Architecture rules
+        run: |
+          go install github.com/fe3dback/go-arch-lint@v1.19.2
+          scripts/arch-check.sh
+
       - name: Verify formatting
         run: |
           gofmt -l .
@@ -158,6 +180,8 @@ jobs:
 
   ai-tooling:
     name: AI Tooling
+    needs: code-changes
+    if: needs.code-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:

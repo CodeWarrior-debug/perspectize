@@ -249,7 +249,7 @@ func TestGormContentRepository_UpdateMetadata(t *testing.T) {
 		mock.ExpectQuery(`UPDATE "content" SET .* RETURNING \*`).
 			WillReturnRows(contentRows().AddRow(11, "Refreshed", "https://x", "youtube_video", 4, 420, "seconds", []byte(`{"a":1}`), nil, contentRepoTime, contentRepoTime))
 
-		got, err := NewGormContentRepository(db).UpdateMetadata(ctx, 11, "Refreshed", json.RawMessage(`{"a":1}`), cInt(420))
+		got, err := NewGormContentRepository(db).UpdateMetadata(ctx, 11, "Refreshed", json.RawMessage(`{"a":1}`), cInt(420), nil, nil)
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		assert.Equal(t, "Refreshed", got.Name)
@@ -262,7 +262,7 @@ func TestGormContentRepository_UpdateMetadata(t *testing.T) {
 		db, mock := newMockDB(t)
 		mock.ExpectQuery(`UPDATE "content" SET`).WillReturnRows(contentRows())
 
-		got, err := NewGormContentRepository(db).UpdateMetadata(ctx, 404, "Refreshed", json.RawMessage(`{}`), nil)
+		got, err := NewGormContentRepository(db).UpdateMetadata(ctx, 404, "Refreshed", json.RawMessage(`{}`), nil, nil, nil)
 		assert.Nil(t, got)
 		assert.True(t, errors.Is(err, domain.ErrNotFound), "expected domain.ErrNotFound, got %v", err)
 		assertAllExpectationsMet(t, mock)
@@ -272,13 +272,41 @@ func TestGormContentRepository_UpdateMetadata(t *testing.T) {
 		db, mock := newMockDB(t)
 		mock.ExpectQuery(`UPDATE "content" SET`).WillReturnError(errors.New("meta boom"))
 
-		got, err := NewGormContentRepository(db).UpdateMetadata(ctx, 11, "x", json.RawMessage(`{}`), nil)
+		got, err := NewGormContentRepository(db).UpdateMetadata(ctx, 11, "x", json.RawMessage(`{}`), nil, nil, nil)
 		assert.Nil(t, got)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to update content metadata")
 		assertAllExpectationsMet(t, mock)
 	})
 
+}
+
+// The length units and display columns are written only when given, so a refresh that
+// has no runtime to report leaves them as they are.
+func TestGormContentRepository_UpdateMetadataLengthColumns(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("writes length units and display when given", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`UPDATE "content" SET .*"length_display".*"length_units".* RETURNING \*`).
+			WillReturnRows(contentRows().AddRow(11, "Refreshed", "https://x", "movie", 4, 8160, "seconds", []byte(`{}`), nil, contentRepoTime, contentRepoTime))
+
+		units := "seconds"
+		got, err := NewGormContentRepository(db).UpdateMetadata(ctx, 11, "Refreshed", json.RawMessage(`{}`), cInt(8160), &units, domain.TMDBLengthDisplay())
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("leaves units and display out of the statement when nil", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`UPDATE "content" SET "length"=\$1,"name"=\$2,"response"=\$3,"updated_at"=\$4 WHERE .* RETURNING \*`).
+			WillReturnRows(contentRows().AddRow(11, "Refreshed", "https://x", "movie", 4, 8160, "seconds", []byte(`{}`), nil, contentRepoTime, contentRepoTime))
+
+		_, err := NewGormContentRepository(db).UpdateMetadata(ctx, 11, "Refreshed", json.RawMessage(`{}`), cInt(8160), nil, nil)
+		require.NoError(t, err)
+		assertAllExpectationsMet(t, mock)
+	})
 }
 
 func TestGormContentRepository_ReassignByUser(t *testing.T) {
@@ -356,8 +384,8 @@ func TestGormContentRepository_UpdatePrimaryCategoryID_ViewerScope(t *testing.T)
 
 	t.Run("one scoped UPDATE ... RETURNING binding the viewer id", func(t *testing.T) {
 		db, mock := newMockDB(t)
-		mock.ExpectQuery(`UPDATE "content" SET .* WHERE id = .* AND \(privacy = 'public' OR added_by_user_id = .*\) RETURNING`).
-			WithArgs(int64(9), sqlmock.AnyArg(), int64(11), int64(7)).
+		mock.ExpectQuery(`UPDATE "content" SET .* WHERE id = .* AND \(privacy = .* OR added_by_user_id = .*\) RETURNING`).
+			WithArgs(int64(9), sqlmock.AnyArg(), int64(11), "public", int64(7)).
 			WillReturnRows(contentRows().AddRow(11, "claim", nil, "claim", 7, nil, nil, nil, 9, contentRepoTime, contentRepoTime))
 
 		c := querycount.Attach(t, db)
@@ -371,8 +399,8 @@ func TestGormContentRepository_UpdatePrimaryCategoryID_ViewerScope(t *testing.T)
 
 	t.Run("zero rows (missing or another user's private row) is ErrNotFound in one statement", func(t *testing.T) {
 		db, mock := newMockDB(t)
-		mock.ExpectQuery(`UPDATE "content" SET .* WHERE id = .* AND \(privacy = 'public' OR added_by_user_id = .*\) RETURNING`).
-			WithArgs(int64(9), sqlmock.AnyArg(), int64(11), int64(8)).
+		mock.ExpectQuery(`UPDATE "content" SET .* WHERE id = .* AND \(privacy = .* OR added_by_user_id = .*\) RETURNING`).
+			WithArgs(int64(9), sqlmock.AnyArg(), int64(11), "public", int64(8)).
 			WillReturnRows(contentRows())
 
 		c := querycount.Attach(t, db)
@@ -418,6 +446,22 @@ func TestGormContentRepository_UpdateClaim(t *testing.T) {
 
 func TestGormContentRepository_List(t *testing.T) {
 	ctx := context.Background()
+
+	t.Run("LIKE_COUNT sort is one page query with the cast guarded", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`CASE WHEN \(response->'items'->0->'statistics'->>'likeCount'\) ~ '\^\[0-9\]\+\$' THEN`).
+			WillReturnRows(contentRows().AddRow(11, "A", "https://a", "youtube_video", 4, nil, nil, nil, nil, contentRepoTime, contentRepoTime))
+
+		c := querycount.Attach(t, db)
+		got, err := NewGormContentRepository(db).List(ctx, domain.ContentListParams{
+			SortBy:    domain.ContentSortByLikeCount,
+			SortOrder: domain.SortOrderAsc,
+		})
+		require.NoError(t, err)
+		c.AssertExactly(t, 1)
+		require.Len(t, got.Items, 1)
+		assertAllExpectationsMet(t, mock)
+	})
 
 	t.Run("no filter, default limit, maps rows to domain", func(t *testing.T) {
 		db, mock := newMockDB(t)
@@ -515,8 +559,9 @@ func TestGormContentRepository_List(t *testing.T) {
 		{"max view count", &domain.ContentFilter{MaxViewCount: cInt(9000)}, `'statistics'->>'viewCount'.*<= `},
 		{"min like count", &domain.ContentFilter{MinLikeCount: cInt(10)}, `'statistics'->>'likeCount'.*>= `},
 		{"max like count", &domain.ContentFilter{MaxLikeCount: cInt(90)}, `'statistics'->>'likeCount'.*<= `},
-		{"published after", &domain.ContentFilter{PublishedAfter: cStr("2026-01-01")}, `'snippet'->>'publishedAt' >= `},
-		{"published before", &domain.ContentFilter{PublishedBefore: cStr("2026-12-31")}, `'snippet'->>'publishedAt' <= `},
+		// The filter reads the same published-date expression as the sort, so a web page filters by its own date.
+		{"published after", &domain.ContentFilter{PublishedAfter: cStr("2026-01-01")}, `THEN response->>'publishedAt' ELSE response->'items'->0->'snippet'->>'publishedAt' END >= `},
+		{"published before", &domain.ContentFilter{PublishedBefore: cStr("2026-12-31")}, `THEN response->>'publishedAt' ELSE response->'items'->0->'snippet'->>'publishedAt' END <= `},
 		{"channel title", &domain.ContentFilter{ChannelTitle: cStr("chan")}, `'snippet'->>'channelTitle' ILIKE `},
 		{"tag contains", &domain.ContentFilter{TagContains: cStr("tag")}, `'snippet'->'tags'.*ILIKE `},
 		{"description search", &domain.ContentFilter{DescriptionSearch: cStr("desc")}, `'snippet'->>'description' ILIKE `},

@@ -3,6 +3,7 @@
 Status: **decisions D12–D18 confirmed as proposed (2026-11-13); spec itself still awaiting PR review.** Request (2026-11-12): bring Grandpa's WordPress blog (jordans-journey.com, 1,077 posts) into Perspectize through the import staging sheet. The content type is a **webpage**, not a new "blog post" type. A webpage carries **one or more roles** (blog post is the first), and a webpage **may** be a child of a **website**, but does not have to be.
 
 Extends: [webpage content type design](2026-11-11-web-page-content-type-design.md) (`WEB_PAGE`, `previewWebPage`, §9 page types) and the [import staging plan](../plans/2026-10-27-import-staging-plan.md). Plan: [2026-11-12-web-page-website-and-blog-import-plan.md](../plans/2026-11-12-web-page-website-and-blog-import-plan.md).
+Follow-up (planned, not yet implemented): [Website & Webpage Classification via IAB Content Taxonomy 3.2](2026-12-30-web-iab-content-taxonomy-design.md) ([intent](../../../project-management/intents/web-iab-content-taxonomy.md)) — covers site-level and page-level classification (IAB Content Taxonomy 3.2 + Descriptive Vectors), long-term ID-based persistence, and default columns for both `WEBSITE` (new solo `website` `ColumnView`) and `WEB_PAGE`.
 
 Everything in the base design stays as written unless this document says otherwise. This document adds three things: a rename (§1), the website parent (§2) and the import source (§3).
 
@@ -27,7 +28,7 @@ No migration and no behaviour change: nothing is built yet. There is no role det
 |---|---|
 | Identity / canonical URL | The origin: `https://<host>/` (scheme kept, `www.` dropped, host lowercased, path `/`). |
 | Site root vs page | A URL with path `/` and no query is **always a `WEBSITE`, never a `WEB_PAGE`**. This keeps the global `UNIQUE(url)` from ever holding one address under two types. A page like `https://x.com/?p=12` (has a query) is a webpage. |
-| Link | `content.parent_content_id` (nullable FK to `content(id)`, `ON DELETE RESTRICT`, indexed). This is the same column the [TMDB hierarchy design](2026-09-27-tmdb-content-types-design.md) §3 specifies; whichever PR lands first creates it, with that exact definition. |
+| Link | `content.parent_content_id` (nullable FK to `content(id)`, `ON DELETE RESTRICT`, not indexed until `pg_stat_statements` shows a need). This is the same column the [TMDB hierarchy design](2026-09-27-tmdb-content-types-design.md) §3 specifies; whichever PR lands first creates it, with that exact definition. |
 | Who may be a parent | Only a `WEBSITE` row, and only of a `WEB_PAGE` row on the **same host** (`www.` ignored). Enforced in the service. A website has no parent. |
 | **No force-add** | Unlike seasons and episodes, adding a page never adds its website. A page with no parent is normal. |
 | Metadata | A website reads the same `<head>` fields through the same safe fetcher (webpage design §4): title, `siteName`, description, image, favicon, language. It has no `publishedAt`, `author` or roles. |

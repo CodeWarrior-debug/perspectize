@@ -33,6 +33,26 @@ func TestWebPageInputMessage(t *testing.T) {
 			want: "invalid webpage URL: use an http or https link to a public page",
 		},
 		{
+			name: "a site root given as a page",
+			err:  fmt.Errorf("%w: %w", domain.ErrInvalidInput, domain.ErrWebPageIsWebsite),
+			want: "that link is a whole website: add it as a website, not a page",
+		},
+		{
+			name: "parent missing",
+			err:  fmt.Errorf("%w: %w", domain.ErrInvalidInput, domain.ErrParentNotFound),
+			want: "the website to file this page under does not exist",
+		},
+		{
+			name: "parent not a website",
+			err:  fmt.Errorf("%w: %w", domain.ErrInvalidInput, domain.ErrParentNotWebsite),
+			want: "the parent must be a website",
+		},
+		{
+			name: "parent on another host",
+			err:  fmt.Errorf("%w: %w", domain.ErrInvalidInput, domain.ErrParentOtherHost),
+			want: "the parent website is on a different host than this page",
+		},
+		{
 			name: "any other error is not an input error",
 			err:  fmt.Errorf("db down"),
 			want: "",
@@ -43,4 +63,25 @@ func TestWebPageInputMessage(t *testing.T) {
 			assert.Equal(t, tt.want, webPageInputMessage(tt.err))
 		})
 	}
+}
+
+// A website row carries its images and site name to the grid. It has no publish
+// date, author or roles, so those stay empty whatever its stored response holds.
+func TestDomainToModelWebsiteWebPagePayload(t *testing.T) {
+	m := domainToModel(&domain.Content{
+		ContentType: domain.ContentTypeWebsite,
+		Response: []byte(`{"siteName":"Example","domain":"example.com","imageUrl":"https://example.com/og.png",` +
+			`"faviconUrl":"https://example.com/icon.png","author":"Jane Doe","publishedAt":"2026-01-01T00:00:00Z"}`),
+	})
+
+	assert.Equal(t, map[string]any{
+		"siteName":     "Example",
+		"domain":       "example.com",
+		"imageUrl":     "https://example.com/og.png",
+		"faviconUrl":   "https://example.com/icon.png",
+		"publishedAt":  nil,
+		"author":       nil,
+		"webPageRoles": []any{},
+		"labels":       []any{},
+	}, m.WebPage)
 }

@@ -76,7 +76,7 @@ A word or phrase people can define, identified by the term and its language. Par
 _Avoid_: Word, entry, lemma
 
 **Definition**:
-One meaning of a defined term, either taken from the dictionary or written by a person. Belongs to exactly one defined term; two identical texts under one term are the same definition. Designed, not shipped.
+One meaning of a defined term, either taken from the dictionary or written by a person. Belongs to exactly one defined term; two identical texts under one term are the same definition. Not content itself: a row under its term that perspectives can be written on (ADR 0003). Designed, not shipped.
 _Avoid_: Sense, meaning, gloss
 
 **Dictionary definition / Custom definition**:

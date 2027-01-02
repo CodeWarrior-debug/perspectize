@@ -81,14 +81,14 @@ func (m *mockPerspectiveRepository) CountVisibleByContentIDs(ctx context.Context
 	return map[int]int{}, nil
 }
 
-func (m *mockPerspectiveRepository) FeelingStats(ctx context.Context, contentID *int, emoji string, label *string) (*domain.FeelingStats, error) {
+func (m *mockPerspectiveRepository) FeelingStats(ctx context.Context, contentID *int, emoji string, label *string, viewerID *int) (*domain.FeelingStats, error) {
 	if m.feelingStatsFn != nil {
 		return m.feelingStatsFn(ctx, contentID, emoji, label)
 	}
 	return &domain.FeelingStats{Emoji: emoji, Label: label}, nil
 }
 
-func (m *mockPerspectiveRepository) CustomFieldStats(ctx context.Context, contentID *int, key string) (*domain.CustomFieldStats, error) {
+func (m *mockPerspectiveRepository) CustomFieldStats(ctx context.Context, contentID *int, key string, viewerID *int) (*domain.CustomFieldStats, error) {
 	if m.customFieldStatsFn != nil {
 		return m.customFieldStatsFn(ctx, contentID, key)
 	}
@@ -183,7 +183,7 @@ func TestPerspectiveCreate_Success(t *testing.T) {
 		Like:   &like, // at least one field required by validation
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.ID)
@@ -204,7 +204,7 @@ func TestPerspectiveCreate_FeelingsAlone(t *testing.T) {
 		Feelings: []domain.FeelingEntry{{Emoji: "🥰", Label: "Love", Intensity: 5000}},
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	require.NoError(t, err)
 	assert.Len(t, result.Feelings, 1)
@@ -228,7 +228,7 @@ func TestPerspectiveCreate_WithRatings(t *testing.T) {
 		Agreement: &agreement,
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	require.NoError(t, err)
 	assert.Equal(t, &quality, result.Quality)
@@ -246,7 +246,7 @@ func TestPerspectiveCreate_DoesNotLookUpUser(t *testing.T) {
 	}
 	svc := services.NewPerspectiveService(&mockPerspectiveRepository{}, userRepo)
 
-	_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Like: strPtr("up")})
+	_, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 1, Like: strPtr("up")}, 1)
 
 	require.NoError(t, err)
 	assert.Equal(t, 0, userLookups)
@@ -261,7 +261,7 @@ func TestPerspectiveCreate_RepoNotFoundPassesThrough(t *testing.T) {
 	}
 	svc := services.NewPerspectiveService(perspectiveRepo, &mockUserRepoForPerspective{})
 
-	result, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 999, Like: strPtr("up")})
+	result, err := svc.Create(context.Background(), portservices.CreatePerspectiveInput{UserID: 999, Like: strPtr("up")}, 999)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -277,7 +277,7 @@ func TestPerspectiveCreate_InvalidUserID(t *testing.T) {
 		UserID: 0,
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -295,7 +295,7 @@ func TestPerspectiveCreate_RatingTooHigh(t *testing.T) {
 		Quality: &quality,
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -313,7 +313,7 @@ func TestPerspectiveCreate_RatingNegative(t *testing.T) {
 		Agreement: &agreement,
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -335,7 +335,7 @@ func TestPerspectiveCreate_RepositoryError(t *testing.T) {
 		Like:   &like, // at least one field required by validation
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -352,7 +352,7 @@ func TestPerspectiveCreate_NoFieldsProvided(t *testing.T) {
 		// No quality, agreement, importance, confidence, like, review, or description
 	}
 
-	result, err := svc.Create(context.Background(), input)
+	result, err := svc.Create(context.Background(), input, input.UserID)
 
 	assert.Nil(t, result)
 	require.Error(t, err)
@@ -807,7 +807,7 @@ func TestPerspectiveService_FeelingStats(t *testing.T) {
 		svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{})
 
 		label := "Love"
-		got, err := svc.FeelingStats(ctx, &contentID, "🥰", &label)
+		got, err := svc.FeelingStats(ctx, &contentID, "🥰", &label, nil)
 		require.NoError(t, err)
 		assert.Equal(t, 3, got.Count)
 		assert.Equal(t, 10, got.TotalPerspectives)
@@ -819,7 +819,7 @@ func TestPerspectiveService_FeelingStats(t *testing.T) {
 
 	t.Run("rejects an empty emoji", func(t *testing.T) {
 		svc := services.NewPerspectiveService(&mockPerspectiveRepository{}, &mockUserRepoForPerspective{})
-		_, err := svc.FeelingStats(ctx, nil, "", nil)
+		_, err := svc.FeelingStats(ctx, nil, "", nil, nil)
 		require.Error(t, err)
 		assert.ErrorIs(t, err, domain.ErrInvalidInput)
 	})
@@ -831,7 +831,7 @@ func TestPerspectiveService_FeelingStats(t *testing.T) {
 			},
 		}
 		svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{})
-		_, err := svc.FeelingStats(ctx, nil, "🥰", nil)
+		_, err := svc.FeelingStats(ctx, nil, "🥰", nil, nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "db exploded")
 	})
@@ -850,7 +850,7 @@ func TestPerspectiveService_CustomFieldStats(t *testing.T) {
 		}
 		svc := services.NewPerspectiveService(repo, &mockUserRepoForPerspective{})
 
-		got, err := svc.CustomFieldStats(ctx, nil, "mood")
+		got, err := svc.CustomFieldStats(ctx, nil, "mood", nil)
 		require.NoError(t, err)
 		assert.Equal(t, 5, got.Count)
 		require.NotNil(t, got.PercentOfPerspectives())
@@ -859,7 +859,7 @@ func TestPerspectiveService_CustomFieldStats(t *testing.T) {
 
 	t.Run("rejects an empty key", func(t *testing.T) {
 		svc := services.NewPerspectiveService(&mockPerspectiveRepository{}, &mockUserRepoForPerspective{})
-		_, err := svc.CustomFieldStats(ctx, nil, "")
+		_, err := svc.CustomFieldStats(ctx, nil, "", nil)
 		require.Error(t, err)
 		assert.ErrorIs(t, err, domain.ErrInvalidInput)
 	})

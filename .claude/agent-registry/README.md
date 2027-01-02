@@ -1,6 +1,6 @@
 # agent-registry
 
-Keeps Claude Code sessions on **one machine** out of each other's way:
+Keeps Claude Code and omp (oh-my-pi) sessions on **one machine** out of each other's way:
 
 1. **Checkout claims.** A session that writes to a git checkout (the main checkout or any linked worktree) claims it. Another live session that tries to write there is denied by a hook and told to use a free worktree.
 2. **Verification slots.** Browser verification uses shared resources: the signed-in debug Chrome and the dev-server ports. Only a set number of sessions may verify at once (one, to start). Others wait in a background process that costs no tokens.
@@ -68,7 +68,7 @@ Add the same entry with `session-end` under SessionEnd, and with `pre-tool-use` 
 
 ## How it behaves
 
-**Identity.** A session is its `session_id`, which every hook receives on stdin. Liveness comes from the PID of the Claude process. An exec-form hook's parent *is* that process (tested on macOS). For a CLI call made from the Bash tool, the script walks up to the nearest `claude` ancestor. A row whose PID is gone, or reused by a different program, is stale and gets removed by the next SessionStart, `status` or `cleanup`. SessionEnd releases a session's rows right away, but it's best-effort (a killed process runs no hooks), so cleaning up by PID is what guarantees correctness.
+**Identity.** A session is its `session_id`, which every hook receives on stdin. Liveness comes from the PID of the agent process: `claude`, `omp`, or `omp-checked` (the name omp runs under when its guard launcher starts it). Which model or provider the session uses makes no difference. An exec-form hook's parent *is* that process (tested on macOS). For a CLI call made from the Bash tool, the script walks up to the nearest such ancestor. A row whose PID is gone, or reused by a different program, is stale and gets removed by the next SessionStart, `status` or `cleanup`. SessionEnd releases a session's rows right away, but it's best-effort (a killed process runs no hooks), so cleaning up by PID is what guarantees correctness.
 
 **Claims are made on first write, not at start.** A session that only reads never blocks anyone, and one that moves into a worktree mid-session claims the worktree it actually writes to. A session may hold several checkouts; a checkout has at most one owner.
 
@@ -120,6 +120,7 @@ node --test .claude/agent-registry/test/agent-registry.test.mjs
 
 The tests build throwaway git repos and worktrees and use real child processes as live sessions. They cover:
 - claims, denials, dead-owner takeover, SessionStart/SessionEnd
+- omp sessions: finding the omp process, and subagents sharing their parent's claim
 - 8 simultaneous claims with no row lost
 - stale-lock breaking and the Bash heuristic
 - slot acquire/release/busy, dead-holder release, hold, and NEEDS_PING then takeover of a dev server
@@ -128,8 +129,9 @@ The tests build throwaway git repos and worktrees and use real child processes a
 
 - **Windows and WSL are designed for but untested.** The script uses `process.kill(pid, 0)`, `netstat -ano`, `taskkill /T` and one `Get-CimInstance` call. Native Windows and WSL see the same repo under different paths (`C:\repo` and `/mnt/c/repo`), so they keep separate registries; don't mix them on one checkout.
 - **Bash detection is a heuristic** (see above).
-- **PID reuse:** a row also records the process name, so a recycled PID running a different program counts as dead. A recycled PID that happens to be another `claude` would look alive until `staleClaimHours`, and then it gets flagged for a human to check.
-- **Subagents are the same session.** A session is a Claude process, and subagents run inside it. They share its claims and its verification slot, so they cannot contend with their parent. Only separate Claude processes (another terminal, or `claude -p`) exercise the denial, the queue and the takeover.
+- **omp needs its `claude-guard` extension**, which runs these hooks. Without it an omp session claims nothing and is never denied. omp's `eval` tool runs code without reaching the hooks.
+- **PID reuse:** a row also records the process name, so a recycled PID running a different program counts as dead. A recycled PID that happens to be another session of the same program would look alive until `staleClaimHours`, and then it gets flagged for a human to check.
+- **Subagents are the same session.** Subagents run inside their parent's process and share its claims, so they cannot contend with their parent. In omp each subagent has a session ID of its own, so sessions in one live process count as one. Only separate agent processes (another terminal, `claude -p` or `omp -p`) exercise the denial, the queue and the takeover.
 - **One-shot sessions can't use the background waiter.** `claude -p` exits when its turn ends, so a background `verify-wait` can acquire the slot after nobody is left to release it. A one-shot agent should report BUSY and stop. Liveness cleanup frees that slot only when the session's process is gone.
 - **A claim records the branch it was made on.** If the branch changes afterwards (`git switch -c`), `status` and `LOCAL_AGENT_CHECKOUTS.md` keep showing the old name until the claim is released and re-made. The checkout path is what is matched, so claims still work.
 - **`git worktree add <path>`** claims nothing for the new folder. Its destination doesn't exist yet and used to resolve to the checkout around it (usually the main one). Paths that don't exist yet are skipped for that command.

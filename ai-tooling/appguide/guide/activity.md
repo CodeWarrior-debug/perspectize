@@ -22,7 +22,7 @@
 **Not supported:** Filtering by Category, % Liked, ROI, Editions, Readers, Budget, Votes, Collection, Synopsis or TMDB ID, because those headers have no funnel. The narrow-screen card list has no column filter menus, though filters already in the page address still apply and its chips can still be removed.
 **Notes:** In Loaded mode every filter except Type applies only to the rows already loaded (see activity.data-mode). When no row matches, the table says "No results match your filters".
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/components/FilterChips.svelte`, `frontend/src/lib/utils/grid-config.ts`, `frontend/src/lib/utils/gridUrlState.ts`
+**Source:** `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/components/FilterChips.svelte`, `frontend/src/lib/utils/grid-config.ts`, `frontend/src/lib/utils/gridUrlState.ts`
 
 ## activity.filter-by-type
 **Task:** Show only certain content types (YouTube videos, Bible passages, movies, books)
@@ -46,7 +46,7 @@
 5. While the Type filter is empty or has several types, a note says "Select one type or custom columns for the most relevant info." Select **one type** to open the Type filter, or **custom columns** to open the **Columns** dialog.
 **Notes:** Windows narrower than about 900px show only the first columns of each set; add the rest with **Columns**. Each set keeps its own saved column choices (see activity.choose-columns). The toast and the note appear only on the desktop grid.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/utils/grid-config.ts`, `frontend/src/lib/utils/columnLayouts.ts`, `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/components/ColumnRelevanceCallout.svelte`
+**Source:** `frontend/src/lib/utils/grid-config.ts`, `frontend/src/lib/utils/columnLayouts.ts`, `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/components/ColumnRelevanceCallout.svelte`
 
 ## activity.filter-by-user
 **Task:** Show only the items you added, or that a particular member added
@@ -57,7 +57,7 @@
 **Not supported:** A separate By User tab or feed that groups recent activity by member; the **User** column and **Mine** replace it.
 **Notes:** **Mine** is a shortcut that sets the **User** column's filter to your username, so a **User** chip appears. The match is "contains", so a username that includes yours also matches. In Loaded mode the filter looks only at the rows already loaded; switch to All Items to cover the whole library. The **User** column can also be sorted.
 **Sign-in required:** yes
-**Source:** `frontend/src/routes/content-library/+page.svelte`, `frontend/src/lib/utils/grid-config.ts`, `frontend/src/lib/components/ActivityTable.svelte`
+**Source:** `frontend/src/routes/content-library/+page.svelte`, `frontend/src/lib/utils/grid-config.ts`, `frontend/src/lib/components/library/ContentLibrary.svelte`
 
 ## activity.filter-by-person
 **Task:** Find movies by an actor or director
@@ -68,7 +68,7 @@
 3. Select the **x** on that chip, or **Clear all**, to undo it.
 **Notes:** Directors are marked "dir." and "+N" counts people not listed in the cell; hover the cell for the full list. You can also type a name in the search box, which searches Cast and Director while Movie is among the ticked types, or in the **Cast** column's funnel.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/utils/formatting.ts`, `frontend/src/lib/utils/grid-config.ts`, `frontend/src/lib/components/FilterChips.svelte`
+**Source:** `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/utils/formatting.ts`, `frontend/src/lib/utils/grid-config.ts`, `frontend/src/lib/components/FilterChips.svelte`
 
 ## activity.sort-content
 **Task:** Sort content by one or more columns
@@ -80,7 +80,7 @@
 **Not supported:** Sorting by Category, Genre, Cast, Tags, Description, Editions, Budget, Votes, Collection, Synopsis or TMDB ID. Published, Pages, Book rating and Readers sort in Loaded mode only, not in All Items mode.
 **Notes:** **Edit sorts** and **Clear sorts** work the same in both data modes; below 768px wide they show as icons without text. In Loaded mode a sort covers the loaded rows only; in All Items mode it covers the whole library.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/components/SortPickerDialog.svelte`, `frontend/src/lib/utils/grid-config.ts`
+**Source:** `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/components/SortPickerDialog.svelte`, `frontend/src/lib/utils/grid-config.ts`
 
 ## activity.choose-columns
 **Task:** Choose which table columns are shown
@@ -92,7 +92,7 @@
 **Not supported:** Hiding the **Item** column or the perspective column, which always show and stay pinned at the left when you scroll sideways. Saving column choices to your account or syncing them between devices. The **Columns** button is not shown on narrow screens, where cards replace the table.
 **Notes:** Choices are saved in this browser only, separately for the Movie, Book and standard column sets, and they survive a refresh. Until you change a set, its default columns show. Some columns are available only here, such as **User**, **Updated** and **Date Added**.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ColumnPickerDialog.svelte`, `frontend/src/lib/utils/columnLayouts.ts`, `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/utils/grid-config.ts`
+**Source:** `frontend/src/lib/components/ColumnPickerDialog.svelte`, `frontend/src/lib/utils/columnLayouts.ts`, `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/utils/grid-config.ts`
 
 ## activity.data-mode
 **Task:** Switch between "Loaded" and "All Items" data mode
@@ -102,7 +102,7 @@
 2. Select **All Items** to sort, filter and page through the whole library on the server (see activity.paginate).
 **Notes:** Search and the Type filter go to the server in both modes, so in Loaded mode a new search or Type choice loads a fresh batch. "N total" next to the toggle counts every item that matches on the server.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/DataModeToggle.svelte`, `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/queries/content/activityList.ts`, `frontend/src/lib/utils/gridUrlState.ts`
+**Source:** `frontend/src/lib/components/DataModeToggle.svelte`, `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/queries/content/libraryList.ts`, `frontend/src/lib/utils/gridUrlState.ts`
 
 ## activity.paginate
 **Task:** Move between pages or change how many rows show per page
@@ -114,7 +114,7 @@
 **Not supported:** Paging in Loaded mode, which shows only its first 50 rows; switch to All Items to see more.
 **Notes:** The page size starts at 10. On screens under 640px wide, **Previous** and **Next** show as < and >.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/queries/content/activityList.ts`, `frontend/src/lib/utils/gridUrlState.ts`
+**Source:** `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/queries/content/libraryList.ts`, `frontend/src/lib/utils/gridUrlState.ts`
 
 ## activity.open-details
 **Task:** Open a content item's details
@@ -127,7 +127,7 @@
 **Not supported:** Editing an item's title or description, apart from the one-time passage title below, and deleting an item.
 **Notes:** **Update source data** appears for YouTube videos and books (not movies or passages) and re-fetches their details from the source; right after an update it is disabled and a message says when to check back. A Bible passage with no title yet shows an "Add a title (optional, set once)" field and **Save title**. "Imported from" shows only for items that came through an import. Your perspective is added or edited from the perspective column at the table's left edge (a **+** or glasses icon), which is its own area. The toast after adding a passage, movie or book offers a "Go to passage", "Go to movie" or "Go to book" button (a video that was already added offers "Go to video"), which opens the Library with that item's details already showing.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityDetailsModal.svelte`, `frontend/src/lib/components/MovieTiles.svelte`, `frontend/src/lib/components/MovieBody.svelte`, `frontend/src/lib/components/BookTiles.svelte`, `frontend/src/lib/components/BookBody.svelte`, `frontend/src/lib/utils/activityItemCellRenderer.ts`, `frontend/src/lib/components/ActivityCardList.svelte`, `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/queries/content/useUpdateSourceData.ts`, `frontend/src/lib/utils/contentLinks.ts`
+**Source:** `frontend/src/lib/components/ContentDetailsModal.svelte`, `frontend/src/lib/components/MovieTiles.svelte`, `frontend/src/lib/components/MovieBody.svelte`, `frontend/src/lib/components/BookTiles.svelte`, `frontend/src/lib/components/BookBody.svelte`, `frontend/src/lib/utils/libraryItemCellRenderer.ts`, `frontend/src/lib/components/library/LibraryCardList.svelte`, `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/queries/content/useUpdateSourceData.ts`, `frontend/src/lib/utils/contentLinks.ts`
 
 ## activity.hover-cell-details
 **Task:** See a full value from a table cell, or copy it
@@ -139,7 +139,7 @@
 **Not supported:** Hover popovers on the narrow-screen card list, and on the perspective column.
 **Notes:** Description and Synopsis are not in the default columns; show them with **Columns**. Resting on a column heading for about a second shows a short description of that column.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/CellPopover.svelte`, `frontend/src/lib/utils/tooltipHover.ts`, `frontend/src/lib/utils/activityTooltipSpecs.ts`, `frontend/src/lib/components/ActivityTable.svelte`
+**Source:** `frontend/src/lib/components/CellPopover.svelte`, `frontend/src/lib/utils/tooltipHover.ts`, `frontend/src/lib/utils/libraryColumns/tooltips.ts`, `frontend/src/lib/components/library/ContentLibrary.svelte`
 
 ## activity.set-category
 **Task:** Set an item's category
@@ -151,7 +151,7 @@
 **Not supported:** Changing a category from the narrow-screen card list or from the details dialog, which only display it.
 **Notes:** The **Category** column is part of the standard columns; otherwise add it with **Columns**. Selecting the underlined category name opens its Wikipedia page instead of the picker.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/components/CategoryTypeahead.svelte`, `frontend/src/lib/queries/categories/useSetPrimaryCategory.ts`, `frontend/src/lib/utils/formatting.ts`
+**Source:** `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/components/CategoryTypeahead.svelte`, `frontend/src/lib/queries/categories/useSetPrimaryCategory.ts`, `frontend/src/lib/utils/formatting.ts`
 
 ## activity.add-to-plan
 **Task:** Add a Library item to your plan
@@ -163,7 +163,7 @@
 **Not supported:** An **Add to plan** icon on desktop table rows; use the details dialog.
 **Notes:** Plan items are managed on the **Plan** page in the header.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/plan/AddToPlanButton.svelte`, `frontend/src/lib/components/plan/AddToPlanDialog.svelte`, `frontend/src/lib/components/plan/TodoDialog.svelte`, `frontend/src/lib/components/ActivityDetailsModal.svelte`, `frontend/src/lib/components/ActivityCardList.svelte`
+**Source:** `frontend/src/lib/components/plan/AddToPlanButton.svelte`, `frontend/src/lib/components/plan/AddToPlanDialog.svelte`, `frontend/src/lib/components/plan/TodoDialog.svelte`, `frontend/src/lib/components/ContentDetailsModal.svelte`, `frontend/src/lib/components/library/LibraryCardList.svelte`
 
 ## activity.narrow-screens
 **Task:** Use the Library on a phone or narrow window
@@ -175,4 +175,4 @@
 4. Search, **Mine**, filter chips, **Edit sorts**, **Clear sorts** and the data-mode toggle work as on a wide screen.
 **Not supported:** Column filter menus, the **Columns** button, hover popovers and category editing, which belong to the desktop table.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityCardList.svelte`, `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/utils/responsive.svelte.ts`
+**Source:** `frontend/src/lib/components/library/LibraryCardList.svelte`, `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/utils/responsive.svelte.ts`

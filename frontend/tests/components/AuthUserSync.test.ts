@@ -2,34 +2,39 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { flushSync } from 'svelte';
 import { render } from '@testing-library/svelte';
 import { reactiveClerk } from './authUserSyncClerk.svelte';
-import AuthUserSync from '$lib/components/AuthUserSync.svelte';
+import AuthUserSync from '#lib/components/AuthUserSync.svelte';
 
-const { mockSetSelectedUserId, mockClearUserSelection, mockQueryClientClear, mockClerkContext, mockQueryState } =
-	vi.hoisted(() => ({
-		mockSetSelectedUserId: vi.fn(),
-		mockClearUserSelection: vi.fn(),
-		mockQueryClientClear: vi.fn(),
-		mockClerkContext: {
-			isLoaded: true,
-			auth: { userId: null as string | null },
-		},
-		mockQueryState: {
-			isLoading: false,
-			error: null as Error | null,
-			data: null as { me: { id: string; username: string } } | null,
-		},
-	}));
+const {
+	mockSetSelectedUserId,
+	mockClearUserSelection,
+	mockEvictUserScopedQueries,
+	mockQueryClient,
+	mockClerkContext,
+	mockQueryState,
+} = vi.hoisted(() => ({
+	mockSetSelectedUserId: vi.fn(),
+	mockClearUserSelection: vi.fn(),
+	mockEvictUserScopedQueries: vi.fn(),
+	mockQueryClient: { name: 'queryClient' },
+	mockClerkContext: {
+		isLoaded: true,
+		auth: { userId: null as string | null },
+	},
+	mockQueryState: {
+		isLoading: false,
+		error: null as Error | null,
+		data: null as { me: { id: string; username: string } } | null,
+	},
+}));
 
 let capturedQueryOptions: any;
 
+// The me query is built by useMe(); this mock observes its options.
 vi.mock('@tanstack/svelte-query', () => ({
 	createQuery: vi.fn((optionsFn: () => any) => {
 		capturedQueryOptions = optionsFn();
 		return mockQueryState;
 	}),
-	useQueryClient: vi.fn(() => ({
-		clear: mockQueryClientClear,
-	})),
 }));
 
 // Tests that change auth mid-life need a $state-backed context, like the real
@@ -40,15 +45,20 @@ vi.mock('svelte-clerk', () => ({
 	useClerkContext: vi.fn(() => (useReactive ? reactiveClerk : mockClerkContext)),
 }));
 
-vi.mock('$lib/queries/client', () => ({
+vi.mock('#lib/queries/client.js', () => ({
 	graphqlRequest: vi.fn(),
+	queryClient: mockQueryClient,
 }));
 
-vi.mock('$lib/queries/users', () => ({
+vi.mock('#lib/queries/account/index.js', () => ({
+	evictAllExceptViewerIndependentQueries: (...args: unknown[]) => mockEvictUserScopedQueries(...args),
+}));
+
+vi.mock('#lib/queries/users/index.js', () => ({
 	ME: 'mock-me-query',
 }));
 
-vi.mock('$lib/stores/userSelection.svelte', () => ({
+vi.mock('#lib/stores/userSelection.svelte.js', () => ({
 	setSelectedUserId: (...args: unknown[]) => mockSetSelectedUserId(...args),
 	clearUserSelection: () => mockClearUserSelection(),
 }));
@@ -71,7 +81,7 @@ describe('AuthUserSync', () => {
 		mockClerkContext.isLoaded = false;
 		mockClerkContext.auth.userId = null;
 		render(AuthUserSync);
-		expect(mockQueryClientClear).not.toHaveBeenCalled();
+		expect(mockEvictUserScopedQueries).not.toHaveBeenCalled();
 		expect(mockSetSelectedUserId).not.toHaveBeenCalled();
 		expect(mockClearUserSelection).not.toHaveBeenCalled();
 	});
@@ -81,7 +91,7 @@ describe('AuthUserSync', () => {
 		mockClerkContext.auth.userId = 'clerk_user_123';
 		mockQueryState.data = { me: { id: '5', username: 'alice' } };
 		render(AuthUserSync);
-		expect(mockQueryClientClear).not.toHaveBeenCalled();
+		expect(mockEvictUserScopedQueries).not.toHaveBeenCalled();
 		expect(mockSetSelectedUserId).toHaveBeenCalledWith(5);
 		expect(mockClearUserSelection).not.toHaveBeenCalled();
 	});
@@ -90,7 +100,7 @@ describe('AuthUserSync', () => {
 		mockClerkContext.isLoaded = true;
 		mockClerkContext.auth.userId = null;
 		render(AuthUserSync);
-		expect(mockQueryClientClear).not.toHaveBeenCalled();
+		expect(mockEvictUserScopedQueries).not.toHaveBeenCalled();
 		expect(mockClearUserSelection).toHaveBeenCalledTimes(1);
 		expect(mockSetSelectedUserId).not.toHaveBeenCalled();
 	});
@@ -99,11 +109,12 @@ describe('AuthUserSync', () => {
 		reactiveClerk.auth.userId = 'clerk_user_A';
 		useReactive = true;
 		render(AuthUserSync);
-		expect(mockQueryClientClear).not.toHaveBeenCalled();
+		expect(mockEvictUserScopedQueries).not.toHaveBeenCalled();
 
 		reactiveClerk.auth.userId = null;
 		flushSync();
-		expect(mockQueryClientClear).toHaveBeenCalledTimes(1);
+		expect(mockEvictUserScopedQueries).toHaveBeenCalledTimes(1);
+		expect(mockEvictUserScopedQueries).toHaveBeenCalledWith(mockQueryClient);
 		expect(mockClearUserSelection).toHaveBeenCalledTimes(1);
 	});
 
@@ -113,12 +124,12 @@ describe('AuthUserSync', () => {
 		mockQueryState.data = { me: { id: '1', username: 'alice' } };
 		render(AuthUserSync);
 		expect(mockSetSelectedUserId).toHaveBeenCalledWith(1);
-		expect(mockQueryClientClear).not.toHaveBeenCalled();
+		expect(mockEvictUserScopedQueries).not.toHaveBeenCalled();
 
 		mockQueryState.data = { me: { id: '2', username: 'bob' } };
 		reactiveClerk.auth.userId = 'clerk_user_B';
 		flushSync();
-		expect(mockQueryClientClear).toHaveBeenCalledTimes(1);
+		expect(mockEvictUserScopedQueries).toHaveBeenCalledTimes(1);
 		expect(mockSetSelectedUserId).toHaveBeenCalledWith(2);
 	});
 

@@ -191,3 +191,24 @@ func TestRegisterTracing_CoexistsWithSlowQueryLogger(t *testing.T) {
 	require.Len(t, spans, 1)
 	assert.Equal(t, "SELECT tracing_test_records", spans[0].Name())
 }
+
+// Hand-written SQL has no GORM table, so the span is named from the statement.
+func TestRegisterTracing_RawStatementWithoutTableIsNamedByItsVerb(t *testing.T) {
+	db, mock := newTracingMockDB(t)
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	require.NoError(t, RegisterTracing(db, tp))
+
+	mock.ExpectQuery(`select version`).WillReturnRows(sqlmock.NewRows([]string{"version"}).AddRow("17"))
+	mock.ExpectExec(`DELETE FROM things`).WillReturnResult(sqlmock.NewResult(0, 0))
+
+	var version string
+	require.NoError(t, db.Raw("\n\t\tselect version()").Scan(&version).Error)
+	require.NoError(t, db.Exec("DELETE FROM things").Error)
+	require.NoError(t, mock.ExpectationsWereMet())
+
+	spans := recorder.Ended()
+	require.Len(t, spans, 2)
+	assert.Equal(t, "SELECT", spans[0].Name())
+	assert.Equal(t, "DELETE", spans[1].Name())
+}

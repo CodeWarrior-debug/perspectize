@@ -1,117 +1,156 @@
 # Codebase Structure
 
-**Analysis Date:** 2026-11-01
+**Analysis Date:** 2027-01-01
 
 ## Directory Layout
 
 ```
 perspectize/
 ├── backend/                 # Go GraphQL API (hexagonal)
-│   ├── cmd/                 # server, seed-demo, seed-bible entry points
+│   ├── cmd/                 # server, seed-demo, seed-bible
 │   ├── internal/
-│   │   ├── core/            # domain, ports, services (no infra deps)
-│   │   ├── adapters/        # auth, graphql, realtime, repositories, tmdb, web, wikidata, youtube
-│   │   ├── config/          # env config + validation
-│   │   ├── demo/            # demo fixtures
-│   │   ├── perf/            # query-count helper + dataloader perf test
-│   │   └── server/api.go    # GraphQL server + middleware assembly
-│   ├── pkg/                 # shared infra: database, telemetry, logger, middleware, graphql, buildinfo
-│   ├── migrations/          # golang-migrate SQL (NNNNNN_name.up/down.sql)
-│   ├── test/                # cross-package tests (config, database, domain, graphql, messaging, realtime, repositories, resolvers, roundtrips, services, youtube)
-│   ├── schema.graphql       # main GraphQL schema
-│   ├── messaging.graphql    # messaging schema
-│   ├── gqlgen.yml           # codegen config
+│   │   ├── core/            # domain, ports, services
+│   │   ├── adapters/        # auth, graphql, realtime, repositories, web,
+│   │   │                    # youtube, tmdb, openlibrary, webpage, wikidata
+│   │   ├── assembly/        # picks real / demo / unconfigured adapters
+│   │   ├── config/  demo/  perf/
+│   │   └── server/          # api.go, websocket_auth.go
+│   ├── pkg/                 # database, telemetry, logger, middleware, graphql, limiter, buildinfo
+│   ├── migrations/          # golang-migrate SQL, 000001..000041
+│   ├── test/                # cross-package tests by area, plus roundtrips/
 │   ├── config/  scripts/  perf/  docs/
-│   └── Makefile  Dockerfile  Dockerfile.demo  docker-compose.yml
-├── frontend/                # SvelteKit SPA (Svelte 5, Tailwind, Capacitor)
-│   ├── src/
-│   │   ├── routes/          # file-based routes
-│   │   ├── lib/             # components, queries, messaging, auth, theme, utils, ...
-│   │   ├── types/  app.html  app.css  app.d.ts
-│   ├── static/  build/  ios/  android/
-│   ├── tests/               # unit, components, browser, fixtures, helpers, utils, setup.ts
-│   ├── demo/                # Playwright tours/flows for demo stack
+│   ├── schema.graphql  messaging.graphql  gqlgen.yml
+│   └── Makefile
+├── frontend/                # SvelteKit SPA (Svelte 5, Tailwind 4)
+│   ├── src/                 # routes/, lib/, types/, env.ts, app.html, app.css
+│   ├── static/              # manifest.webmanifest, icons, fonts, onboarding, _headers, _redirects, robots.txt
+│   ├── tests/               # unit, components, browser, helpers, utils, setup.ts
+│   ├── demo/                # Playwright tours and flows for the demo stack
 │   ├── scripts/  perf/  docs/
-│   └── vite.config.ts  svelte.config.js  tailwind.config.ts  vitest.config.*.ts  stryker.config.json
-├── .docs/                   # repo-wide engineering docs (ARCHITECTURE, GO_PATTERNS, QUERY_BUDGET, ...)
-├── .claude/                 # Claude docs/skills/agent-registry
-├── .planning/               # legacy GSD planning + codebase maps (gitignored areas exist)
-├── docs/                    # adr/, superpowers/ plans and specs
-├── project-management/      # intents/ and PM flow
-├── tools/                   # content-type-designer etc.
-├── ops/  data/  testdata/  evals/  logs/  graphify-out/
+│   └── vite.config.ts  tailwind.config.ts  vitest.config.*.ts  stryker.config.json
+├── extension/               # browser extension (own package: src/, manifest.json, options.html)
+├── .docs/                   # repo-wide engineering docs
+├── .claude/                 # docs, skills, hooks, scripts, agent-registry, worktrees/
+├── .planning/               # codebase maps (this folder) and legacy GSD planning
+├── docs/                    # adr, glossary, plans, research, superpowers, user-flows
+├── project-management/      # intents
+├── tools/                   # standalone tools (content-type-designer, design-sync, gty-channel-survey, video-capture, work-describer)
+├── ops/                     # grafana, observability (Grafana/OTel runbook configs)
+├── data/  testdata/  evals/  logs/
 ├── docker-compose.demo.yml  docker-compose.observability.yml
-└── Makefile  CLAUDE.md  README.md  FEATURE_BACKLOG.md
+└── Makefile  CLAUDE.md  AGENTS.md  GLOSSARY-MAP.md  README.md  FEATURE_BACKLOG.md
 ```
 
 ## Directory Purposes
 
-**`backend/internal/core/domain/`:** Domain types per aggregate (content, perspective, user, category, messaging, bible, todo). One file per concept; `errors.go` holds sentinels.
-**`backend/internal/core/ports/{repositories,services}/`:** Interface definitions only.
-**`backend/internal/core/services/`:** `<aggregate>_service.go` implementations.
-**`backend/internal/adapters/graphql/resolvers/`:** `<schema-area>.resolvers.go`, `resolver.go` (Resolver struct + `NewResolver`), `helpers.go`. Generated-stub style: edit resolver bodies only.
-**`backend/internal/adapters/graphql/generated/` and `model/models_gen.go`:** Generated by gqlgen; never hand-edit. `model/messaging.go` is hand-written.
-**`backend/internal/adapters/repositories/postgres/`:** `gorm_<aggregate>_repository.go`, `gorm_models.go` (table structs), `gorm_mappers.go`.
-**`backend/internal/adapters/repositories/cached/`:** In-memory TTL wrappers.
-**`backend/migrations/`:** Sequential numbered migrations (000001..000031; gaps exist, e.g. 17, 22). Never run against shared Neon DB during dev.
-**`frontend/src/lib/queries/`:** One folder per domain with `index.ts` barrel and `use<Action>.ts` hooks.
-**`frontend/src/lib/components/`:** Flat shared components plus feature subfolders; `shadcn/` holds primitive UI (bits-ui style).
-**`frontend/src/lib/utils/`:** Pure helpers (grid config, bible, ratings, formatting).
+**`backend/internal/core/domain/`:** One file per concept (content, perspective, perspective metrics, user, user todo, messaging, import job, source data, category, Bible reference and interlinear, trending, realtime, build info, URL parsers for YouTube and web pages). Shared rules (privacy in `audience.go`, error kinds in `content_errors.go`, validation in `perspective_contract.go`) also live here.
+
+**`backend/internal/core/ports/{repositories,services}/`:** Interfaces and their input types. No implementations.
+
+**`backend/internal/core/services/`:** `<aggregate>_service.go`, with splits such as `content_service_webpage.go`, `import_service_file.go`, `import_service_labels.go`. Also pipeline and cross-cutting code: `content_pipeline.go`, `ratelimit.go`, `sanitize.go`, `retention.go`, `source_data_retention.go`, `daily_schedule.go`, `latest_hub.go`, `import_progress.go`, `import_listing_progress.go`. Many files have a co-located `_test.go`.
+
+**`backend/internal/adapters/graphql/resolvers/`:** `<area>.resolvers.go` (gqlgen follow-schema layout: `content.resolvers.go`, `perspective.resolvers.go`, `perspective_metrics.resolvers.go`, `user.resolvers.go`, `user_todo.resolvers.go`, `import.resolvers.go`, `messaging.resolvers.go`, `category.resolvers.go`, `content_plan.resolvers.go`), plus `resolver.go`, `helpers*.go` (mapping and YouTube or web-page helpers), `content_create.go`, `content_passage.go`, `content_source_data.go`, `error_kinds.go`, `perspective_errors.go`, `perspective_metrics_helpers.go`.
+
+**`backend/internal/adapters/graphql/generated/`, `model/models_gen.go`:** Generated by gqlgen; never hand-edit. `model/messaging.go` is hand-written.
+
+**`backend/internal/adapters/graphql/{directives,dataloader}/`:** `auth.go` (`@auth`, `@owner`) and `dataloader.go` (batched nested fields).
+
+**`backend/internal/adapters/repositories/postgres/`:** GORM repositories (`gorm_<name>_repository.go`), models (`gorm_models.go`), mappers (`gorm_mappers.go`, `gorm_messaging_mappers.go`), and shared SQL (`audience_sql.go`, `content_facts.go`, `content_filter.go`, `paging.go`, `perspective_metrics_sql.go`, `perspective_metrics_cte.go`, `array_types.go`, `pg_delete_errors.go`). Integration tests are `*_integration_test.go`. `*.sqlx.bak` files are not compiled.
+
+**`backend/internal/adapters/repositories/cached/`:** Decorators over Postgres repositories (user, category, todo action), each with a test file.
+
+**`backend/internal/adapters/{auth,realtime,web,youtube,tmdb,openlibrary,webpage,wikidata}/`:** Driving and driven adapters as described in `ARCHITECTURE.md`. `web/` holds `handlers/version.go` and `middleware/` (rate limit, secure headers, content type). `testdata/` folders hold fixtures for `tmdb`, `openlibrary`, and `webpage`.
+
+**`backend/internal/{assembly,config,demo,perf}/`:** `assembly/externals.go` (adapter selection), `config/` (configuration and limits), `demo/` (demo fixtures), `perf/querycount/` (query-count helpers).
+
+**`backend/pkg/`:** Reusable infrastructure: `database`, `telemetry`, `logger`, `middleware` (`recovery.go`), `graphql` (timing), `limiter`, `buildinfo`.
+
+**`backend/migrations/`:** `NNNNNN_description.{up,down}.sql`, numbers 000001 through 000041; numbers 17 and 22 are unused. Write and review only; never run against the shared database during development.
+
+**`backend/test/<area>/`:** Cross-package tests: `services`, `resolvers`, `repositories`, `domain`, `database`, `config`, `server`, `graphql`, `realtime`, `messaging`, `youtube`, `demo`, `roundtrips`.
+
+**`frontend/src/routes/`:** SvelteKit file routes. `+layout.svelte` and `+layout.ts` at the root; `+page.svelte` / `+page.ts` for `/`; one folder per page: `content-library`, `add`, `discover`, `compare`, `declare`, `plan`, `import` (with `[id]`), `messages` (with `[threadId]` and its own `+layout.svelte`), `perspectives`.
+
+**`frontend/src/lib/components/`:** Shared components at the top level; feature subfolders beneath (`library`, `addContent`, `imports`, `discover`, `declare`, `messaging`, `perspectives`, `plan`, `contentTypes`, `onboarding`, `sourceData`, `webpage`, `charts`, `interlinear`, `fonts`, `theme`, `auth`, `contribute`). `shadcn/` holds UI primitives with a barrel `index.ts`.
+
+**`frontend/src/lib/queries/`:** TanStack Query hooks per domain: `account`, `bible`, `categories`, `content`, `discover`, `fieldSelection`, `imports`, `messaging`, `metrics`, `perspectives`, `userTodos`, `users`. Each domain has an `index.ts` barrel and `use<Action>.ts` hooks. Shared: `client.ts` (`graphqlRequest`), `keys.ts` (query keys), `operationTag.ts`.
+
+**`frontend/src/lib/{contentTypes,messaging,services,stores,auth,rum,onboarding,contribute,data,theme,fonts,assets}/`:** Content type registry and descriptors; realtime client and caches; external search clients (`youtubeApi.ts`, `tmdbApi.ts`, `openLibraryApi.ts`); Svelte rune stores; auth facade; Faro RUM; onboarding flows.
+
+**`frontend/src/lib/utils/`:** Pure helpers. Grid helpers use the `grid-*.ts` and `gridHandle.svelte.ts` / `gridUrlState.ts` names; `libraryColumns/` holds Library column definitions; `exportGrid.ts`, `toast.ts`, and other helpers.
 
 ## Key File Locations
 
 **Entry Points:**
-- `backend/cmd/server/main.go`: API server
+- `backend/cmd/server/main.go`: server wiring and HTTP routes
 - `backend/cmd/seed-demo/main.go`, `backend/cmd/seed-bible/main.go`: seeders
-- `frontend/src/routes/+layout.svelte`, `frontend/src/routes/+layout.ts`: app shell, SPA flags
+- `frontend/src/app.html`, `frontend/src/routes/+layout.svelte`, `frontend/src/routes/+layout.ts`
+- `extension/src/background.ts`: browser extension background script
 
 **Configuration:**
-- `backend/internal/config/config.go`, `demo.go`, `security.go`, `validation.go`
-- `backend/gqlgen.yml`, `backend/schema.graphql`, `backend/messaging.graphql`
-- `frontend/vite.config.ts`, `frontend/svelte.config.js`, `frontend/tailwind.config.ts`, `frontend/capacitor.config.ts`, `frontend/components.json`
+- `backend/internal/config/` (`config.go`, `demo.go`, `security.go`, `validation.go`, `import_limits.go`)
+- `backend/gqlgen.yml`, `backend/Makefile`
+- `frontend/vite.config.ts` (SvelteKit config, adapter, SPA fallback), `frontend/src/env.ts` (declared public env vars), `frontend/package.json` (`#lib` import map), `frontend/components.json`, `frontend/tailwind.config.ts`
+- `extension/tsconfig.json`, `extension/manifest.json`
 
 **Core Logic:**
-- `backend/internal/server/api.go`: middleware chain, directives, transports
-- `backend/internal/core/services/*.go`
-- `frontend/src/lib/queries/client.ts`, `keys.ts`
+- `backend/internal/server/api.go` (GraphQL server and middleware), `backend/internal/server/websocket_auth.go`
+- `backend/internal/assembly/externals.go`
+- `backend/internal/core/services/content_pipeline.go`, `import_service.go`, `perspective_service.go`, `perspective_metrics_service.go`, `messaging_service.go`
+- `frontend/src/lib/queries/client.ts`, `frontend/src/lib/queries/keys.ts`
+- `frontend/src/lib/components/library/ContentLibrary.svelte`
+- `frontend/src/lib/contentTypes/registry.ts`
 
 **Testing:**
-- Backend: `*_test.go` co-located in packages, plus `backend/test/<area>/` and `backend/test/roundtrips/`
-- Frontend: `frontend/tests/{unit,components,browser,...}`; demo E2E in `frontend/demo/`
+- Backend: co-located `_test.go` files, plus `backend/test/<area>/`; request-level tests in `backend/test/roundtrips/`; query-count tests in `backend/internal/adapters/repositories/postgres/` (`query_count_test.go`, `import_job_query_count_test.go`)
+- Frontend: `frontend/tests/{unit,components,browser}/`; helpers such as `frontend/tests/helpers/queryBudget.ts`; demo E2E in `frontend/demo/`
+- Extension: `extension/src/*.test.ts`
 
 ## Naming Conventions
 
-**Files (backend):** snake_case Go files; `gorm_<name>_repository.go`, `<name>_service.go`, `<area>.resolvers.go`, `*_test.go`; migrations `NNNNNN_description.{up,down}.sql`.
-**Files (frontend):** PascalCase `.svelte` components (`AddVideoDialog.svelte`); camelCase `.ts` utils; hooks `use<Name>.ts`; rune modules `*.svelte.ts`; SvelteKit `+page.svelte`, `[param]` dirs.
-**Directories:** lowercase (`adapters`, `queries`); frontend feature folders lowercase (`messaging`, `userTodos` camelCase in `queries/`).
+**Backend files:** snake_case; `gorm_<name>_repository.go`, `<name>_service.go`, `<area>.resolvers.go`, `*_test.go`, `*_integration_test.go`; migrations `NNNNNN_description.{up,down}.sql`.
+
+**Frontend files:** PascalCase `.svelte`; camelCase `.ts`; hooks `use<Name>.ts`; modules using runes `*.svelte.ts`. Some utils use kebab-case (`grid-config.ts`, `plan-grid-config.ts`).
+
+**Directories:** lowercase; camelCase where compound (`addContent`, `contentTypes`, `userTodos`, `libraryColumns`, `sourceData`).
+
+**Imports (frontend):** `#lib/...` with a `.js` extension for TypeScript modules (`#lib/queries/client.js`).
 
 ## Where to Add New Code
 
 **New backend feature:**
-- Domain type: `backend/internal/core/domain/<name>.go`
-- Ports: `backend/internal/core/ports/{repositories,services}/<name>.go`
+- Domain: `backend/internal/core/domain/<name>.go`
+- Ports: `backend/internal/core/ports/{repositories,services}/`
 - Service: `backend/internal/core/services/<name>_service.go`
-- Repository: `backend/internal/adapters/repositories/postgres/gorm_<name>_repository.go` (+ model in `gorm_models.go`, mapper in `gorm_mappers.go`)
-- Schema: edit `backend/schema.graphql` (or `messaging.graphql`), run gqlgen, implement resolver in `resolvers/`
-- Wire in `backend/cmd/server/main.go` and add to `server.Deps` / `NewResolver` in `backend/internal/server/api.go`
-- Migration: next free number in `backend/migrations/`
-- Tests: co-located `_test.go`; request-level in `backend/test/roundtrips/`; query-count test if touching DB (`.docs/QUERY_BUDGET.md`)
+- Repository: `backend/internal/adapters/repositories/postgres/gorm_<name>_repository.go` (model in `gorm_models.go`, mapper in `gorm_mappers.go`); reuse `audience_sql.go` and `paging.go`'s `listPage`
+- Schema: edit `backend/schema.graphql` or `backend/messaging.graphql`, run `make graphql-gen` in `backend/`, then implement the resolver in `backend/internal/adapters/graphql/resolvers/`
+- Wiring: `backend/cmd/server/main.go`, `server.Deps` in `backend/internal/server/api.go`, `backend/internal/adapters/graphql/resolvers/resolver.go`
+- Batched nested field: `backend/internal/adapters/graphql/dataloader/dataloader.go`
+- Migration: next free number in `backend/migrations/` (after 000041)
+- Tests: `backend/test/<area>/`; request-level in `backend/test/roundtrips/`; query-count test for any DB access
 
-**New external client:** `backend/internal/adapters/<provider>/` with `client.go`, optional `cache.go`, `fixture_client.go`; port in `ports/services/`.
+**New external client:** `backend/internal/adapters/<provider>/` with `client.go` (plus cache or fixtures as needed), port in `backend/internal/core/ports/services/`, selection in `backend/internal/assembly/externals.go`.
 
-**New frontend feature:** route in `frontend/src/routes/<name>/+page.svelte`; components in `frontend/src/lib/components/<feature>/`; GraphQL hooks in `frontend/src/lib/queries/<domain>/use<Action>.ts` exported via `index.ts`, keys in `queries/keys.ts`; use `graphqlRequest()` (authenticated), not bare `graphqlClient`.
-**Utilities:** `frontend/src/lib/utils/<name>.ts`; tests in `frontend/tests/unit/`.
-**New content type:** follow `.claude/docs/ADDING_CONTENT_TYPE.md`.
+**New content type:** follow `.claude/skills/add-content-type/SKILL.md`; create through `backend/internal/core/services/content_pipeline.go`; add a descriptor in `frontend/src/lib/contentTypes/descriptors/` and register it in `frontend/src/lib/contentTypes/registry.ts`.
+
+**New frontend page:** `frontend/src/routes/<name>/+page.svelte`; components in `frontend/src/lib/components/<feature>/`; nav links in `frontend/src/lib/components/Header.svelte` (one-word labels).
+
+**New query or mutation:** `frontend/src/lib/queries/<domain>/use<Action>.ts` using `graphqlRequest()`; keys in `frontend/src/lib/queries/keys.ts`; cache eviction inside the hook.
+
+**New Library column:** `frontend/src/lib/utils/libraryColumns/`; see `.claude/skills/add-grid-column/SKILL.md`.
+
+**New shadcn component:** `frontend/src/lib/components/shadcn/`, exported from its `index.ts`.
+
+**Utilities:** `frontend/src/lib/utils/<name>.ts`, tested in `frontend/tests/unit/`; backend helpers in `backend/pkg/` only when they are infrastructure with no domain meaning.
 
 ## Special Directories
 
 **`backend/internal/adapters/graphql/generated/`:** Generated, committed.
-**`backend/coverage*`, `frontend/coverage`, `frontend/build`, `frontend/node_modules`:** Build/test artifacts.
-**`graphify-out/`:** Knowledge graph output.
-**`.planning/`:** Legacy GSD planning; `.planning/phases/bugs/` gitignored.
-**`frontend/demo/out`:** Generated demo recordings.
-**`frontend/ios`, `frontend/android`:** Capacitor native projects.
+**`frontend/build`, `frontend/.svelte-kit`, `frontend/node_modules`, coverage output:** Generated, not committed.
+**`graphify-out/`, `logs/`:** Generated or local output, gitignored.
+**`.planning/phases/bugs/`:** Private bug log, gitignored.
+**`.claude/worktrees/`:** Numbered worktree slots (`.docs/WORKTREES.md`).
 
 ---
 
-*Structure analysis: 2026-11-01*
+*Structure analysis: 2027-01-01*

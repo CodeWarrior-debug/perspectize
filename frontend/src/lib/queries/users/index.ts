@@ -84,17 +84,3 @@ export const MARK_ONBOARDING_SEEN = gql`
 		}
 	}
 `;
-
-export interface SetOnboardingDisplayNextSessionResponse {
-	setOnboardingDisplayNextSession: UserOnboarding;
-}
-
-export const SET_ONBOARDING_DISPLAY_NEXT_SESSION = gql`
-	mutation SetOnboardingDisplayNextSession($displayNextSession: Boolean!) {
-		setOnboardingDisplayNextSession(displayNextSession: $displayNextSession) {
-			version
-			displayNextSession
-			completedAt
-		}
-	}
-`;

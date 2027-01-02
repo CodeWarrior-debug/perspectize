@@ -10,6 +10,8 @@
 
 **Spec:** [2026-11-12-web-page-website-and-blog-import-design.md](../specs/2026-11-12-web-page-website-and-blog-import-design.md). Builds on the [webpage design](../specs/2026-11-11-web-page-content-type-design.md) and [plan](2026-11-11-web-page-content-type-plan.md): **PR 1 of that plan (its Tasks 1–8) must be merged first.** Names used below (`WebPageMeta`, `FetchStatus`, `webpage.Canonicalize`, `ContentService.CreateFromWebPage`) come from it; this plan changes the `CreateFromWebPage` signature as stated in Task 4.
 
+**Follow-up (planned, not implemented here):** Standardized IAB Content Taxonomy 3.2 classification, long-term persistence, and default `WEBSITE`/`WEB_PAGE` Library columns are scoped in [intent](../../../project-management/intents/web-iab-content-taxonomy.md) and [2026-12-30-web-iab-content-taxonomy-design.md](../specs/2026-12-30-web-iab-content-taxonomy-design.md).
+
 ## Global Constraints
 
 - No chained bash commands; one command per Bash call (repo hard rule).
@@ -67,7 +69,7 @@ Inputs and conditions the spec implies that a person would hit, most likely firs
 - [ ] **Step 1: Write failing tests** — `TestContentTypeWebsiteValue` (`== "WEBSITE"`); `TestWebPageRoleValid` (`BLOG_POST` and `SESSION_TRANSCRIPT` true; `""`, `"NEWS"`, `"blog_post"` false); `TestContentParentIDRoundTrip` in the mapper test: nil stays nil, `ptr(7)` round-trips, DB content type string is `website`.
 - [ ] **Step 2:** Run `go test ./test/domain/... ./internal/adapters/repositories/postgres/...` — Expected: FAIL (undefined).
 - [ ] **Step 3: Implement** the constants, `Valid()`, the field, the GORM column `ParentContentID *int \`gorm:"column:parent_content_id"\`` and both mapper directions.
-- [ ] **Step 4: Migration.** Run `ls backend/migrations | tail -5` and `grep -rl parent_content_id backend/migrations`. If a migration already adds `parent_content_id` (the TMDB hierarchy landed), skip this step. Otherwise `make migrate-create name=add_content_parent_id` and write, idempotently: `ALTER TABLE content ADD COLUMN IF NOT EXISTS parent_content_id BIGINT NULL REFERENCES content(id) ON DELETE RESTRICT;` and `CREATE INDEX IF NOT EXISTS idx_content_parent_content_id ON content (parent_content_id) WHERE parent_content_id IS NOT NULL;`; down drops the index then the column. The number is provisional.
+- [ ] **Step 4: Migration.** Run `ls backend/migrations | tail -5` and `grep -rl parent_content_id backend/migrations`. If a migration already adds `parent_content_id` (the TMDB hierarchy landed), skip this step. Otherwise `make migrate-create name=add_content_parent_id` and write, idempotently: `ALTER TABLE content ADD COLUMN IF NOT EXISTS parent_content_id BIGINT NULL REFERENCES content(id) ON DELETE RESTRICT;`; down drops the column. No index: add one only once `pg_stat_statements` shows a `parent_content_id` lookup that needs it. The number is provisional.
 - [ ] **Step 5:** Run the Step 2 command — Expected: PASS. Run `go build ./...`.
 - [ ] **Step 6: Commit** `feat(content): WEBSITE type, parent_content_id and webpage roles`.
 
@@ -265,7 +267,7 @@ Branch from `main` after PR 1 is merged **and** `feature/import-staging-frontend
 
 ### Task 14: Verify and open PR 3
 
-- [ ] **Step 1:** `pnpm run test:run`, `pnpm run check`. **Step 2:** Browser verification is local-only (do not sign in; ask the human). Evidence clip with `~/.claude/tools/video-capture/record-clip.mjs` once the human has staged the file. Label `new-content-type`, `needs-demo-video`.
+- [ ] **Step 1:** `pnpm run test:run`, `pnpm run check`. **Step 2:** Browser verification is local-only (do not sign in; ask the human). Evidence clip with `~/.claude/tools/video-capture/record-clip.mjs` once the human has staged the file. Label `new-content-type`, `needs-demo-evidence`.
 
 ---
 

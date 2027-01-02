@@ -13,7 +13,7 @@
 **Not supported:** Passages of more than 150 verses show no text at all, only a "too long to display here" message with the verse count. Use the Bible Gateway link to read them (see bible.passage-links).
 **Notes:** The Library starts with only YouTube videos showing, so tick **Bible Passage** in the **Type** filter to see passages (on a narrow screen, which has no Type menu, remove the **Type** chip instead; see activity.filter-by-type). Adding a passage happens elsewhere (see adding-content.add-bible-passage). The translation name and copyright line appear at the end of the text.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/PassageText.svelte`, `frontend/src/lib/components/ActivityDetailsModal.svelte`, `frontend/src/lib/utils/contentLinks.ts`
+**Source:** `frontend/src/lib/components/PassageText.svelte`, `frontend/src/lib/components/ContentDetailsModal.svelte`, `frontend/src/lib/utils/contentLinks.ts`
 
 ## bible.position-bar
 **Task:** See where a passage falls within the whole Bible

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/svelte-query';
-import { subscribeGraphql } from '$lib/messaging/ws-client.svelte';
+import { subscribeGraphql } from '#lib/messaging/ws-client.svelte.js';
 import { IMPORT_PROGRESS, type ImportProgress, type ImportProgressResponse } from './index';
 import { queryKeys } from '../keys';
 
@@ -26,6 +26,7 @@ export function useImportProgress(jobId: () => string) {
 					if (wasRunning && !importProgress.running) {
 						void client.invalidateQueries({ queryKey: queryKeys.imports.detail(id) });
 						void client.invalidateQueries({ queryKey: queryKeys.content.lists() });
+						void client.invalidateQueries({ queryKey: queryKeys.metrics.lists() });
 					}
 					wasRunning = importProgress.running;
 				},

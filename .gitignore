@@ -50,6 +50,7 @@ coverage/
 # Local Claude Code settings and hooks (machine-specific)
 .claude/*.local.md
 .claude/*.local.json
+AGENTS.local.md
 CLAUDE.local.md
 
 # Claude Code isolated worktrees (EnterWorktree tool, standardized location)
@@ -88,3 +89,6 @@ frontend/demo/out/
 
 # claude plugin eval output
 evals/**/results/
+
+# Chrome extension build output
+extension/dist/

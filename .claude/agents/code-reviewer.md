@@ -31,10 +31,12 @@ Never edit files, commit, or run migrations.
 1. Get the diff: `git diff origin/main...HEAD -- backend/`, or the range or
    files the caller gave. Local `main` may be stale, so always compare with
    `origin/main`.
-2. Read `backend/CLAUDE.md` (Gotchas, Migrations, Enum & ID Handling) so you
+2. Read `backend/AGENTS.md` (Gotchas, Migrations, Enum & ID Handling) so you
    check against **this** repo's rules.
 3. Read enough surrounding code to judge each change. Do not review a hunk in
-   isolation.
+   isolation. To find callers outside the diff, ask the graph first:
+   `graphify query "<question>" --graph <main checkout>/graphify-out/graph.json` (the main checkout is the first entry of `git worktree list`). The graph does not contain the diff; use Grep/Read for the branch's own
+   changes, exact text, or when there is no graph.
 4. Run `gofmt -l backend/` and, from `backend/`, `go vet ./...`. Report
    anything they print.
 

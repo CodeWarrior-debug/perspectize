@@ -21,10 +21,10 @@ warning='Session learnings must still be reviewed after the PR is up (this is a 
 
 Push and open the PR now, then, while CI runs for the first time:
 1. Run /revise-claude-md (claude-md-management plugin).
-2. CRITICAL learning (see .docs/PR_WORKFLOW.md#session-learnings) -> commit the CLAUDE.md/doc edit on the PR branch.
+2. CRITICAL learning (see .docs/PR_WORKFLOW.md#session-learnings) -> commit the AGENTS.md/doc edit on the PR branch.
 3. Anything else -> put it in the PR body under "Session Learnings" for the monthly-maintenance routine.
 
-Note: `gh pr create` also fails due to Projects Classic deprecation; create the PR via `gh api repos/CodeWarrior-debug/perspectize/pulls -f ...` (per .docs/PR_WORKFLOW.md).'
+Note: `gh pr create` also fails due to Projects Classic deprecation; create the PR via `gh api repos/CodeWarrior-debug/perspectize/pulls -f ...` (per the open-pr skill).'
 
 jq -n --arg warning "$warning" '{
   systemMessage: $warning,

@@ -20,6 +20,7 @@ type BuildInfoService struct {
 	branch    string
 	tag       string
 	startedAt time.Time
+	now       func() time.Time
 }
 
 // NewBuildInfoService reads deploy metadata from pkg/buildinfo once, at
@@ -33,19 +34,32 @@ type BuildInfoService struct {
 // when set, otherwise a short7sha fallback derived from the resolved commit,
 // otherwise "unknown". Sevalla has no committer-date variable, so unlike the
 // frontend static build — which has a local .git checkout and can derive
-// its tag with domain.ComputeTag directly — the backend can't compute the
+// its tag directly — the backend can't compute the
 // full deterministic v<date>-<sha> tag from the SHA alone; the short-SHA
 // fallback at least correlates with the tag .github/workflows/tag-main.yml
 // pushed for the same commit.
-func NewBuildInfoService(repo repositories.BuildInfoRepository) *BuildInfoService {
+func NewBuildInfoService(repo repositories.BuildInfoRepository, opts ...BuildInfoServiceOption) *BuildInfoService {
 	version, commit := buildinfo.Info()
-	return &BuildInfoService{
-		repo:      repo,
-		commit:    commit,
-		branch:    buildinfo.Branch(),
-		tag:       version,
-		startedAt: time.Now().UTC(),
+	s := &BuildInfoService{
+		repo:   repo,
+		commit: commit,
+		branch: buildinfo.Branch(),
+		tag:    version,
+		now:    time.Now,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	s.startedAt = s.now().UTC()
+	return s
+}
+
+// BuildInfoServiceOption configures optional BuildInfoService dependencies.
+type BuildInfoServiceOption func(*BuildInfoService)
+
+// WithBuildInfoClock overrides the time the service reports as its start time (tests only).
+func WithBuildInfoClock(now func() time.Time) BuildInfoServiceOption {
+	return func(s *BuildInfoService) { s.now = now }
 }
 
 // Get returns the current build info. DB facts are fetched live (with the

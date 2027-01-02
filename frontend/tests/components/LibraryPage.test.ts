@@ -1,8 +1,8 @@
 /**
  * Tests for the Library page's header and search-scope picker
  * (src/routes/content-library/+page.svelte).
- * ActivityTable itself is stubbed out — it has its own extensive test suite
- * (tests/components/ActivityTable.test.ts) — so these focus purely on the
+ * ContentLibrary itself is stubbed out — it has its own extensive test suite
+ * (tests/components/ContentLibrary.test.ts) — so these focus purely on the
  * search box + scope popover writing the right `q`/`qf` URL params.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -11,14 +11,19 @@ import { tick } from 'svelte';
 import { goto } from '$app/navigation';
 import { mockPageState } from '../setup';
 
-vi.mock('$lib/components/ActivityTable.svelte', () => ({
+vi.mock('#lib/components/library/ContentLibrary.svelte', () => ({
+	default: vi.fn(() => ({ $$: {}, $set: vi.fn(), $on: vi.fn(), $destroy: vi.fn() })),
+}));
+
+// The perspective deep link needs a QueryClient; its own test is LibraryPerspectiveDeepLink.test.ts.
+vi.mock('#lib/components/library/LibraryPerspectiveDeepLink.svelte', () => ({
 	default: vi.fn(() => ({ $$: {}, $set: vi.fn(), $on: vi.fn(), $destroy: vi.fn() })),
 }));
 
 // The "Mine" toggle reads the signed-in user through useMe, which needs Clerk + a
 // QueryClient — stub it with a mutable `me` so each test can sign in or out.
 const meState = vi.hoisted(() => ({ me: null as { id: string; username: string } | null }));
-vi.mock('$lib/queries/users/useMe.svelte', () => ({
+vi.mock('#lib/queries/users/useMe.svelte.js', () => ({
 	useMe: () => ({
 		get me() {
 			return meState.me;
@@ -44,9 +49,7 @@ describe('Library page search scope picker', () => {
 	it('titles the page Library, as the shared library for all members', () => {
 		render(Page);
 		expect(screen.getByRole('heading', { level: 1, name: 'Library' })).toBeInTheDocument();
-		expect(
-			screen.getByText("Everything Perspectize members have added, and how they've measured it."),
-		).toBeInTheDocument();
+		expect(screen.getByText('Everything Perspectize members have added.')).toBeInTheDocument();
 	});
 
 	it('stays on /content-library when the search box is cleared', async () => {

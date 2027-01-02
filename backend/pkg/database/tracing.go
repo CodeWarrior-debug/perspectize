@@ -85,6 +85,9 @@ func RegisterTracing(db *gorm.DB, tp trace.TracerProvider) error {
 			if tx.Statement.Table != "" {
 				attrs = append(attrs, semconv.DBCollectionName(tx.Statement.Table))
 				span.SetName(spanSummary(op, tx.Statement.SQL.String(), tx.Statement.Table))
+			} else if (op == "row" || op == "raw") && tx.Statement.SQL.Len() > 0 {
+				// Hand-written SQL has no table: name the span by its verb.
+				span.SetName(firstSQLKeyword(tx.Statement.SQL.String()))
 			}
 			attrs = append(attrs, dbResponseRowsAffected.Int(int(tx.Statement.RowsAffected)))
 			span.SetAttributes(attrs...)

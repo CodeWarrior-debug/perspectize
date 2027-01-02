@@ -11,7 +11,7 @@
 2. The Compare page opens on that item, and a banner under the "Compare perspectives" heading shows its title (and its length, when it has one).
 **Notes:** The button is there for every item, whether or not anyone has shared a perspective on it yet. A Plan to-do that is linked to an item has a **View content** button in its dialog that opens the same details dialog. The **← Back to Library** link at the top of the Compare page returns to the Library. If the comparison fails to load, the page says "Failed to load this comparison." with a **Retry** button.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityDetailsModal.svelte`, `frontend/src/lib/components/discover/LibraryStatus.svelte`, `frontend/src/routes/compare/+page.svelte`, `frontend/src/lib/components/Compare.svelte`, `frontend/src/lib/components/plan/TodoDialog.svelte`
+**Source:** `frontend/src/lib/components/ContentDetailsModal.svelte`, `frontend/src/lib/components/discover/LibraryStatus.svelte`, `frontend/src/routes/compare/+page.svelte`, `frontend/src/lib/components/Compare.svelte`, `frontend/src/lib/components/plan/TodoDialog.svelte`
 
 ## compare.choose-content
 **Task:** Find an item to compare when you open Compare from the header

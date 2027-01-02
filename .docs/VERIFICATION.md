@@ -71,9 +71,28 @@ Notes:
 - Alternative: keep `sv-chrome.sh` running (it exposes `:9222`) and use
   `--browserUrl=http://127.0.0.1:9222` instead of `--userDataDir`.
 
-**Agent rule:** assume the session is live. If you hit a signed-out state, STOP
-and ask the human to re-run the sign-in — never authenticate or enter
-credentials yourself.
+### Agent sign-in
+
+Assume the session is live. If it is signed out, a **local** agent may sign in as
+the agent-only test user with these per-machine scripts (outside the repo). Each
+reads the secrets inside its own process, so no value reaches the agent.
+
+Open a tab on the target in the Chrome on `:9222` first, then run:
+
+| Target | Script |
+|---|---|
+| Local app, `http://localhost:5173` only | `node ~/.claude/tools/video-capture/demos/demo-localhost-signin/localhost-signin.mjs --url http://localhost:5173/` |
+| PR commit preview, `https://<name>-commit-<sha>.sevalla.page` | `node ~/.claude/tools/video-capture/demos/demo-preview-signin/preview-signin.mjs --url <preview url>` |
+
+- If `:9222` is not listening, start it with `.claude/scripts/sv-chrome.sh` from
+  the main checkout (that is where the profile lives).
+- Never type credentials yourself, read the secrets file, or loosen a script's
+  origin guard. Never sign in to production or the dev/staging site.
+- Signing in does not permit writes: local and preview apps use the shared
+  database, so ask before any create, update or delete.
+- Script missing or failing, or a cloud session: stop and ask the human. Don't
+  retry in a loop (Clerk locks the account out).
+- A preview serves only the frontend; verify a PR with backend changes locally.
 
 ### c. Scripted checks over CDP (no MCP needed)
 
@@ -106,7 +125,19 @@ viewport heights.
 
 ## 1. Start Services
 
-The everyday dev database is hosted on Neon (cloud PostgreSQL) — no local database setup needed. Docker Desktop is installed and is used only for the isolated demo stack (`make demo-up` / `demo-test` / `demo-record`, own Postgres on port 5434); start it with `open -a Docker` if the daemon isn't running.
+The everyday dev database is hosted on Neon (cloud PostgreSQL) — no local database setup needed. Docker runs on Colima (Homebrew `colima`, `docker`, `docker-compose`, `docker-buildx`) and is used only for the isolated demo stack (`make demo-up` / `demo-test` / `demo-record`, own Postgres on port 5434); start it with `colima start` if `docker info` can't reach the daemon.
+
+Run the demo stack from a checkout inside a directory shared with the Colima VM so Docker can bind-mount `backend/migrations`. Colima shares your home directory by default. If your checkout is outside the shared directories, move it under your home directory or add the checkout path to the active Colima profile’s `mounts` configuration and restart Colima before starting the demo stack.
+
+On Apple silicon with Homebrew's default prefix, Compose and Buildx are installed in `/opt/homebrew/lib/docker/cli-plugins`, which Docker does not search by default. Before running the demo commands, add that absolute path to `cliPluginsExtraDirs` in `~/.docker/config.json`. Keep all existing JSON keys and, if `cliPluginsExtraDirs` already exists, add the path to its array without removing its other entries. Keep the file valid JSON. If the file does not exist, create it with:
+
+```json
+{
+  "cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]
+}
+```
+
+Check plugin discovery with `docker compose version` and `docker buildx version`.
 
 **Check if already running:**
 ```bash
@@ -159,24 +190,10 @@ Also test any frontend GraphQL queries (`src/lib/queries/*.ts`) against the live
 
 ## 4. Evidence Capture
 
-**Video is the default.** If the change affects anything a user does or sees happen (clicks, typing, navigation, scrolling, hover, toggles, loading more, popovers opening and closing, a button changing with the input, a new tab opening), record a video of it working. A screenshot can't show any of that. If you're unsure whether something counts as behavior, record a video.
+What to capture, widths, naming, checking, upload and embedding: [EVIDENCE.md](../.claude/skills/pr-verification/EVIDENCE.md).
 
-- **Record the after only.** A video doesn't need a "before" clip: show the change working on the branch.
-- **Tools:** record with the shared recorder (`~/.claude/tools/video-capture/record-clip.mjs`) or a copy adapted under its `demos/<name>/` folder. Recording, encoding and the GitHub embed recipe (a GIF preview linked to the mp4, because GitHub strips `<video>`) are in [tools/video-capture](../tools/video-capture/README.md) and [PR Screenshots](PR_SCREENSHOTS.md#videos).
-- **Naming:** `sv-{plan}-video-{NN}-{what}-{width}px.mp4`, e.g. `sv-bible-video-01-add-psalm-139-1-10-1280px.mp4`.
-- **Check it before calling it evidence:** pull a few frames (an ffmpeg contact sheet works) and confirm the clip shows the steps, not a loading screen.
+## Checking Faro events and response sizes locally
 
-**Screenshots are the exception.** Use them only when the change doesn't affect behavior, or the behavior isn't relevant to the change: spacing, colour, typography, alignment, or a layout fix on a fixed screen. For these, take a **before/after pair** at the same width, so the reviewer can see the difference.
-- **Naming:** `sv-{plan}-{description}-{width}.png`, e.g. `sv-01-02-mobile-375px.png`. The `sv-` (Self-Verify) prefix replaces the old `ccsv-`.
-- **Capture:** use the `filePath` parameter on `take_screenshot` to save directly. Prefer viewport-sized shots: a full-page shot of a long feed comes out too tall to read.
-
-**Mobile and desktop: decide for each flow.** For videos and screenshots alike, ask whether the change looks or behaves differently on a phone (375px) than on desktop (1280px; 768px if tablet matters). If it does, capture each width that differs: a layout that stacks on phones, a control that moves or hides, a mobile-only gesture. If it doesn't, one width is enough; say which one you used and why one is enough.
-
-Save everything to `/Users/jamesjordan/Downloads/screenshots/`.
-
-Before creating PR:
-- A video of every behavior the PR changes (after only), at each width where it differs
-- Before/after screenshots only for changes that don't affect behavior, at each width where they differ
-- Console output showing no errors
-- Verification commands output
-- Upload the `sv-*` videos (with GIF previews) and screenshots and link them in the PR — see [PR Screenshots](PR_SCREENSHOTS.md)
+- The CSP allows `connect-src` only to `*.grafana.net` and the local API, so point `VITE_FARO_URL` at a same-origin path (`http://localhost:5173/__faro/collect`) and intercept it with Playwright `page.route`.
+- `verification-servers.mjs` passes the shell's `VITE_*` variables to the dev server.
+- The dev server fills the 250-entry resource-timing buffer before API calls: raise it with `performance.setResourceTimingBufferSize` in an init script.

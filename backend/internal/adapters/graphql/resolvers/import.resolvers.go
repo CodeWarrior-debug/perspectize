@@ -61,6 +61,28 @@ func (r *mutationResolver) CreateImportJob(ctx context.Context, input model.Crea
 	return importJobToModel(job), nil
 }
 
+// StageImportFromFile is the resolver for the stageImportFromFile field. Admin
+// only (enforced in the service); the whole file is validated before any row is saved.
+func (r *mutationResolver) StageImportFromFile(ctx context.Context, input model.StageImportFromFileInput) (*model.ImportJob, error) {
+	svc, err := r.imports()
+	if err != nil {
+		return nil, err
+	}
+	actor, err := auth.RequireAuth(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("access denied: authentication required")
+	}
+	in, err := modelToStageImportFileInput(input)
+	if err != nil {
+		return nil, importError(err)
+	}
+	job, err := svc.StageImportFromFile(ctx, actor, in)
+	if err != nil {
+		return nil, importError(err)
+	}
+	return importJobToModel(job), nil
+}
+
 // UpdateImportJobDescription is the resolver for the updateImportJobDescription
 // field. Only the requester may edit it; the service enforces that.
 func (r *mutationResolver) UpdateImportJobDescription(ctx context.Context, input model.UpdateImportJobDescriptionInput) (*model.ImportJob, error) {
@@ -287,18 +309,7 @@ func (r *subscriptionResolver) ImportProgress(ctx context.Context, jobID string)
 	if err != nil {
 		return nil, importError(err)
 	}
-	out := make(chan *model.ImportProgress, 1)
-	go func() {
-		defer close(out)
-		for p := range in {
-			select {
-			case out <- importProgressToModel(p):
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-	return out, nil
+	return forward(ctx, in, importProgressToModel), nil
 }
 
 // ImportListingProgress is the resolver for the importListingProgress subscription.
@@ -321,16 +332,34 @@ func (r *subscriptionResolver) ImportListingProgress(ctx context.Context, jobID 
 	if err != nil {
 		return nil, importError(err)
 	}
-	out := make(chan *model.ImportListingProgress, 1)
-	go func() {
-		defer close(out)
-		for p := range in {
-			select {
-			case out <- importListingProgressToModel(p):
-			case <-ctx.Done():
-				return
-			}
+	return forward(ctx, in, importListingProgressToModel), nil
+}
+
+// SetImportItemLabels is the resolver for the setImportItemLabels field. Admin
+// only (enforced in the service).
+func (r *mutationResolver) SetImportItemLabels(ctx context.Context, input model.SetImportItemLabelsInput) (*model.SetImportItemLabelsResult, error) {
+	svc, err := r.imports()
+	if err != nil {
+		return nil, err
+	}
+	actor, err := auth.RequireAuth(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("access denied: authentication required")
+	}
+	items := make([]domain.ItemLabels, len(input.Items))
+	for i, it := range input.Items {
+		if it == nil {
+			return nil, importError(fmt.Errorf("%w: entry %d is empty", domain.ErrInvalidInput, i+1))
 		}
-	}()
-	return out, nil
+		items[i] = domain.ItemLabels{ExternalID: it.ExternalID, Labels: it.Labels}
+	}
+	result, err := svc.SetImportItemLabels(ctx, actor, input.SourceID, items)
+	if err != nil {
+		return nil, importError(err)
+	}
+	return &model.SetImportItemLabelsResult{
+		ItemsUpdated:       result.ItemsUpdated,
+		PagesUpdated:       result.PagesUpdated,
+		UnknownExternalIds: stringsOrEmpty(result.UnknownExternalIDs),
+	}, nil
 }

@@ -11,7 +11,27 @@ import {
 	type CreatePerspectiveResponse,
 	type UpdatePerspectiveResponse,
 	type ListPerspectivesByUserResponse,
-} from '$lib/queries/perspectives';
+} from '#lib/queries/perspectives/index.js';
+
+const emptyRow: PerspectiveItem = {
+	id: '1',
+	userID: '42',
+	contentID: null,
+	quality: null,
+	agreement: null,
+	importance: null,
+	confidence: null,
+	like: null,
+	review: null,
+	privacy: 'PUBLIC',
+	description: null,
+	primaryPerspectiveID: null,
+	relatedPerspectiveIDs: null,
+	customFields: null,
+	feelings: null,
+	createdAt: '2024-01-01T12:00:00Z',
+	updatedAt: '2024-01-01T12:00:00Z',
+};
 
 describe('Perspective GraphQL query definitions', () => {
 	describe('Type exports', () => {
@@ -39,75 +59,16 @@ describe('Perspective GraphQL query definitions', () => {
 		});
 
 		it('accepts null for optional fields in PerspectiveItem', () => {
-			const item: PerspectiveItem = {
-				id: '1',
-				userID: '42',
-				contentID: null,
-				quality: null,
-				agreement: null,
-				importance: null,
-				confidence: null,
-				like: null,
-				review: null,
-				privacy: 'PUBLIC',
-				description: null,
-				primaryPerspectiveID: null,
-				relatedPerspectiveIDs: null,
-				customFields: null,
-				feelings: null,
-				createdAt: '2024-01-01T12:00:00Z',
-				updatedAt: '2024-01-01T12:00:00Z',
-			};
-			expect(item).toBeDefined();
+			expect(emptyRow).toBeDefined();
 		});
 
 		it('exports CreatePerspectiveResponse interface', () => {
-			const response: CreatePerspectiveResponse = {
-				createPerspective: {
-					id: '1',
-					userID: '42',
-					contentID: null,
-					quality: 7500,
-					agreement: null,
-					importance: null,
-					confidence: null,
-					like: null,
-					review: null,
-					privacy: 'PUBLIC',
-					description: null,
-					primaryPerspectiveID: null,
-					relatedPerspectiveIDs: null,
-					customFields: null,
-					feelings: null,
-					createdAt: '2024-01-01T12:00:00Z',
-					updatedAt: '2024-01-01T12:00:00Z',
-				},
-			};
+			const response: CreatePerspectiveResponse = { createPerspective: { ...emptyRow, quality: 7500 } };
 			expect(response).toBeDefined();
 		});
 
 		it('exports UpdatePerspectiveResponse interface', () => {
-			const response: UpdatePerspectiveResponse = {
-				updatePerspective: {
-					id: '1',
-					userID: '42',
-					contentID: null,
-					quality: 8000,
-					agreement: null,
-					importance: null,
-					confidence: null,
-					like: null,
-					review: null,
-					privacy: 'PUBLIC',
-					description: null,
-					primaryPerspectiveID: null,
-					relatedPerspectiveIDs: null,
-					customFields: null,
-					feelings: null,
-					createdAt: '2024-01-01T12:00:00Z',
-					updatedAt: '2024-01-01T12:00:00Z',
-				},
-			};
+			const response: UpdatePerspectiveResponse = { updatePerspective: { ...emptyRow, quality: 8000 } };
 			expect(response).toBeDefined();
 		});
 

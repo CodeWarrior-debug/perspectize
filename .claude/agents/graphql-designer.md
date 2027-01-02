@@ -20,7 +20,7 @@ services (`go-backend` territory) and keep resolvers thin.
 
 ## Read first, every time
 
-1. `backend/CLAUDE.md` — the **GraphQL** section, and in **Gotchas**: enum and
+1. `backend/AGENTS.md` — the **GraphQL** section, and in **Gotchas**: enum and
    ID handling, `extraFields`, directive argument introspection, gqlgen
    defaults, and the gqlgen test client.
 2. `backend/schema.graphql` (and `messaging.graphql` for messaging), plus

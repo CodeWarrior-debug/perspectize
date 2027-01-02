@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// agent-registry.mjs: a per-machine registry that stops Claude Code sessions on
+// agent-registry.mjs: a per-machine registry that stops Claude Code and omp sessions on
 // one computer from writing to the same git checkout, and serialises browser
 // verification so only one session drives the shared dev servers and Chrome.
 //
@@ -210,8 +210,9 @@ function commandLine(pid) {
 	}
 }
 
-function isClaudeName(name) {
-	return /^claude(\.exe)?$/i.test(name);
+/** Claude Code, or omp (oh-my-pi); `omp-checked` is the name omp runs under when its guard launcher starts it. */
+export function isAgentName(name) {
+	return /^(claude|omp|omp-checked)(\.exe)?$/i.test(name);
 }
 
 /** A `node` command line running the Claude CLI, not merely a script under some `.claude/` folder. */
@@ -220,10 +221,10 @@ export function isClaudeCli(cmd) {
 }
 
 /**
- * The PID of the Claude Code process this script runs under: the nearest
- * ancestor named `claude` (a hook's direct parent; for a Bash-tool call it is
+ * The PID of the agent process this script runs under: the nearest
+ * ancestor named `claude` or `omp` (a hook's direct parent; for a Bash-tool call it is
  * the shell's parent), or a `node` ancestor running the Claude CLI. Null when
- * run by hand outside Claude.
+ * run by hand outside an agent.
  */
 export function findClaudePid() {
 	if (process.env.AGENT_REGISTRY_TEST_PID) return Number(process.env.AGENT_REGISTRY_TEST_PID);
@@ -232,7 +233,7 @@ export function findClaudePid() {
 	for (let i = 0; i < 8 && pid > 1; i++) {
 		const info = table.get(pid);
 		if (!info) break;
-		if (isClaudeName(info.name)) return pid;
+		if (isAgentName(info.name)) return pid;
 		if (/^node(\.exe)?$/i.test(info.name) && isClaudeCli(commandLine(pid))) return pid;
 		pid = info.ppid;
 	}
@@ -615,10 +616,15 @@ class Registry {
 		return this.checkouts.claims.find((c) => pathKey(c.checkout) === pathKey(checkout)) ?? null;
 	}
 
+	/** The same session, or another one in the same live process: omp's subagents have session IDs of their own. */
+	sharesClaim(owner, session, pid) {
+		return owner.session === session || Boolean(pid && owner.pid === pid && isAlive(owner.pid, owner.pidName));
+	}
+
 	/** Claim `checkout` for `session`. Returns { ok: true } or { ok: false, owner }. */
 	claim(checkout, session, pid) {
 		const owner = this.ownerOf(checkout);
-		if (owner && owner.session !== session) {
+		if (owner && !this.sharesClaim(owner, session, pid)) {
 			if (isAlive(owner.pid, owner.pidName)) return { ok: false, owner };
 			this.notes.push(`took over ${checkout} from dead session ${owner.session} (pid ${owner.pid})`);
 			this.checkouts.claims = this.checkouts.claims.filter((c) => c !== owner);
@@ -796,7 +802,7 @@ async function hookSessionStart(input) {
 		reg.recordSession(input.session_id, pid, canonicalPath(input.cwd ?? process.cwd()));
 		const owner = reg.ownerOf(checkout.root);
 		return {
-			owner: owner && owner.session !== input.session_id ? owner : null,
+			owner: owner && !reg.sharesClaim(owner, input.session_id, pid) ? owner : null,
 			claims: reg.checkouts.claims,
 			stale: reg.staleClaims(),
 			available: await reg.available(),
@@ -884,7 +890,7 @@ async function hookPreToolUse(input) {
 		if (res.blocked) {
 			const o = res.blocked.owner;
 			return deny(
-				`agent-registry: ${res.blocked.root} is claimed by another live Claude session on this machine ` +
+				`agent-registry: ${res.blocked.root} is claimed by another live agent session on this machine ` +
 					`(session ${o.session}, branch ${o.branch}, pid ${o.pid}, since ${o.startedAt}). ` +
 					`Do not write there: use or create a free worktree (see the project's worktree docs). ` +
 					`If that session is gone, \`node ${SCRIPT_PATH} cleanup\` removes dead claims.`,

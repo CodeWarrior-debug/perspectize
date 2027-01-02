@@ -8,6 +8,8 @@ A self-contained Perspectize stack — persistent Postgres, seeded users and con
 
 One set of Playwright scripts ("tours") serves 1 and 2: run fast they are tests; run in the `record` project they become narrated videos.
 
+**It is a recording and testing tool, not a product feature.** Production refuses `DEMO_MODE`, so don't spend effort on its performance, isolation or scale. In a refactor keep its behaviour exactly as it is, and change it only when a recording or a test needs it.
+
 ## Quick start
 
 ```bash
@@ -80,14 +82,14 @@ The coach and guest landing already read three optional video URLs (`frontend/sr
 | `add-video.webm` | `VITE_ONBOARDING_VIDEO_HOW_ADD_VIDEO` |
 | `perspective.webm` | `VITE_ONBOARDING_VIDEO_HOW_PERSPECTIVE` |
 
-Host the files as release assets (same flow as [PR_SCREENSHOTS.md](PR_SCREENSHOTS.md)) or drop them under `frontend/static/onboarding/`, then set the env vars. Playwright records VP8 WebM (1280×720); for older Safari convert to MP4: `ffmpeg -i in.webm -c:v libx264 -pix_fmt yuv420p -movflags +faststart out.mp4`. Recordings show a "Demo mode · Sample data" banner — intentional, so nobody mistakes seeded data for real users.
+Host the files as release assets (same flow as [EVIDENCE.md](../.claude/skills/pr-verification/EVIDENCE.md)) or drop them under `frontend/static/onboarding/`, then set the env vars. Playwright records VP8 WebM (1280×720); for older Safari convert to MP4: `ffmpeg -i in.webm -c:v libx264 -pix_fmt yuv420p -movflags +faststart out.mp4`. Recordings show a "Demo mode · Sample data" banner — intentional, so nobody mistakes seeded data for real users.
 
 ## Security model
 
 - Demo tokens are unsigned by design. The only protection is that production never runs with `DEMO_MODE=true` — enforced at startup. Never deploy the demo stack publicly with real user data.
 - A production (Clerk-only) backend treats `demo.*` tokens as anonymous (covered by `TestMiddleware_DemoTokenIgnoredWithoutDemoVerifier`).
 - Compose publishes ports on `127.0.0.1` only.
-- New frontend code must use the auth facade (`$lib/auth`, `components/auth/*`), not `svelte-clerk` directly, or it will break in demo mode (there is no `ClerkProvider` in the tree).
+- New frontend code must use the auth facade (`#lib/auth`, `components/auth/*`), not `svelte-clerk` directly, or it will break in demo mode (there is no `ClerkProvider` in the tree).
 
 ## Not covered yet / next steps
 

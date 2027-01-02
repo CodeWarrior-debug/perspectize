@@ -13,7 +13,7 @@
 4. The **Add perspective** dialog opens for that item.
 **Notes:** The item has to be in the Library first. A Todo that isn't linked to content has no **Add**, and its card button is disabled with "Link this to content first". Discover's button always opens a blank dialog, so change a perspective you already have from the Library or Plan (see perspectives.edit). The Getting started coach has its own **Leave a perspective** button (see getting-started.onboarding-coach).
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/components/ActivityCardList.svelte`, `frontend/src/lib/utils/formatting.ts`, `frontend/src/lib/components/discover/LibraryStatus.svelte`, `frontend/src/lib/components/plan/PlanTable.svelte`, `frontend/src/lib/components/plan/PlanBoard.svelte`, `frontend/src/lib/utils/plan-grid-config.ts`, `frontend/src/lib/utils/plan-todo-helpers.ts`, `frontend/src/lib/components/PerspectivePopover.svelte`
+**Source:** `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/components/library/LibraryCardList.svelte`, `frontend/src/lib/utils/formatting.ts`, `frontend/src/lib/components/discover/LibraryStatus.svelte`, `frontend/src/lib/components/plan/PlanTable.svelte`, `frontend/src/lib/components/plan/PlanBoard.svelte`, `frontend/src/lib/utils/plan-grid-config.ts`, `frontend/src/lib/utils/plan-todo-helpers.ts`, `frontend/src/lib/components/PerspectivePopover.svelte`
 
 ## perspectives.edit
 **Task:** Edit a perspective you've already shared
@@ -24,7 +24,7 @@
 3. The dialog opens titled **Edit perspective**, pre-filled with your existing ratings, thumbs, review, custom fields, feelings and privacy setting.
 **Notes:** Discover's **Add perspective** always opens a blank **Add perspective** dialog, so it is not the way to edit.
 **Sign-in required:** yes
-**Source:** `frontend/src/lib/components/ActivityTable.svelte`, `frontend/src/lib/components/ActivityCardList.svelte`, `frontend/src/lib/components/plan/PlanBoard.svelte`, `frontend/src/lib/components/discover/LibraryStatus.svelte`, `frontend/src/lib/components/PerspectivePopover.svelte`
+**Source:** `frontend/src/lib/components/library/ContentLibrary.svelte`, `frontend/src/lib/components/library/LibraryCardList.svelte`, `frontend/src/lib/components/plan/PlanBoard.svelte`, `frontend/src/lib/components/discover/LibraryStatus.svelte`, `frontend/src/lib/components/PerspectivePopover.svelte`
 
 ## perspectives.thumbs
 **Task:** Give your overall take: thumbs up or down

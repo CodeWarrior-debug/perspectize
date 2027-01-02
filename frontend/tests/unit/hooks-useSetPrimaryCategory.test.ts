@@ -21,6 +21,9 @@ vi.mock('@tanstack/svelte-query', () => ({
 	}),
 	useQueryClient: vi.fn(() => ({
 		invalidateQueries: mockInvalidateQueries,
+		setQueryData: vi.fn(),
+		getQueryState: vi.fn(),
+		cancelQueries: vi.fn(),
 	})),
 }));
 
@@ -31,7 +34,7 @@ vi.mock('svelte-sonner', () => ({
 	},
 }));
 
-vi.mock('$lib/queries/client', () => ({
+vi.mock('#lib/queries/client.js', () => ({
 	graphqlRequest: mockGraphqlRequest,
 	// Deliberately no `graphqlClient` export here — if the hook falls back to
 	// the raw unauthenticated client, this mock throws instead of silently
@@ -40,13 +43,13 @@ vi.mock('$lib/queries/client', () => ({
 
 // The tests import these inside their bodies; load them once up front so the first
 // test doesn't pay the module transform, which balloons under full-suite load (#728).
-preloadLazy(() => import('$lib/queries/categories/useSetPrimaryCategory'));
+preloadLazy(() => import('#lib/queries/categories/useSetPrimaryCategory.js'));
 
 describe('useSetPrimaryCategory hook', () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		capturedMutationOptions = undefined;
-		const { useSetPrimaryCategory } = await import('$lib/queries/categories/useSetPrimaryCategory');
+		const { useSetPrimaryCategory } = await import('#lib/queries/categories/useSetPrimaryCategory.js');
 		useSetPrimaryCategory();
 	});
 
@@ -100,8 +103,8 @@ describe('useSetPrimaryCategory hook', () => {
 	});
 
 	describe('onSuccess', () => {
-		it('shows a success toast naming the selected category and invalidates content lists', () => {
-			capturedMutationOptions.onSuccess({
+		it('shows a success toast naming the selected category and invalidates content lists', async () => {
+			await capturedMutationOptions.onSuccess({
 				setPrimaryCategory: { id: '1', name: 'Video', primaryCategory: { label: 'Politics' } },
 			});
 
@@ -109,8 +112,8 @@ describe('useSetPrimaryCategory hook', () => {
 			expect(mockInvalidateQueries).toHaveBeenCalled();
 		});
 
-		it('falls back to "unknown" when primaryCategory is missing', () => {
-			capturedMutationOptions.onSuccess({
+		it('falls back to "unknown" when primaryCategory is missing', async () => {
+			await capturedMutationOptions.onSuccess({
 				setPrimaryCategory: { id: '1', name: 'Video', primaryCategory: null },
 			});
 

@@ -1,19 +1,21 @@
 <script lang="ts">
+	import { NO_AUTOFILL } from '#lib/utils/noAutofill.js';
 	import { untrack } from 'svelte';
 	import AgGridSvelte5Component from 'ag-grid-svelte5';
 	import { ClientSideRowModelModule } from '@ag-grid-community/client-side-row-model';
 	import { themeQuartz } from '@ag-grid-community/theming';
 	import type { CellClickedEvent, GridApi, GridOptions, IRowNode } from '@ag-grid-community/core';
+	import { createGridHandle } from '#lib/utils/gridHandle.svelte.js';
 	import { toast } from 'svelte-sonner';
-	import { Button } from '$lib/components/shadcn';
+	import { Button } from '#lib/components/shadcn/index.js';
 	import XIcon from '@lucide/svelte/icons/x';
 	import ImportDetailPanel from './ImportDetailPanel.svelte';
 	import ImportProgressBar from './ImportProgressBar.svelte';
-	import type { ImportJob } from '$lib/queries/imports';
-	import { useImportItems } from '$lib/queries/imports/useImportItems';
-	import { useSetImportItemsExcluded } from '$lib/queries/imports/useSetImportItemsExcluded';
-	import { GRID_THEME_PARAMS } from '$lib/utils/grid-theme';
-	import { emptyCellClassRules } from '$lib/utils/grid-empty';
+	import type { ImportJob } from '#lib/queries/imports/index.js';
+	import { useImportItems } from '#lib/queries/imports/useImportItems.js';
+	import { useSetImportItemsExcluded } from '#lib/queries/imports/useSetImportItemsExcluded.js';
+	import { GRID_THEME_PARAMS } from '#lib/utils/grid-theme.js';
+	import { emptyCellClassRules } from '#lib/utils/grid-empty.js';
 	import {
 		buildImportColumnDefs,
 		factKeys,
@@ -30,7 +32,7 @@
 		type ImportRow,
 		type LibraryFilter,
 		type SheetFilter,
-	} from '$lib/utils/import-sheet';
+	} from '#lib/utils/import-sheet.js';
 
 	/**
 	 * ImportSheet: one import's staging sheet. A spreadsheet of every candidate
@@ -50,8 +52,7 @@
 	const importItems = useImportItems();
 	const setExcluded = useSetImportItemsExcluded();
 
-	let gridApi = $state<GridApi<ImportRow> | null>(null);
-	let gridReady = $state(false);
+	const grid = createGridHandle<ImportRow>();
 	let sourceId = $state('');
 	let library = $state<LibraryFilter>('all');
 	let search = $state('');
@@ -97,10 +98,7 @@
 		animateRows: false,
 		overlayNoRowsTemplate:
 			'<div class="py-12 text-center text-muted-foreground">No rows match. Clear a filter or pick another source.</div>',
-		onGridReady: (p) => {
-			gridApi = p.api;
-			gridReady = true;
-		},
+		...grid.options(),
 		onSelectionChanged: (e) => {
 			selected = e.api.getSelectedRows();
 		},
@@ -115,30 +113,24 @@
 	$effect(() => {
 		filter.sourceId = sourceId;
 		filter.library = library;
-		const api = gridApi;
-		if (api && gridReady && !api.isDestroyed()) api.onFilterChanged();
+		grid.live()?.onFilterChanged();
 	});
 
 	$effect(() => {
 		const text = search;
-		const api = gridApi;
-		if (api && gridReady && !api.isDestroyed()) api.setGridOption('quickFilterText', text);
+		grid.live()?.setGridOption('quickFilterText', text);
 	});
 
 	// Rebuild the columns when a listing brings a new facts key (or a second
-	// source), a frame after grid ready (column APIs throw straight from onGridReady).
+	// source), a frame after grid ready (see gridHandle).
 	$effect(() => {
 		void columnsKey;
 		const defs = buildImportColumnDefs(
 			untrack(() => rows),
 			job.sources.length,
 		);
-		const api = gridApi;
-		if (!api || !gridReady) return;
-		const frame = requestAnimationFrame(() => {
-			if (!api.isDestroyed()) api.setGridOption('columnDefs', defs);
-		});
-		return () => cancelAnimationFrame(frame);
+		if (!grid.ready) return;
+		return grid.afterFrame((api) => api.setGridOption('columnDefs', defs));
 	});
 
 	// The details drawer opens on a row click and closes with X, the backdrop or Escape.
@@ -154,11 +146,11 @@
 		sourceId = '';
 		library = 'all';
 		search = '';
-		gridApi?.setFilterModel(null);
+		grid.live()?.setFilterModel(null);
 	}
 
 	function clearSelection() {
-		gridApi?.deselectAll();
+		grid.live()?.deselectAll();
 		confirming = false;
 	}
 
@@ -239,6 +231,7 @@
 			{/each}
 		</div>
 		<input
+			{...NO_AUTOFILL}
 			type="search"
 			bind:value={search}
 			placeholder="Search titles, summaries, sources, cast"

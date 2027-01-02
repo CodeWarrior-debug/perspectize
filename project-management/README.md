@@ -25,7 +25,7 @@ intent → spec → plan → diff → pull request → incident record ─┐
 
 **One intent, many PRs.** An intent is sized to a problem, not to a diff. Expect one intent to fan out into several plans or plan tasks, and each of those into its own PR (for example a migration PR, a backend PR and a frontend PR, or a sequence of small slices). Every one of those PRs links back to the same intent, and the intent's **Downstream** list collects them. The intent is only done when the outcome it describes is met, not when the first PR merges. A PR that cannot name an intent is a sign the change is either too small to need one (chores, dependency bumps) or that the "why" was never written down.
 
-**Not the same as CLAUDE.md.** CLAUDE.md is standing guidance (commands, conventions, pitfalls). An intent is per-change and accumulates, so it never goes in CLAUDE.md.
+**Not the same as AGENTS.md.** AGENTS.md is standing guidance (commands, conventions, pitfalls). An intent is per-change and accumulates, so it never goes in AGENTS.md.
 
 ## Our approach: own some, link the rest
 
@@ -79,3 +79,8 @@ The convention is new. Start an intent by copying [`intents/_template.md`](inten
 | [Calculated columns (user-defined custom metrics)](intents/calculated-columns.md) | draft |
 | [Per-user rate limiting (and the missing chat button)](intents/per-user-rate-limiting.md) | draft |
 | [Flow-based navigation (Retrieve · Review · Respond)](intents/flow-based-navigation.md) | draft |
+| [Editing judge](intents/editing-judge.md) | draft |
+| [Website and webpage classification with IAB Content Taxonomy 3.2](intents/web-iab-content-taxonomy.md) | draft |
+| [Website section content type](intents/website-section-content-type.md) | draft |
+| [Wikidata-backed claim attribution and authority cache](intents/claim-wikidata-attribution.md) | draft |
+| [Wikidata software entity-resolution bridge (official websites & AlternativeTo)](intents/software-wikidata-resolution-bridge.md) | draft |

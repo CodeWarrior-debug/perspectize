@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
-import WebPageTiles from '$lib/components/WebPageTiles.svelte';
-import { formatDateTime } from '$lib/utils/formatting';
+import WebPageTiles from '#lib/components/WebPageTiles.svelte';
+import { formatDateTime } from '#lib/utils/formatting.js';
 
 /** The value shown under a tile's label. */
 function tileValue(label: string): string {
@@ -65,5 +65,18 @@ describe('WebPageTiles: Fetched tile', () => {
 	it('shows a dash, not a status, when there is no fetch record', () => {
 		render(WebPageTiles, { props: { row: withRoles([]) } });
 		expect(tileValue('Fetched')).toBe('—');
+	});
+});
+
+describe('WebPageTiles: Labels tile', () => {
+	it('lists every label when the page has them', () => {
+		const row = { ...base, webPage: { ...base.webPage, labels: ['Family', 'History'] } } as never;
+		render(WebPageTiles, { props: { row } });
+		expect(tileValue('Labels')).toBe('Family, History');
+	});
+
+	it('has no Labels tile when there are none', () => {
+		render(WebPageTiles, { props: { row: withRoles([]) } });
+		expect(screen.queryByText('Labels', { selector: 'div' })).toBeNull();
 	});
 });

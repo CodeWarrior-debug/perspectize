@@ -1,7 +1,6 @@
 package postgres
 
 import (
-	"database/sql"
 	"database/sql/driver"
 	"strings"
 
@@ -53,53 +52,9 @@ func privacyToDBValue(p domain.Privacy) string {
 	return strings.ToLower(string(p))
 }
 
-// visiblePerspectivePredicate is the one definition of which perspective rows
-// a viewer may read: public ones, plus their own (public only when anonymous).
-// The perspectives list, the Content.visiblePerspectiveCount batch and the
-// content list's minPerspectiveCount filter all use it, so when visibility
-// grows beyond public/own (shared or friends-only perspectives) this is the
-// only place to change. Columns are unqualified; the caller's query supplies
-// the perspectives table.
-func visiblePerspectivePredicate(viewerID *int) (string, []any) {
-	public := privacyToDBValue(domain.PrivacyPublic)
-	if viewerID == nil {
-		return "privacy = ?", []any{public}
-	}
-	return "privacy = ? OR user_id = ?", []any{public, *viewerID}
-}
-
 // privacyFromDBValue converts lowercase database value to domain Privacy
 func privacyFromDBValue(s string) domain.Privacy {
 	return domain.Privacy(strings.ToUpper(s))
-}
-
-// reviewStatusToDBValue converts domain ReviewStatus to lowercase for database storage
-func reviewStatusToDBValue(rs *domain.ReviewStatus) sql.NullString {
-	if rs == nil {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: strings.ToLower(string(*rs)), Valid: true}
-}
-
-// reviewStatusFromDBValue converts lowercase database value to domain ReviewStatus
-func reviewStatusFromDBValue(s sql.NullString) *domain.ReviewStatus {
-	if !s.Valid {
-		return nil
-	}
-	rs := domain.ReviewStatus(strings.ToUpper(s.String))
-	return &rs
-}
-
-// intSliceToInt64Array converts []int to Int64Array for database storage
-func intSliceToInt64Array(ints []int) Int64Array {
-	if ints == nil {
-		return nil
-	}
-	result := make(Int64Array, len(ints))
-	for i, v := range ints {
-		result[i] = int64(v)
-	}
-	return result
 }
 
 // addedBySortExpr is the ADDED_BY sort key: the adder's lowercased username, as a
@@ -115,7 +70,6 @@ const addedBySortExpr = "LOWER((SELECT u.username FROM users u WHERE u.id = cont
 var computedSortColumns = map[string]string{
 	"ViewCount":    "view_count",
 	"LikeCount":    "like_count",
-	"PercentLiked": "percent_liked",
 	"PublishedAt":  "published_at_sort",
 	"ChannelTitle": "channel_title_sort",
 	"BoxOffice":    "box_office",
@@ -175,6 +129,15 @@ const (
 	nullPublishedAtDesc = ""
 )
 
+// statCountExpr returns a SQL expression for one YouTube statistics count as a BIGINT.
+// A stored count can be an empty string (hidden likes) or otherwise non-numeric, and a
+// bare ::BIGINT cast fails the whole query on it. Only all-digit values are cast; anything
+// else is NULL, which sorts as 0 and never matches a min/max filter.
+func statCountExpr(key string) string {
+	raw := "(response->'items'->0->'statistics'->>'" + key + "')"
+	return "(CASE WHEN " + raw + " ~ '^[0-9]+$' THEN " + raw + "::BIGINT ELSE NULL END)"
+}
+
 // contentSortRule builds a single paginator.Rule for one content sort column.
 func contentSortRule(sortBy domain.ContentSortBy, order domain.SortOrder) paginator.Rule {
 	boxOfficeNull, vsBudgetNull, ageRatingNull := nullBoxOfficeDesc, nullVsBudgetDesc, nullAgeRatingDesc
@@ -198,33 +161,15 @@ func contentSortRule(sortBy domain.ContentSortBy, order domain.SortOrder) pagina
 		return paginator.Rule{
 			Key:             "ViewCount",
 			Order:           paginatorOrder,
-			SQLRepr:         "(response->'items'->0->'statistics'->>'viewCount')::BIGINT",
+			SQLRepr:         statCountExpr("viewCount"),
 			NULLReplacement: int64(0),
 		}
 	case domain.ContentSortByLikeCount:
 		return paginator.Rule{
 			Key:             "LikeCount",
 			Order:           paginatorOrder,
-			SQLRepr:         "(response->'items'->0->'statistics'->>'likeCount')::BIGINT",
+			SQLRepr:         statCountExpr("likeCount"),
 			NULLReplacement: int64(0),
-		}
-	case domain.ContentSortByPercentLiked:
-		return paginator.Rule{
-			Key: "PercentLiked",
-			// Computed the same way the frontend's percentLikedValueGetter does: likes as a
-			// fraction of views. NULL (and thus NULLReplacement, sorted like any other JSONB
-			// rule here) when views is missing/zero or likes is missing -- there's no
-			// meaningful rate to show.
-			Order: paginatorOrder,
-			SQLRepr: "CASE " +
-				"WHEN (response->'items'->0->'statistics'->>'viewCount') IS NULL " +
-				"  OR (response->'items'->0->'statistics'->>'likeCount') IS NULL " +
-				"  OR (response->'items'->0->'statistics'->>'viewCount')::BIGINT = 0 " +
-				"THEN NULL " +
-				"ELSE (response->'items'->0->'statistics'->>'likeCount')::FLOAT8 " +
-				"     / NULLIF((response->'items'->0->'statistics'->>'viewCount')::BIGINT, 0) " +
-				"END",
-			NULLReplacement: float64(-1),
 		}
 	case domain.ContentSortByBoxOffice:
 		return paginator.Rule{
@@ -285,7 +230,7 @@ func contentSortRule(sortBy domain.ContentSortBy, order domain.SortOrder) pagina
 		return paginator.Rule{
 			Key:             "PublishedAt",
 			Order:           paginatorOrder,
-			SQLRepr:         "CASE WHEN content_type = 'web_page' THEN response->>'publishedAt' ELSE response->'items'->0->'snippet'->>'publishedAt' END",
+			SQLRepr:         factText(domain.ContentFactPublishedAt),
 			NULLReplacement: publishedNull,
 		}
 	case domain.ContentSortByChannelTitle:

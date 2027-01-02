@@ -47,4 +47,4 @@ Frames are only emitted when the page changes, so a static page produces very fe
 
 ## Embed in a PR
 
-GitHub strips `<video>` for release assets and shows a bare `.mp4` URL as a plain link (tested with `gh api markdown`). What works inline is an animated GIF that links to the mp4 — see [PR_SCREENSHOTS.md](../../.docs/PR_SCREENSHOTS.md#videos).
+GitHub strips `<video>` for release assets and shows a bare `.mp4` URL as a plain link (tested with `gh api markdown`). What works inline is an animated GIF that links to the mp4 — see [EVIDENCE.md](../../.claude/skills/pr-verification/EVIDENCE.md#videos).

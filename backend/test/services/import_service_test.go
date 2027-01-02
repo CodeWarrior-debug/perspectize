@@ -30,6 +30,18 @@ type fakeImportRepo struct {
 	nextID      int
 	upsertErr   error
 	updates     []repositories.ImportSourceUpdate
+	// recordErr is returned by RecordOutcome before it changes anything.
+	recordErr error
+	// failQueuedErr is returned by FailQueuedItems before it changes anything.
+	failQueuedErr error
+	// failQueuedCalls counts FailQueuedItems calls, including the ones that fail.
+	failQueuedCalls int
+	// getJobCalls and detailsCalls count GetJob and GetItemDetailsByIDs calls.
+	getJobCalls, detailsCalls int
+	labelCalls, labelSource   int
+	labelItems                []domain.ItemLabels
+	// detailsErr is returned by GetItemDetailsByIDs.
+	detailsErr error
 }
 
 var _ repositories.ImportJobRepository = (*fakeImportRepo)(nil)
@@ -39,6 +51,14 @@ func newFakeImportRepo() *fakeImportRepo {
 }
 
 func (r *fakeImportRepo) id() int { r.nextID++; return r.nextID }
+
+func (r *fakeImportRepo) SetItemLabels(_ context.Context, sourceID int, items []domain.ItemLabels) (domain.SetLabelsResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.labelCalls++
+	r.labelSource, r.labelItems = sourceID, items
+	return domain.SetLabelsResult{ItemsUpdated: len(items)}, nil
+}
 
 func (r *fakeImportRepo) CreateJob(_ context.Context, job *domain.ImportJob) (*domain.ImportJob, error) {
 	r.mu.Lock()
@@ -69,6 +89,9 @@ func (r *fakeImportRepo) ListJobs(_ context.Context, includeClosed bool) ([]*dom
 
 func (r *fakeImportRepo) GetJobState(ctx context.Context, id int) (*domain.ImportJob, error) {
 	j, err := r.GetJob(ctx, id)
+	r.mu.Lock()
+	r.getJobCalls-- // the state read is its own statement, not a read of the sources
+	r.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
@@ -109,6 +132,7 @@ func (r *fakeImportRepo) SetExcluded(_ context.Context, jobID int, ids []int, ex
 func (r *fakeImportRepo) GetJob(_ context.Context, id int) (*domain.ImportJob, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.getJobCalls++
 	if j, ok := r.jobs[id]; ok {
 		return j, nil
 	}
@@ -277,6 +301,23 @@ func (r *fakeImportRepo) GetItemWithDetails(_ context.Context, itemID int) (*dom
 	return nil, domain.ErrNotFound
 }
 
+func (r *fakeImportRepo) GetItemDetailsByIDs(_ context.Context, jobID int, ids []int) (map[int]*domain.ImportItemDetails, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.detailsCalls++
+	if r.detailsErr != nil {
+		return nil, r.detailsErr
+	}
+	out := make(map[int]*domain.ImportItemDetails, len(ids))
+	for _, id := range ids {
+		if it, ok := r.items[id]; ok && it.Item.JobID == jobID {
+			d := it.Details
+			out[id] = &d
+		}
+	}
+	return out, nil
+}
+
 func (r *fakeImportRepo) MarkQueued(_ context.Context, jobID int, ids []int) ([]int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -295,15 +336,52 @@ func (r *fakeImportRepo) MarkQueued(_ context.Context, jobID int, ids []int) ([]
 	return out, nil
 }
 
-func (r *fakeImportRepo) RecordOutcome(_ context.Context, itemID int, status domain.ImportItemStatus, errMsg *string, contentID *int) error {
+func (r *fakeImportRepo) RecordOutcome(ctx context.Context, itemID int, status domain.ImportItemStatus, errMsg *string, contentID *int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err // a real driver refuses a statement on a finished context
+	}
+	if r.recordErr != nil {
+		return r.recordErr
+	}
 	it := r.items[itemID]
 	it.Item.ImportStatus, it.Item.ImportError = &status, errMsg
 	if contentID != nil {
 		it.Item.ContentID = contentID
 	}
 	return nil
+}
+
+func (r *fakeImportRepo) FailQueuedItems(ctx context.Context, jobID int, ids []int, detail string) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.failQueuedCalls++
+	if err := ctx.Err(); err != nil {
+		return 0, err // a real driver refuses a statement on a finished context
+	}
+	if r.failQueuedErr != nil {
+		return 0, r.failQueuedErr
+	}
+	failed := 0
+	for _, id := range ids {
+		it, ok := r.items[id]
+		if !ok || it.Item.JobID != jobID {
+			continue
+		}
+		if st := it.Item.ImportStatus; st != nil && *st == domain.ImportItemStatusQueued {
+			f := domain.ImportItemStatusFailed
+			it.Item.ImportStatus, it.Item.ImportError = &f, &detail
+			failed++
+		}
+	}
+	return failed, nil
+}
+
+func (r *fakeImportRepo) failQueuedCallCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.failQueuedCalls
 }
 
 func (r *fakeImportRepo) FailInterrupted(context.Context, string) (int, int, error) { return 1, 2, nil }
@@ -347,16 +425,86 @@ func candidate(ext string, dest domain.ContentType) *domain.ImportItemWithDetail
 }
 
 // fakeCreator records content creation; urls in exists report ErrAlreadyExists, in fail fail.
+// It also counts calls in flight (peak keeps the most at once) and, when gate is
+// set, holds every call until the gate is closed.
 type fakeCreator struct {
-	mu      sync.Mutex
-	youtube []string
-	movies  []string
-	userIDs []int
-	exists  map[string]bool
-	fail    map[string]error
+	mu       sync.Mutex
+	youtube  []string
+	movies   []string
+	userIDs  []int
+	exists   map[string]bool
+	fail     map[string]error
+	gate     chan struct{} // set before the service runs; never reassigned
+	inFlight int
+	peak     int
+	// holdUntilDone names urls whose create waits for its context to end and
+	// then fails with that context's error, as a source API call does when a
+	// batch's time runs out. Such a call is counted in flight but never recorded
+	// as created. Set before the service runs; never changed.
+	holdUntilDone map[string]bool
+	// failFirstThenGate names urls whose first create fails at once and whose
+	// later creates wait for gate (which must be set), then succeed. Set before
+	// the service runs; never changed.
+	failFirstThenGate map[string]bool
+	calls             map[string]int // creates started per url
 }
 
-func (c *fakeCreator) create(url string, userID int, list *[]string) (*domain.Content, error) {
+// errSourceRefused is the error a failFirstThenGate url's first create returns.
+var errSourceRefused = errors.New("source refused")
+
+// enter counts the call in flight and holds it as the creator is set to; a
+// non-nil error means the call must fail with it.
+func (c *fakeCreator) enter(ctx context.Context, url string) error {
+	c.mu.Lock()
+	c.inFlight++
+	c.peak = max(c.peak, c.inFlight)
+	if c.calls == nil {
+		c.calls = map[string]int{}
+	}
+	c.calls[url]++
+	first := c.calls[url] == 1
+	c.mu.Unlock()
+	if c.failFirstThenGate[url] {
+		if first {
+			return errSourceRefused
+		}
+		<-c.gate
+		return nil
+	}
+	if c.holdUntilDone[url] {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if c.gate != nil {
+		<-c.gate
+	}
+	return nil
+}
+
+func (c *fakeCreator) leave() {
+	c.mu.Lock()
+	c.inFlight--
+	c.mu.Unlock()
+}
+
+func (c *fakeCreator) inFlightNow() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.inFlight
+}
+
+func (c *fakeCreator) peakInFlight() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.peak
+}
+
+func (c *fakeCreator) create(ctx context.Context, url string, userID int, list *[]string) (*domain.Content, error) {
+	err := c.enter(ctx, url)
+	defer c.leave()
+	if err != nil {
+		return nil, err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	*list = append(*list, url)
@@ -370,12 +518,20 @@ func (c *fakeCreator) create(url string, userID int, list *[]string) (*domain.Co
 	return &domain.Content{ID: 100 + len(*list)}, nil
 }
 
-func (c *fakeCreator) CreateFromYouTube(_ context.Context, url string, userID int) (*domain.Content, error) {
-	return c.create(url, userID, &c.youtube)
+func (c *fakeCreator) CreateFromYouTube(ctx context.Context, url string, userID int) (*domain.Content, error) {
+	return c.create(ctx, url, userID, &c.youtube)
 }
 
-func (c *fakeCreator) CreateFromMovie(_ context.Context, url string, userID int) (*domain.Content, error) {
-	return c.create(url, userID, &c.movies)
+func (c *fakeCreator) CreateFromMovie(ctx context.Context, url string, userID int) (*domain.Content, error) {
+	return c.create(ctx, url, userID, &c.movies)
+}
+
+func (c *fakeCreator) CreateFromWebPage(context.Context, portservices.CreateWebPageInput, int) (*domain.Content, error) {
+	return nil, errors.New("fakeCreator does not create webpages")
+}
+
+func (c *fakeCreator) CreateFromWebsite(context.Context, string, int) (*domain.Content, error) {
+	return nil, errors.New("fakeCreator does not create websites")
 }
 
 var (
@@ -385,7 +541,21 @@ var (
 	fixedNow    = services.WithImportClock(func() time.Time { return time.Date(2026, 10, 27, 0, 0, 0, 0, time.UTC) })
 )
 
-func newImportService(repo *fakeImportRepo, yt, tmdb *fakeLister, creator *fakeCreator) *services.ImportService {
+// goSpawn runs each spawned func in its own goroutine, counted in wg, so a test
+// can have several batches running at once (inline runs them one at a time).
+func goSpawn(wg *sync.WaitGroup) services.ImportServiceOption {
+	return services.WithImportSpawn(func(f func()) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			f()
+		}()
+	})
+}
+
+// newImportService builds a service that spawns inline on a fixed clock; opts
+// apply after those two, so a test can replace either.
+func newImportService(repo *fakeImportRepo, yt, tmdb *fakeLister, creator *fakeCreator, opts ...services.ImportServiceOption) *services.ImportService {
 	listers := map[domain.ImportSourceType]portservices.ImportSourceLister{}
 	if yt != nil {
 		listers[domain.ImportSourceYouTubeChannel] = yt
@@ -393,7 +563,7 @@ func newImportService(repo *fakeImportRepo, yt, tmdb *fakeLister, creator *fakeC
 	if tmdb != nil {
 		listers[domain.ImportSourceTMDBPerson] = tmdb
 	}
-	return services.NewImportService(repo, listers, creator, inline, fixedNow)
+	return services.NewImportService(repo, listers, creator, append([]services.ImportServiceOption{inline, fixedNow}, opts...)...)
 }
 
 // --- tests --------------------------------------------------------------------

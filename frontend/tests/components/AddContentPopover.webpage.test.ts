@@ -1,12 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import AddContentPopover from '$lib/components/AddContentPopover.svelte';
-import type { WebPageFetch, WebPagePreview } from '$lib/queries/content';
+import AddContentPopover from '#lib/components/AddContentPopover.svelte';
+import type { WebPageFetch, WebPagePreview } from '#lib/queries/content/index.js';
 import { warmUp } from '../helpers/warmUp';
 
 const mocks = vi.hoisted(() => ({
 	webPage: {
+		mutate: vi.fn(),
+		reset: vi.fn(),
+		isPending: false,
+		isSuccess: false,
+		isError: false,
+		error: null as unknown,
+	},
+	website: {
 		mutate: vi.fn(),
 		reset: vi.fn(),
 		isPending: false,
@@ -30,17 +38,18 @@ const mocks = vi.hoisted(() => ({
 	book: { mutate: vi.fn(), reset: vi.fn(), isPending: false, isSuccess: false, isError: false, error: null as unknown },
 }));
 
-vi.mock('$lib/queries/content/useCreateWebPage', () => ({ useCreateWebPage: () => mocks.webPage }));
-vi.mock('$lib/queries/content/useWebPagePreview', () => ({
+vi.mock('#lib/queries/content/useCreateWebPage.js', () => ({ useCreateWebPage: () => mocks.webPage }));
+vi.mock('#lib/queries/content/useCreateWebsite.js', () => ({ useCreateWebsite: () => mocks.website }));
+vi.mock('#lib/queries/content/useWebPagePreview.js', () => ({
 	useWebPagePreview: (getUrl: () => string | null) => {
 		mocks.previewUrl.get = getUrl;
 		return mocks.preview;
 	},
 }));
-vi.mock('$lib/queries/content/useAddVideo', () => ({ useAddVideo: () => mocks.video }));
-vi.mock('$lib/queries/content/useAddMovie', () => ({ useAddMovie: () => mocks.movie }));
-vi.mock('$lib/queries/content/useAddBook', () => ({ useAddBook: () => mocks.book }));
-vi.mock('$lib/queries/content/useAddPassage', () => ({ useAddPassage: () => mocks.passage }));
+vi.mock('#lib/queries/content/useAddVideo.js', () => ({ useAddVideo: () => mocks.video }));
+vi.mock('#lib/queries/content/useAddMovie.js', () => ({ useAddMovie: () => mocks.movie }));
+vi.mock('#lib/queries/content/useAddBook.js', () => ({ useAddBook: () => mocks.book }));
+vi.mock('#lib/queries/content/useAddPassage.js', () => ({ useAddPassage: () => mocks.passage }));
 
 const ARXIV = 'https://arxiv.org/abs/1706.03762';
 const DEBOUNCE_MS = 400;
@@ -110,6 +119,9 @@ beforeEach(() => {
 	mocks.webPage.isPending = false;
 	mocks.webPage.isSuccess = false;
 	mocks.webPage.isError = false;
+	mocks.website.isPending = false;
+	mocks.website.isSuccess = false;
+	mocks.website.isError = false;
 });
 
 // Pay the component's first-render cost before any test, not inside the first
@@ -214,5 +226,43 @@ describe('AddContentPopover: webpage preview debounce', () => {
 		await openWith('John 3:16');
 		await settle();
 		expect(mocks.previewUrl.get()).toBeNull();
+	});
+});
+
+describe('AddContentPopover: website add and preview', () => {
+	it('a root domain URL detects Website, previews the root without roles, and submits to useCreateWebsite', async () => {
+		mocks.preview.data = okPreview({ finalUrl: 'https://example.org/', domain: 'example.org', title: 'Example' });
+		await openWith('https://example.org');
+		await settle();
+		expect(mocks.previewUrl.get()).toBe('https://example.org/');
+		expect(pickerButton()).toBeNull();
+		await fireEvent.click(submit());
+		expect(mocks.website.mutate).toHaveBeenCalledWith('https://example.org');
+		expect(mocks.webPage.mutate).not.toHaveBeenCalled();
+	});
+
+	it('overriding a subpage URL to Website previews the site root and submits via useCreateWebsite', async () => {
+		await openWith(ARXIV);
+		await fireEvent.change(screen.getByLabelText(/change type/i), { target: { value: 'WEBSITE' } });
+		await tick();
+		await settle();
+		expect(mocks.previewUrl.get()).toBe('https://arxiv.org/');
+		expect(pickerButton()).toBeNull();
+		await fireEvent.click(submit());
+		expect(mocks.website.mutate).toHaveBeenCalledWith(ARXIV);
+		expect(mocks.webPage.mutate).not.toHaveBeenCalled();
+	});
+
+	it('already saved website disables Add with Already saved label', async () => {
+		mocks.preview.data = okPreview({
+			finalUrl: 'https://example.org/',
+			domain: 'example.org',
+			alreadyExistsContentId: '12',
+		});
+		await openWith('https://example.org');
+		await settle();
+		expect(document.querySelector('a[href="/content-library?open=12"]')).toHaveTextContent('open it');
+		expect(submit()).toHaveTextContent('Already saved');
+		expect(submit()).toBeDisabled();
 	});
 });

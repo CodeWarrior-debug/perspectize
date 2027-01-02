@@ -2,14 +2,12 @@ package tmdb
 
 import (
 	"context"
-	"errors"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
 )
 
-// ErrNotConfigured is returned by UnconfiguredClient when no TMDB token is set.
-var ErrNotConfigured = errors.New("movie lookup is not configured")
+var ErrNotConfigured = domain.ErrMovieLookupNotConfigured
 
 // UnconfiguredClient satisfies services.MovieClient when TMDB_API_READ_ACCESS_TOKEN
 // is blank, so the server still starts and movie lookups fail with a clear error.

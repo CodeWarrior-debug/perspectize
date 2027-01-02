@@ -4,23 +4,30 @@
 	// `ClerkLoaded`, so awaiting the import from the template would start the AG Grid
 	// download only after Clerk finished: two serial network steps on the LCP path.
 	// The page still handles failure below via `{:catch}`.
-	const activityTableImport = import('$lib/components/ActivityTable.svelte');
-	activityTableImport.catch(() => {}); // avoid an unhandled-rejection reload before the template awaits it
+	const contentLibraryImport = import('#lib/components/library/ContentLibrary.svelte');
+	contentLibraryImport.catch(() => {}); // avoid an unhandled-rejection reload before the template awaits it
 </script>
 
 <script lang="ts">
-	import { Input, Popover, PopoverContent, PopoverTrigger, buttonVariants } from '$lib/components/shadcn';
-	import LazyLoadError from '$lib/components/LazyLoadError.svelte';
+	import { Input } from '#lib/components/shadcn/index.js';
+	import LazyLoadError from '#lib/components/LazyLoadError.svelte';
+	import TypePills from '#lib/components/TypePills.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
+	import SearchScopePicker from '#lib/components/SearchScopePicker.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { parseGridParams, serializeGridParams, searchScopesFor, type SearchScopeKey } from '$lib/utils/gridUrlState';
-	import { useMe } from '$lib/queries/users/useMe.svelte';
-	import { LIBRARY_PATH } from '$lib/utils/contentLinks';
+	import {
+		parseGridParams,
+		serializeGridParams,
+		searchScopesFor,
+		type SearchScopeKey,
+	} from '#lib/utils/gridUrlState.js';
+	import { useMe } from '#lib/queries/users/useMe.svelte.js';
+	import { LIBRARY_PATH } from '#lib/utils/contentLinks.js';
+	import LibraryPerspectiveDeepLink from '#lib/components/library/LibraryPerspectiveDeepLink.svelte';
 
 	// Derive current grid params from URL
-	const gridParams = $derived(parseGridParams(page.url.searchParams));
+	const gridParams = $derived(parseGridParams(new URLSearchParams(page.url.search)));
 
 	// "Mine" is just a shortcut for the User column's text filter (`f.user=<my username>`) —
 	// the same filter the column menu sets, so it shows as a chip and survives a reload.
@@ -35,21 +42,19 @@
 		const { user: _previous, ...rest } = gridParams.filters;
 		const filters = mineActive ? rest : { ...rest, user: myUsername };
 		const search = serializeGridParams({ ...gridParams, filters, page: 1 });
-		goto(search ? `?${search}` : LIBRARY_PATH, { replaceState: true, keepFocus: true, noScroll: true });
+		goto(search ? `?${search}` : LIBRARY_PATH, { replace: true, reset: false });
+	}
+
+	// Switching to one type replaces the Type filter only; other filters stay as they are.
+	function selectType(value: string) {
+		const filters = { ...gridParams.filters, type: value };
+		const search = serializeGridParams({ ...gridParams, filters, page: 1 });
+		goto(search ? `?${search}` : LIBRARY_PATH, { replace: true, reset: false });
 	}
 
 	// Local search input state (tracks what user has typed)
 	// Initialized from URL on mount; user typing updates this independently of URL
 	let searchInput = $state(page.url.searchParams.get('q') ?? '');
-
-	const SCOPE_LABELS: Record<SearchScopeKey, string> = {
-		title: 'Title',
-		desc: 'Description',
-		channel: 'Channel',
-		tags: 'Tags',
-		cast: 'Cast',
-		director: 'Director',
-	};
 
 	// Cast and Director are offered (and on by default) only while the type filter includes Movie.
 	const availableScopes = $derived(searchScopesFor(gridParams.filters));
@@ -62,40 +67,31 @@
 		searchTimer = setTimeout(() => {
 			const updated = { ...gridParams, q: value, page: 1 };
 			const search = serializeGridParams(updated);
-			goto(search ? `?${search}` : LIBRARY_PATH, { replaceState: true, keepFocus: true, noScroll: true });
+			goto(search ? `?${search}` : LIBRARY_PATH, { replace: true, reset: false });
 		}, 300);
 	}
 
-	function toggleScope(scope: SearchScopeKey) {
-		const current = gridParams.qFields;
-		const isSelected = current.includes(scope);
-		// Always leave at least one scope selected — unchecking the last one is a no-op.
-		if (isSelected && current.length === 1) return;
-		const nextFields = isSelected ? current.filter((s) => s !== scope) : [...current, scope];
-		const updated = { ...gridParams, qFields: nextFields, page: 1 };
-		const search = serializeGridParams(updated);
-		goto(search ? `?${search}` : LIBRARY_PATH, { replaceState: true, keepFocus: true, noScroll: true });
+	function setScopes(qFields: SearchScopeKey[]) {
+		const search = serializeGridParams({ ...gridParams, qFields, page: 1 });
+		goto(search ? `?${search}` : LIBRARY_PATH, { replace: true, reset: false });
 	}
-
-	const scopeSummary = $derived(
-		gridParams.qFields.length === availableScopes.length
-			? 'All fields'
-			: gridParams.qFields.map((s) => SCOPE_LABELS[s]).join(', '),
-	);
 </script>
 
-<div class="flex flex-col h-[calc(100vh-4rem)]">
+<main class="flex flex-col h-[calc(100vh-4rem)]">
 	<!-- Page Header: Title + Search -->
 	<div class="w-full max-w-screen-xl mx-auto px-4 md:px-6 lg:px-8 py-4">
-		<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+		<div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
 			<div>
 				<h1 class="text-2xl font-semibold text-foreground">Library</h1>
-				<p class="text-sm text-muted-foreground mt-1">
-					Everything Perspectize members have added, and how they've measured it.
-				</p>
+				<p class="text-sm text-muted-foreground mt-1">Everything Perspectize members have added.</p>
 			</div>
-			<!-- FilterChips (inside the grid card) moves itself here on desktop to save a row of height. -->
-			<div id="activity-chips-slot" class="hidden md:flex flex-1 min-w-0 items-center"></div>
+			<!-- Other-type pills sit above the active filter chips. FilterChips (inside the grid card) moves
+			     itself into the slot on desktop to save a row of height. Wide screens have room for this
+			     in the header's middle; below that it takes its own full-width row, after the search. -->
+			<div class="order-last sm:basis-full flex flex-col gap-2 min-w-0 xl:order-none xl:basis-0 xl:flex-1 xl:items-end">
+				<TypePills filters={gridParams.filters} onSelect={selectType} />
+				<div id="activity-chips-slot" class="hidden md:flex min-w-0 max-w-full items-center"></div>
+			</div>
 			<div class="flex items-center gap-2">
 				{#if myUsername}
 					<button
@@ -122,34 +118,12 @@
 						class="pl-9"
 					/>
 				</div>
-				<Popover>
-					<PopoverTrigger
-						class={buttonVariants({ variant: 'outline', size: 'icon' })}
-						aria-label="Choose which fields to search ({scopeSummary})"
-						title="Search fields: {scopeSummary}"
-					>
-						<SlidersHorizontalIcon class="size-4" />
-					</PopoverTrigger>
-					<PopoverContent align="end" class="w-56 p-2">
-						<p class="text-xs font-medium text-muted-foreground px-2 pb-1">Search in</p>
-						{#each availableScopes as scope (scope)}
-							<label class="flex items-center gap-2 px-2 py-1.5 rounded-sm text-sm cursor-pointer hover:bg-accent">
-								<input
-									type="checkbox"
-									checked={gridParams.qFields.includes(scope)}
-									onchange={() => toggleScope(scope)}
-									class="size-4 accent-primary"
-								/>
-								{SCOPE_LABELS[scope]}
-							</label>
-						{/each}
-					</PopoverContent>
-				</Popover>
+				<SearchScopePicker selected={gridParams.qFields} available={availableScopes} onChange={setScopes} />
 			</div>
 		</div>
 	</div>
 
-	<!-- ColumnRelevanceCallout (rendered by ActivityTable) moves itself here: above the card's top-right
+	<!-- ColumnRelevanceCallout (rendered by ContentLibrary) moves itself here: above the card's top-right
 	     corner, outside the table frame. Collapses to nothing when empty. -->
 	<div
 		id="activity-callout-slot"
@@ -158,8 +132,8 @@
 
 	<!-- Content Card -->
 	<!-- pb-4 (not pb-20: that reserved an ~80px dead strip that cost a grid row). The fixed Messages
-	     button is cleared by the pagination bar's own right padding instead (ActivityTable).
-	     ActivityTable is dynamically imported (kicked off in the module script above): this route's own
+	     button is cleared by the pagination bar's own right padding instead (ContentLibrary).
+	     ContentLibrary is dynamically imported (kicked off in the module script above): this route's own
 	     module is what SvelteKit's client router loads up front to resolve this route,
 	     before the root layout's ClerkLoading/ClerkLoaded gate even decides whether
 	     to render this page at all — so a static import here forces every visitor
@@ -167,11 +141,12 @@
 	     (~800KB) before anything paints. -->
 	<div class="flex-1 min-h-0 w-full max-w-screen-xl mx-auto px-4 md:px-6 lg:px-8 pb-4">
 		<div class="border border-border rounded-lg shadow-sm overflow-hidden h-full flex flex-col">
-			{#await activityTableImport then { default: ActivityTable }}
-				<ActivityTable />
+			{#await contentLibraryImport then { default: ContentLibrary }}
+				<ContentLibrary />
 			{:catch}
 				<LazyLoadError what="the library table" />
 			{/await}
 		</div>
 	</div>
-</div>
+	<LibraryPerspectiveDeepLink />
+</main>

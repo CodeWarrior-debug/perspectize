@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import AddContentPopover from '$lib/components/AddContentPopover.svelte';
+import AddContentPopover from '#lib/components/AddContentPopover.svelte';
 
 const mocks = vi.hoisted(() => ({
 	book: {
@@ -22,17 +22,25 @@ const mocks = vi.hoisted(() => ({
 		isError: false,
 		error: null as unknown,
 	},
+	website: {
+		mutate: vi.fn(),
+		reset: vi.fn(),
+		isPending: false,
+		isSuccess: false,
+		isError: false,
+	},
 }));
 
-vi.mock('$lib/queries/content/useAddVideo', () => ({ useAddVideo: () => mocks.video }));
-vi.mock('$lib/queries/content/useAddMovie', () => ({ useAddMovie: () => mocks.movie }));
-vi.mock('$lib/queries/content/useAddBook', () => ({ useAddBook: () => mocks.book }));
-vi.mock('$lib/queries/content/useAddPassage', () => ({ useAddPassage: () => mocks.passage }));
+vi.mock('#lib/queries/content/useAddVideo.js', () => ({ useAddVideo: () => mocks.video }));
+vi.mock('#lib/queries/content/useAddMovie.js', () => ({ useAddMovie: () => mocks.movie }));
+vi.mock('#lib/queries/content/useAddBook.js', () => ({ useAddBook: () => mocks.book }));
+vi.mock('#lib/queries/content/useAddPassage.js', () => ({ useAddPassage: () => mocks.passage }));
 // The webpage hooks are not exercised here (see AddContentPopover.webpage.test.ts); stub them so no QueryClient is needed.
-vi.mock('$lib/queries/content/useCreateWebPage', () => ({
+vi.mock('#lib/queries/content/useCreateWebPage.js', () => ({
 	useCreateWebPage: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isSuccess: false, isError: false }),
 }));
-vi.mock('$lib/queries/content/useWebPagePreview', () => ({
+vi.mock('#lib/queries/content/useCreateWebsite.js', () => ({ useCreateWebsite: () => mocks.website }));
+vi.mock('#lib/queries/content/useWebPagePreview.js', () => ({
 	useWebPagePreview: () => ({ data: undefined, isPending: false, isError: false }),
 }));
 
@@ -70,7 +78,7 @@ const pick = async (label: RegExp | string, value: string | number) => {
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	for (const m of [mocks.video, mocks.passage, mocks.movie, mocks.book]) {
+	for (const m of [mocks.video, mocks.passage, mocks.movie, mocks.book, mocks.website]) {
 		m.isPending = false;
 		m.isSuccess = false;
 	}
@@ -145,11 +153,36 @@ describe('AddContentPopover detection states', () => {
 		expect(mocks.movie.mutate).not.toHaveBeenCalled();
 	});
 
-	it('the type select offers no Claim option', async () => {
+	it('the type select offers Website and no Claim option', async () => {
 		await openWith('grace');
 		const select = screen.getByLabelText(/change type/i);
 		expect(select.querySelector('option[value="CLAIM"]')).toBeNull();
 		expect(screen.queryByRole('option', { name: 'Claim' })).toBeNull();
+		expect(select.querySelector('option[value="WEBSITE"]')).toHaveTextContent('Website');
+	});
+
+	it('detected Website from a root domain URL submits via useCreateWebsite', async () => {
+		await openWith('https://example.org');
+		expect(chip()).toHaveTextContent('Detected: Website');
+		expect(submit()).toBeEnabled();
+		await fireEvent.click(submit());
+		expect(mocks.website.mutate).toHaveBeenCalledWith('https://example.org');
+	});
+
+	it('a manual Website type with a non-URL shows an inline error and does not submit', async () => {
+		await openWith('grace');
+		await pick('Change type', 'WEBSITE');
+		expect(chip()).toHaveTextContent('Type: Website');
+		await fireEvent.click(submit());
+		expect(screen.getByText(/valid website url/i)).toBeInTheDocument();
+		expect(mocks.website.mutate).not.toHaveBeenCalled();
+	});
+
+	it('a manual Webpage type on a root URL shows an inline error pointing to Website', async () => {
+		await openWith('https://example.com');
+		await pick('Change type', 'WEB_PAGE');
+		await fireEvent.click(submit());
+		expect(screen.getByText(/select website instead/i)).toBeInTheDocument();
 	});
 });
 

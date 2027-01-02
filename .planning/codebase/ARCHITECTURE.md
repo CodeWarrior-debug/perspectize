@@ -1,118 +1,113 @@
 # Architecture
 
-**Analysis Date:** 2026-11-01
+**Analysis Date:** 2027-01-01
 
 ## Pattern Overview
 
-**Overall:** Monorepo with a Hexagonal (Ports and Adapters) Go GraphQL backend and a client-only SvelteKit SPA frontend (TanStack Query over GraphQL).
+**Overall:** Monorepo with a hexagonal (ports and adapters) Go GraphQL backend and a client-only SvelteKit SPA frontend (TanStack Query over GraphQL).
 
 **Key Characteristics:**
-- Dependencies point inward: `internal/adapters/*` -> `internal/core/ports` -> `internal/core/domain`. Domain never imports adapters.
-- Schema-first GraphQL (gqlgen): `backend/schema.graphql` + `backend/messaging.graphql` generate `backend/internal/adapters/graphql/generated/generated.go` and `.../model/models_gen.go`. Resolvers are thin and live in `backend/internal/adapters/graphql/resolvers/*.resolvers.go` (layout: follow-schema).
-- Manual dependency injection in `backend/cmd/server/main.go`; no DI framework. `backend/internal/server/api.go` assembles the HTTP/GraphQL stack from a `Deps` struct so `cmd/server` and request-level tests (`backend/test/roundtrips`) share one stack.
-- Decorator-style caching repositories wrap Postgres repositories (`backend/internal/adapters/repositories/cached/`).
-- Real-time messaging over GraphQL WebSocket subscriptions, fanned out by an in-process hub fed by Postgres LISTEN/NOTIFY (`backend/internal/adapters/realtime/`).
-- Frontend is SPA-only: `frontend/src/routes/+layout.ts` sets `ssr = false`, `prerender = false`; also packaged with Capacitor (`frontend/ios`, `frontend/android`, `frontend/capacitor.config.ts`) and as a PWA.
-- Multiple content types (YouTube video, movie via TMDB, Bible passage) are handled in `content_service` and the frontend `queries/content/`; see `.claude/docs/ADDING_CONTENT_TYPE.md`.
+- Dependencies point inward: `backend/internal/adapters/*` -> `backend/internal/core/ports/*` -> `backend/internal/core/domain/`. Domain imports no adapters. New service code must not import `internal/adapters/*` or GORM.
+- Known exceptions in the services layer: `backend/internal/core/services/content_service.go` imports `adapters/youtube` and `adapters/tmdb`; `content_service_webpage.go` and `import_service_file.go` import `adapters/webpage`; `retention.go` and `source_data_retention.go` take repositories or `*gorm.DB` rather than ports. Do not copy these into new code.
+- Schema-first GraphQL (gqlgen): `backend/schema.graphql` and `backend/messaging.graphql` generate `backend/internal/adapters/graphql/generated/generated.go` and `backend/internal/adapters/graphql/model/models_gen.go`. Resolvers live in `backend/internal/adapters/graphql/resolvers/*.resolvers.go` (follow-schema layout). Config: `backend/gqlgen.yml`.
+- Manual dependency injection: `backend/cmd/server/main.go` builds repositories and services, `backend/internal/assembly/externals.go` picks outside-world adapters, and `backend/internal/server/api.go` assembles the HTTP/GraphQL stack from `server.Deps` (the same `Deps` is used by `backend/test/roundtrips`).
+- Decorator caching repositories wrap Postgres repositories in `backend/internal/adapters/repositories/cached/` (user, category, todo action). `main.go` wires `cached.NewUserRepository`, `cached.NewCategoryRepository`, `cached.NewTodoActionRepository`; the rest are used uncached.
+- Messaging uses GraphQL WebSocket subscriptions, fanned out by an in-process hub (`backend/internal/adapters/realtime/hub.go`) fed by Postgres LISTEN/NOTIFY (`realtime/notifier.go`, `realtime/listener.go`). Presence is tracked in `realtime/presence.go`.
+- Frontend is SPA-only: `frontend/src/routes/+layout.ts` sets `ssr = false`, `prerender = false`, `csr = true`. Built with `adapter-static`. No service worker is registered anywhere in `frontend/src`.
 
 ## Layers
 
-**Domain (core):**
-- Purpose: Pure models, validation, sentinel errors.
-- Location: `backend/internal/core/domain/` (`content.go`, `perspective.go`, `user.go`, `category.go`, `messaging.go`, `bible_reference.go`, `bible_interlinear.go`, `user_todo.go`, `trending.go`, `pagination.go`, `auth.go`, `errors.go`, `realtime.go`, `buildinfo.go`)
-- Depends on: stdlib only
-- Used by: services, ports, adapters
+**Domain:** `backend/internal/core/domain/`. One file per concept (`content.go`, `perspective.go`, `perspective_metrics.go`, `user.go`, `user_todo.go`, `messaging.go`, `import_job.go`, `source_data.go`, `category.go`, `bible_reference.go`, `bible_interlinear.go`, `trending.go`, `realtime.go`, `buildinfo.go`, `youtube_url.go`, `webpage_url.go`, `movie_input.go`, and more). Shared rules: `audience.go` (privacy), `content_errors.go` (error kinds), `perspective_contract.go` (perspective validation), `content_facts.go` (sort/filter facts), `pagination.go`, `labels.go`, `errors.go`.
 
 **Ports:**
-- Purpose: Interfaces. Driven-side repository contracts and service contracts consumed by resolvers and external-client contracts.
-- Location: `backend/internal/core/ports/repositories/` (e.g. `content_repository.go`, `message_repository.go`), `backend/internal/core/ports/services/` (e.g. `content_service.go`, `youtube_client.go`, `movie_client.go`, `wikidata_client.go`, `token_verifier.go`)
-- Depends on: domain
-- Used by: services, adapters, `internal/server`
+- Repository ports: `backend/internal/core/ports/repositories/` (`content_repository.go`, `perspective_repository.go`, `perspective_metrics_repository.go`, `linked_perspective_reader.go`, `user_repository.go`, `user_todo_repository.go`, `todo_action_repository.go`, `category_repository.go`, `import_job_repository.go`, `source_data_repository.go`, `message_repository.go`, `message_thread_repository.go`, `message_retention.go`, `bible_reference_repository.go`, `build_info_repository.go`).
+- Service and external-client ports: `backend/internal/core/ports/services/` (`content_service.go`, `perspective_service.go`, `perspective_metrics_service.go`, `user_service.go`, `user_todo_service.go`, `category_service.go`, `messaging_service.go`, `import_service.go`, `import_source.go`, `message_hub.go`, `source_data_purger.go`, `identity_resolver.go`, `token_verifier.go`, `clerk_directory.go`, and external clients `youtube_client.go`, `movie_client.go`, `book_client.go`, `webpage_client.go`, `wikidata_client.go`).
 
-**Services (business logic):**
-- Purpose: Use cases, owner checks, rate limiting, sanitization.
-- Location: `backend/internal/core/services/` (`content_service.go`, `perspective_service.go`, `user_service.go`, `category_service.go`, `user_todo_service.go`, `messaging_service.go`, `build_info_service.go`, `ratelimit.go`, `retention.go`, `sanitize.go`)
-- Depends on: ports, domain
-- Used by: GraphQL resolvers, directives
+**Services:** `backend/internal/core/services/`. Use cases, owner checks, rate limiting (`ratelimit.go`), sanitization (`sanitize.go`), content creation (`content_pipeline.go`), import staging, identity resolution (`identity_resolver.go`), retention (`retention.go`, `source_data_retention.go`, `daily_schedule.go`), and the latest-value fan-out (`latest_hub.go`). Each aggregate has `<aggregate>_service.go`; large services split into sibling files (`content_service_passage.go`, `content_service_webpage.go`, `import_service_file.go`, `import_service_webpage.go`, `import_service_labels.go`, `user_todo_plan.go`, `user_todo_service_setup.go`).
 
-**Driving adapters (inbound):**
-- GraphQL: `backend/internal/adapters/graphql/` (`resolvers/`, `directives/auth.go` for `@auth`/`@owner`, `dataloader/dataloader.go`, `generated/`, `model/`)
-- HTTP: `backend/internal/adapters/web/handlers/version.go`, `backend/internal/adapters/web/middleware/` (`ratelimit.go`, `secureheaders.go`, `contenttype.go`)
-- Auth: `backend/internal/adapters/auth/` (Clerk JWT middleware `clerk_middleware.go`, `webhook_handler.go` for Clerk webhooks, `demo_token_verifier.go` for demo mode)
+**Assembly:** `backend/internal/assembly/externals.go`. `NewExternals(Settings)` returns real, demo, or unconfigured adapters (YouTube, movie, book, web page, Wikidata, import listers, Clerk directory, token verifier). `Externals.ContentOptions()` wires the optional clients into `ContentService`. `SettingsFrom(cfg, demoCfg)` converts configuration.
 
-**Driven adapters (outbound):**
-- Postgres via GORM + pgx: `backend/internal/adapters/repositories/postgres/` (`gorm_*_repository.go`, `gorm_models.go`, `gorm_mappers.go`). `*.sqlx.bak` files are legacy backups, not compiled.
-- Cache decorators: `backend/internal/adapters/repositories/cached/` (user, category, todo action)
-- External APIs: `backend/internal/adapters/youtube/`, `tmdb/`, `wikidata/` (each has a caching client and/or `fixture_client.go` used when no API key / demo mode)
-- Realtime: `backend/internal/adapters/realtime/` (`hub.go`, `listener.go`, `notifier.go`, `presence.go`)
+**Driving adapters:**
+- GraphQL: `backend/internal/adapters/graphql/` (`resolvers/`, `directives/` for `@auth` and `@owner`, `dataloader/dataloader.go` for batched nested fields, `model/messaging.go` hand-written model).
+- HTTP: `backend/internal/adapters/web/handlers/version.go`; `backend/internal/adapters/web/middleware/` (`ratelimit.go`, `secureheaders.go`, `contenttype.go`).
+- Auth: `backend/internal/adapters/auth/` (`clerk_middleware.go`, `token_verifier.go`, `webhook_handler.go` for Clerk webhooks, `clerk_directory.go`, `context.go`).
+- Realtime: `backend/internal/server/websocket_auth.go` authenticates WebSocket connections and runs presence sessions.
 
-**Shared infrastructure:**
-- `backend/pkg/` : `database` (GORM/pgx setup, tracing, stats), `telemetry` (OTel), `logger`, `middleware` (recovery, timing, clientinfo), `graphql` (intid, operation metrics), `buildinfo`.
-- `backend/internal/config/` : env-driven config, demo-mode and security validation.
-- `backend/internal/demo/fixtures.go`, `backend/internal/perf/querycount/` : demo personas and query-count test helper.
+**Driven adapters:**
+- Postgres via GORM with pgx: `backend/internal/adapters/repositories/postgres/` (`gorm_*_repository.go`, `gorm_models.go`, `gorm_mappers.go`, `gorm_messaging_mappers.go`). Shared SQL: `audience_sql.go` (privacy as SQL), `content_facts.go`, `content_filter.go`, `paging.go` (cursor paginator, `listPage`), `perspective_metrics_sql.go`, `perspective_metrics_cte.go`. `*.sqlx.bak` files are not compiled.
+- External sources: `backend/internal/adapters/{youtube,tmdb,openlibrary,webpage,wikidata}/`. `webpage` is the SSRF-safe page reader.
+- Realtime storage: `backend/internal/adapters/realtime/` (`hub.go`, `listener.go`, `notifier.go`, `presence.go`, `presence_session.go`).
+
+**Shared infrastructure:** `backend/pkg/` (`database`, `telemetry`, `logger`, `middleware`, `graphql`, `limiter`, `buildinfo`), `backend/internal/config/` (`config.go`, `demo.go`, `security.go`, `validation.go`, `import_limits.go`), `backend/internal/demo/` (fixtures for demo mode), `backend/internal/perf/querycount/`.
 
 **Frontend layers:**
-- Routes (thin pages): `frontend/src/routes/` (`+page.svelte` home, `discover`, `compare`, `plan`, `messages`, `messages/[threadId]`)
-- Components: `frontend/src/lib/components/` (feature subfolders `auth`, `discover`, `plan`, `messaging`, `interlinear`, `onboarding`, `theme`, `shadcn`)
-- Data layer: `frontend/src/lib/queries/` (TanStack Query hooks per domain, `client.ts` GraphQL client, `keys.ts` query keys)
-- External services: `frontend/src/lib/services/` (`youtubeApi.ts`, `tmdbApi.ts`)
-- Realtime: `frontend/src/lib/messaging/` (`ws-client.svelte.ts`, stream hooks, caches)
-- State/utility: `frontend/src/lib/stores/`, `frontend/src/lib/auth/`, `frontend/src/lib/theme/`, `frontend/src/lib/utils/`, `frontend/src/lib/onboarding/`
+- Routes (thin pages): `frontend/src/routes/`. Current pages: `/` (`+page.ts`, `+page.svelte`), `content-library`, `add`, `discover`, `compare`, `declare`, `plan`, `import`, `import/[id]`, `messages`, `messages/[threadId]`, `perspectives`. Root `+layout.svelte` is the Clerk gate or demo-mode shell with guest landing.
+- Components: `frontend/src/lib/components/` (feature folders such as `library`, `addContent`, `imports`, `discover`, `declare`, `messaging`, `perspectives`, `plan`, `contentTypes`, `onboarding`, `sourceData`, `webpage`, `charts`, `shadcn/` for UI primitives).
+- Content type registry: `frontend/src/lib/contentTypes/` (`registry.ts`, `descriptor.ts`, and one file per type in `descriptors/`: `biblePassage.ts`, `book.ts`, `claim.ts`, `movie.ts`, `webPage.ts`, `website.ts`, `youtubeVideo.ts`).
+- Data: `frontend/src/lib/queries/` (per-domain folders: `account`, `bible`, `categories`, `content`, `discover`, `fieldSelection`, `imports`, `messaging`, `metrics`, `perspectives`, `userTodos`, `users`; plus `client.ts`, `keys.ts`, `operationTag.ts`). External search: `frontend/src/lib/services/` (`youtubeApi.ts`, `tmdbApi.ts`, `openLibraryApi.ts`).
+- Realtime: `frontend/src/lib/messaging/` (`ws-client.svelte.ts`, `useInboxStream.svelte.ts`, `useThreadStream.svelte.ts`, caches, `optimistic.ts`).
+- Auth facade: `frontend/src/lib/auth/`. UI state: `frontend/src/lib/stores/` (`userSelection.svelte.ts`), `frontend/src/lib/theme/`, `frontend/src/lib/fonts/`.
 
 ## Data Flow
 
-**GraphQL request (query/mutation):**
+**GraphQL request:**
+1. A hook calls `graphqlRequest()` (`frontend/src/lib/queries/client.ts`), which adds the bearer token and client version and platform headers. Bare `graphqlClient` sends no auth and must not be used in mutation hooks.
+2. `server.Middleware` (`backend/internal/server/api.go`) runs CORS, global rate limit, security checks, `auth.Middleware`, per-request dataloaders, timing, and recovery.
+3. `auth.Middleware` and `server.AuthenticateWebSocket` (`backend/internal/server/websocket_auth.go`) share one `TokenVerifier` and one `services.IdentityResolver` (also used by the Clerk webhook). The resolver maps or provisions the local user.
+4. gqlgen runs `@auth` and `@owner` directives, then the resolver, which calls a service port. The service calls repository ports. Mappers convert GORM models to domain types.
 
-1. Browser calls `graphqlRequest()` in `frontend/src/lib/queries/client.ts`, adding `Authorization: Bearer <Clerk or demo token>` and `X-Client-Version`/`X-Client-Platform` headers.
-2. chi router (`backend/cmd/server/main.go`) applies middleware from `server.Middleware` in `backend/internal/server/api.go` (CORS, global rate limit before auth, `auth.Middleware` resolving the local user via `UserRepo` with 60 s cache), then `/graphql` -> gqlgen server.
-3. gqlgen runs directives (`@auth`, `@owner`) in `backend/internal/adapters/graphql/directives/auth.go`, then a resolver in `resolvers/*.resolvers.go`.
-4. Resolver calls a service interface (`ports/services`); service applies rules and calls repository ports.
-5. GORM repository (`postgres/gorm_*_repository.go`) hits Postgres; mappers convert GORM models to domain types; resolvers/`helpers.go` map to GraphQL models. Dataloaders (`graphql/dataloader/dataloader.go`) batch nested fields to avoid N+1.
-6. Frontend hook (`frontend/src/lib/queries/<domain>/use*.ts`) updates the TanStack cache (keys in `frontend/src/lib/queries/keys.ts`).
+**Content creation:** every create goes through `createContent` in `backend/internal/core/services/content_pipeline.go` (canonical URL, dedupe, build, upsert, already-existed outcome). `backend/internal/adapters/graphql/resolvers/content_create.go` maps the result and errors.
 
-**Real-time messaging:**
+**Perspective metrics:** `PerspectiveMetricsService` (`backend/internal/core/services/perspective_metrics_service.go`) reads through `PerspectiveMetricsRepository`, whose SQL lives in `postgres/perspective_metrics_sql.go` and `perspective_metrics_cte.go`, with list queries in `gorm_perspective_metrics_list.go`. Resolvers in `resolvers/perspective_metrics.resolvers.go`. Frontend: `frontend/src/lib/queries/metrics/` feeds the `/perspectives` page. Aggregates are public-only (see Key Abstractions).
 
-1. Client opens a graphql-ws connection via `frontend/src/lib/messaging/ws-client.svelte.ts`; `InitFunc` in `internal/server/api.go` verifies the token with the same `TokenVerifier` as HTTP.
-2. `services.MessagingService` persists messages, then `realtime.Hub` broadcasts; `PgNotifier` emits NOTIFY and `realtime.Listener` (LISTEN) relays across instances.
-3. Subscription resolvers in `resolvers/messaging.resolvers.go` stream to `useInboxStream.svelte.ts` / `useThreadStream.svelte.ts`.
+**Import staging:** `ImportService` (`backend/internal/core/services/import_service*.go`) lists a source (channel, person, web page or website, or file) via `ImportSourceLister` or parsers, stages items through `ImportJobRepository`, and imports selected rows in background goroutines bounded by `pkg/limiter` (limits in `backend/internal/config/import_limits.go`). Progress is tracked in `import_progress.go` and `import_listing_progress.go` and streams from `latest_hub.go`. `RecoverInterrupted` marks work cut short by a restart; the design assumes a single server instance.
 
-**Content import (video/movie/passage):**
-1. Frontend `services/youtubeApi.ts` / `tmdbApi.ts` -> backend GraphQL search/trending queries -> `ContentService` -> `youtube`/`tmdb` clients (caching or fixture variants chosen in `main.go`).
-2. `useAddVideo` / `useAddMovie` / `useAddPassage` mutations create content.
+**Library list:** `frontend/src/routes/content-library/+page.ts` and `frontend/src/routes/+page.ts` prefetch anonymously via `prefetchLibraryList`. `libraryListRequest()` (`frontend/src/lib/queries/content/libraryList.ts`) is the single source of query key and variables.
 
-**State Management:**
-- Server state: TanStack Query. Client state: Svelte 5 runes (`*.svelte.ts` files such as `stores/userSelection.svelte.ts`, `theme/store.svelte.ts`). Grid URL state in `utils/gridUrlState.ts`.
+**Messaging:** graphql-ws client (`frontend/src/lib/messaging/ws-client.svelte.ts`) -> `MessagingService` (`backend/internal/core/services/messaging_service.go`) persists -> `realtime.Hub` broadcasts; `PgNotifier` and `Listener` relay across Postgres LISTEN/NOTIFY -> `useInboxStream` / `useThreadStream` on the client.
+
+**Retention:** message retention (`services/retention.go`, `postgres/gorm_message_retention.go`) and source-data retention (`services/source_data_retention.go`, run by a daily schedule from `services/daily_schedule.go`) are started from `backend/cmd/server/main.go`.
+
+**State Management:** server state in TanStack Query (one module-level `queryClient`); client state in Svelte 5 runes (`*.svelte.ts`); Library URL state in `frontend/src/lib/utils/gridUrlState.ts`.
 
 ## Key Abstractions
 
-**Repository ports:** `backend/internal/core/ports/repositories/*.go`, implemented by `postgres/gorm_*` and wrapped by `cached/*`.
-**Service ports:** `backend/internal/core/ports/services/*.go`, implemented in `backend/internal/core/services/`; options pattern (e.g. `services.WithBibleReference(...)`, `WithYouTubeTrending(...)`) configures `NewContentService`.
-**`server.Deps`:** `backend/internal/server/api.go`, the injection bundle for the API handler.
-**`TokenVerifier`:** `backend/internal/core/ports/services/token_verifier.go`; Clerk impl and demo wrapper in `internal/adapters/auth/`.
-**Rating domain:** Quality/agreement/etc. use Postgres domain `valid_integer_range` (0-10000).
+- **Audience:** `backend/internal/core/domain/audience.go` is the one read, write, and aggregate privacy rule, rendered as SQL only in `backend/internal/adapters/repositories/postgres/audience_sql.go`. Aggregates are public-only: private perspectives never count in aggregates.
+- **ErrorKind:** `backend/internal/core/domain/content_errors.go` (`KindOf`) -> `backend/internal/adapters/graphql/resolvers/error_kinds.go` (`kindedError` sets `extensions.code`). Perspective-specific mapping in `resolvers/perspective_errors.go`.
+- **Pagination:** `domain.ResolvePage` in `backend/internal/core/domain/pagination.go` plus `listPage` in `postgres/paging.go`, the one cursor-paginator driver.
+- **Content facts:** `domain/content_facts.go` and `postgres/content_facts.go` give sort and filter one SQL expression per fact.
+- **Perspective validation:** `domain.ValidatePerspective` (in `perspective_contract.go`) serves create and update.
+- **Rating-style numeric fields:** use the `valid_integer_range` domain (0 to 10000), per the project rules.
+- **Service options:** `NewContentService`, `NewImportService`, `NewPerspectiveService` take `With...` options.
+- **Optional services in `server.Deps`:** `ImportService`, `SourceData`, and `PerspectiveMetricsService` may be nil; the related GraphQL fields then report "not configured".
+- **Content type descriptor:** `frontend/src/lib/contentTypes/descriptor.ts`; see `.claude/skills/add-content-type/SKILL.md`.
+- **Library column:** `frontend/src/lib/utils/libraryColumns/definition.ts`.
 
 ## Entry Points
 
-**Backend server:** `backend/cmd/server/main.go` : loads config, connects DB, builds repos/services, starts realtime listener and retention sweeper, mounts `/graphql`, `/webhooks/clerk`, version handler, playground and `/debug/db-stats` (non-prod), wraps router with `otelhttp`.
-**Seeders:** `backend/cmd/seed-demo/main.go` (demo personas), `backend/cmd/seed-bible/main.go` (+ `interlinear.go`, data in `backend/cmd/seed-bible/data`).
-**Frontend:** `frontend/src/app.html`, `frontend/src/routes/+layout.svelte`, `frontend/src/routes/+page.svelte`.
+- `backend/cmd/server/main.go`: loads config, opens the DB, wires repositories, services, realtime listener, and retention sweepers. Mounts `/graphql` (WebSocket upgrades bypass the request deadline via `clearDeadlinesForWebsocket`), `/webhooks/clerk`, `/health`, `/ready`, `/version`, and, outside production, the GraphQL playground at `/` and `/debug/db-stats`.
+- `backend/cmd/seed-demo/main.go`, `backend/cmd/seed-bible/main.go`: seeders.
+- `frontend/src/app.html`, `frontend/src/routes/+layout.svelte` (Clerk gate or demo mode, guest landing, app shell).
+- `extension/src/background.ts`: browser extension background script (separate package, `extension/package.json`).
 
 ## Error Handling
 
-**Strategy:** Sentinel errors in `backend/internal/core/domain/errors.go` returned from services; resolvers translate to GraphQL errors; recovery middleware in `backend/pkg/middleware/recovery.go`.
+**Strategy:** sentinel errors in the domain, wrapped with `%w` and matched with `errors.Is`, then mapped to GraphQL error kinds at the resolver boundary.
 
 **Patterns:**
-- Wrap with `%w` and compare with `errors.Is` (see `.docs/GO_PATTERNS.md`).
-- Frontend: `LazyLoadError.svelte`, toast helper `frontend/src/lib/utils/toast.ts`.
+- Sentinel errors in `backend/internal/core/domain/errors.go` and sibling domain files. See `.docs/GO_PATTERNS.md`.
+- Client-facing resolver messages are matched by clients: keep them stable and attach a kind via `extensions.code`.
+- Panics are recovered by `backend/pkg/middleware/recovery.go`.
+- Frontend: `frontend/src/lib/components/LazyLoadError.svelte` for lazy-load failures; `frontend/src/lib/utils/toast.ts` for user-facing messages.
 
 ## Cross-Cutting Concerns
 
-**Logging:** `log/slog` (`backend/pkg/logger/logger.go`).
-**Observability:** OTel traces/metrics (`backend/pkg/telemetry/`, `otelgqlgen`, `otelhttp`, GORM tracing in `pkg/database/tracing.go`); frontend `frontend/src/lib/telemetry.ts` (Faro).
-**Validation:** Hand-written in domain and services; GraphQL complexity limit 500; APQ enabled.
-**Authentication:** Clerk JWT (`internal/adapters/auth/`), demo tokens `demo.<persona>` when `DEMO_MODE=true`; frontend `frontend/src/lib/auth/`.
-**Rate limiting:** global `httprate` limiter (`RATE_LIMIT_PER_MIN`), per-user sliding window for messages (`services/ratelimit.go`).
+**Logging:** `log/slog` via `backend/pkg/logger/`.
+**Observability:** OpenTelemetry (`backend/pkg/telemetry/`, `otelgqlgen`, `otelhttp`, `backend/pkg/database/tracing.go`). Faro RUM in `frontend/src/lib/telemetry.ts` and `frontend/src/lib/rum/`.
+**Validation:** hand-written in domain and services (`backend/internal/core/domain/*`, `services/sanitize.go`). GraphQL complexity limit and automatic persisted queries are configured in `backend/internal/server/api.go`.
+**Authentication:** Clerk (`backend/internal/adapters/auth/`). Demo mode accepts `demo.<persona>` tokens (handled in `backend/internal/adapters/auth/clerk_middleware.go`) and is refused in production.
+**Performance:** dataloaders for nested fields; query-count and cache-contract tests (`.docs/QUERY_BUDGET.md`; `backend/internal/adapters/repositories/postgres/query_count_test.go`).
 
 ---
 
-*Architecture analysis: 2026-11-01*
+*Architecture analysis: 2027-01-01*

@@ -1042,7 +1042,7 @@ export const COLUMNS = [
         bindings: {
             food: b('Serving', 'typical', 'api', "response->'serving' {amount, unit, label}", true, {
                 unit: 'g or ml',
-                tooltip: 'Serving size as on the label: weight or volume first, household measure in brackets. Blank when the source has none, and the nutrient cells then fall back to per 100 g/ml with a "/100g" suffix. Grams and millilitres never sort as one axis (mixed-unit alert).',
+                tooltip: 'Serving size as on the label: weight or volume first, household measure in brackets. Blank when the source has none, and the nutrient cells then fall back to per 100 g/ml with a "/100g" suffix. Grams and millilitres share one unit group ("g or ml"), so a sort on serving size does not split them.',
                 appearance: '"37 g (2 tbsp)", "355 ml (1 can)". Right-aligned.'
             }),
             youtube: b('Length', 'required', 'api', 'length + length_units', true, { unit: 'seconds → h:mm:ss', tooltip: 'Video duration from the YouTube API' }),
@@ -1076,7 +1076,7 @@ export const COLUMNS = [
             bible: b('Words - BSB', 'typical', 'derived', "Σ words of bible_verse_text (translation 'BSB') for verse_start_id..verse_end_id → length, length_units = 'words'", true, {
                 unit: 'words (BSB)',
                 tooltip: 'PLANNED — not written by CreateFromPassage today. Word count of the passage in the Berean Standard Bible; other translations differ. Counted once when the passage is added.',
-                appearance: 'Right-aligned integer with thousands separator, e.g. "453". The unit lives in the header, not the cell. Sorting alongside other types raises the mixed-unit alert (filter to one type, or sort by Type then Length).'
+                appearance: 'Right-aligned integer with thousands separator, e.g. "453". The unit lives in the header, not the cell. Sorting alongside other types groups rows by unit, so words are never ordered against seconds or minutes.'
             })
         }
     },
@@ -1401,7 +1401,6 @@ export const COLUMNS = [
         gapFallback: 'em-dash',
         align: 'right',
         bindings: {
-            youtube: b('% Liked', 'typical', 'derived', 'likeCount ÷ viewCount', true, { tooltip: 'Likes as a percentage of views' }),
             movie: b('Score', 'typical', 'api', "response->>'vote_average' × 10", true, {
                 tooltip: 'TMDB user score (vote_average × 10). Community votes, not critics.',
                 cellTip: 'Score with its vote count ("81% from 6,912 votes"). Copy copies the raw 0–10 average.',
@@ -1713,6 +1712,91 @@ export const COLUMNS = [
         bindings: Object.fromEntries(TYPES.map((t) => [t.id, b('Content ID', 'required', 'derived', 'id', false)]))
     }
 ];
+/**
+ * The top-level fields of the Library base fragment, which every Library row is fetched with
+ * whatever columns are on screen. Mirrors `LIBRARY_BASE` in
+ * frontend/src/lib/utils/libraryColumns/base.ts; update both together.
+ */
+export const LIBRARY_BASE_FIELDS = [
+    'id',
+    'name',
+    'addedByUserID',
+    'url',
+    'contentType',
+    'displayTitle',
+    'verseStartID',
+    'verseEndID',
+    'movie',
+    'book',
+    'length',
+    'lengthUnits',
+    'lengthDisplay',
+    'viewCount',
+    'sourceDataExpired',
+    'likeCount',
+    'channelTitle',
+    'webPage',
+    'primaryCategory'
+];
+/** 'base' when every field is in the Library base, 'own fragment' otherwise, undefined when undecided. */
+export function fieldSource(fields) {
+    if (!fields || fields.length === 0)
+        return undefined;
+    return fields.every((f) => LIBRARY_BASE_FIELDS.includes(f)) ? 'base' : 'own fragment';
+}
+/**
+ * GraphQL fields per column and type, for the types the app ships (YouTube video, Movie, Book,
+ * web page = Blog article, Claim, Bible passage), taken from what the app's Library columns read
+ * (frontend/src/lib/utils/libraryColumns/): movie and book columns read the `movie` / `book`
+ * JSON, web-page columns read `webPage`. `'*'` applies to every type the column binds. A binding
+ * left out has no app column yet, so its fields are undecided until its type is designed.
+ */
+const APP_GRAPHQL_FIELDS = {
+    perspectize: { '*': ['id'] },
+    item: {
+        '*': ['name', 'displayTitle', 'url', 'contentType'],
+        movie: ['name', 'displayTitle', 'url', 'contentType', 'movie'],
+        book: ['name', 'displayTitle', 'url', 'contentType', 'book'],
+        bible: ['name', 'displayTitle', 'contentType', 'verseStartID', 'verseEndID']
+    },
+    type: { '*': ['contentType'] },
+    series: { movie: ['movie'] },
+    category: { '*': ['primaryCategory'] },
+    genre: { movie: ['movie'] },
+    certification: { movie: ['movie'] },
+    creator: { youtube: ['channelTitle', 'channelId'], movie: ['movie'], book: ['book'], article: ['webPage'] },
+    venue: { article: ['webPage'] },
+    length: {
+        youtube: ['length', 'lengthUnits', 'lengthDisplay'],
+        movie: ['length', 'lengthUnits', 'lengthDisplay'],
+        book: ['book'],
+        bible: ['length', 'lengthUnits', 'lengthDisplay']
+    },
+    date: { youtube: ['publishedAt'], movie: ['movie'], book: ['book'], article: ['webPage'] },
+    audience: { youtube: ['viewCount'], movie: ['movie'] },
+    approval: { movie: ['movie'], book: ['book'] },
+    identifier: { movie: ['movie'], bible: ['verseStartID', 'verseEndID'] },
+    tags: { youtube: ['tags'], movie: ['tags', 'movie'], book: ['tags', 'book'] },
+    description: { youtube: ['description'], movie: ['movie'] },
+    createdAt: { '*': ['createdAt'] },
+    updatedAt: { '*': ['updatedAt'] },
+    id: { '*': ['id'] }
+};
+/** Column-wide fields (the `'*'` entry), used to seed a binding the form adds to a column. */
+export function columnWideFields(colId) {
+    const all = APP_GRAPHQL_FIELDS[colId]?.['*'];
+    return all ? [...all] : undefined;
+}
+for (const col of COLUMNS) {
+    const byType = APP_GRAPHQL_FIELDS[col.id];
+    if (!byType)
+        continue;
+    for (const [typeId, binding] of Object.entries(col.bindings)) {
+        const fields = byType[typeId] ?? byType['*'];
+        if (fields)
+            binding.graphqlFields = [...fields];
+    }
+}
 export const GROUP_LABELS = {
     identity: 'Identity',
     attribution: 'Attribution',

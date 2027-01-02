@@ -6,13 +6,12 @@ import (
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 )
 
-// CreateClaimInput holds the input for creating a claim content entry.
-// ParentContentID is optional: a claim may stand alone. EffectiveDate
-// (YYYY-MM-DD) defaults to today UTC when nil or empty; EvaluateBy
-// (YYYY-MM-DD) is optional and nil or empty means unset.
+// CreateClaimInput holds the input for creating a claim content entry. The
+// author is the acting user passed to CreateClaim. ParentContentID is optional:
+// a claim may stand alone. EffectiveDate (YYYY-MM-DD) defaults to today UTC when
+// nil or empty; EvaluateBy (YYYY-MM-DD) is optional and nil or empty means unset.
 type CreateClaimInput struct {
 	Text            string
-	UserID          int
 	ParentContentID *int
 	EffectiveDate   *string
 	EvaluateBy      *string
@@ -20,12 +19,27 @@ type CreateClaimInput struct {
 	Privacy *domain.Privacy
 }
 
+// CreateWebPageInput holds the input for saving a webpage.
+type CreateWebPageInput struct {
+	URL string
+	// Roles are the adder's picks (the first is primary). Nil or empty means none:
+	// nothing is detected.
+	Roles []domain.WebPageRole
+	// ParentContentID files the page under a WEBSITE row on the same host.
+	ParentContentID *int
+	// ParentValidated is set only by the import worker, after it found or created
+	// the parent website itself and staging checked every row is on that site. It
+	// skips the per-page parent read. Public mutations must never set it.
+	ParentValidated bool
+	// Prefetched, when set, replaces the network fetch (import files carry the facts).
+	Prefetched *domain.WebPageMeta
+}
+
 // UpdateClaimInput holds the input for replacing a claim's text and dates.
-// ActorUserID must own the claim. Nil or empty EffectiveDate means today UTC;
-// nil or empty EvaluateBy clears the evaluate-by date.
+// The acting user passed to UpdateClaim must own the claim. Nil or empty
+// EffectiveDate means today UTC; nil or empty EvaluateBy clears the evaluate-by date.
 type UpdateClaimInput struct {
 	ContentID     int
-	ActorUserID   int
 	Text          string
 	EffectiveDate *string
 	EvaluateBy    *string
@@ -33,11 +47,11 @@ type UpdateClaimInput struct {
 	Privacy *domain.Privacy
 }
 
-// DeleteClaimInput holds the input for deleting a claim. ActorUserID must own it.
-// KeepAnonymous hands the claim to the [deleted] sentinel user instead of deleting it.
+// DeleteClaimInput holds the input for deleting a claim. The acting user passed
+// to DeleteClaim must own it. KeepAnonymous hands the claim to the [deleted]
+// sentinel user instead of deleting it.
 type DeleteClaimInput struct {
 	ContentID     int
-	ActorUserID   int
 	KeepAnonymous bool
 }
 
@@ -62,15 +76,15 @@ type ContentService interface {
 
 	// CreateFromPassage finds or creates the BIBLE_PASSAGE content row for a verse range.
 	// If the range already exists, returns the existing content along with ErrAlreadyExists.
-	CreateFromPassage(ctx context.Context, input CreatePassageInput) (*domain.Content, error)
+	CreateFromPassage(ctx context.Context, input CreatePassageInput, actorUserID int) (*domain.Content, error)
 
 	// SetPassageDisplayTitle sets a passage's optional title, first-write-wins. If a title already
 	// exists, the existing title is kept and returned on the content (not an error).
-	SetPassageDisplayTitle(ctx context.Context, contentID int, title string) (*domain.Content, error)
+	SetPassageDisplayTitle(ctx context.Context, contentID int, title string, actorUserID int) (*domain.Content, error)
 
 	// ClearPassageDisplayTitle resets a passage's title to NULL so it can be set again.
-	// Callers are responsible for authorizing (admin-only).
-	ClearPassageDisplayTitle(ctx context.Context, contentID int) (*domain.Content, error)
+	// Only an admin actor may clear a title.
+	ClearPassageDisplayTitle(ctx context.Context, contentID int, actor *domain.AuthenticatedUser) (*domain.Content, error)
 
 	// PassageText returns the stored BSB text for the verse-ordinal range startVerseID..endVerseID.
 	PassageText(ctx context.Context, startVerseID, endVerseID int) (*domain.PassageText, error)
@@ -88,16 +102,17 @@ type ContentService interface {
 	// ListContent retrieves a paginated list of content
 	ListContent(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error)
 
-	// CreateClaim creates a new claim content entry associated with a parent content item
-	CreateClaim(ctx context.Context, input CreateClaimInput) (*domain.Content, error)
+	// CreateClaim creates a new claim content entry associated with a parent content item,
+	// authored by actorUserID.
+	CreateClaim(ctx context.Context, actorUserID int, input CreateClaimInput) (*domain.Content, error)
 
-	// UpdateClaim replaces an owned claim's text and dates. A claim the actor
-	// does not own is domain.ErrNotFound.
-	UpdateClaim(ctx context.Context, input UpdateClaimInput) (*domain.Content, error)
+	// UpdateClaim replaces a claim's text and dates. A claim the actor does not
+	// own is domain.ErrNotFound.
+	UpdateClaim(ctx context.Context, actorUserID int, input UpdateClaimInput) (*domain.Content, error)
 	// DeleteClaim deletes an owned claim, or with KeepAnonymous hands it to the
 	// [deleted] sentinel user. A claim another user has a perspective or plan item on
 	// can't be deleted: domain.ErrClaimHasOthers (use KeepAnonymous instead).
-	DeleteClaim(ctx context.Context, input DeleteClaimInput) error
+	DeleteClaim(ctx context.Context, actorUserID int, input DeleteClaimInput) error
 
 	// UpdateSourceData refreshes an existing content item's metadata from its source.
 	// viewerID must be able to see the row (0 for anonymous); a row they can't see
@@ -139,10 +154,14 @@ type ContentService interface {
 	// Open Library has no record for the ISBN.
 	ResolveBookISBN(ctx context.Context, isbn string) (*BookSearchResult, error)
 
-	// CreateFromWebPage saves a webpage by URL, attributed to userID. roles are the
-	// adder's picks (the first is primary; empty means a plain webpage). If the URL
-	// is already saved, returns that row with ErrAlreadyExists and ignores roles.
-	CreateFromWebPage(ctx context.Context, rawURL string, roles []domain.WebPageRole, userID int) (*domain.Content, error)
+	// CreateFromWebPage saves a webpage, attributed to userID. A site-root URL is
+	// refused (ErrInvalidInput; use CreateFromWebsite). If the URL is already saved,
+	// returns that row with ErrAlreadyExists and ignores roles and parent.
+	CreateFromWebPage(ctx context.Context, in CreateWebPageInput, userID int) (*domain.Content, error)
+
+	// CreateFromWebsite saves the website that rawURL belongs to, stored under its
+	// root URL. If it is already saved, returns that row with ErrAlreadyExists.
+	CreateFromWebsite(ctx context.Context, rawURL string, userID int) (*domain.Content, error)
 
 	// PreviewWebPage reads a page's metadata for the Add dialog's import preview.
 	// It never writes.

@@ -3,6 +3,7 @@
 - **Status:** Accepted (direction, not scheduled: nothing here is built yet)
 - **Date:** 2026-11-13
 - **Deciders:** project owner
+- **Amended:** 2026-11-24, aggregates count public perspectives only (see [Amendment](#amendment-aggregates-are-public-only))
 - **Related:** [Perspective privacy design](../superpowers/specs/2026-09-09-perspective-privacy-design.md), [Multiple perspectives per content](../superpowers/specs/2026-09-29-multiple-perspectives-per-content-design.md) (Gate 1), [FEATURE_BACKLOG.md](../../FEATURE_BACKLOG.md#multiple-perspectives-per-content-public--private-slots), [Perspectives glossary](../glossary/perspectives/GLOSSARY.md) ("Privacy")
 
 ## Context
@@ -94,6 +95,13 @@ Each is a named test target for the implementing work.
 - Access-check performance is **a concern, not a constraint** here. The implementing spec should size it, especially the recompute cost of live criteria rules.
 - Sharing task lists, public activity browsing and share links can reuse sharelists and the audience rules, but each needs its own spec.
 - The rule language, tiebreak policy options, the owner-visible match count, notifications to sharelist recipients and the presentation details are all open for their own specs.
+
+## Amendment: aggregates are public-only
+
+Owner decision, 2026-11-24. **Private perspectives are not part of any aggregate** (average, spread, min/max, counts). This replaces the "Allow in aggregates" widening in section 6 and the "Aggregate leakage" threat: with no private rows counted, there is nothing to hide behind a minimum contributor count.
+
+- Don't add privacy floors. A minimum number of ratings is a filter the user chooses per column, limited only by what the maths needs (spread needs two).
+- Table and aggregate pages don't signal visibility at all: no "public" label, no Visibility column, no "Everyone's public" toggle. They say "perspectives".
 
 ## Revisit when
 

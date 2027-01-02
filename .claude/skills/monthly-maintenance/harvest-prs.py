@@ -7,13 +7,11 @@ Usage: python3 .claude/skills/monthly-maintenance/harvest-prs.py --since YYYY-MM
 Reads merged PRs (from `gh pr list --state merged --search "merged:>=<since>"`, or from a
 saved `--input` JSON array of {number,title,body,labels,mergedAt,url}) and extracts:
   1. Session Learnings proposals (diff blocks / bullets), each checked against the repo's
-     CLAUDE.md files: the `+` lines of a diff are looked up in the named target file (or any
-     CLAUDE.md if none is named) -> applied / partial / not found.
+     instruction files (AGENTS.md, CLAUDE.md, .agents/rules): the `+` lines of a diff are looked
+     up in the named target file (or any of them if none is named) -> applied / partial / not found.
   2. Unchecked `- [ ]` items (Follow-up Steps, Test Plan, anywhere outside code fences).
   3. QA Acceptance Criteria table rows whose Result cell is empty.
   4. Bullets under a "Known gaps" heading or bold label.
-  5. Leftover labels: migrations-unapplied, check-migration-number-before-apply,
-     needs-demo-video, needs-local-session-takeover.
 Items are then fuzzy-matched (normalized title words) against open issues (`--issues`, a saved
 `gh issue list --state open --json number,title`) and FEATURE_BACKLOG.md headings, and marked
 "possibly tracked". The gitignored private bug backlog is never read.
@@ -24,19 +22,11 @@ case-insensitively by substring.
 """
 import argparse, json, os, re, subprocess, sys
 
-LEFTOVER_LABELS = ["migrations-unapplied", "check-migration-number-before-apply",
-                   "needs-demo-video", "needs-local-session-takeover"]
-LABEL_FIX = {
-    "migrations-unapplied": "apply migration per environment, then set migrations-applied",
-    "check-migration-number-before-apply": "verify migration number vs main before applying",
-    "needs-demo-video": "record demo evidence or drop label with a one-line reason",
-    "needs-local-session-takeover": "finish in a local session, then drop label",
-}
 STOP = set("the and for with from that this into when then are was not but any all can add use via per its".split())
 HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 BOLD_LABEL = re.compile(r"^\s*\*\*([^*]+?)\*\*\s*:?\s*(.*)$")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
-CLAUDE_PATH = re.compile(r"[\w./-]*CLAUDE(?:\.local)?\.md")
+INSTRUCTION_PATH = re.compile(r"[\w./-]*(?:AGENTS|CLAUDE)(?:\.local)?\.md|\.(?:agents|claude)/rules/[\w-]+\.md")
 
 
 def trim(s, n=160):
@@ -74,7 +64,7 @@ def learnings(lines):
     for name, line, fence in lines:
         if "session learning" not in name:
             continue
-        m = CLAUDE_PATH.findall(line)
+        m = INSTRUCTION_PATH.findall(line)
         if line.strip().startswith("```"):
             if not in_block:
                 in_block, block = True, []
@@ -85,7 +75,7 @@ def learnings(lines):
                 tgt = cur_target
                 for l in block:
                     if l.startswith(("+++", "---")):
-                        f = CLAUDE_PATH.findall(l)
+                        f = INSTRUCTION_PATH.findall(l)
                         if f:
                             tgt = f[0]
                 if added or block:
@@ -108,12 +98,13 @@ def read_text(path):
         return fh.read()
 
 
-def read_claude_files(root):
+def read_instruction_files(root):
     files = {}
     for dp, dn, fn in os.walk(root):
         dn[:] = [d for d in dn if d not in (".git", "node_modules", "worktrees", "graphify-out")]
         for f in fn:
-            if f in ("CLAUDE.md", "CLAUDE.local.md"):
+            in_rules = os.path.relpath(dp, root) == os.path.join(".agents", "rules") and f.endswith(".md")
+            if in_rules or f in ("AGENTS.md", "AGENTS.local.md", "CLAUDE.md", "CLAUDE.local.md"):
                 p = os.path.join(dp, f)
                 try:
                     files[os.path.relpath(p, root)] = read_text(p)
@@ -126,11 +117,11 @@ def norm(s):
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
-def learning_status(item, claude_files):
+def learning_status(item, instruction_files):
     if not item["added"]:
         return "no diff (manual review)"
-    hay = {k: norm(v) for k, v in claude_files.items()}
-    tgt = item["target"]
+    hay = {k: norm(v) for k, v in instruction_files.items()}
+    tgt = (item["target"] or "").replace(".claude/rules/", ".agents/rules/")
     cands = [v for k, v in hay.items() if tgt and (k == tgt.lstrip("./") or k.endswith("/" + tgt.lstrip("./")))]
     pool = cands or list(hay.values())
     found = sum(1 for a in item["added"] if any(norm(a) in h for h in pool))
@@ -154,14 +145,14 @@ def tracked_match(text, known):
     return None
 
 
-def extract(pr, claude_files):
+def extract(pr, instruction_files):
     items, n = [], pr["number"]
     lines = parse_sections(pr.get("body") or "")
     for it in learnings(lines):
-        st = learning_status(it, claude_files)
-        tgt = it["target"] or "CLAUDE.md"
+        st = learning_status(it, instruction_files)
+        tgt = it["target"] or "AGENTS.md"
         items.append(("Session Learnings", n, f"[{st}] ({tgt}) {it['text']}",
-                      "drop (already applied)" if st == "applied" else "CLAUDE.md (needs approval)"))
+                      "drop (already applied)" if st == "applied" else "AGENTS.md (needs approval)"))
     qa_cols = None
     for name, line, fence in lines:
         if fence:
@@ -188,10 +179,6 @@ def extract(pr, claude_files):
             text = b.group(1) if b else (lab.group(2) if lab and lab.group(2).strip() else None)
             if text:
                 items.append(("Known gaps", n, text, "issue or backlog"))
-    labels = {(l["name"] if isinstance(l, dict) else l) for l in pr.get("labels") or []}
-    for lab in LEFTOVER_LABELS:
-        if lab in labels:
-            items.append(("Leftover labels", n, f"{lab}: {LABEL_FIX[lab]}", "fix label"))
     return items
 
 
@@ -224,11 +211,11 @@ def main(argv=None):
         for l in read_text(bl).splitlines():
             if l.startswith("## "):
                 known.append(("backlog", words(l[3:])))
-    claude_files = read_claude_files(a.repo_root)
+    instruction_files = read_instruction_files(a.repo_root)
     cats = ["Session Learnings", "Unchecked follow-ups", "QA rows without a result", "Known gaps", "Leftover labels"]
     rows = {c: [] for c in cats}
     for pr in sorted(prs, key=lambda p: p["number"]):
-        for cat, n, text, home in extract(pr, claude_files):
+        for cat, n, text, home in extract(pr, instruction_files):
             tr = tracked_match(text, known) if cat in ("Unchecked follow-ups", "Known gaps") else None
             if tr:
                 home = f"possibly tracked: {tr}"

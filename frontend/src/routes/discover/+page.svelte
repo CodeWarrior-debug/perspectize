@@ -1,30 +1,27 @@
 <script lang="ts">
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import PageWrapper from '$lib/components/PageWrapper.svelte';
-	import SearchBar from '$lib/components/discover/SearchBar.svelte';
-	import MovieSearchPanel from '$lib/components/discover/MovieSearchPanel.svelte';
-	import BookSearchPanel from '$lib/components/discover/BookSearchPanel.svelte';
-	import BookTrendingFeed from '$lib/components/discover/BookTrendingFeed.svelte';
-	import BookISBNPanel from '$lib/components/discover/BookISBNPanel.svelte';
-	import VideoResultsGrid from '$lib/components/discover/VideoResultsGrid.svelte';
-	import type { LibraryItem } from '$lib/components/discover/libraryItem';
-	import { Button } from '$lib/components/shadcn';
-	import { graphqlRequest } from '$lib/queries/client';
+	import PageWrapper from '#lib/components/PageWrapper.svelte';
+	import SearchBar from '#lib/components/discover/SearchBar.svelte';
+	import MovieSearchPanel from '#lib/components/discover/MovieSearchPanel.svelte';
+	import BookSearchPanel from '#lib/components/discover/BookSearchPanel.svelte';
+	import BookTrendingFeed from '#lib/components/discover/BookTrendingFeed.svelte';
+	import BookISBNPanel from '#lib/components/discover/BookISBNPanel.svelte';
+	import VideoResultsGrid from '#lib/components/discover/VideoResultsGrid.svelte';
+	import type { LibraryItem } from '#lib/components/discover/libraryItem.js';
+	import { Button } from '#lib/components/shadcn/index.js';
 	import {
-		LIST_CONTENT,
-		type ContentResponse,
 		type CreateContentResponse,
 		type CreateContentFromMovieResponse,
 		type CreateContentFromBookResponse,
-	} from '$lib/queries/content';
-	import { queryKeys } from '$lib/queries/keys';
-	import { useAddVideo } from '$lib/queries/content/useAddVideo';
-	import { useAddMovie } from '$lib/queries/content/useAddMovie';
-	import { useAddBook } from '$lib/queries/content/useAddBook';
-	import type { TrendingWindow } from '$lib/services/tmdbApi';
-	import { fetchYouTubeTrending, toWatchUrl, youtubeKeys, type VideoItem } from '$lib/services/youtubeApi';
+	} from '#lib/queries/content/index.js';
+	import { useDiscoverLibrary } from '#lib/queries/discover/useDiscoverLibrary.js';
+	import { useYouTubeTrending } from '#lib/queries/discover/useYouTubeTrending.js';
+	import { useAddVideo } from '#lib/queries/content/useAddVideo.js';
+	import { useAddMovie } from '#lib/queries/content/useAddMovie.js';
+	import { useAddBook } from '#lib/queries/content/useAddBook.js';
+	import type { TrendingWindow } from '#lib/services/tmdbApi.js';
+	import { toWatchUrl, type VideoItem } from '#lib/services/youtubeApi.js';
 
 	// Two sources share this page. The choice lives in the URL (?source=movies),
 	// so a reload or a shared link lands on the same tab. YouTube is the default.
@@ -39,20 +36,20 @@
 
 	function setSource(next: Source) {
 		if (next === source) return;
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		if (next === 'youtube') url.searchParams.delete('source');
 		else url.searchParams.set('source', next);
 		// A tab belongs to one source, so switching source starts that source at its default tab.
 		url.searchParams.delete('tab');
-		goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+		goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
 	}
 
 	function setBookTab(next: BookTab) {
 		if (next === bookTab) return;
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		if (next === 'search') url.searchParams.delete('tab');
 		else url.searchParams.set('tab', next);
-		goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+		goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
 	}
 
 	// The search box hands off to youtube.com (search.list is capped at 100
@@ -100,13 +97,8 @@
 		});
 	}
 
-	const trendingResult = createQuery(() => ({
-		queryKey: youtubeKeys.trending(),
-		queryFn: () => fetchYouTubeTrending(),
-		staleTime: 60 * 60 * 1000,
-		gcTime: 24 * 60 * 60 * 1000,
-		enabled: source === 'youtube',
-	}));
+	const youtube = useYouTubeTrending(() => source === 'youtube');
+	const trendingResult = youtube.query;
 
 	// Accumulated results (first page from the query + any Load More pages).
 	let allResults = $state<VideoItem[]>([]);
@@ -128,7 +120,7 @@
 		isLoadingMore = true;
 		loadMoreError = null;
 		try {
-			const response = await fetchYouTubeTrending('US', requestToken);
+			const response = await youtube.fetchNextPage(requestToken);
 			// Ignore a response that lands after a refetch replaced the first page.
 			if (nextPageToken === requestToken) {
 				allResults = [...allResults, ...response.items];
@@ -146,10 +138,7 @@
 	// Library content, used to determine which results are already added.
 	// Note: capped at the API's max page size (100) — an MVP tradeoff for
 	// libraries larger than 100 items (see 15-CONTEXT.md quota/caching notes).
-	const libraryQuery = createQuery(() => ({
-		queryKey: queryKeys.content.lists(),
-		queryFn: () => graphqlRequest<ContentResponse>(LIST_CONTENT, { first: 100, includeTotalCount: false }),
-	}));
+	const libraryQuery = useDiscoverLibrary();
 
 	// Items added this session, by URL. The list refetches after an add, but until it lands the
 	// card would flip back to "Add" for a moment; this keeps it on "In Library" straight away.
@@ -245,10 +234,8 @@
 		return { message: 'Trending is unavailable right now.', showRetry: true };
 	}
 
-	const queryClient = useQueryClient();
-
 	function handleRetry() {
-		queryClient.refetchQueries({ queryKey: youtubeKeys.trending() });
+		youtube.refetch();
 	}
 </script>
 

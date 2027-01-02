@@ -1,16 +1,9 @@
 <script lang="ts">
-	import type { LengthDisplay } from '$lib/queries/content';
-	import { createQuery } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
-	import { graphqlRequest } from '$lib/queries/client';
-	import {
-		LIST_PERSPECTIVES_BY_CONTENT,
-		MAX_PERSPECTIVES_PER_LIST,
-		type ListPerspectivesByContentResponse,
-	} from '$lib/queries/perspectives';
-	import { GET_CONTENT } from '$lib/queries/content';
-	import { queryKeys } from '$lib/queries/keys';
-	import { useMe } from '$lib/queries/users/useMe.svelte';
+	import type { ListPerspectivesByContentResponse } from '#lib/queries/perspectives/index.js';
+	import { useContentPerspectives } from '#lib/queries/perspectives/useContentPerspectives.js';
+	import { useContentBanner } from '#lib/queries/content/useContentBanner.js';
+	import { useMe } from '#lib/queries/users/useMe.svelte.js';
 	import {
 		compareRatings,
 		filledInDifferently,
@@ -19,34 +12,17 @@
 		summarize,
 		sortRatingRows,
 		agreementPercent,
-	} from '$lib/utils/comparePerspectives';
-	import { LIBRARY_PATH } from '$lib/utils/contentLinks';
-	import { identityColor } from '$lib/utils/compareIdentity';
-	import ComparePickerRow from '$lib/components/ComparePickerRow.svelte';
-	import CompareOverallRow from '$lib/components/CompareOverallRow.svelte';
-	import CompareRatingTable from '$lib/components/CompareRatingTable.svelte';
-	import CompareTakeColumn from '$lib/components/CompareTakeColumn.svelte';
-	import { Button } from '$lib/components/shadcn';
+	} from '#lib/utils/comparePerspectives.js';
+	import { LIBRARY_PATH } from '#lib/utils/contentLinks.js';
+	import { identityColor } from '#lib/utils/compareIdentity.js';
+	import ComparePickerRow from '#lib/components/ComparePickerRow.svelte';
+	import CompareOverallRow from '#lib/components/CompareOverallRow.svelte';
+	import CompareRatingTable from '#lib/components/CompareRatingTable.svelte';
+	import CompareTakeColumn from '#lib/components/CompareTakeColumn.svelte';
+	import { Button } from '#lib/components/shadcn/index.js';
+	import ContentBanner from '#lib/components/ContentBanner.svelte';
 	import GlassesIcon from '@lucide/svelte/icons/glasses';
-	import { formatDuration, formatDate, extractVideoIdFromUrl } from '$lib/utils/formatting';
-	import { passageIconLabels } from '$lib/utils/bible';
-	import BiblePassageIcon from '$lib/components/BiblePassageIcon.svelte';
-
-	interface CompareContentBanner {
-		id: string;
-		name: string;
-		url: string | null;
-		contentType?: string;
-		verseStartID?: number | null;
-		verseEndID?: number | null;
-		displayTitle?: string | null;
-		length: number | null;
-		lengthUnits: string | null;
-		lengthDisplay?: LengthDisplay | null;
-	}
-	interface GetContentResponse {
-		contentByID: CompareContentBanner | null;
-	}
+	import { formatDuration, formatDate, extractVideoIdFromUrl } from '#lib/utils/formatting.js';
 
 	let {
 		contentId,
@@ -60,22 +36,8 @@
 
 	const meCtx = useMe();
 
-	const perspectivesQuery = createQuery(() => ({
-		queryKey: queryKeys.perspectives.listByContent(Number(contentId)),
-		queryFn: () =>
-			graphqlRequest<ListPerspectivesByContentResponse>(LIST_PERSPECTIVES_BY_CONTENT, {
-				contentID: Number(contentId),
-				first: MAX_PERSPECTIVES_PER_LIST,
-			}),
-	}));
-
-	// GET_CONTENT (contentByID) is the existing single-content query in
-	// $lib/queries/content — it does NOT return channelTitle/description/tags,
-	// only the fields below, so the banner is limited to what it actually has.
-	const contentQuery = createQuery(() => ({
-		queryKey: queryKeys.content.banner(contentId),
-		queryFn: () => graphqlRequest<GetContentResponse>(GET_CONTENT, { id: contentId }),
-	}));
+	const perspectivesQuery = useContentPerspectives(() => contentId);
+	const contentQuery = useContentBanner(() => contentId);
 
 	const perspectives = $derived(perspectivesQuery.data?.perspectives.items ?? []);
 	// Usernames arrive on the perspective rows themselves (Perspective.user).
@@ -94,20 +56,31 @@
 	type PerspectiveRow = ListPerspectivesByContentResponse['perspectives']['items'][number];
 
 	// The picker's unit is a perspective, not a user: one person can hold
-	// several perspectives on the same content (nothing makes user+content
-	// unique), and the picker advertises content by perspective count. Keying
-	// by userID would collapse those rows, so a single-author content would show
-	// "3 perspectives" in the picker and "no other perspectives" here.
+	// two perspectives on the same content (one public and one private; the
+	// database is unique on user + content + privacy), and the picker advertises
+	// content by perspective count. Keying by userID would collapse those rows,
+	// so a single-author content would show "2 perspectives" in the picker and
+	// "no other perspectives" here.
+	// Only private is labelled (public carries no marker, matching the Take
+	// column). Compared case-insensitively, as PerspectivePopover does.
+	function isPrivatePerspective(p: { privacy: string }): boolean {
+		return String(p.privacy).toUpperCase() === 'PRIVATE';
+	}
+
 	const options = $derived(
 		perspectives.map((p) => {
 			const name = displayName(p.userID);
 			const sameAuthor = perspectives.filter((o) => o.userID === p.userID).length > 1;
+			// Native <select> options are text only, so the privacy marker is a
+			// text suffix. Date comes first (only when one person has several rows).
+			const parts = [name];
+			if (sameAuthor) parts.push(formatDate(p.updatedAt));
+			if (isPrivatePerspective(p)) parts.push('Private');
 			return {
 				id: p.id,
 				userId: p.userID,
 				name,
-				// Date suffix only when one person has several rows.
-				label: sameAuthor ? `${name} · ${formatDate(p.updatedAt)}` : name,
+				label: parts.join(' · '),
 			};
 		}),
 	);
@@ -151,7 +124,7 @@
 		params.set('contentId', contentId);
 		params.set('left', next.left ?? leftId ?? '');
 		params.set('right', next.right ?? rightId ?? '');
-		goto(`/compare?${params.toString()}`, { replaceState: true, keepFocus: true, noScroll: true });
+		goto(`/compare?${params.toString()}`, { replace: true, reset: false });
 	}
 
 	function handleLeftChange(id: string) {
@@ -235,43 +208,15 @@
 		Where ratings align, conflict, or were filled in differently.
 	</p>
 
-	{#snippet contentBannerInner()}
-		<div class="flex items-center gap-2.5">
-			{#if isPassage}
-				<div class="h-8 w-10 flex-none overflow-hidden rounded bg-muted">
-					<BiblePassageIcon {...passageIconLabels(content ?? {})} />
-				</div>
-			{:else if contentVideoId}
-				<img
-					src={`https://i.ytimg.com/vi/${contentVideoId}/default.jpg`}
-					alt=""
-					class="h-8 w-10 flex-none rounded object-cover"
-				/>
-			{/if}
-			<span class="text-[13px] font-medium text-foreground">{content!.name}</span>
-		</div>
-		{#if content!.length != null && content!.lengthUnits != null}
-			<span class="text-[12px] text-muted-foreground"
-				>{formatDuration(content!.length, content!.lengthUnits, content!.lengthDisplay?.precision)}</span
-			>
-		{/if}
-	{/snippet}
-
 	{#if content}
-		{#if content.url}
-			<a
-				href={content.url}
-				target="_blank"
-				rel="noopener noreferrer"
-				class="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5 hover:bg-primary/[0.06]"
-			>
-				{@render contentBannerInner()}
-			</a>
-		{:else}
-			<div class="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5">
-				{@render contentBannerInner()}
-			</div>
-		{/if}
+		<ContentBanner
+			content={{ ...content, displayTitle: null }}
+			href={content.url}
+			picture={isPassage || contentVideoId !== null}
+			trailing={content.length != null && content.lengthUnits != null
+				? formatDuration(content.length, content.lengthUnits, content.lengthDisplay?.precision)
+				: null}
+		/>
 	{:else if contentQuery.isError}
 		<div class="flex items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-2.5">
 			<span class="text-[12.5px] text-muted-foreground">Couldn't load this content's details.</span>
@@ -358,6 +303,7 @@
 				avatarColor={identityColor(leftPerspective!.userID, meCtx.me?.id ?? null)}
 				review={leftPerspective!.review}
 				uniqueFeelings={feelingsComparison.leftOnly}
+				isPrivate={isPrivatePerspective(leftPerspective!)}
 			/>
 			<CompareRatingTable
 				rows={ratingRows}
@@ -373,6 +319,7 @@
 				avatarColor={identityColor(rightPerspective!.userID, meCtx.me?.id ?? null)}
 				review={rightPerspective!.review}
 				uniqueFeelings={feelingsComparison.rightOnly}
+				isPrivate={isPrivatePerspective(rightPerspective!)}
 			/>
 		</div>
 	{/if}

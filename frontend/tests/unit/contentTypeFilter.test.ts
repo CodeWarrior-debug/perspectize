@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { IFilterParams } from '@ag-grid-community/core';
-import { ContentTypeFilter } from '$lib/utils/contentTypeFilter';
-import { CONTENT_TYPE_OPTIONS, contentTypeLabel } from '$lib/utils/grid-config';
+import { ContentTypeFilter } from '#lib/utils/contentTypeFilter.js';
+import { CONTENT_TYPE_OPTIONS, contentTypeLabel } from '#lib/utils/grid-config.js';
 
 function setup() {
 	const filterChangedCallback = vi.fn();
@@ -25,6 +25,7 @@ describe('CONTENT_TYPE_OPTIONS', () => {
 			{ value: 'movie', label: 'Movie' },
 			{ value: 'book', label: 'Book' },
 			{ value: 'web_page', label: 'Webpage' },
+			{ value: 'website', label: 'Website' },
 		]);
 	});
 
@@ -38,7 +39,7 @@ describe('ContentTypeFilter', () => {
 	it('renders one labelled checkbox per content type', () => {
 		const { filter } = setup();
 		const labels = [...filter.getGui().querySelectorAll('label')].map((l) => l.textContent);
-		expect(labels).toEqual(['YouTube Video', 'Claim', 'Bible Passage', 'Movie', 'Book', 'Webpage']);
+		expect(labels).toEqual(['YouTube Video', 'Claim', 'Bible Passage', 'Movie', 'Book', 'Webpage', 'Website']);
 	});
 
 	it('is inactive with nothing ticked', () => {

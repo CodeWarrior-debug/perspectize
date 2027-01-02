@@ -3,7 +3,7 @@
  * works, so unknown is always EMPTY_VALUE (or null for a getter), never 0: a missing year, page
  * count or rating must not render as "0" or "NaN".
  */
-import { EMPTY_VALUE } from './formatting';
+import { EMPTY_VALUE } from './emptyValue';
 
 export interface BookAuthor {
 	name: string;

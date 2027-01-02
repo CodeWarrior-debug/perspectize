@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/repositories/postgres"
-	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/youtube"
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/assembly"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/repositories"
 	portservices "github.com/CodeWarrior-debug/perspectize/backend/internal/core/ports/services"
@@ -135,7 +135,7 @@ func resetDemoData(ctx context.Context, db *gorm.DB) error {
 // Seeding goes through it so demo claims get the same text, date and privacy
 // rules as a claim made in the UI.
 type claimCreator interface {
-	CreateClaim(ctx context.Context, input portservices.CreateClaimInput) (*domain.Content, error)
+	CreateClaim(ctx context.Context, actorUserID int, input portservices.CreateClaimInput) (*domain.Content, error)
 }
 
 type seeder struct {
@@ -205,11 +205,11 @@ func (s *seeder) seedClaims(ctx context.Context) error {
 		if exists {
 			continue
 		}
-		input := portservices.CreateClaimInput{Text: c.Text, UserID: userID, EffectiveDate: &c.EffectiveDate}
+		input := portservices.CreateClaimInput{Text: c.Text, EffectiveDate: &c.EffectiveDate}
 		if c.EvaluateBy != "" {
 			input.EvaluateBy = &c.EvaluateBy
 		}
-		if _, err := s.claims.CreateClaim(ctx, input); err != nil {
+		if _, err := s.claims.CreateClaim(ctx, userID, input); err != nil {
 			return fmt.Errorf("create claim %q: %w", c.Text, err)
 		}
 		s.created[2]++
@@ -259,7 +259,7 @@ func (s *seeder) seedContent(ctx context.Context) error {
 			return fmt.Errorf("lookup video %s: %w", v.ID, err)
 		}
 		if c == nil {
-			meta, err := youtube.FixtureMetadata(v)
+			meta, err := assembly.FixtureMetadata(v)
 			if err != nil {
 				return err
 			}

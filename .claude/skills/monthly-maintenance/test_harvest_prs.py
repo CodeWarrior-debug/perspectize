@@ -34,7 +34,7 @@ Proposed diff to `backend/CLAUDE.md`:
 +Never log tokens.
 ```
 
-Proposed diff to `CLAUDE.md`:
+Proposed diff to `AGENTS.md`:
 
 ```diff
 +Use origin/main for diffs, never local main.
@@ -54,7 +54,7 @@ PR3 = "No sections here."
 
 PRS = [
     {"number": 10, "title": "feat: a", "body": PR1, "mergedAt": "2026-09-20T10:00:00Z", "url": "u",
-     "labels": [{"name": "needs-demo-video"}, {"name": "ready for review"}]},
+     "labels": [{"name": "needs-demo-evidence"}, {"name": "ready for review"}]},
     {"number": 11, "title": "fix: b", "body": PR2, "mergedAt": "2026-09-21T10:00:00Z", "url": "u",
      "labels": [{"name": "migrations-unapplied"}]},
     {"number": 12, "title": "chore: c", "body": PR3, "mergedAt": "2026-09-22T10:00:00Z", "url": "u", "labels": []},
@@ -67,9 +67,13 @@ class HarvestTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         r = self.tmp.name
         os.makedirs(os.path.join(r, "backend"))
-        with open(os.path.join(r, "backend", "CLAUDE.md"), "w") as f:
+        with open(os.path.join(r, "backend", "AGENTS.md"), "w") as f:
             f.write("# Backend\n\nAlways wrap repository errors with context.\n")
-        with open(os.path.join(r, "CLAUDE.md"), "w") as f:
+        os.symlink("AGENTS.md", os.path.join(r, "backend", "CLAUDE.md"))
+        os.makedirs(os.path.join(r, ".agents", "rules"))
+        with open(os.path.join(r, ".agents", "rules", "hard-rules.md"), "w") as f:
+            f.write("Never run the migrations.\n")
+        with open(os.path.join(r, "AGENTS.md"), "w") as f:
             f.write("# Root\n")
         with open(os.path.join(r, "FEATURE_BACKLOG.md"), "w") as f:
             f.write("# Backlog\n\n## Cursor pagination for search results\n")
@@ -77,7 +81,7 @@ class HarvestTest(unittest.TestCase):
         self.dump(PRS, self.inp)
         self.issues = os.path.join(r, "issues.json")
         self.dump([{"number": 77, "title": "Activity grid pagination is untested"}], self.issues)
-        self.files = harvest.read_claude_files(r)
+        self.files = harvest.read_instruction_files(r)
 
     @staticmethod
     def dump(obj, path):
@@ -94,7 +98,7 @@ class HarvestTest(unittest.TestCase):
         ls = [i for i in self.items(10) if i[0] == "Session Learnings"]
         self.assertEqual(len(ls), 2)
         self.assertIn("[partial] (backend/CLAUDE.md)", ls[0][2])  # one of two lines present
-        self.assertIn("[not found] (CLAUDE.md)", ls[1][2])
+        self.assertIn("[not found] (AGENTS.md)", ls[1][2])
         full = {"text": "x", "target": "backend/CLAUDE.md", "added": ["Always wrap repository errors with context."]}
         self.assertEqual(harvest.learning_status(full, self.files), "applied")
 
@@ -113,11 +117,14 @@ class HarvestTest(unittest.TestCase):
         self.assertEqual(len([i for i in self.items(10) if i[0] == "Known gaps"]), 2)
         self.assertEqual(len([i for i in self.items(11) if i[0] == "Known gaps"]), 1)
 
-    def test_labels(self):
-        self.assertEqual([i[2].split(":")[0] for i in self.items(10) if i[0] == "Leftover labels"],
-                         ["needs-demo-video"])
-        self.assertEqual([i[2].split(":")[0] for i in self.items(11) if i[0] == "Leftover labels"],
-                         ["migrations-unapplied"])
+    def test_rules_folder_is_read_under_either_name(self):
+        for target in (".agents/rules/hard-rules.md", ".claude/rules/hard-rules.md"):
+            item = {"text": "x", "target": target, "added": ["Never run the migrations."]}
+            self.assertEqual(harvest.learning_status(item, self.files), "applied")
+            self.assertEqual(harvest.INSTRUCTION_PATH.findall(f"Proposed diff to `{target}`:"), [target])
+
+    def test_labels_on_merged_prs_are_ignored(self):
+        self.assertFalse([i for n in (10, 11) for i in self.items(n) if "label" in i[0].lower()])
         self.assertEqual(self.items(12), [])
 
     def run_main(self, *extra):

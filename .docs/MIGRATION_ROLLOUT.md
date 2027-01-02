@@ -1,6 +1,6 @@
 # Migration rollout (applying a migration to a real database)
 
-Writing a migration is covered in `backend/CLAUDE.md` → Migrations and `.claude/agents/db-migration.md`. This page is the other half: **applying** one to the shared Neon database. It is a manual, human step. Nothing on Sevalla or in CI runs migrations. Production is the Neon `production` branch (the database moved from Sevalla to Neon on 2026-10-06, #540), so every apply is a production apply.
+Writing a migration is covered in `backend/AGENTS.md` → Migrations and `.claude/agents/db-migration.md`. This page is the other half: **applying** one to the shared Neon database. It is a manual, human step. Nothing on Sevalla or in CI runs migrations. Production is the Neon `production` branch (the database moved from Sevalla to Neon on 2026-10-06, #540), so every apply is a production apply.
 
 **Do not trust the backend's local env file to say where you are pointing.** It can be stale: after the cutover it still held the old Sevalla database's address (a `*.sevalla.app` host, kept only as a temporary rollback). Always fetch the production connection string explicitly (step 2) and pass it to `make` as `DB_URL`, so the target is the one you just checked.
 
@@ -38,7 +38,7 @@ Use `make -s` (silent) for every `migrate-*` target. Without `-s`, make echoes t
 
 ## Verifying on a Neon branch first (for a migration or user-visible change)
 
-Before production, prove the migration and the UI it serves on a throwaway branch. For a migration or a user-visible change, don't label the PR `needs-demo-video` and leave verification as a follow-up: create the branch, apply the migration to it only, seed demo data, run the stack locally, and record the clip (`~/.claude/tools/video-capture`, see [VERIFICATION.md](VERIFICATION.md)).
+Before production, prove the migration and the UI it serves on a throwaway branch. For a migration or a user-visible change, don't label the PR `needs-demo-evidence` and leave verification as a follow-up: create the branch, apply the migration to it only, seed demo data, run the stack locally, and record the clip (`~/.claude/tools/video-capture`, see [VERIFICATION.md](VERIFICATION.md)).
 
 **Auth and branch handoff.** The user approved this split, and it keeps the connection string out of the chat:
 

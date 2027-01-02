@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { useMe } from '$lib/queries/users/useMe.svelte';
-	import { useMessageThreads } from '$lib/queries/messaging/useMessageThreads';
-	import ThreadList from '$lib/components/messaging/ThreadList.svelte';
-	import NewThreadDialog from '$lib/components/messaging/NewThreadDialog.svelte';
+	import { useMe } from '#lib/queries/users/useMe.svelte.js';
+	import { useMessageThreads } from '#lib/queries/messaging/useMessageThreads.js';
+	import ThreadList from '#lib/components/messaging/ThreadList.svelte';
+	import NewThreadDialog from '#lib/components/messaging/NewThreadDialog.svelte';
 
 	let { children } = $props();
 
@@ -23,11 +23,11 @@
 			threads={threadsQuery.data?.messageThreads ?? []}
 			{myUserId}
 			{activeThreadId}
-			loading={threadsQuery.isLoading}
+			loading={threadsQuery.isPending}
 			onNewThread={() => (dialogOpen = true)}
 		/>
 	</div>
-	<div class="min-w-0 flex-1">
+	<div class="min-w-0 flex-1 {mobileThreadOpen ? '' : 'hidden md:block'}">
 		{@render children()}
 	</div>
 </div>

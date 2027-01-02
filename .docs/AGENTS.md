@@ -1,8 +1,11 @@
 # Agent Roster & Routing
 
 The project subagents in `.claude/agents/`, what each is for, and how to use
-them. Coding patterns are **not** repeated here. They live in the package
-CLAUDE.md files (`backend/CLAUDE.md`, `frontend/CLAUDE.md`), which every agent
+them. omp reads generated copies in `.omp/agents/`: after editing an agent, run
+`node .claude/scripts/omp-agents.mjs` and commit both (CI fails on a stale copy).
+`figma-designer`, `neon-mcp-ops`, `sevalla-mcp-ops` and `gsd-*` exist only in
+Claude Code; the first three each need their own MCP connection. Coding patterns are **not** repeated here. They live in the package
+AGENTS.md files (`backend/AGENTS.md`, `frontend/AGENTS.md`), which every agent
 is told to read first. Keeping one copy is what stops the agents drifting from
 the code.
 
@@ -41,6 +44,7 @@ spawning a new one.
 | `context7-docs` | Sonnet | Current library/framework docs (gqlgen, SvelteKit, TanStack Query, GORM, …) as a distilled, cited answer |
 | `figma-designer` | Sonnet | Figma links, design-to-code, tokens, Code Connect |
 | `sevalla-mcp-ops` | Haiku | Sevalla deployments, SHAs, logs, env vars, domains, metrics |
+| `neon-mcp-ops` | Sonnet | Only what the `neon` CLI and `psql` don't cover well: slow-query and tuning analysis (index experiments on a temporary branch), Neon platform logs, schema comparison between branches, Neon docs. Read-only on production; never applies migrations. Plain SQL goes through `psql` / `db-perspectize-queries` |
 
 ### Legacy (GSD)
 
@@ -66,11 +70,11 @@ whether to dispatch it directly or use it as a reference for its own prompt.
   2–4 trigger scenarios, and say what it is **not** for. That is what the
   dispatcher matches on.
 - The body should give the agent a *process* and *pointers* ("read
-  `backend/CLAUDE.md` first", "copy the nearest sibling file"), not a second
+  `backend/AGENTS.md` first", "copy the nearest sibling file"), not a second
   copy of the patterns. Copied examples go stale; this roster was rewritten
   because the old agents described sqlx after the move to GORM.
 - Hard safety rules (no `migrate up/down`, no `.env` reads, no credential
-  entry) go near the top of the body, even though CLAUDE.md also has them.
+  entry) go near the top of the body, even though AGENTS.md also has them.
 - Least-privilege tools: reviewers stay read-only, and implementers get
   `Edit` + `Bash` so they can verify their own work.
 - Quiet verification: every line a subagent's command prints costs tokens.

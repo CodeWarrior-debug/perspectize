@@ -66,6 +66,11 @@ type ImportJobRepository interface {
 	// stats and details are refreshed. Empty input issues nothing.
 	UpsertItems(ctx context.Context, items []*domain.ImportItemWithDetails) error
 
+	// SetItemLabels sets labels on the rows of sourceID named by external id,
+	// and on the webpage content at those rows' URLs (1 statement). An empty
+	// list removes the labels. Ids with no row are returned as unknown.
+	SetItemLabels(ctx context.Context, sourceID int, items []domain.ItemLabels) (domain.SetLabelsResult, error)
+
 	// ListItems returns every staged row of a job in listing order, each with
 	// InLibrary and ContentID resolved by URL (1 query). Details are not loaded.
 	ListItems(ctx context.Context, jobID int) ([]*domain.ImportItem, error)
@@ -78,6 +83,11 @@ type ImportJobRepository interface {
 	// domain.ErrNotFound.
 	GetItemWithDetails(ctx context.Context, itemID int) (*domain.ImportItemWithDetails, error)
 
+	// GetItemDetailsByIDs returns the detail payloads of the rows of jobID among
+	// ids, keyed by row id (1 query for any number of ids; 0 for empty ids).
+	// Ids from other jobs and unknown ids are absent.
+	GetItemDetailsByIDs(ctx context.Context, jobID int, ids []int) (map[int]*domain.ImportItemDetails, error)
+
 	// MarkQueued sets import_status to QUEUED on the rows of jobID among ids
 	// that aren't excluded and have never been imported or last failed, and returns the ids it
 	// changed (1 statement; 0 for empty ids).
@@ -85,6 +95,12 @@ type ImportJobRepository interface {
 
 	// RecordOutcome stores the result of importing one row (1 statement).
 	RecordOutcome(ctx context.Context, itemID int, status domain.ImportItemStatus, errMsg *string, contentID *int) error
+
+	// FailQueuedItems marks the rows of jobID among ids that are still QUEUED as
+	// failed with detail, for rows a batch's time ran out before it reached
+	// (1 statement; 0 for empty ids). Rows with any other status, and rows of
+	// other jobs, are left alone. Returns how many it changed.
+	FailQueuedItems(ctx context.Context, jobID int, ids []int, detail string) (int, error)
 
 	// FailInterrupted marks sources still LISTING and rows still QUEUED as
 	// failed, for work a restart cut short (2 statements). Returns how many of

@@ -131,7 +131,7 @@ cd frontend && pnpm run check
 - [Go Patterns](.docs/GO_PATTERNS.md) — Error handling and DB patterns
 - [Demo Mode](.docs/DEMO_MODE.md) — Docker demo stack with seeded personas
 - [Query Budget](.docs/QUERY_BUDGET.md) — Query-count tests and caching rules
-- [PR Workflow](.docs/PR_WORKFLOW.md) — PR templates, labels and merging
+- [PR Workflow](.docs/PR_WORKFLOW.md) — PR labels, demo evidence and merging; opening one: [open-pr skill](.claude/skills/open-pr/SKILL.md)
 - [Feature Backlog](FEATURE_BACKLOG.md) — Future ideas and enhancements
 
 ## Contributing

@@ -57,11 +57,26 @@ models:
   PerspectiveSortBy:
     model:
       - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.PerspectiveSortBy
+  PerspectiveMetric:
+    model:
+      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.PerspectiveMetric
+  MetricAggregator:
+    model:
+      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.MetricAggregator
+  ContentMetricsScope:
+    model:
+      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.ContentMetricsScope
+  PerspectiveScope:
+    model:
+      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.PerspectiveScope
 
   # Stored enums - bind directly to domain types
   Privacy:
     model:
       - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.Privacy
+  SourceDataTarget:
+    model:
+      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.SourceDataTarget
   ContentType:
     model:
       - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.ContentType
@@ -77,9 +92,6 @@ models:
   PersonRole:
     model:
       - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.PersonRole
-  ReviewStatus:
-    model:
-      - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.ReviewStatus
   UserRole:
     model:
       - github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain.UserRole
@@ -161,6 +173,8 @@ models:
         resolver: true
       content:
         resolver: true
+      metricValues:
+        resolver: true
   Content:
     fields:
       # Batched through the per-request user loader.
@@ -179,6 +193,9 @@ models:
       # Batched through the per-request import job loader; the resolver applies
       # the closed-import visibility rule.
       importedFrom:
+        resolver: true
+      # Batched through the per-request content loader.
+      parentContent:
         resolver: true
     # Non-schema fields: carry the FKs already loaded by the content query so
     # resolvers can batch-load the category / import via dataloader instead of

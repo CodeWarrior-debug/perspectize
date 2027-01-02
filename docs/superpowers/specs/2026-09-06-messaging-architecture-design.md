@@ -1,7 +1,7 @@
 # Messaging Architecture Design
 
 **Date:** 2026-09-06
-**Status:** Draft — pending review
+**Status:** Implemented, with changes. This is the original design record; the current behaviour (streams, idle pause, listener, presence and its timers) is in [.docs/REALTIME.md](../../../.docs/REALTIME.md). Where they disagree, REALTIME.md is right.
 **Author:** James Jordan (with Claude)
 
 ## Summary
