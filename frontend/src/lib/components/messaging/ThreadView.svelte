@@ -1,16 +1,20 @@
 <script lang="ts">
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { graphqlRequest } from '$lib/queries/client';
-	import { GET_MESSAGE_THREAD, type GetMessageThreadResponse, type MessagingUser } from '$lib/queries/messaging';
-	import { queryKeys } from '$lib/queries/keys';
-	import { useMe } from '$lib/queries/users/useMe.svelte';
-	import { useThreadMessages } from '$lib/queries/messaging/useThreadMessages.svelte';
-	import { useSendMessage } from '$lib/queries/messaging/useSendMessage';
-	import { useSetTyping } from '$lib/queries/messaging/useSetTyping';
-	import { useMarkThreadRead } from '$lib/queries/messaging/useMarkThreadRead';
-	import { createThreadStream } from '$lib/messaging/useThreadStream.svelte';
-	import { otherParticipants } from '$lib/messaging/format';
-	import { showSenderForIndex, lastKnownSeq, typingUsernames, shouldMarkRead } from './threadView.helpers';
+	import type { MessagingUser } from '#lib/queries/messaging/index.js';
+	import { useMe } from '#lib/queries/users/useMe.svelte.js';
+	import { useThreadDetail } from '#lib/queries/messaging/useThreadDetail.js';
+	import { useThreadRealtime } from '#lib/queries/messaging/useThreadRealtime.svelte.js';
+	import { useThreadMessages } from '#lib/queries/messaging/useThreadMessages.svelte.js';
+	import { useSendMessage } from '#lib/queries/messaging/useSendMessage.js';
+	import { useSetTyping } from '#lib/queries/messaging/useSetTyping.js';
+	import { useMarkThreadRead } from '#lib/queries/messaging/useMarkThreadRead.js';
+	import { otherParticipants } from '#lib/messaging/format.js';
+	import {
+		showSenderForIndex,
+		lastKnownSeq,
+		typingUsernames,
+		shouldMarkRead,
+		firstUnreadFromOthers,
+	} from './threadView.helpers';
 	import MessageBubble from './MessageBubble.svelte';
 	import MessageComposer from './MessageComposer.svelte';
 	import TypingIndicator from './TypingIndicator.svelte';
@@ -27,7 +31,6 @@
 		onDeleteMessage: (messageId: string, threadId: string) => void;
 	} = $props();
 
-	const queryClient = useQueryClient();
 	const meState = useMe();
 	const myUserId = $derived(meState.me?.id ?? '');
 	const meUser = $derived<MessagingUser>({
@@ -35,16 +38,7 @@
 		username: meState.me?.username ?? '',
 	});
 
-	const threadQuery = createQuery(() => ({
-		queryKey: queryKeys.messaging.threads.detail(threadId),
-		queryFn: async () => {
-			const res = await graphqlRequest<GetMessageThreadResponse>(GET_MESSAGE_THREAD, {
-				id: threadId,
-			});
-			return res.messageThread;
-		},
-		staleTime: 30_000,
-	}));
+	const threadQuery = useThreadDetail(() => threadId);
 
 	const messages = useThreadMessages(() => threadId);
 	const send = useSendMessage();
@@ -56,28 +50,38 @@
 	const others = $derived(thread ? otherParticipants(thread, myUserId) : []);
 	const currentSeq = $derived(lastKnownSeq(items));
 
-	let stream = $state<ReturnType<typeof createThreadStream> | null>(null);
+	const realtime = useThreadRealtime(
+		() => threadId,
+		() => myUserId,
+	);
 	let scrollEl: HTMLDivElement | null = $state(null);
 	let lastItemCount = 0;
-	// Not $state: read and written by the same effect below (unlike `stream`,
-	// which is written-only there and exists purely to drive the template).
-	let currentStream: ReturnType<typeof createThreadStream> | null = null;
-
-	$effect(() => {
-		const id = threadId;
-		if (!myUserId) return;
-		currentStream?.stop();
-		const nextStream = createThreadStream({ queryClient, getThreadId: () => id, myUserId });
-		nextStream.start();
-		currentStream = nextStream;
-		stream = nextStream;
-		return () => nextStream.stop();
-	});
 
 	$effect(() => {
 		const seq = currentSeq;
 		if (thread && shouldMarkRead(thread) && seq > thread.myLastReadSeq) {
 			markRead.mutate({ threadId, seq });
+		}
+	});
+
+	// Opening a thread lands on the first unread message from the other party
+	// (or the bottom when nothing is unread). Runs once per opened thread, off the
+	// read pointer as it was when the thread first loaded: markRead moves that
+	// pointer to the end a moment later.
+	let positionedThreadId: string | null = null;
+	$effect(() => {
+		const id = threadId;
+		const el = scrollEl;
+		const t = thread;
+		const list = items;
+		if (!el || !t || !myUserId || t.id !== id || list.length === 0 || positionedThreadId === id) return;
+		positionedThreadId = id;
+		lastItemCount = list.length;
+		const firstUnread = firstUnreadFromOthers(list, t.myLastReadSeq, myUserId);
+		if (firstUnread) {
+			el.querySelector(`[data-seq="${firstUnread.seq}"]`)?.scrollIntoView({ block: 'start' });
+		} else {
+			el.scrollTop = el.scrollHeight;
 		}
 	});
 
@@ -109,7 +113,7 @@
 			{others.map((u) => u.username).join(', ') || 'Just you'}
 		</span>
 		{#each others as u (u.id)}
-			<PresenceDot state={stream?.presence[u.id]} />
+			<PresenceDot state={realtime.current?.presence[u.id]} />
 		{/each}
 	</div>
 
@@ -139,7 +143,7 @@
 		{/if}
 	</div>
 
-	<TypingIndicator usernames={typingUsernames(thread, stream?.typingUserIds ?? [])} />
+	<TypingIndicator usernames={typingUsernames(thread, realtime.current?.typingUserIds ?? [])} />
 
 	<MessageComposer onSend={handleSend} onTypingChange={(typing) => setTyping.mutate({ threadId, typing })} />
 </div>

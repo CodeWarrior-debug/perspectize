@@ -2,12 +2,14 @@ package postgres
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +23,7 @@ func perspectiveRows() *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
 		"id", "user_id", "content_id", "like", "quality", "agreement", "importance",
 		"confidence", "privacy", "parts", "category", "labels", "description",
-		"review_status", "categorized_ratings", "primary_perspective_id",
+		"categorized_ratings", "primary_perspective_id",
 		"related_perspective_ids", "custom_fields", "review", "created_at", "updated_at",
 	})
 }
@@ -31,7 +33,7 @@ func fullPerspectiveRow(rows *sqlmock.Rows, id int) *sqlmock.Rows {
 	return rows.AddRow(
 		id, 2, 11, "loved it", 9000, 8000, 7000,
 		6000, "public", "{1,2,3}", "film", "{a,b}", "desc",
-		"approved", `{"{\"category\":\"acting\",\"rating\":7}"}`, 4,
+		`{"{\"category\":\"acting\",\"rating\":7}"}`, 4,
 		"{10,20}", []byte(`{"k":"v"}`), "review text", perspRepoTime, perspRepoTime,
 	)
 }
@@ -52,8 +54,6 @@ func TestGormPerspectiveRepository_GetByID(t *testing.T) {
 		require.NotNil(t, got.ContentID)
 		assert.Equal(t, 11, *got.ContentID)
 		assert.Equal(t, domain.PrivacyPublic, got.Privacy)
-		require.NotNil(t, got.ReviewStatus)
-		assert.Equal(t, domain.ReviewStatusApproved, *got.ReviewStatus)
 		assert.Equal(t, []int{1, 2, 3}, got.Parts)
 		assert.Equal(t, []string{"a", "b"}, got.Labels)
 		assert.Equal(t, []domain.CategorizedRating{{Category: "acting", Rating: 7}}, got.CategorizedRatings)
@@ -72,14 +72,13 @@ func TestGormPerspectiveRepository_GetByID(t *testing.T) {
 			WillReturnRows(perspectiveRows().AddRow(
 				6, 2, nil, nil, nil, nil, nil,
 				nil, nil, nil, nil, nil, nil,
-				nil, nil, nil,
+				nil, nil,
 				nil, nil, nil, perspRepoTime, perspRepoTime))
 
 		got, err := NewGormPerspectiveRepository(db).GetByID(ctx, 6)
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		assert.Equal(t, domain.PrivacyPublic, got.Privacy)
-		assert.Nil(t, got.ReviewStatus)
 		assert.Nil(t, got.Parts)
 		assert.Nil(t, got.Labels)
 		assert.Nil(t, got.CategorizedRatings)
@@ -109,14 +108,20 @@ func TestGormPerspectiveRepository_GetByID(t *testing.T) {
 	})
 }
 
+// recordArg records one bound argument and accepts any value, so a test can
+// assert on specific positions without listing every column value.
+type recordArg struct{ got driver.Value }
+
+func (r *recordArg) Match(v driver.Value) bool { r.got = v; return true }
+
 func TestGormPerspectiveRepository_Create(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("inserts then re-reads the created row via GetByID", func(t *testing.T) {
+	t.Run("single INSERT ... RETURNING, no follow-up SELECT", func(t *testing.T) {
 		db, mock := newMockDB(t)
-		mock.ExpectQuery(`INSERT INTO "perspectives"`).
-			WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).AddRow(5, perspRepoTime, perspRepoTime))
-		mock.ExpectQuery(`SELECT \* FROM "perspectives"`).
+		// Only the INSERT is expected: a trailing SELECT (or BEGIN/COMMIT) would
+		// fail with an unexpected-call error.
+		mock.ExpectQuery(`INSERT INTO "perspectives" .* RETURNING `).
 			WillReturnRows(fullPerspectiveRow(perspectiveRows(), 5))
 
 		got, err := NewGormPerspectiveRepository(db).Create(ctx, &domain.Perspective{
@@ -128,7 +133,76 @@ func TestGormPerspectiveRepository_Create(t *testing.T) {
 		require.NotNil(t, got)
 		assert.Equal(t, 5, got.ID)
 		assert.Equal(t, perspRepoTime, got.CreatedAt)
+		assert.Equal(t, perspRepoTime, got.UpdatedAt)
+		assert.Equal(t, []int{1, 2, 3}, got.Parts)
+		assert.Equal(t, []string{"a", "b"}, got.Labels)
 		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("FK violation on perspectives_users_fk maps to domain.ErrNotFound", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`INSERT INTO "perspectives"`).
+			WillReturnError(&pgconn.PgError{Code: "23503", ConstraintName: "perspectives_users_fk"})
+
+		got, err := NewGormPerspectiveRepository(db).Create(ctx, &domain.Perspective{UserID: 999})
+		assert.Nil(t, got)
+		assert.True(t, errors.Is(err, domain.ErrNotFound), "expected domain.ErrNotFound, got %v", err)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "999")
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("duplicate (user, content, privacy) maps to domain.ErrAlreadyExists", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`INSERT INTO "perspectives"`).
+			WillReturnError(&pgconn.PgError{Code: "23505", ConstraintName: "uq_perspectives_user_content_privacy"})
+
+		got, err := NewGormPerspectiveRepository(db).Create(ctx, &domain.Perspective{UserID: 2, ContentID: pInt(11), Privacy: domain.PrivacyPrivate})
+		assert.Nil(t, got)
+		assert.True(t, errors.Is(err, domain.ErrAlreadyExists), "expected domain.ErrAlreadyExists, got %v", err)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "you already have a private perspective on this content")
+		assert.NotContains(t, err.Error(), "uq_perspectives")
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("unique violation on a different constraint stays generic", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`INSERT INTO "perspectives"`).
+			WillReturnError(&pgconn.PgError{Code: "23505", ConstraintName: "perspectives_pkey"})
+
+		got, err := NewGormPerspectiveRepository(db).Create(ctx, &domain.Perspective{UserID: 2, ContentID: pInt(11)})
+		assert.Nil(t, got)
+		require.Error(t, err)
+		assert.False(t, errors.Is(err, domain.ErrAlreadyExists), "must not be mapped to ErrAlreadyExists: %v", err)
+		assert.Contains(t, err.Error(), "failed to insert perspective")
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("other constraint errors stay generic", func(t *testing.T) {
+		tests := []struct {
+			name string
+			err  *pgconn.PgError
+		}{
+			{"other FK (content)", &pgconn.PgError{Code: "23503", ConstraintName: "perspectives_content_fk"}},
+			{"user FK name but different code", &pgconn.PgError{Code: "23505", ConstraintName: "perspectives_users_fk"}},
+			{"check violation", &pgconn.PgError{Code: "23514", ConstraintName: "perspectives_quality_check"}},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				db, mock := newMockDB(t)
+				mock.ExpectQuery(`INSERT INTO "perspectives"`).WillReturnError(tt.err)
+
+				got, err := NewGormPerspectiveRepository(db).Create(ctx, &domain.Perspective{UserID: 2})
+				assert.Nil(t, got)
+				require.Error(t, err)
+				assert.False(t, errors.Is(err, domain.ErrNotFound), "must not be mapped to ErrNotFound: %v", err)
+				assert.Contains(t, err.Error(), "failed to insert perspective")
+				var pgErr *pgconn.PgError
+				assert.True(t, errors.As(err, &pgErr), "original PgError must stay in the chain")
+				assertAllExpectationsMet(t, mock)
+			})
+		}
 	})
 
 	t.Run("wraps insert errors", func(t *testing.T) {
@@ -139,6 +213,7 @@ func TestGormPerspectiveRepository_Create(t *testing.T) {
 		assert.Nil(t, got)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to insert perspective")
+		assert.Contains(t, err.Error(), "p ins boom")
 		assertAllExpectationsMet(t, mock)
 	})
 }
@@ -146,30 +221,100 @@ func TestGormPerspectiveRepository_Create(t *testing.T) {
 func TestGormPerspectiveRepository_Update(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("saves then re-reads the row", func(t *testing.T) {
+	t.Run("single owner-scoped UPDATE ... RETURNING, no follow-up SELECT", func(t *testing.T) {
 		db, mock := newMockDB(t)
-		mock.ExpectExec(`UPDATE "perspectives" SET`).WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectQuery(`SELECT \* FROM "perspectives"`).
+		// 17 SET values (id, user_id and created_at are omitted from SET, and the
+		// nil custom_fields is inlined as NULL), then the owner and id predicates.
+		recs := make([]*recordArg, 19)
+		matchers := make([]driver.Value, 19)
+		for i := range recs {
+			recs[i] = &recordArg{}
+			matchers[i] = recs[i]
+		}
+		mock.ExpectQuery(`UPDATE "perspectives" SET "content_id"=\$1,.*"review"=\$16,"updated_at"=\$17 WHERE user_id = \$18 AND "id" = \$19 RETURNING `).
+			WithArgs(matchers...).
 			WillReturnRows(fullPerspectiveRow(perspectiveRows(), 5))
 
 		got, err := NewGormPerspectiveRepository(db).Update(ctx, &domain.Perspective{
 			ID: 5, UserID: 2, Privacy: domain.PrivacyPublic, Description: pStr("desc"),
-		})
+		}, 42)
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		assert.Equal(t, 5, got.ID)
 		assert.Equal(t, perspRepoTime, got.UpdatedAt)
+		assert.Equal(t, []int{1, 2, 3}, got.Parts)
+		assertAllExpectationsMet(t, mock)
+
+		// The owner predicate binds ownerUserID (42), never the perspective's own
+		// UserID (2); the id predicate binds 5.
+		assert.EqualValues(t, 42, recs[17].got, "user_id predicate must use ownerUserID")
+		assert.EqualValues(t, 5, recs[18].got, "id predicate")
+		for i := 0; i < 17; i++ {
+			assert.NotEqualValues(t, 42, recs[i].got, "owner id must not be written into SET (arg %d)", i+1)
+		}
+		// Select("*") writes nil fields too, so an unset rating is a real clear.
+		assert.Nil(t, recs[2].got, "quality (nil) must be written as NULL")
+	})
+
+	t.Run("zero rows (missing or not owned) means domain.ErrNotFound", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`UPDATE "perspectives" SET`).WillReturnRows(perspectiveRows())
+
+		got, err := NewGormPerspectiveRepository(db).Update(ctx, &domain.Perspective{ID: 404, UserID: 2}, 2)
+		assert.Nil(t, got)
+		assert.True(t, errors.Is(err, domain.ErrNotFound), "expected domain.ErrNotFound, got %v", err)
 		assertAllExpectationsMet(t, mock)
 	})
 
-	t.Run("wraps save errors", func(t *testing.T) {
-		db, mock := newMockDB(t)
-		mock.ExpectExec(`UPDATE "perspectives" SET`).WillReturnError(errors.New("p upd boom"))
+	t.Run("non-positive owner never reaches the database", func(t *testing.T) {
+		for _, owner := range []int{0, -1} {
+			db, mock := newMockDB(t)
 
-		got, err := NewGormPerspectiveRepository(db).Update(ctx, &domain.Perspective{ID: 5, UserID: 2})
+			got, err := NewGormPerspectiveRepository(db).Update(ctx, &domain.Perspective{ID: 5, UserID: 2}, owner)
+			assert.Nil(t, got)
+			assert.True(t, errors.Is(err, domain.ErrNotFound), "owner %d: expected domain.ErrNotFound, got %v", owner, err)
+			assertAllExpectationsMet(t, mock)
+		}
+	})
+
+	t.Run("duplicate (user, content, privacy) maps to domain.ErrAlreadyExists", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`UPDATE "perspectives" SET`).
+			WillReturnError(&pgconn.PgError{Code: "23505", ConstraintName: "uq_perspectives_user_content_privacy"})
+
+		got, err := NewGormPerspectiveRepository(db).Update(ctx, &domain.Perspective{ID: 5, UserID: 2, ContentID: pInt(11), Privacy: domain.PrivacyPublic}, 2)
+		assert.Nil(t, got)
+		assert.True(t, errors.Is(err, domain.ErrAlreadyExists), "expected domain.ErrAlreadyExists, got %v", err)
+		assert.False(t, errors.Is(err, domain.ErrNotFound))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "you already have a public perspective on this content")
+		assert.NotContains(t, err.Error(), "uq_perspectives")
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("unique violation on a different constraint stays generic", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`UPDATE "perspectives" SET`).
+			WillReturnError(&pgconn.PgError{Code: "23505", ConstraintName: "perspectives_pkey"})
+
+		got, err := NewGormPerspectiveRepository(db).Update(ctx, &domain.Perspective{ID: 5, UserID: 2}, 2)
 		assert.Nil(t, got)
 		require.Error(t, err)
+		assert.False(t, errors.Is(err, domain.ErrAlreadyExists), "must not be mapped to ErrAlreadyExists: %v", err)
 		assert.Contains(t, err.Error(), "failed to update perspective")
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("wraps update errors", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`UPDATE "perspectives" SET`).WillReturnError(errors.New("p upd boom"))
+
+		got, err := NewGormPerspectiveRepository(db).Update(ctx, &domain.Perspective{ID: 5, UserID: 2}, 2)
+		assert.Nil(t, got)
+		require.Error(t, err)
+		assert.False(t, errors.Is(err, domain.ErrNotFound))
+		assert.Contains(t, err.Error(), "failed to update perspective")
+		assert.Contains(t, err.Error(), "p upd boom")
 		assertAllExpectationsMet(t, mock)
 	})
 }
@@ -177,19 +322,29 @@ func TestGormPerspectiveRepository_Update(t *testing.T) {
 func TestGormPerspectiveRepository_Delete(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("succeeds when one row is removed", func(t *testing.T) {
+	t.Run("scopes the DELETE to the owner and succeeds when one row is removed", func(t *testing.T) {
 		db, mock := newMockDB(t)
-		mock.ExpectExec(`DELETE FROM "perspectives"`).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec(`DELETE FROM "perspectives" WHERE user_id = \$1 AND "perspectives"."id" = \$2`).
+			WithArgs(42, 5).
+			WillReturnResult(sqlmock.NewResult(0, 1))
 
-		assert.NoError(t, NewGormPerspectiveRepository(db).Delete(ctx, 5))
+		assert.NoError(t, NewGormPerspectiveRepository(db).Delete(ctx, 5, 42))
 		assertAllExpectationsMet(t, mock)
 	})
 
-	t.Run("zero rows affected means domain.ErrNotFound", func(t *testing.T) {
+	t.Run("zero rows affected (missing or not owned) means domain.ErrNotFound", func(t *testing.T) {
 		db, mock := newMockDB(t)
 		mock.ExpectExec(`DELETE FROM "perspectives"`).WillReturnResult(sqlmock.NewResult(0, 0))
 
-		err := NewGormPerspectiveRepository(db).Delete(ctx, 404)
+		err := NewGormPerspectiveRepository(db).Delete(ctx, 404, 42)
+		assert.True(t, errors.Is(err, domain.ErrNotFound), "expected domain.ErrNotFound, got %v", err)
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("non-positive owner never reaches the database", func(t *testing.T) {
+		db, mock := newMockDB(t)
+
+		err := NewGormPerspectiveRepository(db).Delete(ctx, 5, 0)
 		assert.True(t, errors.Is(err, domain.ErrNotFound), "expected domain.ErrNotFound, got %v", err)
 		assertAllExpectationsMet(t, mock)
 	})
@@ -198,7 +353,7 @@ func TestGormPerspectiveRepository_Delete(t *testing.T) {
 		db, mock := newMockDB(t)
 		mock.ExpectExec(`DELETE FROM "perspectives"`).WillReturnError(errors.New("p del boom"))
 
-		err := NewGormPerspectiveRepository(db).Delete(ctx, 5)
+		err := NewGormPerspectiveRepository(db).Delete(ctx, 5, 42)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to delete perspective")
 		assertAllExpectationsMet(t, mock)
@@ -338,7 +493,7 @@ func TestGormPerspectiveRepository_List(t *testing.T) {
 
 	t.Run("RestrictToPublicOrOwner with no viewer restricts to public only", func(t *testing.T) {
 		db, mock := newMockDB(t)
-		mock.ExpectQuery(`WHERE user_id = \$1 AND privacy = \$2 ORDER BY`).
+		mock.ExpectQuery(`WHERE user_id = \$1 AND privacy = \$2 AND \(\(perspectives\.content_id IS NULL OR EXISTS \(SELECT 1 FROM content c WHERE c\.id = perspectives\.content_id AND \(c\.privacy = \$3\)\)\)\) ORDER BY`).
 			WillReturnRows(perspectiveRows())
 
 		got, err := NewGormPerspectiveRepository(db).List(ctx, domain.PerspectiveListParams{
@@ -351,14 +506,28 @@ func TestGormPerspectiveRepository_List(t *testing.T) {
 		assertAllExpectationsMet(t, mock)
 	})
 
-	t.Run("RestrictToPublicOrOwner false leaves the query unrestricted", func(t *testing.T) {
+	t.Run("RestrictToPublicOrOwner false still requires public content for an anonymous caller", func(t *testing.T) {
 		db, mock := newMockDB(t)
-		// No privacy predicate expected — a plain user_id filter only.
-		mock.ExpectQuery(`SELECT \* FROM "perspectives" WHERE user_id = \$1 ORDER BY`).
+		// The perspective's own privacy is not restricted, but its content is.
+		mock.ExpectQuery(`SELECT \* FROM "perspectives" WHERE user_id = \$1 AND \(\(perspectives\.content_id IS NULL OR EXISTS \(SELECT 1 FROM content c WHERE c\.id = perspectives\.content_id AND \(c\.privacy = \$2\)\)\)\) ORDER BY`).
 			WillReturnRows(perspectiveRows())
 
 		_, err := NewGormPerspectiveRepository(db).List(ctx, domain.PerspectiveListParams{
 			Filter:                  &domain.PerspectiveFilter{UserID: pInt(7)},
+			RestrictToPublicOrOwner: false,
+		})
+		require.NoError(t, err)
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("content privacy: a viewer sees public content or content they own", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`EXISTS \(SELECT 1 FROM content c WHERE c.id = perspectives.content_id AND \(c.privacy = \$1 OR c.added_by_user_id = \$2\)\)`).
+			WillReturnRows(perspectiveRows())
+
+		viewer := 7
+		_, err := NewGormPerspectiveRepository(db).List(ctx, domain.PerspectiveListParams{
+			ViewerID:                &viewer,
 			RestrictToPublicOrOwner: false,
 		})
 		require.NoError(t, err)
@@ -376,8 +545,8 @@ func TestGormPerspectiveRepository_AggregateByContentIDs(t *testing.T) {
 		// COUNT(quality)/the Quality column at all.
 		rows := sqlmock.NewRows([]string{"content_id", "count", "quality_count", "avg_quality"}).
 			AddRow(11, 1, 0, nil)
-		mock.ExpectQuery(`SELECT content_id AS content_id, COUNT\(\*\) AS count, COUNT\(quality\) AS quality_count, AVG\(quality\) AS avg_quality FROM "perspectives" WHERE content_id IN \(\$1\) GROUP BY "content_id"`).
-			WithArgs(11).
+		mock.ExpectQuery(`SELECT c.id AS content_id, COUNT\(p.id\) AS count, COUNT\(p.quality\) AS quality_count, AVG\(p.quality\) AS avg_quality, c.privacy AS privacy, c.added_by_user_id AS owner_id, c.import_job_id FROM content AS c LEFT JOIN perspectives p ON p.content_id = c.id AND p.privacy = \$1 WHERE c.id = ANY\(CAST\(\$2 AS bigint\[\]\)\) GROUP BY "c"."id"`).
+			WithArgs("public", "{11}"). // one bigint[] parameter, not one placeholder per id
 			WillReturnRows(rows)
 
 		got, err := NewGormPerspectiveRepository(db).AggregateByContentIDs(ctx, []int{11})
@@ -386,6 +555,24 @@ func TestGormPerspectiveRepository_AggregateByContentIDs(t *testing.T) {
 		assert.Equal(t, 1, got[11].Count)
 		assert.Equal(t, 0, got[11].QualityCount)
 		assert.Nil(t, got[11].AverageQuality)
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("content with no perspectives gets a zero entry; unknown id is absent", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		// LEFT JOIN yields one zero-count row for content 11 (exists, no
+		// perspectives) and nothing for 99 (no content row).
+		rows := sqlmock.NewRows([]string{"content_id", "count", "quality_count", "avg_quality"}).
+			AddRow(11, 0, 0, nil)
+		mock.ExpectQuery(`FROM content AS c LEFT JOIN perspectives p ON p.content_id = c.id AND p.privacy = \$1`).
+			WithArgs("public", "{11,99}").
+			WillReturnRows(rows)
+
+		got, err := NewGormPerspectiveRepository(db).AggregateByContentIDs(ctx, []int{11, 99})
+		require.NoError(t, err)
+		require.Contains(t, got, 11)
+		assert.Equal(t, 0, got[11].Count)
+		assert.NotContains(t, got, 99)
 		assertAllExpectationsMet(t, mock)
 	})
 
@@ -398,6 +585,53 @@ func TestGormPerspectiveRepository_AggregateByContentIDs(t *testing.T) {
 	})
 }
 
+func TestGormPerspectiveRepository_CountVisibleByContentIDs(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("signed in counts public or own, one bigint[] parameter", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`SELECT content_id, COUNT\(\*\) AS count FROM "perspectives" WHERE content_id = ANY\(CAST\(\$1 AS bigint\[\]\)\) AND \(privacy = \$2 OR user_id = \$3\) GROUP BY "content_id"`).
+			WithArgs("{11,12}", "public", 7).
+			WillReturnRows(sqlmock.NewRows([]string{"content_id", "count"}).AddRow(11, 3))
+
+		got, err := NewGormPerspectiveRepository(db).CountVisibleByContentIDs(ctx, []int{11, 12}, cInt(7))
+		require.NoError(t, err)
+		assert.Equal(t, map[int]int{11: 3}, got, "content with none visible is absent")
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("anonymous counts public only", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`AND privacy = \$2 GROUP BY "content_id"`).
+			WithArgs("{11}", "public").
+			WillReturnRows(sqlmock.NewRows([]string{"content_id", "count"}).AddRow(11, 1))
+
+		got, err := NewGormPerspectiveRepository(db).CountVisibleByContentIDs(ctx, []int{11}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, map[int]int{11: 1}, got)
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("empty contentIDs short-circuits without a query", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		got, err := NewGormPerspectiveRepository(db).CountVisibleByContentIDs(ctx, []int{}, nil)
+		require.NoError(t, err)
+		assert.Empty(t, got)
+		assertAllExpectationsMet(t, mock)
+	})
+
+	t.Run("wraps a database error", func(t *testing.T) {
+		db, mock := newMockDB(t)
+		mock.ExpectQuery(`FROM "perspectives"`).WillReturnError(errors.New("boom"))
+
+		got, err := NewGormPerspectiveRepository(db).CountVisibleByContentIDs(ctx, []int{1}, nil)
+		assert.Nil(t, got)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to count visible perspectives by content")
+		assertAllExpectationsMet(t, mock)
+	})
+}
+
 func TestGormPerspectiveRepository_FeelingStats(t *testing.T) {
 	ctx := context.Background()
 
@@ -406,18 +640,18 @@ func TestGormPerspectiveRepository_FeelingStats(t *testing.T) {
 		avg := 8500.0
 		rows := sqlmock.NewRows([]string{"count", "avg_intensity", "stddev_intensity"}).
 			AddRow(1, avg, 0.0)
-		mock.ExpectQuery(`(?s)SELECT.*COUNT\(DISTINCT p\.id\) AS count.*FROM perspectives p.*CROSS JOIN LATERAL unnest\(p\.feelings\) AS f.*WHERE f->>'emoji' = \$1.*AND lower\(f->>'label'\) = lower\(\$2\).*AND p\.content_id = \$3`).
-			WithArgs("🥰", "Love", 11).
+		mock.ExpectQuery(`(?s)SELECT.*COUNT\(DISTINCT p\.id\) AS count.*FROM perspectives p.*CROSS JOIN LATERAL unnest\(p\.feelings\) AS f.*WHERE f->>'emoji' = \$1.*AND lower\(f->>'label'\) = lower\(\$4\).*AND p\.content_id = \$5`).
+			WithArgs("🥰", "public", "public", "Love", 11).
 			WillReturnRows(rows)
 
 		countRows := sqlmock.NewRows([]string{"count"}).AddRow(4)
-		mock.ExpectQuery(`SELECT count\(\*\) FROM "perspectives" WHERE content_id = \$1`).
-			WithArgs(11).
+		mock.ExpectQuery(`SELECT count\(\*\) FROM "perspectives" WHERE content_id = \$1 .*perspectives\.privacy = \$2`).
+			WithArgs(11, "public", "public").
 			WillReturnRows(countRows)
 
 		label := "Love"
 		contentID := 11
-		got, err := NewGormPerspectiveRepository(db).FeelingStats(ctx, &contentID, "🥰", &label)
+		got, err := NewGormPerspectiveRepository(db).FeelingStats(ctx, &contentID, "🥰", &label, nil)
 		require.NoError(t, err)
 		assert.Equal(t, 1, got.Count)
 		assert.Equal(t, 4, got.TotalPerspectives)
@@ -432,15 +666,15 @@ func TestGormPerspectiveRepository_FeelingStats(t *testing.T) {
 		avg, stddev := 6000.0, 1500.0
 		rows := sqlmock.NewRows([]string{"count", "avg_intensity", "stddev_intensity"}).
 			AddRow(5, avg, stddev)
-		mock.ExpectQuery(`(?s)SELECT.*FROM perspectives p.*WHERE f->>'emoji' = \$1$`).
-			WithArgs("🤬").
+		mock.ExpectQuery(`(?s)SELECT.*FROM perspectives p.*WHERE f->>'emoji' = \$1 AND p\.privacy = \$2 AND \(p\.content_id IS NULL OR EXISTS \(SELECT 1 FROM content c WHERE c\.id = p\.content_id AND \(c\.privacy = \$3\)\)\)$`).
+			WithArgs("🤬", "public", "public").
 			WillReturnRows(rows)
 
 		countRows := sqlmock.NewRows([]string{"count"}).AddRow(20)
-		mock.ExpectQuery(`SELECT count\(\*\) FROM "perspectives"$`).
+		mock.ExpectQuery(`SELECT count\(\*\) FROM "perspectives" WHERE .*perspectives\.privacy = \$1`).
 			WillReturnRows(countRows)
 
-		got, err := NewGormPerspectiveRepository(db).FeelingStats(ctx, nil, "🤬", nil)
+		got, err := NewGormPerspectiveRepository(db).FeelingStats(ctx, nil, "🤬", nil, nil)
 		require.NoError(t, err)
 		assert.Equal(t, 5, got.Count)
 		assert.Equal(t, 20, got.TotalPerspectives)
@@ -457,17 +691,17 @@ func TestGormPerspectiveRepository_CustomFieldStats(t *testing.T) {
 	t.Run("uses jsonb_exists, not the bare ? operator (avoids GORM Raw placeholder collision)", func(t *testing.T) {
 		db, mock := newMockDB(t)
 		rows := sqlmock.NewRows([]string{"count"}).AddRow(2)
-		mock.ExpectQuery(`(?s)SELECT COUNT\(\*\) AS count.*FROM perspectives p.*WHERE jsonb_exists\(p\.custom_fields, \$1\).*AND p\.content_id = \$2`).
-			WithArgs("mood", 11).
+		mock.ExpectQuery(`(?s)SELECT COUNT\(\*\) AS count.*FROM perspectives p.*WHERE jsonb_exists\(p\.custom_fields, \$1\).*AND p\.content_id = \$4`).
+			WithArgs("mood", "public", "public", 11).
 			WillReturnRows(rows)
 
 		countRows := sqlmock.NewRows([]string{"count"}).AddRow(4)
-		mock.ExpectQuery(`SELECT count\(\*\) FROM "perspectives" WHERE content_id = \$1`).
-			WithArgs(11).
+		mock.ExpectQuery(`SELECT count\(\*\) FROM "perspectives" WHERE content_id = \$1 .*perspectives\.privacy = \$2`).
+			WithArgs(11, "public", "public").
 			WillReturnRows(countRows)
 
 		contentID := 11
-		got, err := NewGormPerspectiveRepository(db).CustomFieldStats(ctx, &contentID, "mood")
+		got, err := NewGormPerspectiveRepository(db).CustomFieldStats(ctx, &contentID, "mood", nil)
 		require.NoError(t, err)
 		assert.Equal(t, 2, got.Count)
 		assert.Equal(t, 4, got.TotalPerspectives)

@@ -1,33 +1,40 @@
 /**
- * Extracted AG Grid configuration logic from ActivityTable.svelte.
+ * Extracted AG Grid configuration logic from ContentLibrary.svelte.
  * Pure functions and constants that can be unit-tested without a browser.
  */
-import type { ContentItem, ContentType } from '$lib/queries/content';
-import { percentLikedValueGetter, formatTags } from './formatting';
+import type { ContentItem } from '#lib/queries/content/index.js';
+import { CONTENT_TYPES, descriptorFor } from '#lib/contentTypes/registry.js';
+import { ageRatingRank, moviePeople } from './formatting';
 
 /**
- * Capitalize first letter, lowercase rest — used by the type column valueGetter.
+ * Display label for a content type, used by the type column valueGetter. Known types use the registry's
+ * label; others get the first letter capitalized, rest lowercased.
  */
 export function capitalizeContentType(contentType: string | undefined): string {
 	if (!contentType) return '';
-	return contentType.charAt(0).toUpperCase() + contentType.slice(1).toLowerCase();
+	return descriptorFor(contentType).label;
 }
 
-/**
- * Every content type, in the order the Type column's checkbox filter lists them.
- * Hardcoded on purpose (mirrors the backend ContentType enum) — the Record forces
- * a new ContentType to be given a label here (Partial while CLAIM is commented out).
- */
-const CONTENT_TYPE_LABELS: Partial<Record<ContentType, string>> = {
-	YOUTUBE: 'YouTube',
-	// CLAIM: 'Claim', // not ready in the UI yet; uncomment to offer it in the filter
-	BIBLE_PASSAGE: 'Bible Passage',
-};
+/** Type-filter options, in registry order. `value` is the lowercased form used in the filter model and `f.type=` URL param. */
+export const CONTENT_TYPE_OPTIONS: readonly { value: string; label: string }[] = CONTENT_TYPES.map((type) => ({
+	value: type.toLowerCase(),
+	label: descriptorFor(type).label,
+}));
 
-/** Type-filter options. `value` is the lowercased form used in the filter model and `f.type=` URL param. */
-export const CONTENT_TYPE_OPTIONS: readonly { value: string; label: string }[] = Object.entries(
-	CONTENT_TYPE_LABELS,
-).map(([type, label]) => ({ value: type.toLowerCase(), label }));
+/** Rated-filter options: the standard US certifications. `value` is lowercased like every set-filter URL value; the server gets it uppercased. */
+export const AGE_RATING_OPTIONS: readonly { value: string; label: string }[] = [
+	'G',
+	'PG',
+	'PG-13',
+	'R',
+	'NC-17',
+	'NR',
+].map((r) => ({ value: r.toLowerCase(), label: r }));
+
+/** Display label for a set-filter value on column `colId` (content type name, or the certification in capitals). */
+export function setFilterValueLabel(colId: string, value: string): string {
+	return colId === 'rated' ? value.toUpperCase() : contentTypeLabel(value);
+}
 
 /** Display label for a lowercased content type value (falls back to the raw value). */
 export function contentTypeLabel(value: string): string {
@@ -49,433 +56,217 @@ export function durationComparator(
 	return a - b;
 }
 
-// ---------------------------------------------------------------------------
-// Column metadata — the single source of truth
-// ---------------------------------------------------------------------------
-
 /**
- * One entry per ActivityTable column. Everything below that used to be five
- * separately hand-maintained lists (the column picker's DATA_COLUMNS/
- * INTERNAL_COLUMNS, the sort picker's SORTABLE_COLUMNS, the mobile/Loaded-mode
- * SORT_VALUE_GETTERS, gridUrlState.ts's COL_TO_SORT/SORT_TO_COL and
- * COL_TO_FILTER_KEY, and FilterChips.svelte's COLUMN_LABELS) is now derived
- * from this one array, so a column can no longer be added to the grid and
- * left out of one of those places by mistake — see the UI gap audit, gap #1
- * (the missing Category column), and the structural fix suggested in
- * .docs/UI_THOROUGHNESS_CHECKLIST.md §3.1.
- *
- * `colId` and `label` must match the `colId`/`headerName` on the
- * corresponding ColDef in ActivityTable.svelte — column-registry-parity.test.ts
- * and column-label-parity.test.ts read that file's source and fail if they
- * don't (kept as an extra guard even though this refactor makes the drift
- * this project actually hit — a column present in one list but not
- * another — structurally impossible for anything derived from COLUMNS below).
+ * AG Grid comparator that keeps unknown (null) values last in BOTH directions.
+ * AG Grid negates the comparator result for descending sorts, so when descending the
+ * sign for a null is flipped. Used for Loaded-mode (client) sort of Movie columns,
+ * matching the server (NULLs last) and compareContentBySorts.
  */
-export interface ColumnMeta {
-	colId: string;
-	/** Canonical label — must equal the grid column's headerName. */
-	label: string;
-	/**
-	 * Column-picker visibility: 'data' = every user can toggle it,
-	 * 'admin' = admin-only, 'none' = never offered (always visible, or an
-	 * action column like perspectize with no data to hide).
-	 */
-	picker: 'data' | 'admin' | 'none';
-	/**
-	 * Offered in the sort picker and used for client-side (Loaded mode /
-	 * mobile card list) sorting. `type` is sortable in the grid itself (as a
-	 * NAME alias — see serverSort) but deliberately excluded from the picker,
-	 * since it isn't an independently sortable column.
-	 */
-	sortable: boolean;
-	/** Row-value extractor for client-side sorting. Required when `sortable`. */
-	sortValue?: (row: ContentItem) => string | number | null;
-	/**
-	 * Backend ContentSortBy enum value this column sorts by in "All Items"
-	 * mode. Some non-sortable-in-the-picker columns still have one (e.g.
-	 * `type`, aliased to NAME) because the grid's own header click can still
-	 * trigger a sort for them.
-	 */
-	serverSort?: string;
-	/** URL `f.<filterKey>=` param key, if this column has a filter. */
-	filterKey?: string;
-	/** Row-value extractor for client-side filtering (mobile card list). */
-	filterValue?: (row: ContentItem) => string | number | null;
-	/** How a filter value string is parsed: a `min..max` range, or plain text `contains`. */
-	filterRange?: 'number' | 'date';
-	/** Filter is a checkbox list: URL value is comma-separated, model is `{ filterType: 'set', values }`. */
-	filterSet?: boolean;
-}
-
-/**
- * Every ActivityTable column, in the same order they appear in the grid.
- * `perspectize` and `item` are `picker: 'none'` — perspectize has no data to
- * filter/sort/hide, and item is the only column carrying a video's title/
- * thumbnail, so hiding it would leave rows with no way to identify which
- * video they are; it's always visible and never offered as a toggle.
- */
-export const COLUMNS: readonly ColumnMeta[] = [
-	{ colId: 'perspectize', label: '', picker: 'none', sortable: false },
-	{
-		colId: 'item',
-		label: 'Item',
-		picker: 'none',
-		sortable: true,
-		sortValue: (row) => row.name?.toLowerCase() ?? null,
-		serverSort: 'NAME',
-	},
-	{
-		colId: 'type',
-		label: 'Type',
-		picker: 'data',
-		sortable: false, // NAME alias, not independently sortable — see serverSort below
-		serverSort: 'NAME',
-		filterKey: 'type',
-		filterValue: (row) => row.contentType?.toLowerCase() ?? null,
-		filterSet: true,
-	},
-	{ colId: 'category', label: 'Category', picker: 'data', sortable: false },
-	{
-		colId: 'duration',
-		label: 'Length',
-		picker: 'data',
-		sortable: true,
-		sortValue: (row) => row.length,
-		serverSort: 'LENGTH',
-		filterKey: 'duration',
-		filterValue: (row) => row.length,
-		filterRange: 'number',
-	},
-	{
-		colId: 'views',
-		label: 'Views',
-		picker: 'data',
-		sortable: true,
-		sortValue: (row) => row.viewCount,
-		serverSort: 'VIEW_COUNT',
-		filterKey: 'views',
-		filterValue: (row) => row.viewCount,
-		filterRange: 'number',
-	},
-	{
-		colId: 'likes',
-		label: 'Likes',
-		picker: 'data',
-		sortable: true,
-		sortValue: (row) => row.likeCount,
-		serverSort: 'LIKE_COUNT',
-		filterKey: 'likes',
-		filterValue: (row) => row.likeCount,
-		filterRange: 'number',
-	},
-	{
-		colId: 'percentLiked',
-		label: '% Liked',
-		picker: 'data',
-		sortable: true,
-		// Sorts server-side via ContentSortBy.PERCENT_LIKED in "All Items" mode and
-		// client-side here (percentLikedValueGetter, shared with the grid column
-		// itself) for "Loaded" mode and the mobile card list. No filter — a real
-		// filter would need a backend field (see PR notes).
-		sortValue: (row) => percentLikedValueGetter({ data: row }),
-		serverSort: 'PERCENT_LIKED',
-	},
-	{
-		colId: 'publishDate',
-		label: 'Date',
-		picker: 'data',
-		sortable: true,
-		sortValue: (row) => row.publishedAt,
-		serverSort: 'PUBLISHED_AT',
-		filterKey: 'date',
-		filterValue: (row) => row.publishedAt,
-		filterRange: 'date',
-	},
-	{
-		colId: 'channel',
-		label: 'Channel',
-		picker: 'data',
-		sortable: true,
-		sortValue: (row) => row.channelTitle?.toLowerCase() ?? null,
-		serverSort: 'CHANNEL_TITLE',
-		filterKey: 'channel',
-		filterValue: (row) => row.channelTitle?.toLowerCase() ?? null,
-	},
-	{
-		colId: 'tags',
-		label: 'Tags',
-		picker: 'data',
-		sortable: false,
-		filterKey: 'tags',
-		filterValue: (row) => formatTags(row.tags).toLowerCase(),
-	},
-	{
-		colId: 'description',
-		label: 'Description',
-		picker: 'data',
-		sortable: false,
-		filterKey: 'desc',
-		filterValue: (row) => row.description?.toLowerCase() ?? null,
-	},
-	{
-		colId: 'createdAt',
-		label: 'Date Added',
-		picker: 'data',
-		sortable: true,
-		sortValue: (row) => row.createdAt,
-		serverSort: 'CREATED_AT',
-		filterKey: 'added',
-		filterValue: (row) => row.createdAt,
-		filterRange: 'date',
-	},
-	{
-		colId: 'updatedAt',
-		label: 'Updated',
-		picker: 'data',
-		sortable: true,
-		sortValue: (row) => row.updatedAt,
-		serverSort: 'UPDATED_AT',
-		filterKey: 'updated',
-		filterValue: (row) => row.updatedAt,
-		filterRange: 'date',
-	},
-	{ colId: 'id', label: 'Content ID', picker: 'admin', sortable: false },
-	{ colId: 'addedByUserID', label: 'Submitter', picker: 'admin', sortable: false },
-	{ colId: 'url', label: 'Source URL', picker: 'admin', sortable: false },
-] as const;
-
-/** Column-picker registry entry — just the fields ColumnPickerDialog/SortPickerDialog need. */
-export interface TogglableColumn {
-	colId: string;
-	label: string;
-}
-
-/** Data columns every user can show/hide, in column-picker order. */
-export const DATA_COLUMNS: readonly TogglableColumn[] = COLUMNS.filter((c) => c.picker === 'data').map((c) => ({
-	colId: c.colId,
-	label: c.label,
-}));
-
-/** Internal columns, offered only to admins. All hidden by default. */
-export const INTERNAL_COLUMNS: readonly TogglableColumn[] = COLUMNS.filter((c) => c.picker === 'admin').map((c) => ({
-	colId: c.colId,
-	label: c.label,
-}));
-
-/** Every colId the user may toggle, given their admin status. */
-export function togglableColIds(isAdmin: boolean): string[] {
-	return [...DATA_COLUMNS.map((c) => c.colId), ...(isAdmin ? INTERNAL_COLUMNS.map((c) => c.colId) : [])];
-}
-
-/**
- * Column-picker registry for the sort picker — every colId a user can add to a
- * multi-column sort, with a human label.
- */
-export const SORTABLE_COLUMNS: readonly TogglableColumn[] = COLUMNS.filter((c) => c.sortable).map((c) => ({
-	colId: c.colId,
-	label: c.label,
-}));
-
-/** colId → row-value extractor, for client-side (non-grid) multi-column sorting. */
-const SORT_VALUE_GETTERS: Record<string, (row: ContentItem) => string | number | null> = Object.fromEntries(
-	COLUMNS.filter((c): c is ColumnMeta & { sortValue: NonNullable<ColumnMeta['sortValue']> } => c.sortValue != null).map(
-		(c) => [c.colId, c.sortValue],
-	),
-);
-
-/**
- * AG Grid colId → GraphQL ContentSortBy, for every column with a server sort
- * (including non-picker aliases like `type` → NAME).
- */
-export const COL_TO_SORT: Record<string, string> = Object.fromEntries(
-	COLUMNS.filter((c): c is ColumnMeta & { serverSort: string } => c.serverSort != null).map((c) => [
-		c.colId,
-		c.serverSort,
-	]),
-);
-
-/**
- * GraphQL ContentSortBy → AG Grid colId (for URL → grid state). Built by
- * keeping the *first* colId per serverSort value in COLUMNS order, so an
- * aliased column (`type`, listed after `item`, both → NAME) doesn't
- * overwrite the canonical one — `item` is where NAME reverse-maps to, not
- * `type`, matching the picker's "type isn't independently sortable" rule.
- */
-export const SORT_TO_COL: Record<string, string> = (() => {
-	const map: Record<string, string> = {};
-	for (const c of COLUMNS) {
-		if (c.serverSort && !(c.serverSort in map)) map[c.serverSort] = c.colId;
-	}
-	return map;
-})();
-
-/** colId → the row field a filter on that column should match against (client-side filtering). */
-const FILTER_VALUE_GETTERS: Record<string, (row: ContentItem) => string | number | null> = Object.fromEntries(
-	COLUMNS.filter(
-		(c): c is ColumnMeta & { filterValue: NonNullable<ColumnMeta['filterValue']> } => c.filterValue != null,
-	).map((c) => [c.colId, c.filterValue]),
-);
-
-/** AG Grid colId → URL `f.*` param key, for every filterable column. */
-export const COL_TO_FILTER_KEY: Record<string, string> = Object.fromEntries(
-	COLUMNS.filter((c): c is ColumnMeta & { filterKey: string } => c.filterKey != null).map((c) => [
-		c.colId,
-		c.filterKey,
-	]),
-);
-
-/** Columns whose `f.*` params are number ranges (vs. date ranges or plain text). */
-export const NUMBER_RANGE_COLS: ReadonlySet<string> = new Set(
-	COLUMNS.filter((c) => c.filterRange === 'number').map((c) => c.colId),
-);
-
-/** Columns whose `f.*` params are date ranges. */
-export const DATE_RANGE_COLS: ReadonlySet<string> = new Set(
-	COLUMNS.filter((c) => c.filterRange === 'date').map((c) => c.colId),
-);
-
-/** Columns whose filter is a checkbox list (`f.type=youtube,claim`). */
-export const SET_FILTER_COLS: ReadonlySet<string> = new Set(COLUMNS.filter((c) => c.filterSet).map((c) => c.colId));
-
-/** colId → canonical label, for every column with a non-empty label (used by FilterChips' chip text). */
-export const COLUMN_LABELS: Record<string, string> = Object.fromEntries(
-	COLUMNS.filter((c) => c.label.length > 0).map((c) => [c.colId, c.label]),
-);
-
-/**
- * Compare two rows by a priority-ordered multi-column sort, entirely client-side.
- * Used where there's no AG Grid instance to delegate to (the mobile card list in
- * "Loaded" mode) — mirrors what AG Grid's own multi-sort does with the column
- * comparators above, but as a plain array comparator. Nulls sort last regardless
- * of direction. Unknown/unsortable colIds are skipped (same policy as
- * sortsToGraphQL dropping them for the server-side path).
- */
-export function compareContentBySorts(
-	a: ContentItem,
-	b: ContentItem,
-	sorts: { col: string; dir: 'asc' | 'desc' }[],
+export function unknownLastComparator(
+	valueA: number | null | undefined,
+	valueB: number | null | undefined,
+	_nodeA?: unknown,
+	_nodeB?: unknown,
+	isDescending?: boolean,
 ): number {
-	for (const { col, dir } of sorts) {
-		const getValue = SORT_VALUE_GETTERS[col];
-		if (!getValue) continue;
-		const va = getValue(a);
-		const vb = getValue(b);
-		if (va == null && vb == null) continue;
-		if (va == null) return 1;
-		if (vb == null) return -1;
-		if (va === vb) continue;
-		const cmp = va < vb ? -1 : 1;
-		return dir === 'asc' ? cmp : -cmp;
-	}
-	return 0;
+	const aNull = valueA == null;
+	const bNull = valueB == null;
+	if (aNull && bNull) return 0;
+	if (aNull) return isDescending ? -1 : 1;
+	if (bNull) return isDescending ? 1 : -1;
+	return valueA - valueB;
 }
 
-// ---------------------------------------------------------------------------
-// Client-side filtering (mobile card list, "Loaded" mode)
-// ---------------------------------------------------------------------------
-
-/** The shape urlParamsToFilter (gridUrlState.ts) produces per colId. Mirrors AG Grid's own filter model. */
-interface AGFilterEntry {
-	filterType: 'text' | 'number' | 'date' | 'set';
-	type?: string;
-	/** Set filters only: matches when the row value is any of these. */
-	values?: string[];
-	filter?: number | string;
-	filterTo?: number;
-	dateFrom?: string;
-	dateTo?: string;
-}
-
-function matchesTextFilter(value: string | null, entry: AGFilterEntry): boolean {
-	const needle = String(entry.filter ?? '').toLowerCase();
-	switch (entry.type) {
-		case 'contains':
-			return value != null && value.includes(needle);
-		case 'notContains':
-			return value == null || !value.includes(needle);
-		case 'equals':
-			return value === needle;
-		case 'notEqual':
-			return value !== needle;
-		case 'startsWith':
-			return value != null && value.startsWith(needle);
-		case 'endsWith':
-			return value != null && value.endsWith(needle);
-		case 'blank':
-			return value == null || value === '';
-		case 'notBlank':
-			return value != null && value !== '';
-		default:
-			return true;
-	}
-}
-
-function matchesNumberFilter(value: number | null, entry: AGFilterEntry): boolean {
-	if (value == null) return false;
-	const target = Number(entry.filter);
-	switch (entry.type) {
-		case 'equals':
-			return value === target;
-		case 'notEqual':
-			return value !== target;
-		case 'greaterThan':
-			return value > target;
-		case 'greaterThanOrEqual':
-			return value >= target;
-		case 'lessThan':
-			return value < target;
-		case 'lessThanOrEqual':
-			return value <= target;
-		case 'inRange':
-			return value >= target && value <= (entry.filterTo ?? target);
-		default:
-			return true;
-	}
-}
-
-function matchesDateFilter(value: string | null, entry: AGFilterEntry): boolean {
-	if (!value) return false;
-	const t = new Date(value).getTime();
-	const from = entry.dateFrom ? new Date(entry.dateFrom).getTime() : undefined;
-	const to = entry.dateTo ? new Date(entry.dateTo).getTime() : undefined;
-	switch (entry.type) {
-		case 'equals':
-			return from !== undefined && t === from;
-		case 'greaterThan':
-			return from !== undefined && t > from;
-		case 'greaterThanOrEqual':
-			return from !== undefined && t >= from;
-		case 'lessThan':
-			return to !== undefined && t < to;
-		case 'lessThanOrEqual':
-			return to !== undefined && t <= to;
-		case 'inRange':
-			return from !== undefined && to !== undefined && t >= from && t <= to;
-		default:
-			return true;
-	}
+/** Comparator for the Rated column (string certification values): by rating rank, unrated last in both directions. */
+export function ratedComparator(
+	valueA: string | null | undefined,
+	valueB: string | null | undefined,
+	nodeA?: unknown,
+	nodeB?: unknown,
+	isDescending?: boolean,
+): number {
+	return unknownLastComparator(ageRatingRank(valueA), ageRatingRank(valueB), nodeA, nodeB, isDescending);
 }
 
 /**
- * Apply an AG-Grid-shaped filter model (as produced by urlParamsToFilter in
- * gridUrlState.ts) to a plain row array, client-side. Used where there's no
- * AG Grid instance to filter for us — the mobile card list in "Loaded" mode,
- * which previously ignored column filters entirely (see the UI gap audit,
- * gap #5). Unknown colIds are skipped (same policy as compareContentBySorts).
+ * Comparator for the Category column (Wikidata label strings): case-insensitive, unknown
+ * (no category) last in both directions. Same sign flip for descending as unknownLastComparator.
  */
-export function filterContentRows(rows: ContentItem[], filterModel: Record<string, unknown>): ContentItem[] {
-	const entries = Object.entries(filterModel) as [string, AGFilterEntry][];
-	if (entries.length === 0) return rows;
+export function labelComparator(
+	valueA: string | null | undefined,
+	valueB: string | null | undefined,
+	_nodeA?: unknown,
+	_nodeB?: unknown,
+	isDescending?: boolean,
+): number {
+	const aNull = valueA == null;
+	const bNull = valueB == null;
+	if (aNull && bNull) return 0;
+	if (aNull) return isDescending ? -1 : 1;
+	if (bNull) return isDescending ? 1 : -1;
+	return valueA.localeCompare(valueB, undefined, { sensitivity: 'base' });
+}
 
-	return rows.filter((row) =>
-		entries.every(([colId, entry]) => {
-			const getValue = FILTER_VALUE_GETTERS[colId];
-			if (!getValue) return true;
-			const value = getValue(row);
-			if (entry.filterType === 'set') return value != null && (entry.values ?? []).includes(String(value));
-			if (entry.filterType === 'number') return matchesNumberFilter(value as number | null, entry);
-			if (entry.filterType === 'date') return matchesDateFilter(value as string | null, entry);
-			return matchesTextFilter(typeof value === 'string' ? value : value == null ? null : String(value), entry);
-		}),
+/** Comparator for the Released column (ISO dates): chronological, unknown last in both directions. */
+export function releasedComparator(
+	valueA: string | null | undefined,
+	valueB: string | null | undefined,
+	nodeA?: unknown,
+	nodeB?: unknown,
+	isDescending?: boolean,
+): number {
+	const time = (v: string | null | undefined) => {
+		const t = v ? Date.parse(v) : NaN;
+		return Number.isNaN(t) ? null : t;
+	};
+	return unknownLastComparator(time(valueA), time(valueB), nodeA, nodeB, isDescending);
+}
+
+export type ResponsiveTier = 'xs' | 'sm' | 'md' | 'lg';
+
+/**
+ * The single lowercase type the `f.type` URL value names, or null when it names none or
+ * several different types. Repeats of one type (`movie,movie`) still name exactly one.
+ */
+export function soloTypeFilter(typeFilter: string | undefined): string | null {
+	if (!typeFilter) return null;
+	const types = new Set(
+		typeFilter
+			.split(',')
+			.map((t) => t.trim().toLowerCase())
+			.filter(Boolean),
 	);
+	return types.size === 1 ? [...types][0] : null;
+}
+
+export type PerspectiveRatingField = 'quality' | 'importance' | 'agreement';
+
+/**
+ * The signed-in viewer's rating for one row, from the perspective map the grid
+ * carries in its context (keyed by content id). Null when the viewer has no
+ * perspective on the row, or hasn't rated this field.
+ */
+export function perspectiveRating(
+	byContentId: Map<string, Partial<Record<PerspectiveRatingField, number | null>>> | undefined,
+	contentId: string | number | undefined,
+	field: PerspectiveRatingField,
+): number | null {
+	if (contentId === undefined) return null;
+	return byContentId?.get(String(contentId))?.[field] ?? null;
+}
+
+/** Distinct, lowercased types named by the `f.type` URL value (empty when unset). */
+function selectedTypes(typeFilter: string | undefined): string[] {
+	if (!typeFilter) return [];
+	const types = typeFilter
+		.split(',')
+		.map((t) => t.trim().toLowerCase())
+		.filter(Boolean);
+	return [...new Set(types)];
+}
+
+/** True when the `f.type` URL value names exactly one type and it is MOVIE. */
+export function isMovieOnlyTypeFilter(typeFilter: string | undefined): boolean {
+	const types = selectedTypes(typeFilter);
+	return types.length === 1 && types[0] === 'movie';
+}
+
+/** True when the `f.type` URL value names exactly one type and it is BOOK. */
+export function isBookOnlyTypeFilter(typeFilter: string | undefined): boolean {
+	const types = selectedTypes(typeFilter);
+	return types.length === 1 && types[0] === 'book';
+}
+
+/** True when the `f.type` URL value names exactly one type and it is WEB_PAGE (`web_page`). */
+export function isWebPageOnlyTypeFilter(typeFilter: string | undefined): boolean {
+	const types = selectedTypes(typeFilter);
+	return types.length === 1 && types[0] === 'web_page';
+}
+
+/** A default column set: one per single-type filter (Movie, Book, Webpage, Claim), otherwise the general (YouTube) set. */
+export type ColumnView = 'movie' | 'book' | 'webpage' | 'claim' | 'general';
+
+export function columnViewFor(typeFilter: string | undefined): ColumnView {
+	if (soloTypeFilter(typeFilter) === 'claim') return 'claim';
+	if (isMovieOnlyTypeFilter(typeFilter)) return 'movie';
+	if (isBookOnlyTypeFilter(typeFilter)) return 'book';
+	if (isWebPageOnlyTypeFilter(typeFilter)) return 'webpage';
+	return 'general';
+}
+
+/**
+ * True when the type filter is empty or names two or more types: the single
+ * column set can't suit every row (Budget is blank for videos, Views for
+ * movies), so the Activity page nudges the user to narrow to one type or
+ * choose their own columns.
+ */
+export function showColumnRelevanceCallout(typeFilter: string | undefined): boolean {
+	return selectedTypes(typeFilter).length !== 1;
+}
+
+// ---------------------------------------------------------------------------
+// Person filter (`f.person=<tmdb id>[:cast|:director]`) — not a column filter
+// ---------------------------------------------------------------------------
+
+/** URL `f.*` key for the person filter. It has no grid column, so it is never part of the AG Grid filter model. */
+export const PERSON_FILTER_KEY = 'person';
+
+export interface PersonFilter {
+	id: number;
+	/** Omitted = either role, matching the server's `personRole` default. */
+	role?: 'cast' | 'director';
+}
+
+/** Parse `123`, `123:cast` or `123:director`; null for anything else (bad ids are ignored, never sent). */
+export function parsePersonFilter(value: string | undefined): PersonFilter | null {
+	const m = /^(\d+)(?::(cast|director))?$/i.exec((value ?? '').trim());
+	if (!m) return null;
+	const id = Number(m[1]);
+	if (!Number.isSafeInteger(id) || id <= 0) return null;
+	return m[2] ? { id, role: m[2].toLowerCase() as 'cast' | 'director' } : { id };
+}
+
+/** Client-side twin of the server's person filter: the row is a Movie crediting this person (in the role, if given). */
+export function rowMatchesPerson(row: ContentItem, person: PersonFilter): boolean {
+	return moviePeople(row).some((p) => p.id === person.id && (!person.role || p.role === person.role));
+}
+
+/** The slice of AG Grid's API that syncItemHeader needs (kept small so it is unit-testable). */
+export interface HeaderApi {
+	getColumn(colId: string): { getColDef(): { headerName?: string } } | null | undefined;
+	refreshHeader(): void;
+}
+
+/**
+ * Set the Item column's header text, redrawing the header only when it actually
+ * changes. refreshHeader closes an open column-filter popup, and the caller's
+ * effect re-runs on every filter change, so an unconditional redraw closed the
+ * filter while the user was still typing. Returns whether it redrew.
+ */
+export function syncItemHeader(api: HeaderApi, name: string): boolean {
+	const colDef = api.getColumn('item')?.getColDef();
+	if (!colDef || colDef.headerName === name) return false;
+	colDef.headerName = name;
+	api.refreshHeader();
+	return true;
+}
+
+/** Item column header: "Claim" for exactly CLAIM, "Film" for MOVIE, "Book" for BOOK, otherwise "Item". */
+export function itemColumnHeader(typeFilter: string | undefined): string {
+	const solo = soloTypeFilter(typeFilter);
+	if (solo === 'claim') return 'Claim';
+	if (isMovieOnlyTypeFilter(typeFilter)) return 'Film';
+	if (isBookOnlyTypeFilter(typeFilter)) return 'Book';
+	if (isWebPageOnlyTypeFilter(typeFilter)) return 'Webpage';
+	return 'Item';
+}
+
+/**
+ * The grid API only if its grid is still alive, else null. The cardMode breakpoint and the
+ * error state destroy the grid while effects and click handlers still hold the old API, and
+ * calling it then logs "Grid API function X() cannot be called as the grid has been destroyed"
+ * (and applyColumnState throws). Use at the call site instead of a bare `!api` check.
+ */
+export function liveGridApi<T extends { isDestroyed(): boolean }>(api: T | null | undefined): T | null {
+	return api && !api.isDestroyed() ? api : null;
 }

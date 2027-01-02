@@ -1,6 +1,6 @@
 <!-- frontend/src/lib/components/interlinear/InterlinearPassage.svelte -->
 <script lang="ts">
-	import type { InterlinearVerse, InterlinearWord, VerseText } from '$lib/queries/bible';
+	import type { InterlinearVerse, InterlinearWord, VerseText } from '#lib/queries/bible/index.js';
 	import {
 		activeKey,
 		connectorLine,
@@ -12,9 +12,9 @@
 		reduceInterlinear,
 		wordKey,
 		type InterlinearEvent,
-	} from '$lib/utils/interlinear';
+	} from '#lib/utils/interlinear.js';
 	import WordPopover from './WordPopover.svelte';
-	import VerseNumber from '$lib/components/VerseNumber.svelte';
+	import VerseNumber from '#lib/components/VerseNumber.svelte';
 
 	let { verses, interlinear }: { verses: VerseText[]; interlinear: InterlinearVerse[] } = $props();
 
@@ -131,7 +131,7 @@
 	<!-- Delegated handlers on the container: keyboard activation happens on the inner <button>s, whose click bubbles here. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 	<div
-		class="font-[family-name:var(--font-family-serif)] text-[15px] leading-relaxed text-foreground"
+		class="font-slot-longform font-[family-name:var(--font-family-serif)] text-[15px] leading-relaxed text-foreground"
 		onmouseover={onOver}
 		onmouseout={onOut}
 		onfocusin={onOver}

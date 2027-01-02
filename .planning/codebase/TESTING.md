@@ -1,319 +1,215 @@
 # Testing Patterns
 
-**Analysis Date:** 2026-09-04
+**Analysis Date:** 2027-01-01
 
-This monorepo has two independent test suites: **Go backend** (`backend/test/`, `testify` + stdlib `testing`) and **SvelteKit frontend** (`frontend/tests/`, Vitest + Testing Library + Playwright browser mode).
+## Test Framework
 
----
+**Runner:**
+- Backend: Go `testing`; gqlgen test client; go-sqlmock for repository query tests. Make targets in `backend/Makefile`.
+- Frontend: Vitest 5 with two projects, defined in `frontend/vite.config.ts` (`unit`, jsdom, globals on, setup file `frontend/tests/setup.ts`) and `frontend/vitest.config.browser.ts` (`browser`, Playwright Chromium via `@vitest/browser-playwright`, `vitest-browser-svelte`).
+- E2E: Playwright (`frontend/demo/playwright.config.ts`) against the demo stack. Projects: `e2e` (tours and flows) and `record` (video and screenshots).
 
-## Backend: Go Testing
+**Assertion Library:**
+- Go: testify (`assert`, `require`).
+- Frontend: Vitest `expect` with `@testing-library/jest-dom` matchers and `@testing-library/svelte` for rendering.
 
-### Test Framework
-
-**Runner:** Go stdlib `testing` package, run via `make test` (wraps `go test ./...`).
-
-**Assertion library:** `github.com/stretchr/testify` — `assert` (soft, continues on failure) and `require` (fatal, stops test on failure).
-
-**Run commands:**
+**Run Commands:**
 ```bash
-cd backend
-make test              # All tests
-make test-coverage     # Coverage → coverage.html / coverage.out
-go test ./...          # Equivalent to make test
-go test ./test/services/... -run TestGetByID_Success   # Single test
+# backend/
+make test                      # go test -v -cover -coverpkg=./internal/...,./pkg/... ./...
+make test-coverage             # coverage.out + coverage.html
+go test -p 1 -v -race ./...    # CI mode (serial: tests share one database)
+go vet -tags perf ./internal/perf/...   # compile the build-tagged perf harness (CI runs this)
+make mutate / make mutate-diff # Gremlins; always through make
+make deadcode                  # report-only dead-code scan
+
+# frontend/
+pnpm run test:run              # unit project, once
+pnpm run test                  # unit project, watch
+pnpm run test:coverage         # unit project with v8 coverage (CI gate)
+pnpm run test:browser          # browser project (VITEST_BROWSER_VIDEO=1 records video)
+pnpm run test:all              # both projects
+pnpm run demo:test             # Playwright e2e (or `make demo-test` at the repo root)
+pnpm run demo:record           # Playwright record project
+pnpm run mutate                # Stryker (also mutate:chunked, mutate:incremental)
+pnpm run check                 # svelte-check --tsgo (type check, CI runs it)
+scripts/arch-check.sh          # ESLint architecture rules, cycles, size ceilings (CI runs it)
 ```
 
-### Test File Organization
+Run targeted tests while iterating, for example `pnpm exec vitest run tests/components/FilterChips.test.ts`, and run full suites only before a push.
 
-**Location:** Centralized under `backend/test/`, mirroring the package structure being tested — NOT co-located with source files.
-```
-backend/test/
-├── config/config_test.go
-├── database/postgres_test.go
-├── domain/{content,errors,perspective,user}_test.go
-├── graphql/intid_test.go
-├── resolvers/{content_resolver,me_resolver,helpers}_test.go
-├── services/{content_service,perspective_service,user_service}_test.go
-├── services/{content_service_bench,perspective_service_bench}_test.go
-└── youtube/{cache,client,parser}_test.go
-```
+## Test File Organization
 
-**Naming:** `<source_area>_test.go`, e.g. `content_service.go` (source) → `test/services/content_service_test.go`. Benchmark files use `_bench_test.go` suffix. Package declared as `<area>_test` (e.g. `package services_test`), forcing tests to only use the package's exported API — no internal white-box access.
+**Location:**
+- Backend black-box tests sit in `backend/test/<area>/` as external packages (`package services_test`). Areas: `services`, `resolvers`, `repositories`, `domain`, `config`, `database`, `demo`, `server`, `realtime`, `messaging`, `graphql`, `youtube`, `roundtrips`.
+- Backend white-box tests sit beside the code in `backend/internal/**`, `backend/pkg/**` and `backend/cmd/**`. sqlmock repository tests live in `backend/internal/adapters/repositories/postgres/`, for example `query_count_test.go` and `paging_contract_test.go`.
+- Frontend: nothing is co-located in `frontend/src/`. Tests live under `frontend/tests/`:
+  - `tests/components/` renders components (about 120 files, plus subfolders `declare/`, `interlinear/`, `webpage/`).
+  - `tests/unit/` covers utils, hooks, cache contracts and theme/font logic (about 200 files; subfolders `contentTypes/`, `fieldSelection/`, `fonts/`, `theme/`).
+  - `tests/utils/` holds a few more pure-logic tests.
+  - `tests/browser/` holds browser-project tests (`ag-grid-integration.test.ts`, `column-charts.test.ts`, `library-list-timing.test.ts`, `plan-grid-timing.test.ts`, `rumTimings.test.ts`, `demo-sign-in.test.ts`).
+  - `tests/helpers/` and `tests/components/fixtures/` hold shared harnesses.
+  - Put new logic tests in `tests/unit/`. Put component rendering tests in `tests/components/`.
+- E2E: `frontend/demo/tours/*.tour.ts`, `frontend/demo/flows/*.spec.ts`, fixtures in `frontend/demo/fixtures.ts`.
 
-### Test Structure
+**Naming:**
+- Backend: `<topic>_test.go`, with a topic suffix for split files.
+- Frontend: `<Component>.test.ts` for components; `<topic>.test.ts` for units; `hooks-<hookName>.test.ts` for hooks (`frontend/tests/unit/hooks-useAddMovie.test.ts`); `<Component>.<aspect>.test.ts` for split component tests (`ContentDetailsModal.webpage.test.ts`). Some older unit files use kebab-case (`query-cache-contract.test.ts`, `column-relevance-callout.test.ts`); match the neighbouring files.
 
-**Flat `TestXxx` functions**, not `t.Run` table-driven by default (though `t.Run` is used where the project-conventions skill recommends it for validation-heavy cases). Naming pattern is `Test<Method>_<Scenario>`:
+## Test Structure
+
+**Suite Organization (Go):** name `Test<Unit>_<Behaviour>`; call `t.Helper()` in helpers; `require` for preconditions, `assert` for checks.
 ```go
-func TestGetByID_Success(t *testing.T) { ... }
-func TestGetByID_NotFound(t *testing.T) { ... }
-func TestGetByID_InvalidID_Zero(t *testing.T) { ... }
-func TestGetByID_InvalidID_Negative(t *testing.T) { ... }
-func TestGetByID_RepositoryError(t *testing.T) { ... }
-```
-Tests are grouped in the file with `// --- MethodName Tests ---` comment banners.
-
-**Assertion patterns:**
-```go
-require.NoError(t, err)             // fatal — stop test if setup/precondition fails
-assert.Equal(t, expected, result)   // soft — collect all failures
-assert.True(t, errors.Is(err, domain.ErrInvalidInput))
-assert.Contains(t, err.Error(), "content id must be a positive integer")
-```
-`require` is used immediately after an operation whose failure would make later assertions meaningless (e.g. `require.NoError` before inspecting the result); `assert` is used for the actual behavioral checks.
-
-### Mocking
-
-**No mocking framework/codegen** (no gomock/mockery). Mocks are **hand-written structs with function fields**, implementing the port interface directly, defined at the top of the relevant `_test.go` file:
-```go
-type mockContentRepository struct {
-    createFn           func(ctx context.Context, content *domain.Content) (*domain.Content, error)
-    getByIDFn          func(ctx context.Context, id int) (*domain.Content, error)
-    getByURLFn         func(ctx context.Context, url string) (*domain.Content, error)
-    getOrCreateByURLFn func(ctx context.Context, content *domain.Content, refreshOnConflict bool) (*domain.Content, bool, error)
-    updateMetadataFn   func(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error)
-    listFn             func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error)
-}
-
-func (m *mockContentRepository) GetByID(ctx context.Context, id int) (*domain.Content, error) {
-    if m.getByIDFn != nil {
-        return m.getByIDFn(ctx, id)
-    }
-    return nil, domain.ErrNotFound   // sensible zero-value default
-}
-```
-Each test only sets the `*Fn` fields it needs; unset fields fall back to a default (usually `domain.ErrNotFound` or a no-op). This lets call-site assertions run inside the mock function itself:
-```go
-getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
-    assert.Equal(t, 1, id)   // assert on the args the service passed in
-    return expected, nil
-},
-```
-
-**Gotcha (documented in backend `CLAUDE.md`):** adding a method to a port interface (e.g. `ListAll` on `UserRepository`) breaks compilation of every mock implementing that interface — grep `test/` and update all mocks when extending a port.
-
-**What's mocked:** repository ports (`repositories.ContentRepository`), external service ports (`portservices.YouTubeClient`). What's NOT mocked: the service under test itself (real `services.ContentService`), domain logic, error values.
-
-### Fixtures and Factories
-
-No dedicated fixture/factory package — test data is constructed inline as literal `&domain.Content{...}` / `&portservices.VideoMetadata{...}` structs per test. Shared helpers (e.g. `clearConfigEnvVars`) live alongside the tests that need them, e.g. `test/config/config_test.go`.
-
-### Coverage
-
-No enforced coverage threshold for backend (unlike frontend). View coverage:
-```bash
-make test-coverage   # generates backend/coverage.html and coverage.out
-```
-
-### Test Types
-
-**Unit tests** (`test/services/`, `test/domain/`, `test/graphql/`): mock all dependencies, no real DB/network. This is the large majority of the suite.
-
-**Integration tests** (`test/database/postgres_test.go`): connect to a real PostgreSQL instance; **auto-skip via `t.Skip()`** when the DB is unavailable rather than failing:
-```go
-db, err := database.ConnectGORM(dsn, poolCfg)
-if err != nil {
-    t.Skip("Skipping test - PostgreSQL not available. Run 'make docker-up' to start database.")
+func TestSanitizeReview_StripsScriptTags(t *testing.T) {
+	in := `<p>hello</p><script>alert(1)</script>`
+	got := sanitizeReview(in)
+	assert.Equal(t, "<p>hello</p>", got)
 }
 ```
 
-**Env isolation:** tests that load config must explicitly clear relevant env vars with `t.Setenv("KEY", "")` to avoid bleed-through from the developer's shell/CI env — see `clearConfigEnvVars` helper in `test/config/config_test.go`.
-
-**Benchmarks:** `test/services/content_service_bench_test.go`, `perspective_service_bench_test.go` — standard `func BenchmarkXxx(b *testing.B)`, run via `go test -bench=.`.
-
-### Common Patterns
-
-**Error-path testing via `errors.Is` against domain sentinels:**
-```go
-result, err := svc.GetByID(context.Background(), 0)
-assert.Nil(t, result)
-require.Error(t, err)
-assert.True(t, errors.Is(err, domain.ErrInvalidInput))
-assert.Contains(t, err.Error(), "content id must be a positive integer")
-```
-
-**Dual-return semantics testing** (e.g. "already exists" returns both a non-nil result AND an error):
-```go
-result, err := svc.CreateFromYouTube(context.Background(), canonicalURL, 1)
-require.NotNil(t, result)
-require.Error(t, err)
-assert.True(t, errors.Is(err, domain.ErrAlreadyExists))
-```
-
-**Capturing call arguments via closures** to assert what the service passed downstream (see `capturedID`/`capturedName`/`capturedLength` pattern in `content_service_test.go` `TestUpdateSourceData_Success`).
-
----
-
-## Frontend: Vitest Testing
-
-### Test Framework
-
-**Runner:** Vitest, configured as **two projects** inside `frontend/vite.config.ts` (`test.projects`):
-- `unit` project — jsdom environment, `tests/**/*.{test,spec}.{js,ts}` excluding `tests/browser/**`
-- `browser` project — real Chromium via `@vitest/browser-playwright`, defined separately in `frontend/vitest.config.browser.ts`, scope `tests/browser/**/*.test.ts`
-
-**Component testing:** `@testing-library/svelte` (+ `@testing-library/jest-dom/vitest` matchers).
-
-**Run commands** (from `frontend/`, or `pnpm --dir frontend`):
-```bash
-pnpm run test            # unit project, watch mode
-pnpm run test:run        # unit project, single run (CI/verification)
-pnpm run test:browser    # browser project, single run (real Chromium, AG Grid etc.)
-pnpm run test:browser:watch
-pnpm run test:all        # both projects
-pnpm run test:coverage   # unit project + v8 coverage
-```
-`pnpm exec`/`pnpm run` must be invoked from `frontend/` (or with `--dir frontend`) — running from repo root fails with `ERR_PNPM_RECURSIVE_EXEC_NO_PACKAGE`.
-
-### Test File Organization
-
-**Location:** Parallel `tests/` tree, NOT co-located with `src/`:
-```
-frontend/tests/
-├── setup.ts                      # global mocks (see below), loaded for the `unit` project
-├── unit/                         # pure logic: utils, hooks, stores, formatting
-│   ├── hooks-useCreateClaim.test.ts
-│   ├── formatting.test.ts
-│   ├── grid-config.test.ts
-│   └── ...
-├── components/                   # Svelte component rendering tests
-│   ├── ActivityTable.test.ts
-│   ├── FilterBar.test.ts
-│   └── fixtures/SearchBarHost.svelte   # per-test host component when needed
-├── browser/                      # real-browser (Playwright) tests, own project config
-│   ├── ag-grid-integration.test.ts
-│   ├── mocks/{app-environment,app-navigation,app-stores}.ts
-│   └── fixtures/AGGridTestHarness.svelte
-├── fixtures/                     # (currently empty except .gitkeep)
-└── helpers/
-    ├── render.ts                 # renderComponent() + expectClasses() helpers
-    └── TestWrapper.svelte        # dynamic-component test wrapper
-```
-
-**Naming:** `<subject>.test.ts`, hook tests prefixed `hooks-` (`hooks-useCreateClaim.test.ts`, `hooks-useAddVideo.test.ts`), query-layer tests prefixed `queries-` (`queries-content.test.ts`, `queries-keys.test.ts`).
-
-### Test Structure
-
-Standard Vitest BDD-style `describe`/`it`, nested by scenario group:
+**Suite Organization (Vitest):** a small `renderX()` factory per file, or the shared helper in `frontend/tests/helpers/render.ts`; one `it` per distinct UI state.
 ```ts
-import { describe, it, expect } from 'vitest';
-import { formatDuration } from '$lib/utils/formatting';
+function renderChips(filterModel: Record<string, any>, gridApi = mockGridApi()) {
+	return render(FilterChips, { props: { gridApi, filterModel } });
+}
 
-describe('formatDuration', () => {
-    it('returns dash for null length', () => {
-        expect(formatDuration(null, null)).toBe('—');
-    });
-    it('formats seconds as minutes:seconds', () => {
-        expect(formatDuration(300, 'seconds')).toBe('5:00');
-    });
+describe('FilterChips', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it('renders nothing when no filters are active', () => {
+		const { container } = renderChips({});
+		expect(container.textContent?.trim()).toBe('');
+	});
 });
 ```
-For hook tests, nested `describe` blocks group by concern (`'hook initialization'`, `'mutationFn'`, `'onSuccess callback'`, `'onError callback'`), each with its own `beforeEach` re-invoking the hook under test.
 
-**Component render helper** (`tests/helpers/render.ts`):
-```ts
-export function renderComponent<T extends Record<string, any>>(
-    component: Component<T>,
-    props?: Partial<T>,
-): RenderResult<Component<T>> {
-    // @ts-expect-error - Testing Library type mismatch with Svelte 5
-    return render(component, props ? { props } : {});
+**Test-worthiness (from the global testing rule):** a UI element with one fixed state needs no unit test; inspect it visually. A stateful element (toggles, multi-step flows, conditional rendering, open/closed states, data-driven variants) needs one test per distinct state, and the test names the state.
+
+**Patterns:**
+- Setup: `beforeEach` with `vi.clearAllMocks()` in the frontend; `t.Setenv("KEY", "")` in Go to isolate config (see `clearConfigEnvVars` in `backend/test/config/config_test.go`).
+- Components that need a QueryClient render through `frontend/tests/helpers/TestWrapper.svelte`. Inside it, use the dotted tag `<wrapped.Comp {...props} />`. Svelte 5 treats only dotted-member tags as dynamic; `<component ...>` renders nothing and assertions pass vacuously.
+- Assertions on `invalidateQueries` mocks pass even when the key matches no cache entry. Keep them for branch coverage, and add a real-client eviction test for cache behaviour.
+
+**Load stability** (`.docs/CI_STABLE_TESTS.md`): tests that pass alone but fail in the full run usually hit a cold module-transform cost. Pay it in `beforeAll` or at module top level with `frontend/tests/helpers/warmUp.ts`:
+- `preloadLazy(() => import(...))` for `{#await import()}` targets and for modules imported inside test bodies.
+- `warmUpRender(Comp, props)` or `warmUp` for heavy first renders.
+
+Never skip a test, add retries, or raise a global timeout. A per-test timeout needs a comment explaining why (for example `SettingsDialog.test.ts` theme section: `it(name, fn, 15000)`).
+
+## Mocking
+
+**Backend:** hand-written port mocks with function fields and defaults. No mock framework.
+```go
+type mockUserRepository struct {
+	getByIDFn func(ctx context.Context, id int) (*domain.User, error)
 }
 
-export function expectClasses(element: HTMLElement, ...classes: string[]) { ... }
+func (m *mockUserRepository) GetByID(ctx context.Context, id int) (*domain.User, error) {
+	if m.getByIDFn != nil {
+		return m.getByIDFn(ctx, id)
+	}
+	return nil, domain.ErrNotFound
+}
 ```
+See `backend/test/services/user_service_test.go`. A `mockContentRepository` exists in both `backend/test/services/` and `backend/test/resolvers/`. Adding a port method means updating every mock that implements the port.
 
-### Mocking
-
-**`vi.mock` + `vi.hoisted`** for module-level mocks that need to be referenced inside the mock factory (avoids the hoisting trap where `vi.mock` factories run before top-level `const` declarations):
+**Frontend:** `vi.mock` with `vi.hoisted` handles (`frontend/tests/unit/hooks-useAddMovie.test.ts`):
 ```ts
-const { mockMutate, mockInvalidateQueries, mockToastSuccess, mockToastError } = vi.hoisted(() => ({
-    mockMutate: vi.fn(),
-    mockInvalidateQueries: vi.fn(),
-    mockToastSuccess: vi.fn(),
-    mockToastError: vi.fn(),
-}));
-
-let capturedMutationOptions: any;
-
+const { mockGraphqlRequest } = vi.hoisted(() => ({ mockGraphqlRequest: vi.fn() }));
+vi.mock('#lib/queries/client.js', () => ({ graphqlRequest: mockGraphqlRequest }));
 vi.mock('@tanstack/svelte-query', () => ({
-    createMutation: vi.fn((optionsFn: () => any) => {
-        capturedMutationOptions = optionsFn();   // capture the function-wrapper options for direct invocation
-        return { mutate: mockMutate, isPending: false };
-    }),
-    useQueryClient: vi.fn(() => ({ invalidateQueries: mockInvalidateQueries })),
+	createMutation: vi.fn((optionsFn: () => any) => {
+		capturedMutationOptions = optionsFn();
+		return { mutate: vi.fn(), isPending: false };
+	}),
+	useQueryClient: vi.fn(() => ({ invalidateQueries: mockInvalidateQueries })),
 }));
-
-vi.mock('svelte-sonner', () => ({ toast: { success: mockToastSuccess, error: mockToastError } }));
-vi.mock('$lib/queries/client', () => ({ graphqlRequest: vi.fn() }));
+preloadLazy(() => import('#lib/queries/content/useAddMovie.js'));
 ```
-Hooks are then dynamically imported inside each test (`await import('$lib/queries/hooks/useCreateClaim')`) after mocks are registered, and `capturedMutationOptions.onSuccess()` / `.onError(new Error(...))` are invoked directly to test callback branches without going through real TanStack Query internals.
+- Global mocks in `frontend/tests/setup.ts`: `$app/env`, `$app/navigation`, `$app/state` (exports a mutable `mockPageState`), `$app/stores`, favicon, `IntersectionObserver` (fires at once), `localStorage`, `matchMedia`. Child stubs and harnesses live in `frontend/tests/helpers/*.svelte`.
+- A component that gains a `useX` hook must mock that hook in its tests whenever they render without a QueryClient provider. An unmocked hook calls the real `useQueryClient()` and throws.
+- Browser project aliases `svelte-clerk`, `$app/env`, `$app/navigation`, `$app/state` and `$app/stores` to stubs in `frontend/tests/browser/mocks/`.
+- Tests that need demo mode (no Clerk provider) call `vi.hoisted(() => vi.stubEnv('VITE_DEMO_MODE', 'true'))` at the top of the file. Do not put the stub in a config-level `define`; it leaks into the unit project.
+- Grid code: AG Grid does not render in jsdom. Extract logic into pure functions (`frontend/src/lib/utils/grid-config.ts`, `frontend/src/lib/utils/libraryColumns/`) and unit-test those; test grid behaviour in `frontend/tests/browser/`.
 
-**Global mocks** in `tests/setup.ts` (auto-loaded for the `unit` project via `setupFiles`):
-- `$app/environment`, `$app/navigation`, `$app/state`, `$app/stores` — SvelteKit runtime mocked so components can render outside a real app shell. `mockPageState` is exported mutable so individual tests can override the current URL.
-- `IntersectionObserver` — custom mock that fires `isIntersecting: true` synchronously on `observe()`, so lazy-loading components (e.g. `VideoCard` thumbnails) render real content immediately without simulating scroll.
-- `localStorage` — hand-rolled `Map`-backed `Storage` implementation (Node's native webstorage global shadows jsdom's real one in this environment and is non-functional without a `--localstorage-file` flag).
-- `window.matchMedia` — defaults `matches: false` (desktop) so responsive components don't need per-test setup unless testing mobile breakpoints.
+**What to Mock:** ports, network wrappers, toasts (`svelte-sonner`), navigation, auth facade.
 
-**What NOT to mock:** pure utility functions under test (`$lib/utils/*`) are called directly/unmocked; only their external dependencies (network, toast, SvelteKit runtime) are mocked.
+**What NOT to Mock:** the database in repository and round-trip tests; the `QueryClient` in cache-contract tests (use `frontend/tests/helpers/queryBudget.ts` with a real client).
 
-### Fixtures and Factories
+## Fixtures and Factories
 
-No dedicated factory library — inline object literals per test, following the same GraphQL-shaped data as backend responses (e.g. `{ createClaim: { id: '1', text: 'Test claim', userID: '42' } }`). Component-specific host/wrapper fixtures live beside their tests: `tests/components/fixtures/SearchBarHost.svelte`, `tests/browser/fixtures/AGGridTestHarness.svelte`.
+- Backend: `backend/test/repositories/helpers_test.go` (`openTestDB`, `mustCreateUser`, which uses time-salted names so a persistent database stays valid); `backend/test/roundtrips/harness_test.go` (`newHarness`, `h.user`, `h.content`, `h.roundTrips`); `backend/test/messaging/harness_test.go`; demo data in `backend/internal/demo/fixtures.go`; cross-stack data in the repo-root `testdata/` and `data/bible/`.
+- Frontend: host components in `frontend/tests/components/fixtures/`; browser harnesses in `frontend/tests/browser/fixtures/` (for example `AGGridTestHarness.svelte`, `ContentLibraryHarness.svelte`); query-budget helpers in `frontend/tests/helpers/queryBudget.ts` (`makeClient`, `countingFetch`, `mountConsumers`, `seed`, `invalidationOutcome`); E2E fixtures in `frontend/demo/fixtures.ts`.
 
-**Dynamic component test wrapper gotcha (`tests/helpers/TestWrapper.svelte`):** pass the component under test as a dotted-member expression, `<wrapped.Comp {...props} />`. A bare `<component>` or `.default` renders nothing (empty comment placeholder) and can make assertions pass vacuously — see `frontend/CLAUDE.md` "Testing Gotchas" and prior regression in `tests/components/ActivityTable.test.ts`.
+## Coverage
 
-### Coverage
+**Requirements:**
+- Backend: no threshold. CI runs `go test -p 1 -v -race ./...` and collects no coverage. `make test` uses `-coverpkg=./internal/...,./pkg/...`.
+- Frontend (enforced by the CI `unit` job via `pnpm run test:coverage`, thresholds in `frontend/vite.config.ts`): lines 80, functions 75, branches 75, statements 80. Excluded from coverage: `src/routes/**`, `shadcn/**`, `components/library/ContentLibrary.svelte`, `theme/ColorWheel.svelte`, `tests/helpers/**`, `**/setup.ts`, configs.
 
-**Enforced thresholds** (`vite.config.ts`, `unit` project, v8 provider):
+**View Coverage:**
+```bash
+# backend/
+make test-coverage             # writes coverage.out and coverage.html
+# frontend/
+pnpm run test:coverage         # v8 report
+```
+
+**Mutation testing:**
+- Backend: Gremlins, configured in `backend/.gremlins.yaml` (cross-package mode with schemata). Run `make mutate-diff` (changed lines, same settings as CI) or `make mutate`. Never run bare `gremlins`: the make targets pin the version and keep `DATABASE_URL` away from the tests. Never set `integration: true` in `.gremlins.yaml`.
+- Frontend: Stryker, configured in `frontend/stryker.config.json`. `frontend/vitest.config.stryker.ts` is a unit-only copy of the `unit` project; keep it in sync with `vite.config.ts`. Tests that read outside `frontend/` are excluded.
+- CI (`.github/workflows/mutation.yml`) is report-only on PRs. A run with no survivors indicates a harness bug, not a pass.
+
+## Test Types
+
+**Unit:** mocked ports and hooks, no database (`frontend/tests/unit`, `frontend/tests/components`; `backend/test/services`, `backend/internal/**`).
+
+**Integration (backend):** DB tests call `t.Skip` when no reachable `DATABASE_URL` is set, so a green run may have tested nothing. Confirm with `-v` that DB tests PASS rather than SKIP. Use a local throwaway database, never the shared database, and run with `-p 1`. Some tests in `backend/test/resolvers/helpers_test.go` are permanent `t.Skip` placeholders.
+
+**Query budget (required for DB or data-fetching changes):** see `.docs/QUERY_BUDGET.md`.
+```go
+c := querycount.Attach(t, db) // backend/internal/perf/querycount
+_, _ = repo.GetByIDs(ctx, ids)
+c.AssertExactly(t, 1)
+```
+- Batch methods: the same statement count for 1 and 50 inputs, and 0 for empty input. Dataloaders: N loads give one service call.
+- Whole requests are pinned in `backend/test/roundtrips` (`h.roundTrips(want, token, query, vars)`). `RT_MEASURE=1` prints each statement instead of failing.
+- Perf harness (build tag `perf`): `go test -tags perf ./internal/perf/`.
+- Frontend: a real `QueryClient` with `frontend/tests/helpers/queryBudget.ts` (example: `frontend/tests/unit/query-cache-contract.test.ts`). Assert both `invalidated` and `untouched` outcomes. Cache-contract tests pin fetch counts: `mountConsumers(client, opts, 3)` gives `fetches() === 1`.
+
+**Browser (frontend):** `frontend/tests/browser/`, run with `pnpm run test:browser`. CI runs it in `frontend-test.yml` with headless Chromium, and a red browser step is a real failure. Locally, the config drives the installed Google Chrome on macOS; `PW_CHROMIUM_EXECUTABLE` overrides the binary. Screenshot and video output goes to `SV_SCREENSHOTS_DIR` (default is a path on the developer's machine, so set it when running elsewhere). Video is opt-in with `VITEST_BROWSER_VIDEO=1`. Wait for AG Grid cells, not rows:
 ```ts
-coverage: {
-    provider: 'v8',
-    reporter: ['text', 'json', 'html'],
-    exclude: [
-        'node_modules/', '.svelte-kit/', '**/*.d.ts', '**/*.config.*', '**/setup.ts',
-        'tests/helpers/**', 'src/lib/components/shadcn/**', 'src/routes/**',
-        'src/lib/components/ActivityTable.svelte',   // excluded — see AG Grid testing strategy below
-    ],
-    thresholds: { lines: 80, functions: 75, branches: 75, statements: 80 },
-}
+await expect.poll(() => document.querySelectorAll(sel).length).toBe(n);
 ```
-View coverage: `pnpm run test:coverage` → HTML report in `frontend/coverage/`.
 
-### Test Types
+**E2E:** Playwright against the demo stack (`docker-compose.demo.yml`, `make demo-up`, `make demo-test`). Demo tours run with `workers: 1`. The CI `demo-e2e` job runs only when demo-related paths change. Demo evidence runs do not create, update or delete data without the owner's explicit OK.
 
-**Unit tests** (`tests/unit/`): pure functions (formatting, ratings, grid-config, URL state), hooks (TanStack Query mutations), stores, GraphQL query-key builders. Majority of the suite; run in jsdom, fast.
+**Duplication and dead code (frontend):** `pnpm run test:duplication` (jscpd, report output) and `pnpm run lint:unused` (knip, report-only).
 
-**Component tests** (`tests/components/`): render real Svelte 5 components via Testing Library + jsdom, assert DOM output/classes/interaction.
+**CI:**
+- `.github/workflows/ci.yml`: backend tests (Postgres service, migrations applied in CI, `go test -p 1 -v -race ./...`), `go build`, `gofmt`, `go vet -tags perf ./internal/perf/...`, and the `demo-e2e` job. Gated on code changes: a docs-only PR skips `test` and `build`.
+- `.github/workflows/frontend-test.yml`: `check` (`pnpm run check`), architecture (`frontend/scripts/arch-check.sh`), build, first-load and RUM build checks, `unit` (`pnpm run test:coverage`) and `browser` (`pnpm run test:browser`). Failed-test lists come from `.github/scripts/list-failed-tests.sh`; JSON results are written to `test-results/`.
+- `.github/workflows/mutation.yml`: report-only mutation runs.
 
-**Browser tests** (`tests/browser/`, separate `vitest.config.browser.ts` project): real Chromium via Playwright provider — needed specifically for AG Grid, which does not render/initialize in jsdom (no Grid API, no lifecycle hooks, no cell rendering). AG Grid logic is instead extracted into plain TS in `$lib/utils/grid-config.ts` and `$lib/utils/formatting.ts` and unit-tested there; only true grid integration (filter UI, sort clicks, responsive `$effect` column visibility) goes through browser mode or (future) Playwright E2E.
+## Common Patterns
 
-**E2E:** Not present as a separate framework — Vitest Browser Mode fills this role currently (see AG Grid testing strategy note above).
-
-### Known Limitations / Gotchas
-
-- **Date/timezone:** `formatDate`/`formatDateCompact` use `toLocaleDateString` (local TZ) — always seed test dates at midday UTC (`T12:00:00Z`), never midnight, to avoid the date shifting to the previous day in US timezones. See `formatDateTime` test comment referencing this.
-- **AG Grid cell renderers** inherit `white-space: nowrap` from `.ag-cell` — DOM assertions on wrapping/clamped text need to account for an explicit `whitespace-normal` override on the element under test.
-- Coverage thresholds exclude `ActivityTable.svelte` and all `shadcn/` primitives and `src/routes/**` — do not expect these to move the coverage numbers; new business logic should go in `$lib/utils/`, `$lib/queries/`, or extracted, coverage-counted components instead.
-
-### Common Patterns
-
-**Async/callback testing (mutation `onSuccess`/`onError`):**
+**Async Testing:**
 ```ts
-capturedMutationOptions.onSuccess();
-expect(mockToastSuccess).toHaveBeenCalledWith('Claim created');
-expect(mockInvalidateQueries).toHaveBeenCalledWith(
-    expect.objectContaining({ queryKey: expect.arrayContaining(['content', 'list']) })
-);
+const { useAddMovie } = await import('#lib/queries/content/useAddMovie.js'); // preloaded above
+useAddMovie();
+await capturedMutationOptions.mutationFn('tt0133093');
+await vi.waitFor(() => expect(mockGraphqlRequest).toHaveBeenCalled());
 ```
 
-**Error-message-based branching test (case-insensitive substring match on caught error):**
-```ts
-capturedMutationOptions.onError(new Error('PARENT CONTENT NOT FOUND in the database'));
-expect(mockToastError).toHaveBeenCalledWith('Parent content not found');
+**Error Testing (Go):**
+```go
+wrapped := fmt.Errorf("something failed: %w", domain.ErrNotFound)
+assert.True(t, errors.Is(wrapped, domain.ErrNotFound))
 ```
+Assert on sentinels or error kinds, never on error message text.
 
-**Pure-function edge-case sweep (null/empty/boundary values are always tested explicitly)** — see `formatting.test.ts` `describe('formatCount', ...)`, `describe('getSourceDataCooldown', ...)` for the TTL-boundary-exactly pattern.
+**gqlgen client (Go):** decode targets must declare every selected field, or decode into `map[string]json.RawMessage`; the client rejects unknown keys. `first` arrives as a non-nil pointer to the default `10`.
 
 ---
 
-*Testing analysis: 2026-09-04*
+*Testing analysis: 2027-01-01*

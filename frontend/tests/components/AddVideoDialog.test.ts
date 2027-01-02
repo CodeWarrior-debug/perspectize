@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/svelte';
-import AddVideoDialog from '$lib/components/AddVideoDialog.svelte';
+import AddVideoDialog from '#lib/components/AddVideoDialog.svelte';
+import { warmUpRender } from '../helpers/warmUp';
 
 // Hoisted mocks — shared pattern for useAddVideo components
 const mocks = vi.hoisted(() => ({
@@ -30,8 +31,8 @@ vi.mock('svelte-sonner', () => ({
 	toast: { success: mocks.mockToastSuccess, error: mocks.mockToastError },
 }));
 
-vi.mock('$lib/queries/client', () => ({ graphqlRequest: vi.fn() }));
-vi.mock('$lib/utils/youtube', () => ({ validateYouTubeUrl: (url: string) => mocks.mockValidate(url) }));
+vi.mock('#lib/queries/client.js', () => ({ graphqlRequest: vi.fn() }));
+vi.mock('#lib/utils/youtube.js', () => ({ validateYouTubeUrl: (url: string) => mocks.mockValidate(url) }));
 
 function reset() {
 	vi.clearAllMocks();
@@ -39,6 +40,10 @@ function reset() {
 	mocks.mockMutationState.isPending = false;
 	mocks.mockMutationState.isSuccess = false;
 }
+
+// Pay the component's first-render cost before any test, not inside the first
+// one: under full-suite load it alone can pass the 5 s testTimeout (#728).
+warmUpRender(AddVideoDialog, { open: true });
 
 describe('AddVideoDialog component', () => {
 	beforeEach(reset);
@@ -79,7 +84,7 @@ describe('AddVideoDialog mutation setup', () => {
 	});
 
 	it('mutationFn calls graphqlRequest with correct args', async () => {
-		const { graphqlRequest } = await import('$lib/queries/client');
+		const { graphqlRequest } = await import('#lib/queries/client.js');
 		(graphqlRequest as any).mockResolvedValue({
 			createContentFromYouTube: { content: { name: 'Test' }, alreadyExisted: false },
 		});

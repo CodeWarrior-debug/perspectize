@@ -6,9 +6,74 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push to the same PR makes the older run pointless: cancel it. Any other event
+# gets its own group (github.run_id), so a main run is never cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  code-changes:
+    # Decides whether test and build run: skipped when a change touches only docs
+    # and other non-code files. Gated per job (not with workflow-level
+    # paths-ignore) so a skipped job still reports as passed, which keeps any
+    # required status check satisfied. A push with no usable base commit (new
+    # branch) runs everything, so nothing is skipped by mistake.
+    name: Code changes
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check for code file changes
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          code_paths=(
+            backend
+            frontend
+            ai-tooling
+            .github
+          )
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            changed=$(git diff --name-only "origin/$BASE_REF...HEAD" -- "${code_paths[@]}")
+          elif [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            changed="(new branch: no base commit)"
+          else
+            changed=$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- "${code_paths[@]}" 2>/dev/null || echo "(base commit unavailable)")
+          fi
+          echo "Code files changed:"
+          echo "${changed:-  (none)}"
+          if [ -n "$changed" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  agent-files:
+    # Not gated on code-changes: what it checks lives outside the code folders.
+    name: Agent files
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: omp agents match .claude/agents, CLAUDE.md links intact
+        run: node --test .claude/scripts/omp-agents.test.mjs
+
   test:
     name: Test & Lint
+    needs: code-changes
+    if: needs.code-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -60,17 +125,12 @@ jobs:
         # concurrently lets one package's in-flight message inserts get
         # swept mid-test by another package's retention test, producing
         # flaky counts (see PR #384 CI failure: "deleted = 624, want 20").
-        run: go test -p 1 -v -race -coverprofile=coverage.out ./...
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v7
-        with:
-          file: backend/coverage.out
-          flags: unittests
-          fail_ci_if_error: false
+        run: go test -p 1 -v -race ./...
 
   build:
     name: Build
+    needs: code-changes
+    if: needs.code-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -79,6 +139,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          # arch-check's repository-method gate diffs against origin/main
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -89,6 +152,19 @@ jobs:
       - name: Build
         run: go build -v ./...
 
+      # The opt-in perf harness sits behind the `perf` build tag, so nothing else
+      # compiles it and it silently rots (it had drifted out of sync with
+      # NewResolver/Middleware). Vet builds it without needing a database.
+      - name: Compile perf-tagged harness
+        run: go vet -tags perf ./internal/perf/...
+
+      # Layer and convention rules with a baseline of known violations (backend/CLAUDE.md -> Architecture rules).
+      # Fails on a violation that is not in .arch-baseline.txt or a file that grows past its .size-ceilings.txt entry.
+      - name: Architecture rules
+        run: |
+          go install github.com/fe3dback/go-arch-lint@v1.19.2
+          scripts/arch-check.sh
+
       - name: Verify formatting
         run: |
           gofmt -l .
@@ -97,8 +173,15 @@ jobs:
             exit 1
           fi
 
+      # Rules behind the migration-labels workflow (runner's built-in Node).
+      - name: Test migration label rules
+        working-directory: .
+        run: node --test .github/scripts/migration-labels.test.js
+
   ai-tooling:
     name: AI Tooling
+    needs: code-changes
+    if: needs.code-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -166,11 +249,56 @@ jobs:
       - name: Build final image
         run: docker build -f backend/Dockerfile -t perspectize-backend .
 
+  demo-changes:
+    # Decides whether demo-e2e runs: only when a demo file changed. A push with
+    # no usable base commit (new branch) runs it, so nothing is skipped by mistake.
+    name: Demo changes
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check for demo file changes
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          demo_paths=(
+            frontend/demo
+            backend/cmd/seed-demo
+            backend/internal/config/demo.go
+            backend/Dockerfile.demo
+            .github/workflows/ci.yml
+          )
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            changed=$(git diff --name-only "origin/$BASE_REF...HEAD" -- "${demo_paths[@]}")
+          elif [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            changed="(new branch: no base commit)"
+          else
+            changed=$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- "${demo_paths[@]}")
+          fi
+          echo "Demo files changed:"
+          echo "${changed:-  (none)}"
+          if [ -n "$changed" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
   demo-e2e:
     # Runs the demo tours + flows (frontend/demo/) as Playwright E2E against a
     # freshly seeded DEMO_MODE stack — multi-user auth, privacy and the add-video
     # flow with no Clerk or YouTube credentials.
     name: Demo E2E
+    needs: demo-changes
+    if: needs.demo-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
 
     services:
@@ -222,7 +350,9 @@ jobs:
         working-directory: backend
         run: |
           go build -o "$RUNNER_TEMP/server" ./cmd/server
-          DEMO_MODE=true nohup "$RUNNER_TEMP/server" > "$RUNNER_TEMP/server.log" 2>&1 &
+          # The whole suite comes from one IP in well under a minute, so the
+          # production per-IP limit (100/min) would 429 the later tours.
+          DEMO_MODE=true RATE_LIMIT_PER_MIN=5000 nohup "$RUNNER_TEMP/server" > "$RUNNER_TEMP/server.log" 2>&1 &
 
       - name: Build and serve demo frontend
         working-directory: frontend

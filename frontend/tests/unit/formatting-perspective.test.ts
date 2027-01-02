@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { PerspectiveHeaderRenderer, perspectiveCellRenderer } from '$lib/utils/formatting';
+import { PerspectiveHeaderRenderer, perspectiveCellRenderer } from '#lib/utils/formatting.js';
 
 describe('PerspectiveHeaderRenderer class', () => {
 	let renderer: PerspectiveHeaderRenderer;
@@ -44,16 +44,10 @@ describe('PerspectiveHeaderRenderer class', () => {
 			expect(element.innerHTML).toContain('svg');
 		});
 
-		it('sets title attribute to accessibility text', () => {
+		it('sets no native title (the column headerTooltip is the only tooltip)', () => {
 			renderer.init();
 			const element = renderer.getGui();
-			expect(element.title).toBe('Perspectize — add or edit your perspective');
-		});
-
-		it('title attribute is exactly as specified', () => {
-			renderer.init();
-			const element = renderer.getGui();
-			expect(element.title).toBe('Perspectize — add or edit your perspective');
+			expect(element.hasAttribute('title')).toBe(false);
 		});
 	});
 
@@ -81,12 +75,6 @@ describe('PerspectiveHeaderRenderer class', () => {
 			renderer.init();
 			const element = renderer.getGui();
 			expect(element.className).toBe('flex items-center justify-center w-full h-full');
-		});
-
-		it('returns element with correct title', () => {
-			renderer.init();
-			const element = renderer.getGui();
-			expect(element.title).toBe('Perspectize — add or edit your perspective');
 		});
 	});
 
@@ -177,6 +165,15 @@ describe('perspectiveCellRenderer function', () => {
 		});
 	});
 
+	describe('with no perspective, colour', () => {
+		it('draws the "+" from the muted text token at 40%, not a fixed grey', () => {
+			const element = perspectiveCellRenderer({ data: { id: 'content-1' }, context: {} });
+			const span = element.querySelector('span');
+			expect(span?.style.cssText).toContain('var(--color-muted-foreground)');
+			expect(span?.style.cssText).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i);
+		});
+	});
+
 	describe('with existing perspective', () => {
 		it('returns an HTMLElement', () => {
 			const map = new Map([['content-1', {}]]);
@@ -214,14 +211,13 @@ describe('perspectiveCellRenderer function', () => {
 			expect(element.title).toBe('Edit your perspective');
 		});
 
-		it('has dark blue color style', () => {
+		it('colours the glasses from the row-accent token, so they stay visible on every preset', () => {
 			const map = new Map([['content-1', {}]]);
 			const element = perspectiveCellRenderer({
 				data: { id: 'content-1' },
 				context: { perspectivesByContentId: map },
 			});
-			// JSDOM normalizes hex to rgb
-			expect(element.style.color).toBe('rgb(26, 54, 93)');
+			expect(element.style.color).toBe('var(--color-row-accent)');
 		});
 	});
 

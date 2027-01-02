@@ -7,8 +7,6 @@ import {
 	SEND_MESSAGE,
 	MARK_THREAD_READ,
 	SET_TYPING,
-	ADD_THREAD_PARTICIPANTS,
-	LEAVE_THREAD,
 	EDIT_MESSAGE,
 	DELETE_MESSAGE,
 	MUTE_THREAD,
@@ -18,7 +16,7 @@ import {
 	type Message,
 	type MessageConnection,
 	type InboxEvent,
-} from '$lib/queries/messaging';
+} from '#lib/queries/messaging/index.js';
 
 describe('messaging GraphQL documents', () => {
 	it('thread list query names its operation and selects unreadCount', () => {
@@ -47,8 +45,6 @@ describe('messaging GraphQL documents', () => {
 	it('other mutation documents name their operations', () => {
 		expect(CREATE_MESSAGE_THREAD).toContain('mutation CreateMessageThread');
 		expect(SET_TYPING).toContain('mutation SetTyping');
-		expect(ADD_THREAD_PARTICIPANTS).toContain('mutation AddThreadParticipants');
-		expect(LEAVE_THREAD).toContain('mutation LeaveThread');
 		expect(GET_MESSAGE_THREAD).toContain('query GetMessageThread');
 	});
 

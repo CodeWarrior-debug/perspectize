@@ -2,7 +2,7 @@
 	/**
 	 * Thumbs — outlined thumbs up/down toggle.
 	 * Down on the left, up on the right. Outlined SVGs that fill on selection.
-	 * Green fill for up, red fill for down.
+	 * Rating-positive fill for up, rating-negative fill for down (theme tokens).
 	 */
 	type LikeValue = 'THUMBS_UP' | 'THUMBS_DOWN' | null;
 
@@ -36,8 +36,8 @@
 			width={dim}
 			height={dim}
 			viewBox="0 0 24 24"
-			fill={isDown ? '#b91c1c' : 'none'}
-			stroke={isDown ? '#b91c1c' : 'var(--color-muted-foreground)'}
+			fill={isDown ? 'var(--color-rating-negative)' : 'none'}
+			stroke={isDown ? 'var(--color-rating-negative)' : 'var(--color-muted-foreground)'}
 			stroke-width={isDown ? 1.6 : 2}
 			stroke-linecap="round"
 			stroke-linejoin="round"
@@ -60,8 +60,8 @@
 			width={dim}
 			height={dim}
 			viewBox="0 0 24 24"
-			fill={isUp ? '#15803d' : 'none'}
-			stroke={isUp ? '#15803d' : 'var(--color-muted-foreground)'}
+			fill={isUp ? 'var(--color-rating-positive)' : 'none'}
+			stroke={isUp ? 'var(--color-rating-positive)' : 'var(--color-muted-foreground)'}
 			stroke-width={isUp ? 1.6 : 2}
 			stroke-linecap="round"
 			stroke-linejoin="round"

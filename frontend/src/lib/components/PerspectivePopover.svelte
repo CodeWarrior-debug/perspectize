@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { toast } from 'svelte-sonner';
+	import { useSheetHistory } from '#lib/utils/sheetHistory.svelte.js';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import InfoIcon from '@lucide/svelte/icons/info';
-	import { MediaQuery } from 'svelte/reactivity';
 	import {
 		Dialog,
 		DialogContent,
@@ -16,19 +15,18 @@
 		Button,
 		Label,
 		Switch,
-	} from '$lib/components/shadcn';
-	import RatingInput from '$lib/components/RatingInput.svelte';
-	import Thumbs from '$lib/components/Thumbs.svelte';
-	import PerspectiveEditor from '$lib/components/PerspectiveEditor.svelte';
-	import AddFieldSearch from '$lib/components/AddFieldSearch.svelte';
-	import { sanitizeHtml } from '$lib/utils/sanitize';
-	import { hasReviewContent, reviewPreviewText } from '$lib/utils/reviewContent';
-	import { draftKey, saveDraft, loadDraft, clearDraft } from '$lib/utils/perspectiveDraft';
-	import type { FieldDef } from '$lib/components/AddFieldSearch.svelte';
-	import { useCreatePerspective } from '$lib/queries/perspectives/useCreatePerspective';
-	import { useUpdatePerspective } from '$lib/queries/perspectives/useUpdatePerspective';
-	import type { PerspectiveItem } from '$lib/queries/perspectives';
-	import FeelWheel, { type Feeling } from '$lib/components/FeelWheel.svelte';
+	} from '#lib/components/shadcn/index.js';
+	import RatingInput from '#lib/components/RatingInput.svelte';
+	import Thumbs from '#lib/components/Thumbs.svelte';
+	import CommentsEditor from '#lib/components/CommentsEditor.svelte';
+	import SafeHtml from '#lib/components/SafeHtml.svelte';
+	import PerspectiveActions from '#lib/components/PerspectiveActions.svelte';
+	import AddFieldSearch from '#lib/components/AddFieldSearch.svelte';
+	import { hasReviewContent, reviewPreviewText } from '#lib/utils/reviewContent.js';
+	import type { FieldDef } from '#lib/components/AddFieldSearch.svelte';
+	import { usePerspectiveSave, type PerspectiveFormValues } from '#lib/queries/perspectives/usePerspectiveSave.js';
+	import type { PerspectiveItem } from '#lib/queries/perspectives/index.js';
+	import FeelWheel, { type Feeling } from '#lib/components/FeelWheel.svelte';
 
 	/**
 	 * PerspectivePopover — centered modal for creating or editing a perspective.
@@ -47,6 +45,8 @@
 		open = $bindable(true),
 		onClose,
 		onSuccess,
+		readOnly = false,
+		byline,
 	}: {
 		contentId: number;
 		contentName: string;
@@ -54,11 +54,30 @@
 		userId: number;
 		open?: boolean;
 		onClose: () => void;
-		/** Fired after create/update succeeds (before onClose). */
+		/** Fired after create/update succeeds (before onClose). Not fired on delete. */
 		onSuccess?: () => void;
+		/** Shows a saved perspective with every control locked and nothing to save. */
+		readOnly?: boolean;
+		/** Whose perspective it is, shown under the title when read-only. */
+		byline?: string;
 	} = $props();
 
 	const isEditMode = $derived(existingPerspective !== null);
+	// The dialog's title is a plain <h2> inside the body, so give the dialog itself a name.
+	const dialogName = $derived(readOnly ? 'Perspective' : isEditMode ? 'Edit perspective' : 'Add perspective');
+
+	// Delete is offered only when the perspective provably belongs to the signed-in
+	// user (userId is the session user from every caller) — whatever its privacy
+	// (public, private, or any shared state added later); privacy never factors in. A perspective with a
+	// missing/mismatched userID never shows the option, so no one is led to think
+	// they can delete someone else's. The server enforces this independently.
+	const canDelete = $derived(
+		!readOnly &&
+			existingPerspective !== null &&
+			userId > 0 &&
+			String(existingPerspective.userID ?? '') === String(userId),
+	);
+	let confirmingDelete = $state(false);
 
 	// --- Core rating fields (backend-mapped) ---
 	let quality = $state<number | null>(null);
@@ -81,15 +100,10 @@
 	// Comment (rich text HTML)
 	let comment = $state('');
 	let commentExpanded = $state(false);
-	let restoredFromDraft = $state(false);
-	let draftSaveTimer: ReturnType<typeof setTimeout> | undefined;
-	// Latest HTML awaiting the debounced draft save (null when nothing is pending).
-	let pendingDraft: string | null = null;
 
 	// Dynamic fields — tracks which rating fields are shown
 	// Single source of truth: STANDARD_DIMENSIONS in comparePerspectives.ts (also used
-	// by AddFieldSearch's core-field entries and Compare's getFieldLabel). See the UI
-	// gap audit, gap #17.
+	// by AddFieldSearch's core-field entries and Compare's getFieldLabel).
 	const DEFAULT_FIELDS: string[] = STANDARD_DIMENSIONS.map((d) => d.key);
 	let activeFields = $state<string[]>([...DEFAULT_FIELDS]);
 
@@ -132,7 +146,7 @@
 		}
 	}
 
-	import { getFieldLabel, STANDARD_DIMENSIONS } from '$lib/utils/comparePerspectives';
+	import { getFieldLabel, STANDARD_DIMENSIONS } from '#lib/utils/comparePerspectives.js';
 
 	// Tracks the most recently added field so its newly-rendered row can be
 	// scrolled into view — the ratings grid grows downward inside a scroll
@@ -181,19 +195,11 @@
 		confidence = existingPerspective?.confidence ?? null;
 		const l = existingPerspective?.like;
 		likeValue = l === 'THUMBS_UP' ? 'THUMBS_UP' : l === 'THUMBS_DOWN' ? 'THUMBS_DOWN' : null;
-		cancelPendingDraft();
-		const baseline = existingPerspective?.review ?? '';
-		// Only restore a draft that was started from this same server review;
-		// a draft based on an older copy would overwrite newer saved content.
-		const draft = loadDraft(draftKey(contentId, userId), baseline);
-		if (draft && draft !== baseline) {
-			comment = draft;
-			restoredFromDraft = true;
-		} else {
-			comment = baseline;
-			restoredFromDraft = false;
-		}
+		// Only a draft started from this same server review is restored; see reviewDraft.
+		const saved = existingPerspective?.review ?? '';
+		comment = readOnly ? saved : (reviewDraftRestore(saved) ?? saved);
 		commentExpanded = false;
+		confirmingDelete = false;
 		isPrivate = String(existingPerspective?.privacy ?? '').toUpperCase() === 'PRIVATE';
 		const nextFeelings = existingPerspective?.feelings ?? [];
 		feelings = nextFeelings;
@@ -209,139 +215,79 @@
 		}
 	});
 
-	const isMobile = new MediaQuery('(max-width: 639px)');
+	const isMobile = useSheetHistory(() => ({ open, setOpen: (next) => (open = next), onClose }));
 
-	const createMutation = useCreatePerspective();
-	const updateMutation = useUpdatePerspective();
-	const isPending = $derived(createMutation.isPending || updateMutation.isPending);
+	// Save, delete, the review draft and the Plan follow-up all live in the module.
+	const saver = usePerspectiveSave(() => ({ userId, contentId }));
+	const draft = saver.draft;
+	const reviewDraftRestore = (serverReview: string) => draft.restore(serverReview);
+	const draftStatus = $derived(draft.status);
+	const restoredFromDraft = $derived(draft.restored);
+	const isPending = $derived(saver.status.busy);
+
+	// Closing the popover within the debounce window must not lose the last edits.
+	onDestroy(() => draft.flush());
 
 	const hasComment = $derived(hasReviewContent(comment));
 
-	function cancelPendingDraft() {
-		if (draftSaveTimer) clearTimeout(draftSaveTimer);
-		draftSaveTimer = undefined;
-		pendingDraft = null;
-	}
-
-	// Write the pending draft now (debounce fired, or the popover is closing).
-	function flushPendingDraft() {
-		const html = pendingDraft;
-		cancelPendingDraft();
-		if (html !== null) {
-			saveDraft(draftKey(contentId, userId), html, existingPerspective?.review ?? '');
-		}
-	}
-
-	// Closing the popover within the debounce window must not lose the last edits.
-	onDestroy(flushPendingDraft);
+	// Write the pending draft now (page hidden, or the popover is closing).
+	const flushPendingDraft = () => draft.flush();
 
 	function handleCommentChange(html: string) {
 		comment = html;
-		restoredFromDraft = false;
-		pendingDraft = html;
-		if (draftSaveTimer) clearTimeout(draftSaveTimer);
-		draftSaveTimer = setTimeout(flushPendingDraft, 1000);
+		draft.edit(html);
 	}
 
 	function discardDraft() {
-		cancelPendingDraft();
-		clearDraft(draftKey(contentId, userId));
+		draft.clear();
 		comment = existingPerspective?.review ?? '';
-		restoredFromDraft = false;
 	}
 
-	// Build customFields payload from dynamic (non-core) field values.
-	// Keys are lowercased here as a final guard — the viewer shows the
-	// title-cased label via getFieldLabel(), GraphQL always gets the bare key.
-	function buildCustomFields(): Record<string, number> | undefined {
-		const entries = Object.entries(dynamicValues).filter(([, v]) => v !== null);
-		if (entries.length === 0) return undefined;
-		return Object.fromEntries(entries.map(([k, v]) => [k.toLowerCase(), v])) as Record<string, number>;
+	function handleDelete() {
+		// Re-check at the moment of action, not just when the button rendered.
+		if (!canDelete || !existingPerspective) return;
+		saver.remove(existingPerspective, {
+			onDeleted: () => {
+				confirmingDelete = false;
+				onClose();
+			},
+		});
 	}
 
-	// Get review text — sanitize HTML and only send if non-empty
-	function getReview(): string | undefined {
-		return hasReviewContent(comment) ? sanitizeHtml(comment) : undefined;
+	// A perspective created a moment ago carries a temporary id until the server
+	// replies (see perspectiveCache.ts); it can't be edited or deleted by id yet.
+	const isStillSaving = $derived(saver.isStillSaving(existingPerspective));
+
+	// Cmd/Ctrl+Enter saves from anywhere in the form, including the writing area where a bare
+	// Enter starts a new paragraph, so a keyboard writer need not Tab to the Save button.
+	let formEl: HTMLFormElement | undefined = $state();
+
+	function submitOnModEnter(e: KeyboardEvent) {
+		if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.isComposing) return;
+		e.preventDefault();
+		// The editor row sits inside the form on phones and outside it on desktop, so both carry
+		// this handler; stopping here keeps a phone keypress from submitting twice.
+		e.stopPropagation();
+		formEl?.requestSubmit();
 	}
 
 	function handleSubmit(e: Event) {
 		e.preventDefault();
-
-		const hasAnyRating = quality !== null || agreement !== null || importance !== null || confidence !== null;
-		const hasLike = likeValue !== null;
-		const hasDynamic = Object.values(dynamicValues).some((v) => v !== null);
-		const hasFeelings = feelings.length > 0;
-
-		if (!hasAnyRating && !hasLike && !hasComment && !hasDynamic && !hasFeelings) {
-			toast.error('Please fill in at least one field');
-			return;
-		}
-
-		const feelingsPayload = hasFeelings
-			? feelings.map((f) => ({
-					emoji: f.emoji,
-					label: f.label ?? undefined,
-					intensity: f.intensity,
-					note: f.note ?? undefined,
-				}))
-			: undefined;
-
-		if (isEditMode && existingPerspective) {
-			updateMutation.mutate(
-				{
-					id: parseInt(existingPerspective.id, 10),
-					// Edit mode sends the full form state, not just what changed: a field
-					// the user emptied is sent as null so the server clears it -- unlike
-					// create (below), undefined here would be dropped by graphql-request
-					// and read by the server as "leave unchanged," not "clear."
-					quality,
-					agreement,
-					importance,
-					confidence,
-					like: likeValue,
-					review: getReview() ?? null,
-					customFields: buildCustomFields() ?? null,
-					feelings: feelingsPayload ?? null,
-					privacy: isPrivate ? 'PRIVATE' : 'PUBLIC',
-				},
-				{
-					onSuccess: () => {
-						// Cancel first: a debounced save still in flight would re-create the
-						// draft we are about to delete.
-						cancelPendingDraft();
-						clearDraft(draftKey(contentId, userId));
-						onSuccess?.();
-						onClose();
-					},
-				},
-			);
-		} else {
-			createMutation.mutate(
-				{
-					userID: userId,
-					contentID: contentId,
-					quality: quality ?? undefined,
-					agreement: agreement ?? undefined,
-					importance: importance ?? undefined,
-					confidence: confidence ?? undefined,
-					like: likeValue ?? undefined,
-					review: getReview(),
-					customFields: buildCustomFields(),
-					feelings: feelingsPayload,
-					privacy: isPrivate ? 'PRIVATE' : 'PUBLIC',
-				},
-				{
-					onSuccess: () => {
-						// Cancel first: a debounced save still in flight would re-create the
-						// draft we are about to delete.
-						cancelPendingDraft();
-						clearDraft(draftKey(contentId, userId));
-						onSuccess?.();
-						onClose();
-					},
-				},
-			);
-		}
+		if (readOnly) return;
+		const form: PerspectiveFormValues = {
+			quality,
+			agreement,
+			importance,
+			confidence,
+			like: likeValue,
+			comment,
+			dynamicValues,
+			feelings,
+			isPrivate,
+		};
+		// Close at once rather than waiting for the server: the cache is already patched, so the
+		// change is on screen. A failed save offers Retry from the module's error handling.
+		if (saver.save(form, existingPerspective, { onSaved: onSuccess }) === 'sent') onClose();
 	}
 </script>
 
@@ -355,10 +301,8 @@
 			</div>
 		{/if}
 		<div class="flex items-center justify-center gap-2">
-			<h2 class="text-lg font-semibold text-center tracking-tight">
-				{isEditMode ? 'Edit perspective' : 'Add perspective'}
-			</h2>
-			<div class="relative group">
+			<h2 class="text-lg font-semibold text-center tracking-tight">{dialogName}</h2>
+			<div class={['relative group', readOnly && 'hidden']}>
 				<button
 					type="button"
 					class="p-1 rounded-full text-muted-foreground hover:opacity-70 transition-opacity"
@@ -374,35 +318,173 @@
 				</div>
 			</div>
 		</div>
-		<p class="text-[13px] font-serif text-muted-foreground text-center mt-0.5 line-clamp-1 max-w-full">
+		<p class="font-slot-cell text-[13px] font-serif text-muted-foreground text-center mt-0.5 line-clamp-1 max-w-full">
 			{contentName}
 		</p>
+		{#if readOnly && byline}
+			<p class="text-xs text-muted-foreground text-center">{byline}</p>
+		{/if}
 	</div>
 
-	<!-- Overall + Comment row -->
-	<div class="shrink-0 flex items-center gap-3.5 px-5 py-3.5 border-b border-border">
-		<div class="flex flex-col items-center gap-1.5 flex-shrink-0">
-			<span class="font-sans text-[11px] font-medium text-muted-foreground uppercase tracking-[0.06em]"> Overall </span>
-			<Thumbs
-				value={likeValue}
-				onChange={(val) => {
-					likeValue = val;
-				}}
-				size="md"
-			/>
+	<!-- Desktop pins the comment rows under the header. On mobile they live inside the
+	     scroll area below, so an expanded editor can never squeeze the Save button out. -->
+	{#if !mobile}
+		{@render commentRows(false)}
+	{/if}
+
+	<!-- Scrollable body — ratings + add field -->
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -- the shortcut listens for keys bubbling from the fields inside -->
+	<form
+		bind:this={formEl}
+		onsubmit={handleSubmit}
+		onkeydown={submitOnModEnter}
+		class="flex flex-col flex-1 min-h-0 overflow-hidden"
+	>
+		<div class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+			{#if mobile}
+				{@render commentRows(true)}
+			{/if}
+			<div class="px-5 py-4 flex flex-col gap-3.5">
+				<!-- Wide screens put the feel wheel beside the ratings; narrow screens stack it below. -->
+				<div class="flex flex-col gap-3.5 sm:flex-row sm:items-start sm:gap-5">
+					<div class="flex min-w-0 flex-1 flex-col gap-3.5">
+						<div class="grid grid-cols-2 gap-3">
+							{#each activeFields as fieldKey (fieldKey)}
+								<div class="relative" bind:this={fieldRefs[fieldKey]}>
+									<RatingInput
+										label={getFieldLabel(fieldKey)}
+										name={fieldKey}
+										bind:value={() => getFieldValue(fieldKey), (v) => setFieldValue(fieldKey, v)}
+										compact
+										trackWidth={110}
+										{readOnly}
+										onRemove={() => removeField(fieldKey)}
+									/>
+								</div>
+							{/each}
+						</div>
+
+						{#if !readOnly}
+							<AddFieldSearch
+								addedKeys={activeFields}
+								onAdd={addField}
+								placeholder="Add a field — e.g. clarity"
+								dense
+							/>
+						{/if}
+
+						{#if !feelWheelOpen && !readOnly}
+							<button
+								type="button"
+								onclick={() => (feelWheelOpen = true)}
+								class="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border py-2 text-sm text-muted-foreground hover:opacity-70 sm:hidden"
+							>
+								<span class="text-base leading-none">🙂</span>
+								Add a feeling
+							</button>
+						{/if}
+					</div>
+
+					<!-- Always mounted (one instance): wide screens show it beside the ratings,
+					     narrow screens show it below them only once it has been opened. -->
+					<div
+						class={[
+							'rounded-md border border-border p-3 sm:w-[346px] sm:shrink-0',
+							!feelWheelOpen && 'hidden sm:block',
+						]}
+						data-testid="feel-wheel-column"
+					>
+						<FeelWheel bind:value={feelings} {readOnly} />
+					</div>
+				</div>
+
+				<div
+					class={[
+						'flex items-center justify-between rounded-md border border-border px-3 py-2',
+						readOnly && !isPrivate && 'hidden',
+					]}
+				>
+					<div class="flex flex-col">
+						<Label for="perspective-private">Private</Label>
+						<span class="text-xs text-muted-foreground">Only you can see private perspectives</span>
+					</div>
+					{#if !readOnly}
+						<Switch id="perspective-private" bind:checked={isPrivate} aria-label="Private" />
+					{/if}
+				</div>
+			</div>
 		</div>
 
-		{#if mobile && !commentExpanded}
+		<!-- Action buttons — extra bottom padding on mobile for home indicator -->
+		<div
+			class="shrink-0 flex gap-2.5 px-5 border-t border-border bg-background"
+			style="padding-top: 14px; padding-bottom: {mobile ? 'calc(22px + env(safe-area-inset-bottom))' : '14px'};"
+		>
+			<PerspectiveActions
+				{readOnly}
+				{canDelete}
+				bind:confirmingDelete
+				{isPending}
+				deleting={saver.status.deleting}
+				{isEditMode}
+				onDelete={handleDelete}
+				{onClose}
+			/>
+		</div>
+	</form>
+{/snippet}
+
+{#snippet commentRows(mobile: boolean)}
+	{@const stackedEditor = mobile && commentExpanded}
+	<!-- Overall + Comment row -->
+	<!-- On desktop this row sits outside the form, so it carries its own Cmd/Ctrl+Enter handler. -->
+	<div
+		class="shrink-0 flex gap-3.5 px-5 py-3.5 border-b border-border {stackedEditor
+			? 'flex-col items-stretch'
+			: 'items-center'}"
+		onkeydown={submitOnModEnter}
+		role="presentation"
+	>
+		<!-- A phone's open editor gets the full sheet width: the thumbs sit in a row above it instead of beside it. -->
+		<div class="flex items-center gap-1.5 flex-shrink-0 {stackedEditor ? 'flex-row gap-3' : 'flex-col'}">
+			<span class="font-sans text-[11px] font-medium text-muted-foreground uppercase tracking-[0.06em]"> Overall </span>
+			<fieldset disabled={readOnly} class="contents">
+				<Thumbs
+					value={likeValue}
+					onChange={(val) => {
+						likeValue = val;
+					}}
+					size="md"
+				/>
+			</fieldset>
+		</div>
+
+		{#if readOnly}
+			<div
+				class="font-slot-longform font-serif text-sm leading-relaxed flex-1 min-w-0 overflow-y-auto rounded-lg border border-border bg-card px-3 py-2 {mobile
+					? 'max-h-40'
+					: 'h-[170px]'}"
+			>
+				{#if hasComment}
+					<SafeHtml html={comment} />
+				{/if}
+				{#if existingPerspective?.description}
+					<p class="whitespace-pre-wrap">{existingPerspective.description}</p>
+				{:else if !hasComment}
+					<p class="text-muted-foreground">No written review.</p>
+				{/if}
+			</div>
+		{:else if mobile && !commentExpanded}
 			<button
 				type="button"
 				onclick={() => {
 					commentExpanded = true;
 				}}
-				aria-label="Add comment"
+				aria-label={hasComment ? 'Edit comment' : 'Add a comment'}
 				class="flex flex-1 items-center justify-between gap-2 h-14 px-3 rounded-lg border border-border bg-card cursor-pointer text-left"
 			>
 				<span
-					class="font-serif text-[13px] line-clamp-2 flex-1"
+					class="font-slot-longform font-serif text-[13px] line-clamp-2 flex-1"
 					class:text-foreground={hasComment}
 					class:text-muted-foreground={!hasComment}
 				>
@@ -418,16 +500,18 @@
 			</button>
 		{:else}
 			<div class="flex-1 min-w-0 relative">
-				<PerspectiveEditor
+				<CommentsEditor
 					value={comment}
 					onChange={handleCommentChange}
-					minHeight={68}
+					minHeight={mobile ? 68 : 140}
+					autofocus={!mobile}
 					showPopout={true}
 					expanded={commentExpanded}
 					onPopout={() => {
 						commentExpanded = !commentExpanded;
 					}}
 					isMobile={mobile}
+					status={draftStatus}
 				/>
 			</div>
 		{/if}
@@ -435,7 +519,7 @@
 
 	{#if restoredFromDraft}
 		<div
-			class="shrink-0 flex items-center justify-between gap-2 px-5 py-2 border-b border-border bg-accent text-[12px] text-muted-foreground"
+			class="shrink-0 flex items-center justify-between gap-2 px-5 py-2 border-b border-border bg-muted text-[12px] text-muted-foreground"
 		>
 			<span>Restored unsaved draft</span>
 			<button type="button" class="text-muted-foreground underline hover:opacity-70" onclick={discardDraft}>
@@ -443,116 +527,17 @@
 			</button>
 		</div>
 	{/if}
-
-	<!-- Scrollable body — ratings + add field -->
-	<form onsubmit={handleSubmit} class="flex flex-col flex-1 min-h-0 overflow-hidden">
-		<div class="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-3.5">
-			<div class="grid grid-cols-2 gap-3">
-				{#each activeFields as fieldKey (fieldKey)}
-					<div class="relative" bind:this={fieldRefs[fieldKey]}>
-						{#if fieldKey === 'quality'}
-							<RatingInput
-								label="Quality"
-								name="quality"
-								bind:value={quality}
-								compact
-								trackWidth={110}
-								onRemove={() => removeField('quality')}
-							/>
-						{:else if fieldKey === 'agreement'}
-							<RatingInput
-								label="Agreement"
-								name="agreement"
-								bind:value={agreement}
-								compact
-								trackWidth={110}
-								onRemove={() => removeField('agreement')}
-							/>
-						{:else if fieldKey === 'importance'}
-							<RatingInput
-								label="Importance"
-								name="importance"
-								bind:value={importance}
-								compact
-								trackWidth={110}
-								onRemove={() => removeField('importance')}
-							/>
-						{:else if fieldKey === 'confidence'}
-							<RatingInput
-								label="Confidence"
-								name="confidence"
-								bind:value={confidence}
-								compact
-								trackWidth={110}
-								onRemove={() => removeField('confidence')}
-							/>
-						{:else}
-							<RatingInput
-								label={getFieldLabel(fieldKey)}
-								name={fieldKey}
-								bind:value={() => dynamicValues[fieldKey] ?? null, (v) => setFieldValue(fieldKey, v)}
-								compact
-								trackWidth={110}
-								onRemove={() => removeField(fieldKey)}
-							/>
-						{/if}
-					</div>
-				{/each}
-			</div>
-
-			<AddFieldSearch addedKeys={activeFields} onAdd={addField} placeholder="Add a field — e.g. clarity" dense />
-
-			{#if !feelWheelOpen}
-				<button
-					type="button"
-					onclick={() => (feelWheelOpen = true)}
-					class="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border py-2 text-sm text-muted-foreground hover:opacity-70"
-				>
-					<span class="text-base leading-none">🙂</span>
-					Add a feeling
-				</button>
-			{:else}
-				<div class="rounded-md border border-border p-3">
-					<FeelWheel bind:value={feelings} />
-				</div>
-			{/if}
-
-			<div class="flex items-center justify-between rounded-md border border-border px-3 py-2">
-				<div class="flex flex-col">
-					<Label for="perspective-private">Private</Label>
-					<span class="text-xs text-muted-foreground">Only you can see private perspectives</span>
-				</div>
-				<Switch id="perspective-private" bind:checked={isPrivate} aria-label="Private" />
-			</div>
-		</div>
-
-		<!-- Action buttons — extra bottom padding on mobile for home indicator -->
-		<div
-			class="shrink-0 flex gap-2.5 px-5 border-t border-border bg-background"
-			style="padding-top: 14px; padding-bottom: {mobile ? 'calc(22px + env(safe-area-inset-bottom))' : '14px'};"
-		>
-			<Button
-				type="button"
-				variant="outline"
-				size="default"
-				onclick={() => onClose()}
-				disabled={isPending}
-				class="flex-1"
-			>
-				Cancel
-			</Button>
-			<Button type="submit" size="default" disabled={isPending} class="flex-1">
-				{#if isPending}
-					{isEditMode ? 'Saving...' : 'Adding...'}
-				{:else}
-					Save perspective
-				{/if}
-			</Button>
-		</div>
-	</form>
 {/snippet}
 
 <!-- Desktop: centered dialog -->
+<!-- A reload, tab close or app switch skips onDestroy, so write the pending draft as the page hides. -->
+<svelte:window onpagehide={flushPendingDraft} />
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.visibilityState === 'hidden') flushPendingDraft();
+	}}
+/>
+
 {#if !isMobile.current}
 	<Dialog
 		bind:open
@@ -561,11 +546,9 @@
 		}}
 	>
 		<DialogContent
-			class={[
-				'w-[calc(100vw-2rem)] max-h-[90vh] overflow-hidden p-0 flex flex-col transition-[max-width] duration-200',
-				commentExpanded ? 'sm:max-w-[760px]' : 'sm:max-w-[460px]',
-			]}
+			class="w-[calc(100vw-2rem)] max-h-[90vh] overflow-hidden p-0 flex flex-col sm:max-w-[760px]"
 			overlayClass="bg-black/45"
+			aria-label={dialogName}
 		>
 			{@render modalBody(false)}
 		</DialogContent>
@@ -578,7 +561,7 @@
 			if (!isOpen) onClose();
 		}}
 	>
-		<DrawerContent class="max-h-[88vh] flex flex-col p-0">
+		<DrawerContent class="max-h-[88dvh] flex flex-col p-0" aria-label={dialogName}>
 			{@render modalBody(true)}
 		</DrawerContent>
 	</Drawer>
