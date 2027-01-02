@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { buildPopoverState, createHoverController } from '$lib/utils/tooltipHover';
-import { formatCountExact, percentLikedTooltip, percentLikedValueGetter } from '$lib/utils/formatting';
-import { ACTIVITY_TOOLTIP_SPECS } from '$lib/utils/activityTooltipSpecs';
-import type { PopoverState } from '$lib/components/CellPopover.svelte';
+import { buildPopoverState, createHoverController } from '#lib/utils/tooltipHover.js';
+import { formatCountExact } from '#lib/utils/formatting.js';
+import { TIP } from '#lib/utils/libraryColumns/tooltips.js';
+import type { PopoverState } from '#lib/components/CellPopover.svelte';
 
 const cellEl = document.createElement('div');
 
@@ -33,15 +33,40 @@ describe('buildPopoverState', () => {
 	});
 });
 
-describe('ACTIVITY_TOOLTIP_SPECS (real column specs)', () => {
-	const S = ACTIVITY_TOOLTIP_SPECS;
+describe('TIP (real column specs)', () => {
+	const S = TIP;
 	const mk = (key: keyof typeof S, data: any, value: unknown = undefined, valueFormatted: string | null = null) =>
 		buildPopoverState({ colDef: { context: { tooltipSpec: S[key] } }, value, valueFormatted, data, cellEl });
 
 	it('has an entry for every specced column id', () => {
-		// Limitation: asserts the map, not that ActivityTable columnDefs reference it (AG Grid does not render in jsdom).
+		// Limitation: asserts the map, not that ContentLibrary columnDefs reference it (AG Grid does not render in jsdom).
 		expect(Object.keys(S).sort()).toEqual(
-			['category', 'description', 'item', 'likes', 'percentLiked', 'perspectize', 'tags', 'views'].sort(),
+			[
+				'author',
+				'boxOffice',
+				'budget',
+				'cast',
+				'category',
+				'description',
+				'duration',
+				'effectiveDate',
+				'evaluateBy',
+				'item',
+				'likes',
+				'perspectize',
+				'rating',
+				'readers',
+				'synopsis',
+				'tags',
+				'tmdbScore',
+				'views',
+				'vsBudget',
+				'webAuthor',
+				'webLabels',
+				'webPublished',
+				'webRoles',
+				'webSite',
+			].sort(),
 		);
 		expect(S.perspectize).toBe(false);
 		for (const k of Object.keys(S) as (keyof typeof S)[]) expect(S[k]).toBeDefined();
@@ -53,6 +78,12 @@ describe('ACTIVITY_TOOLTIP_SPECS (real column specs)', () => {
 
 	it('item shows the name despite undefined value', () => {
 		expect(mk('item', { name: 'Vid' })).toMatchObject({ text: 'Vid', copy: 'Vid' });
+	});
+
+	it('duration names its format: h:mm for a movie runtime, m:ss for a short video', () => {
+		const movie = { length: 179 * 60, lengthUnits: 'seconds', lengthDisplay: { source: 'tmdb', precision: 'MINUTES' } };
+		expect(mk('duration', movie)).toMatchObject({ text: '2:59 (h:mm)', copy: '2:59' });
+		expect(mk('duration', { length: 227, lengthUnits: 'seconds' })).toMatchObject({ text: '3:47 (m:ss)' });
 	});
 
 	it('category shows the primary category label', () => {
@@ -72,20 +103,44 @@ describe('ACTIVITY_TOOLTIP_SPECS (real column specs)', () => {
 		expect(s?.copy).toBe('9876543');
 	});
 
-	it('percentLiked uses tooltip text and raw value for copy', () => {
-		const data = { likeCount: 1, viewCount: 4 };
-		const s = mk('percentLiked', data);
-		expect(s?.text).toBe(percentLikedTooltip({ data } as any));
-		expect(s?.copy).toBe(String(percentLikedValueGetter({ data } as any)));
-	});
-
 	it('tags with items is multi with no copy', () => {
 		expect(mk('tags', { tags: ['a', 'b'] })).toMatchObject({ mode: 'multi', items: ['a', 'b'], copy: null, text: '' });
+	});
+
+	it('tags carry no copyValues (label is copied)', () => {
+		expect(mk('tags', { tags: ['a'] })).not.toHaveProperty('copyValues');
+	});
+
+	it('cast rows show role + TMDB id but copyValues are bare names', () => {
+		const data = {
+			contentType: 'MOVIE',
+			movie: {
+				directors: [{ id: 1, name: 'Gus Van Sant' }],
+				cast: [{ id: 880, name: 'Ben Affleck', character: 'Chuckie', order: 0 }],
+			},
+		};
+		const s = mk('cast', data);
+		expect(s?.items).toEqual(['Gus Van Sant · Director · TMDB #1', 'Ben Affleck · as Chuckie · TMDB #880']);
+		expect(s?.copyValues).toEqual(['Gus Van Sant', 'Ben Affleck']);
 	});
 
 	it('tags empty or missing gives No tags', () => {
 		expect(mk('tags', { tags: [] })).toMatchObject({ mode: 'single', text: 'No tags', copy: null, items: [] });
 		expect(mk('tags', {})).toMatchObject({ mode: 'single', text: 'No tags', copy: null, items: [] });
+	});
+
+	it('claim dates show the formatted day and copy the raw YYYY-MM-DD', () => {
+		const claim = { customFields: { effectiveDate: '2026-10-23', evaluateBy: '2026-11-30' } };
+		expect(mk('effectiveDate', claim)).toMatchObject({
+			text: expect.stringMatching(/Oct 23, 2026/),
+			copy: '2026-10-23',
+		});
+		expect(mk('evaluateBy', claim)).toMatchObject({ text: expect.stringMatching(/Nov 30, 2026/), copy: '2026-11-30' });
+	});
+
+	it('a claim without a date shows the empty text, not a placeholder dash', () => {
+		expect(mk('effectiveDate', { customFields: null })).toMatchObject({ text: 'No effective date', copy: null });
+		expect(mk('evaluateBy', { customFields: null })).toMatchObject({ text: 'No evaluate-by date', copy: null });
 	});
 
 	it('description shows full text, or No description when empty', () => {

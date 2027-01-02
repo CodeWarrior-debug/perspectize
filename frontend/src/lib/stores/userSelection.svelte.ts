@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 const STORAGE_KEY = 'perspectize:selectedUserId';
 
@@ -21,11 +21,6 @@ function syncToStorage(value: number | null): void {
 
 // Internal reactive state
 let _selectedUserId = $state<number | null>(loadFromStorage());
-
-// Export getter/setter functions for external access
-export function getSelectedUserId(): number | null {
-	return _selectedUserId;
-}
 
 export function setSelectedUserId(value: number | null): void {
 	_selectedUserId = value;

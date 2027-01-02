@@ -27,7 +27,7 @@ type mockContentRepository struct {
 	getByIDFn          func(ctx context.Context, id int) (*domain.Content, error)
 	getByURLFn         func(ctx context.Context, url string) (*domain.Content, error)
 	getOrCreateByURLFn func(ctx context.Context, content *domain.Content) (*domain.Content, bool, error)
-	updateMetadataFn   func(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error)
+	updateMetadataFn   func(ctx context.Context, id int, name string, response json.RawMessage, length *int, lengthUnits *string, lengthDisplay *domain.LengthDisplay) (*domain.Content, error)
 	listFn             func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error)
 
 	setDisplayTitleFn   func(ctx context.Context, contentID int, title string) (string, error)
@@ -48,6 +48,16 @@ func (m *mockContentRepository) GetByID(ctx context.Context, id int) (*domain.Co
 	return nil, domain.ErrNotFound
 }
 
+func (m *mockContentRepository) GetByIDs(ctx context.Context, ids []int) ([]*domain.Content, error) {
+	out := []*domain.Content{}
+	for _, id := range ids {
+		if c, err := m.GetByID(ctx, id); err == nil && c != nil {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
 func (m *mockContentRepository) GetByURL(ctx context.Context, url string) (*domain.Content, error) {
 	if m.getByURLFn != nil {
 		return m.getByURLFn(ctx, url)
@@ -62,9 +72,9 @@ func (m *mockContentRepository) GetOrCreateByURL(ctx context.Context, content *d
 	return content, false, nil
 }
 
-func (m *mockContentRepository) UpdateMetadata(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error) {
+func (m *mockContentRepository) UpdateMetadata(ctx context.Context, id int, name string, response json.RawMessage, length *int, lengthUnits *string, lengthDisplay *domain.LengthDisplay) (*domain.Content, error) {
 	if m.updateMetadataFn != nil {
-		return m.updateMetadataFn(ctx, id, name, response, length)
+		return m.updateMetadataFn(ctx, id, name, response, length, lengthUnits, lengthDisplay)
 	}
 	return nil, domain.ErrNotFound
 }
@@ -80,8 +90,31 @@ func (m *mockContentRepository) ReassignByUser(ctx context.Context, fromUserID, 
 	return nil
 }
 
-func (m *mockContentRepository) UpdatePrimaryCategoryID(ctx context.Context, contentID int, categoryID *int) error {
+func (m *mockContentRepository) DeleteOwnedClaim(ctx context.Context, id, ownerID int) error {
 	return nil
+}
+
+func (m *mockContentRepository) AnonymizeOwnedClaim(ctx context.Context, id, ownerID int) error {
+	return nil
+}
+
+func (m *mockContentRepository) UpdateClaim(ctx context.Context, id, ownerID int, text, html string, customFields json.RawMessage, privacy *domain.Privacy) (*domain.Content, error) {
+	return nil, domain.ErrNotFound
+}
+
+// UpdatePrimaryCategoryID emulates UPDATE ... RETURNING against getByIDFn's
+// row: missing content is ErrNotFound, otherwise the row with the new FK.
+func (m *mockContentRepository) UpdatePrimaryCategoryID(ctx context.Context, contentID int, categoryID *int, viewerID int) (*domain.Content, error) {
+	got, err := m.GetByID(ctx, contentID)
+	if err != nil {
+		return nil, err
+	}
+	if !got.VisibleTo(viewerID) {
+		return nil, domain.ErrNotFound
+	}
+	cp := *got
+	cp.PrimaryCategoryID = categoryID
+	return &cp, nil
 }
 
 // mockYouTubeClient implements services.YouTubeClient for testing
@@ -127,6 +160,16 @@ func (m *mockUserRepository) GetByID(ctx context.Context, id int) (*domain.User,
 		return m.getByIDFn(ctx, id)
 	}
 	return nil, domain.ErrNotFound
+}
+
+func (m *mockUserRepository) GetByIDs(ctx context.Context, ids []int) ([]*domain.User, error) {
+	out := []*domain.User{}
+	for _, id := range ids {
+		if u, err := m.GetByID(ctx, id); err == nil && u != nil {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }
 
 func (m *mockUserRepository) GetByClerkID(ctx context.Context, clerkID string) (*domain.User, error) {
@@ -178,13 +221,24 @@ func (m *mockUserRepository) UpdateOnboarding(ctx context.Context, userID int, o
 	return &domain.User{ID: userID, Onboarding: onboarding}, nil
 }
 
+func (m *mockUserRepository) SetOnboardingDisplayNextSession(ctx context.Context, userID int, display bool) (*domain.User, error) {
+	u, err := m.GetByID(ctx, userID)
+	if err != nil || u.IsSentinel() {
+		return nil, domain.ErrNotFound // mirrors WHERE id = ? AND role <> 'sentinel'
+	}
+	u.Onboarding.DisplayNextSession = display
+	return u, nil
+}
+
 // mockPerspectiveRepository implements repositories.PerspectiveRepository for testing
 type mockPerspectiveRepository struct {
-	createFn  func(ctx context.Context, p *domain.Perspective) (*domain.Perspective, error)
-	getByIDFn func(ctx context.Context, id int) (*domain.Perspective, error)
-	updateFn  func(ctx context.Context, p *domain.Perspective) (*domain.Perspective, error)
-	deleteFn  func(ctx context.Context, id int) error
-	listFn    func(ctx context.Context, params domain.PerspectiveListParams) (*domain.PaginatedPerspectives, error)
+	createFn       func(ctx context.Context, p *domain.Perspective) (*domain.Perspective, error)
+	getByIDFn      func(ctx context.Context, id int) (*domain.Perspective, error)
+	updateFn       func(ctx context.Context, p *domain.Perspective, ownerUserID int) (*domain.Perspective, error)
+	deleteFn       func(ctx context.Context, id int, ownerUserID int) error
+	listFn         func(ctx context.Context, params domain.PerspectiveListParams) (*domain.PaginatedPerspectives, error)
+	aggregateFn    func(ctx context.Context, contentIDs []int) (map[int]*domain.PerspectiveAggregate, error)
+	visibleCountFn func(ctx context.Context, contentIDs []int, viewerID *int) (map[int]int, error)
 }
 
 func (m *mockPerspectiveRepository) Create(ctx context.Context, p *domain.Perspective) (*domain.Perspective, error) {
@@ -202,16 +256,16 @@ func (m *mockPerspectiveRepository) GetByID(ctx context.Context, id int) (*domai
 	return nil, domain.ErrNotFound
 }
 
-func (m *mockPerspectiveRepository) Update(ctx context.Context, p *domain.Perspective) (*domain.Perspective, error) {
+func (m *mockPerspectiveRepository) Update(ctx context.Context, p *domain.Perspective, ownerUserID int) (*domain.Perspective, error) {
 	if m.updateFn != nil {
-		return m.updateFn(ctx, p)
+		return m.updateFn(ctx, p, ownerUserID)
 	}
 	return p, nil
 }
 
-func (m *mockPerspectiveRepository) Delete(ctx context.Context, id int) error {
+func (m *mockPerspectiveRepository) Delete(ctx context.Context, id int, ownerUserID int) error {
 	if m.deleteFn != nil {
-		return m.deleteFn(ctx, id)
+		return m.deleteFn(ctx, id, ownerUserID)
 	}
 	return nil
 }
@@ -228,14 +282,24 @@ func (m *mockPerspectiveRepository) ReassignByUser(ctx context.Context, fromUser
 }
 
 func (m *mockPerspectiveRepository) AggregateByContentIDs(ctx context.Context, contentIDs []int) (map[int]*domain.PerspectiveAggregate, error) {
+	if m.aggregateFn != nil {
+		return m.aggregateFn(ctx, contentIDs)
+	}
 	return map[int]*domain.PerspectiveAggregate{}, nil
 }
 
-func (m *mockPerspectiveRepository) FeelingStats(ctx context.Context, contentID *int, emoji string, label *string) (*domain.FeelingStats, error) {
+func (m *mockPerspectiveRepository) CountVisibleByContentIDs(ctx context.Context, contentIDs []int, viewerID *int) (map[int]int, error) {
+	if m.visibleCountFn != nil {
+		return m.visibleCountFn(ctx, contentIDs, viewerID)
+	}
+	return map[int]int{}, nil
+}
+
+func (m *mockPerspectiveRepository) FeelingStats(ctx context.Context, contentID *int, emoji string, label *string, viewerID *int) (*domain.FeelingStats, error) {
 	return &domain.FeelingStats{Emoji: emoji, Label: label}, nil
 }
 
-func (m *mockPerspectiveRepository) CustomFieldStats(ctx context.Context, contentID *int, key string) (*domain.CustomFieldStats, error) {
+func (m *mockPerspectiveRepository) CustomFieldStats(ctx context.Context, contentID *int, key string, viewerID *int) (*domain.CustomFieldStats, error) {
 	return &domain.CustomFieldStats{Key: key}, nil
 }
 
@@ -270,7 +334,8 @@ func (m *mockWikidataClient) GetWikipediaURL(ctx context.Context, qid string) (s
 type graphqlResponse struct {
 	Data   json.RawMessage `json:"data"`
 	Errors []struct {
-		Message string `json:"message"`
+		Message    string         `json:"message"`
+		Extensions map[string]any `json:"extensions"`
 	} `json:"errors"`
 }
 
@@ -303,8 +368,8 @@ func setupTestServer(repo *mockContentRepository, ytClient *mockYouTubeClient) *
 func setupTestServerWithRepos(repo *mockContentRepository, ytClient *mockYouTubeClient, perspectiveRepo *mockPerspectiveRepository, userRepo *mockUserRepository) *httptest.Server {
 	categoryRepo := &mockCategoryRepository{}
 	wikidataClient := &mockWikidataClient{}
-	contentService := services.NewContentService(repo, ytClient)
-	userService := services.NewUserService(userRepo, repo, perspectiveRepo)
+	contentService := services.NewContentService(repo, ytClient, nil)
+	userService := services.NewUserService(userRepo, repo, perspectiveRepo, nil, nil, nil)
 	perspectiveService := services.NewPerspectiveService(perspectiveRepo, userRepo)
 	categoryService := services.NewCategoryService(categoryRepo, repo, wikidataClient)
 	resolver := resolvers.NewResolver(contentService, userService, perspectiveService, categoryService, nil, nil, nil)
@@ -360,7 +425,7 @@ func TestContentQuery_Success(t *testing.T) {
 				ID:          1,
 				Name:        "Test Video",
 				URL:         &url,
-				ContentType: domain.ContentTypeYouTube,
+				ContentType: domain.ContentTypeYouTubeVideo,
 			}, nil
 		},
 	}
@@ -385,8 +450,90 @@ func TestContentQuery_Success(t *testing.T) {
 
 	assert.Equal(t, "1", data.ContentByID.ID)
 	assert.Equal(t, "Test Video", data.ContentByID.Name)
-	assert.Equal(t, "YOUTUBE", data.ContentByID.ContentType)
+	assert.Equal(t, "YOUTUBE_VIDEO", data.ContentByID.ContentType)
 	assert.Equal(t, url, data.ContentByID.URL)
+}
+
+// The aggregates-only shortcut skips the content row read, so existence comes
+// from the aggregate query: an id it doesn't return is "content not found".
+func TestContentByID_AggregatesOnly_UnknownIDReturnsNotFound(t *testing.T) {
+	perspectiveRepo := &mockPerspectiveRepository{
+		aggregateFn: func(ctx context.Context, ids []int) (map[int]*domain.PerspectiveAggregate, error) {
+			return map[int]*domain.PerspectiveAggregate{}, nil
+		},
+	}
+	server := setupTestServerWithRepos(&mockContentRepository{}, &mockYouTubeClient{}, perspectiveRepo, &mockUserRepository{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ contentByID(id: "999") { id perspectiveCount averageRating qualityRatingCount } }`)
+
+	require.NotEmpty(t, result.Errors, "Expected an error for an unknown id")
+	assert.Contains(t, result.Errors[0].Message, "content not found")
+}
+
+func TestContentByID_AggregatesOnly_KnownIDWithoutPerspectivesResolvesNull(t *testing.T) {
+	perspectiveRepo := &mockPerspectiveRepository{
+		aggregateFn: func(ctx context.Context, ids []int) (map[int]*domain.PerspectiveAggregate, error) {
+			return map[int]*domain.PerspectiveAggregate{1: {ContentID: 1}}, nil
+		},
+	}
+	server := setupTestServerWithRepos(&mockContentRepository{}, &mockYouTubeClient{}, perspectiveRepo, &mockUserRepository{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ contentByID(id: "1") { id perspectiveCount averageRating } }`)
+
+	assert.Empty(t, result.Errors)
+	var data struct {
+		ContentByID struct {
+			ID               string   `json:"id"`
+			PerspectiveCount *int     `json:"perspectiveCount"`
+			AverageRating    *float64 `json:"averageRating"`
+		} `json:"contentByID"`
+	}
+	require.NoError(t, json.Unmarshal(result.Data, &data))
+	assert.Equal(t, "1", data.ContentByID.ID)
+	assert.Nil(t, data.ContentByID.PerspectiveCount)
+	assert.Nil(t, data.ContentByID.AverageRating)
+}
+
+// visiblePerspectiveCount is viewer-scoped (public + the caller's own), unlike
+// perspectiveCount which counts every row.
+func TestContentByID_VisiblePerspectiveCount_UsesTheViewerAndDefaultsToZero(t *testing.T) {
+	var gotViewer *int
+	perspectiveRepo := &mockPerspectiveRepository{
+		aggregateFn: func(ctx context.Context, ids []int) (map[int]*domain.PerspectiveAggregate, error) {
+			// 5 perspectives exist in total, 3 of them private to others.
+			return map[int]*domain.PerspectiveAggregate{1: {ContentID: 1, Count: 5}}, nil
+		},
+		visibleCountFn: func(ctx context.Context, ids []int, viewerID *int) (map[int]int, error) {
+			gotViewer = viewerID
+			return map[int]int{1: 2}, nil
+		},
+	}
+	contentRepo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return &domain.Content{ID: 1, Name: "Test Video"}, nil
+		},
+	}
+	server := setupTestServerWithRepos(contentRepo, &mockYouTubeClient{}, perspectiveRepo, &mockUserRepository{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ contentByID(id: "1") { id perspectiveCount visiblePerspectiveCount } }`)
+
+	assert.Empty(t, result.Errors)
+	var data struct {
+		ContentByID struct {
+			PerspectiveCount        *int `json:"perspectiveCount"`
+			VisiblePerspectiveCount *int `json:"visiblePerspectiveCount"`
+		} `json:"contentByID"`
+	}
+	require.NoError(t, json.Unmarshal(result.Data, &data))
+	require.NotNil(t, data.ContentByID.PerspectiveCount)
+	assert.Equal(t, 5, *data.ContentByID.PerspectiveCount)
+	require.NotNil(t, data.ContentByID.VisiblePerspectiveCount)
+	assert.Equal(t, 2, *data.ContentByID.VisiblePerspectiveCount)
+	require.NotNil(t, gotViewer, "the signed-in viewer must reach the repository")
+	assert.Equal(t, 1, *gotViewer)
 }
 
 func TestContentQuery_NotFound_ReturnsError(t *testing.T) {
@@ -401,7 +548,7 @@ func TestContentQuery_NotFound_ReturnsError(t *testing.T) {
 
 	result := executeGraphQL(t, server, `{ contentByID(id: "999") { id name } }`)
 
-	// Issue #18 fix: should return an error, not a silent null
+	// Should return an error, not a silent null
 	require.NotEmpty(t, result.Errors, "Expected an error when content is not found")
 	assert.Contains(t, result.Errors[0].Message, "content not found")
 }
@@ -507,7 +654,7 @@ func TestCreateContentFromYouTube_Success(t *testing.T) {
 
 	assert.Equal(t, "42", data.CreateContentFromYouTube.Content.ID)
 	assert.Equal(t, "Amazing Video", data.CreateContentFromYouTube.Content.Name)
-	assert.Equal(t, "YOUTUBE", data.CreateContentFromYouTube.Content.ContentType)
+	assert.Equal(t, "YOUTUBE_VIDEO", data.CreateContentFromYouTube.Content.ContentType)
 	assert.False(t, data.CreateContentFromYouTube.AlreadyExisted)
 }
 
@@ -550,7 +697,7 @@ func TestCreateContentFromYouTube_DerivesUserIDFromSession_WhenZero(t *testing.T
 }
 
 func TestCreateContentFromYouTube_RejectsSpoofedUserID(t *testing.T) {
-	// Issue #246: a non-zero userId that doesn't match the authenticated
+	// A non-zero userId that doesn't match the authenticated
 	// session must be rejected, not trusted verbatim.
 	metadata := &portservices.VideoMetadata{
 		Title:    "Amazing Video",
@@ -590,7 +737,7 @@ func TestCreateContentFromYouTube_RejectsSpoofedUserID(t *testing.T) {
 
 func TestCreateContentFromYouTube_AlreadyExists(t *testing.T) {
 	canonicalURL := "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-	existing := &domain.Content{ID: 1, Name: "Existing Video", URL: &canonicalURL, ContentType: domain.ContentTypeYouTube}
+	existing := &domain.Content{ID: 1, Name: "Existing Video", URL: &canonicalURL, ContentType: domain.ContentTypeYouTubeVideo}
 	repo := &mockContentRepository{
 		getByURLFn: func(ctx context.Context, url string) (*domain.Content, error) {
 			// The canonical URL is found — service returns existing content + ErrAlreadyExists
@@ -648,7 +795,7 @@ func TestCreateContentFromYouTube_InvalidURL(t *testing.T) {
 
 func TestUpdateContentSourceData_Success(t *testing.T) {
 	url := "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-	existing := &domain.Content{ID: 5, Name: "Old Title", URL: &url, ContentType: domain.ContentTypeYouTube, AddedByUserID: 1}
+	existing := &domain.Content{ID: 5, Name: "Old Title", URL: &url, ContentType: domain.ContentTypeYouTubeVideo, AddedByUserID: 1}
 	metadata := &portservices.VideoMetadata{
 		Title:    "New Title",
 		Duration: 600,
@@ -660,9 +807,9 @@ func TestUpdateContentSourceData_Success(t *testing.T) {
 		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
 			return existing, nil
 		},
-		updateMetadataFn: func(ctx context.Context, id int, name string, response json.RawMessage, length *int) (*domain.Content, error) {
+		updateMetadataFn: func(ctx context.Context, id int, name string, response json.RawMessage, length *int, lengthUnits *string, lengthDisplay *domain.LengthDisplay) (*domain.Content, error) {
 			capturedID = id
-			return &domain.Content{ID: id, Name: name, URL: &url, ContentType: domain.ContentTypeYouTube, AddedByUserID: 1}, nil
+			return &domain.Content{ID: id, Name: name, URL: &url, ContentType: domain.ContentTypeYouTubeVideo, AddedByUserID: 1}, nil
 		},
 	}
 
@@ -712,7 +859,7 @@ func TestUpdateContentSourceData_NotFound(t *testing.T) {
 
 func TestUpdateContentSourceData_YouTubeAPIError(t *testing.T) {
 	url := "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-	existing := &domain.Content{ID: 5, Name: "Old Title", URL: &url, ContentType: domain.ContentTypeYouTube}
+	existing := &domain.Content{ID: 5, Name: "Old Title", URL: &url, ContentType: domain.ContentTypeYouTubeVideo}
 	repo := &mockContentRepository{
 		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
 			return existing, nil
@@ -749,8 +896,8 @@ func TestPaginatedContentQuery_DefaultPagination(t *testing.T) {
 			url := "https://youtube.com/watch?v=abc123"
 			return &domain.PaginatedContent{
 				Items: []*domain.Content{
-					{ID: 1, Name: "Video 1", URL: &url, ContentType: domain.ContentTypeYouTube},
-					{ID: 2, Name: "Video 2", URL: &url, ContentType: domain.ContentTypeYouTube},
+					{ID: 1, Name: "Video 1", URL: &url, ContentType: domain.ContentTypeYouTubeVideo},
+					{ID: 2, Name: "Video 2", URL: &url, ContentType: domain.ContentTypeYouTubeVideo},
 				},
 				HasNext: false,
 				HasPrev: false,
@@ -796,7 +943,7 @@ func TestPaginatedContentQuery_WithFirstParameter(t *testing.T) {
 			url := "https://youtube.com/watch?v=abc123"
 			items := make([]*domain.Content, 5)
 			for i := 0; i < 5; i++ {
-				items[i] = &domain.Content{ID: i + 1, Name: fmt.Sprintf("Video %d", i+1), URL: &url, ContentType: domain.ContentTypeYouTube}
+				items[i] = &domain.Content{ID: i + 1, Name: fmt.Sprintf("Video %d", i+1), URL: &url, ContentType: domain.ContentTypeYouTubeVideo}
 			}
 			endCursor := "cursor123"
 			return &domain.PaginatedContent{
@@ -902,7 +1049,7 @@ func TestPaginatedContentQuery_WithAfterCursor(t *testing.T) {
 			url := "https://youtube.com/watch?v=abc123"
 			return &domain.PaginatedContent{
 				Items: []*domain.Content{
-					{ID: 11, Name: "Video 11", URL: &url, ContentType: domain.ContentTypeYouTube},
+					{ID: 11, Name: "Video 11", URL: &url, ContentType: domain.ContentTypeYouTubeVideo},
 				},
 				HasNext: false,
 				HasPrev: true,
@@ -982,12 +1129,12 @@ func TestPaginatedContentQuery_WithContentTypeFilter(t *testing.T) {
 		listFn: func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
 			require.NotNil(t, params.Filter)
 			require.NotNil(t, params.Filter.ContentType)
-			assert.Equal(t, domain.ContentTypeYouTube, *params.Filter.ContentType)
+			assert.Equal(t, domain.ContentTypeYouTubeVideo, *params.Filter.ContentType)
 
 			url := "https://youtube.com/watch?v=abc123"
 			return &domain.PaginatedContent{
 				Items: []*domain.Content{
-					{ID: 1, Name: "YouTube Video", URL: &url, ContentType: domain.ContentTypeYouTube},
+					{ID: 1, Name: "YouTube Video", URL: &url, ContentType: domain.ContentTypeYouTubeVideo},
 				},
 				HasNext: false,
 				HasPrev: false,
@@ -998,7 +1145,7 @@ func TestPaginatedContentQuery_WithContentTypeFilter(t *testing.T) {
 	server := setupTestServer(repo, &mockYouTubeClient{})
 	defer server.Close()
 
-	result := executeGraphQL(t, server, `{ content(filter: { contentType: YOUTUBE }) { items { id name contentType } } }`)
+	result := executeGraphQL(t, server, `{ content(filter: { contentType: YOUTUBE_VIDEO }) { items { id name contentType } } }`)
 
 	assert.Empty(t, result.Errors)
 
@@ -1016,7 +1163,82 @@ func TestPaginatedContentQuery_WithContentTypeFilter(t *testing.T) {
 
 	assert.Len(t, data.Content.Items, 1)
 	assert.Equal(t, "YouTube Video", data.Content.Items[0].Name)
-	assert.Equal(t, "YOUTUBE", data.Content.Items[0].ContentType)
+	assert.Equal(t, "YOUTUBE_VIDEO", data.Content.Items[0].ContentType)
+}
+
+func TestPaginatedContentQuery_WithContentTypesFilter(t *testing.T) {
+	repo := &mockContentRepository{
+		listFn: func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
+			require.NotNil(t, params.Filter)
+			assert.Nil(t, params.Filter.ContentType)
+			assert.Equal(t, []domain.ContentType{domain.ContentTypeYouTubeVideo, domain.ContentTypeClaim}, params.Filter.ContentTypes)
+			return &domain.PaginatedContent{Items: []*domain.Content{}}, nil
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ content(filter: { contentTypes: [YOUTUBE_VIDEO, CLAIM] }) { items { id } } }`)
+
+	assert.Empty(t, result.Errors)
+}
+
+func TestPaginatedContentQuery_WithAddedByUsernameFilter(t *testing.T) {
+	repo := &mockContentRepository{
+		listFn: func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
+			require.NotNil(t, params.Filter)
+			require.NotNil(t, params.Filter.AddedByUsername)
+			assert.Equal(t, "ann", *params.Filter.AddedByUsername)
+			return &domain.PaginatedContent{Items: []*domain.Content{}}, nil
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ content(filter: { addedByUsername: "ann" }) { items { id } } }`)
+
+	assert.Empty(t, result.Errors)
+}
+
+func TestPaginatedContentQuery_WithMinPerspectiveCountFilter(t *testing.T) {
+	repo := &mockContentRepository{
+		listFn: func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
+			require.NotNil(t, params.Filter)
+			require.NotNil(t, params.Filter.MinPerspectiveCount)
+			assert.Equal(t, 2, *params.Filter.MinPerspectiveCount)
+			// The test server signs every request in as user 1; the resolver must
+			// hand that viewer to the repository so private rows count for them.
+			require.NotNil(t, params.ViewerID)
+			assert.Equal(t, 1, *params.ViewerID)
+			return &domain.PaginatedContent{Items: []*domain.Content{}}, nil
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ content(filter: { minPerspectiveCount: 2 }) { items { id } } }`)
+
+	assert.Empty(t, result.Errors)
+}
+
+func TestPaginatedContentQuery_SortByAddedBy(t *testing.T) {
+	repo := &mockContentRepository{
+		listFn: func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
+			assert.Equal(t, domain.ContentSortByAddedBy, params.SortBy)
+			assert.Equal(t, domain.SortOrderAsc, params.SortOrder)
+			return &domain.PaginatedContent{Items: []*domain.Content{}}, nil
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ content(sortBy: ADDED_BY, sortOrder: ASC) { items { id } } }`)
+
+	assert.Empty(t, result.Errors)
 }
 
 func TestPaginatedContentQuery_WithFilterAndTotalCount(t *testing.T) {
@@ -1039,7 +1261,7 @@ func TestPaginatedContentQuery_WithFilterAndTotalCount(t *testing.T) {
 	server := setupTestServer(repo, &mockYouTubeClient{})
 	defer server.Close()
 
-	result := executeGraphQL(t, server, `{ content(filter: { contentType: YOUTUBE }, includeTotalCount: true) { totalCount items { id } } }`)
+	result := executeGraphQL(t, server, `{ content(filter: { contentType: YOUTUBE_VIDEO }, includeTotalCount: true) { totalCount items { id } } }`)
 
 	assert.Empty(t, result.Errors)
 
@@ -1091,7 +1313,7 @@ func TestPaginatedContentQuery_WithMinLengthFilter(t *testing.T) {
 			length := 600
 			return &domain.PaginatedContent{
 				Items: []*domain.Content{
-					{ID: 1, Name: "Long Video", URL: &url, ContentType: domain.ContentTypeYouTube, Length: &length},
+					{ID: 1, Name: "Long Video", URL: &url, ContentType: domain.ContentTypeYouTubeVideo, Length: &length},
 				},
 				HasNext: false,
 				HasPrev: false,
@@ -1135,7 +1357,7 @@ func TestPaginatedContentQuery_WithMaxLengthFilter(t *testing.T) {
 			length := 120
 			return &domain.PaginatedContent{
 				Items: []*domain.Content{
-					{ID: 1, Name: "Short Video", URL: &url, ContentType: domain.ContentTypeYouTube, Length: &length},
+					{ID: 1, Name: "Short Video", URL: &url, ContentType: domain.ContentTypeYouTubeVideo, Length: &length},
 				},
 				HasNext: false,
 				HasPrev: false,
@@ -1180,7 +1402,7 @@ func TestPaginatedContentQuery_WithMinMaxLengthFilter(t *testing.T) {
 			length := 200
 			return &domain.PaginatedContent{
 				Items: []*domain.Content{
-					{ID: 1, Name: "Medium Video", URL: &url, ContentType: domain.ContentTypeYouTube, Length: &length},
+					{ID: 1, Name: "Medium Video", URL: &url, ContentType: domain.ContentTypeYouTubeVideo, Length: &length},
 				},
 				HasNext: false,
 				HasPrev: false,
@@ -1218,7 +1440,7 @@ func TestSetPrimaryCategory_Success(t *testing.T) {
 			return &domain.Content{
 				ID:                id,
 				Name:              "Test Video",
-				ContentType:       domain.ContentTypeYouTube,
+				ContentType:       domain.ContentTypeYouTubeVideo,
 				PrimaryCategoryID: &catID,
 			}, nil
 		},
@@ -1255,6 +1477,55 @@ func TestSetPrimaryCategory_ContentNotFound(t *testing.T) {
 	defer server.Close()
 
 	result := executeGraphQL(t, server, `mutation { setPrimaryCategory(input: { contentId: 999, qid: "Q12345", label: "Science" }) { id } }`)
+
+	require.NotEmpty(t, result.Errors)
+	assert.Contains(t, result.Errors[0].Message, "content not found")
+}
+
+// --- RemovePrimaryCategory Mutation Tests ---
+
+func TestRemovePrimaryCategory_Success(t *testing.T) {
+	catID := 42
+	repo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return &domain.Content{
+				ID:                id,
+				Name:              "Test Video",
+				ContentType:       domain.ContentTypeYouTubeVideo,
+				PrimaryCategoryID: &catID,
+			}, nil
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `mutation { removePrimaryCategory(contentId: 1) { id name } }`)
+
+	assert.Empty(t, result.Errors)
+
+	var data struct {
+		RemovePrimaryCategory struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"removePrimaryCategory"`
+	}
+	require.NoError(t, json.Unmarshal(result.Data, &data))
+	assert.Equal(t, "1", data.RemovePrimaryCategory.ID)
+	assert.Equal(t, "Test Video", data.RemovePrimaryCategory.Name)
+}
+
+func TestRemovePrimaryCategory_ContentNotFound(t *testing.T) {
+	repo := &mockContentRepository{
+		getByIDFn: func(ctx context.Context, id int) (*domain.Content, error) {
+			return nil, domain.ErrNotFound
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `mutation { removePrimaryCategory(contentId: 999) { id } }`)
 
 	require.NotEmpty(t, result.Errors)
 	assert.Contains(t, result.Errors[0].Message, "content not found")
@@ -1313,8 +1584,8 @@ func TestNewResolver(t *testing.T) {
 	perspectiveRepo := &mockPerspectiveRepository{}
 	categoryRepo := &mockCategoryRepository{}
 	wikidataClient := &mockWikidataClient{}
-	contentService := services.NewContentService(repo, ytClient)
-	userService := services.NewUserService(userRepo, repo, perspectiveRepo)
+	contentService := services.NewContentService(repo, ytClient, nil)
+	userService := services.NewUserService(userRepo, repo, perspectiveRepo, nil, nil, nil)
 	perspectiveService := services.NewPerspectiveService(perspectiveRepo, userRepo)
 	categoryService := services.NewCategoryService(categoryRepo, repo, wikidataClient)
 
@@ -1339,4 +1610,121 @@ func (m *mockContentRepository) ClearDisplayTitle(ctx context.Context, contentID
 		return m.clearDisplayTitleFn(ctx, contentID)
 	}
 	return nil
+}
+
+func TestPaginatedContentQuery_WithPersonFilter(t *testing.T) {
+	var got domain.ContentListParams
+	repo := &mockContentRepository{
+		listFn: func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
+			got = params
+			return &domain.PaginatedContent{}, nil
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ content(filter: { personId: 525, personRole: DIRECTOR }) { items { id } } }`)
+	assert.Empty(t, result.Errors)
+
+	require.NotNil(t, got.Filter)
+	require.NotNil(t, got.Filter.PersonID)
+	assert.Equal(t, 525, *got.Filter.PersonID)
+	require.NotNil(t, got.Filter.PersonRole)
+	assert.Equal(t, domain.PersonRoleDirector, *got.Filter.PersonRole)
+}
+
+func TestPaginatedContentQuery_WithMovieColumnFilters(t *testing.T) {
+	var got domain.ContentListParams
+	repo := &mockContentRepository{
+		listFn: func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
+			got = params
+			return &domain.PaginatedContent{}, nil
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ content(filter: {
+		genreContains: "drama", castContains: "wachowski", ageRating: ["PG-13", "R"],
+		releasedAfter: "2000-01-01", releasedBefore: "2010-12-31",
+		minBoxOffice: 1000000, maxBoxOffice: 2900000000.5,
+		minTmdbScore: 6.5, maxTmdbScore: 9
+	}) { items { id } } }`)
+	assert.Empty(t, result.Errors)
+
+	require.NotNil(t, got.Filter)
+	f := got.Filter
+	require.NotNil(t, f.GenreContains)
+	assert.Equal(t, "drama", *f.GenreContains)
+	require.NotNil(t, f.CastContains)
+	assert.Equal(t, "wachowski", *f.CastContains)
+	assert.Equal(t, []string{"PG-13", "R"}, f.AgeRating)
+	require.NotNil(t, f.ReleasedAfter)
+	assert.Equal(t, "2000-01-01", *f.ReleasedAfter)
+	require.NotNil(t, f.ReleasedBefore)
+	assert.Equal(t, "2010-12-31", *f.ReleasedBefore)
+	require.NotNil(t, f.MinBoxOffice)
+	assert.Equal(t, 1000000.0, *f.MinBoxOffice)
+	require.NotNil(t, f.MaxBoxOffice)
+	assert.Equal(t, 2900000000.5, *f.MaxBoxOffice)
+	require.NotNil(t, f.MinTmdbScore)
+	assert.Equal(t, 6.5, *f.MinTmdbScore)
+	require.NotNil(t, f.MaxTmdbScore)
+	assert.Equal(t, 9.0, *f.MaxTmdbScore)
+}
+
+func TestPaginatedContentQuery_WithAuthorContains(t *testing.T) {
+	var got domain.ContentListParams
+	repo := &mockContentRepository{
+		listFn: func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
+			got = params
+			return &domain.PaginatedContent{}, nil
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ content(filter: { authorContains: "steinbeck" }) { items { id } } }`)
+	assert.Empty(t, result.Errors)
+
+	require.NotNil(t, got.Filter)
+	require.NotNil(t, got.Filter.AuthorContains)
+	assert.Equal(t, "steinbeck", *got.Filter.AuthorContains)
+}
+
+func TestPaginatedContentQuery_WithBookRangeFilters(t *testing.T) {
+	var got domain.ContentListParams
+	repo := &mockContentRepository{
+		listFn: func(ctx context.Context, params domain.ContentListParams) (*domain.PaginatedContent, error) {
+			got = params
+			return &domain.PaginatedContent{}, nil
+		},
+	}
+
+	server := setupTestServer(repo, &mockYouTubeClient{})
+	defer server.Close()
+
+	result := executeGraphQL(t, server, `{ content(filter: {
+		minPublishYear: 1950, maxPublishYear: 1960,
+		minPages: 300, maxPages: 500,
+		minBookRating: 3.5, maxBookRating: 4.5
+	}) { items { id } } }`)
+	assert.Empty(t, result.Errors)
+
+	require.NotNil(t, got.Filter)
+	require.NotNil(t, got.Filter.MinPublishYear)
+	assert.Equal(t, 1950, *got.Filter.MinPublishYear)
+	require.NotNil(t, got.Filter.MaxPublishYear)
+	assert.Equal(t, 1960, *got.Filter.MaxPublishYear)
+	require.NotNil(t, got.Filter.MinPages)
+	assert.Equal(t, 300, *got.Filter.MinPages)
+	require.NotNil(t, got.Filter.MaxPages)
+	assert.Equal(t, 500, *got.Filter.MaxPages)
+	require.NotNil(t, got.Filter.MinBookRating)
+	assert.Equal(t, 3.5, *got.Filter.MinBookRating)
+	require.NotNil(t, got.Filter.MaxBookRating)
+	assert.Equal(t, 4.5, *got.Filter.MaxBookRating)
 }

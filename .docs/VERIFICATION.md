@@ -2,6 +2,14 @@
 
 Before marking any work complete, run interactive verification.
 
+> **Agents: start every browser verification with the `pr-verification` skill**
+> (`.claude/skills/pr-verification/SKILL.md`). It takes the machine-wide verification
+> slot from the agent registry (`.claude/agent-registry/`), so parallel sessions never
+> fight over `:8080`/`:5173` or the sv-chrome profile. It waits for a busy slot without
+> spending tokens, serves *your* checkout on the slot's ports, and releases everything
+> afterwards. Everything below (the signed-in profile, CDP scripts, evidence) is what you
+> do once you hold the slot.
+
 ## 0. Authenticated session (one-time setup)
 
 Self-verify drives Chrome through a persistent, pre-authenticated profile so it
@@ -63,9 +71,28 @@ Notes:
 - Alternative: keep `sv-chrome.sh` running (it exposes `:9222`) and use
   `--browserUrl=http://127.0.0.1:9222` instead of `--userDataDir`.
 
-**Agent rule:** assume the session is live. If you hit a signed-out state, STOP
-and ask the human to re-run the sign-in — never authenticate or enter
-credentials yourself.
+### Agent sign-in
+
+Assume the session is live. If it is signed out, a **local** agent may sign in as
+the agent-only test user with these per-machine scripts (outside the repo). Each
+reads the secrets inside its own process, so no value reaches the agent.
+
+Open a tab on the target in the Chrome on `:9222` first, then run:
+
+| Target | Script |
+|---|---|
+| Local app, `http://localhost:5173` only | `node ~/.claude/tools/video-capture/demos/demo-localhost-signin/localhost-signin.mjs --url http://localhost:5173/` |
+| PR commit preview, `https://<name>-commit-<sha>.sevalla.page` | `node ~/.claude/tools/video-capture/demos/demo-preview-signin/preview-signin.mjs --url <preview url>` |
+
+- If `:9222` is not listening, start it with `.claude/scripts/sv-chrome.sh` from
+  the main checkout (that is where the profile lives).
+- Never type credentials yourself, read the secrets file, or loosen a script's
+  origin guard. Never sign in to production or the dev/staging site.
+- Signing in does not permit writes: local and preview apps use the shared
+  database, so ask before any create, update or delete.
+- Script missing or failing, or a cloud session: stop and ask the human. Don't
+  retry in a loop (Clerk locks the account out).
+- A preview serves only the frontend; verify a PR with backend changes locally.
 
 ### c. Scripted checks over CDP (no MCP needed)
 
@@ -80,20 +107,37 @@ overwrites your clipboard. Add scenarios in the `SCENARIOS` object; helpers
 a cell scrolls it into view, and a scroll cancels a pending popover open — the
 helper scrolls first and settles before hovering.
 
-**Verifying from a worktree.** A worktree has no gitignored `frontend/.env`, and
-the Clerk session doesn't carry across dev-server ports. Serve the worktree's code
-on a spare port with a throwaway wrapper config (outside the repo) that spreads the
-worktree's `vite.config.ts` and sets `root` to the worktree's `frontend/` and
-`envDir` to the main checkout's `frontend/` (vite has no `--envDir` CLI flag; don't
-symlink or read `.env`). Run it with `vite dev --config <wrapper> --port 5174
---strictPort`, ask the human to sign in once at that origin in the `sv-chrome.sh`
-Chrome, then run the script with `BASE_URL=http://localhost:5174`. The `chat-panel`
+**Verifying from a worktree.** A worktree has no gitignored env files, and the
+Clerk session doesn't carry across dev-server ports. Hold the verification slot
+(`pr-verification` skill), then run `node .claude/scripts/verification-servers.mjs
+--backend-port <b> --frontend-port <f>`. It serves the worktree's code on the
+slot's ports: slot 1 is `:8080`/`:5173`, where the sv-chrome sign-in already
+lives. It uses a throwaway vite wrapper config with `envDir` set to the main
+checkout's `frontend/`, and passes the main checkout's backend env to the child
+process (vite has no `--envDir` CLI flag; never symlink or read the env files).
+Then run the script with `BASE_URL=http://localhost:<f>`. The `chat-panel`
 scenario measures the messaging panel's top edge against the app header at several
 viewport heights.
 
+**Two traps when the screenshots look wrong.**
+- **The sv profile keeps a saved Activity column layout** (localStorage `perspectize:activityColumns:v1`), so a capture may show extra or different columns, not the defaults. Ignore it for one tab with `page.addInitScript` that makes `Storage.prototype.getItem` return `null` for that key (and drops its `setItem`); don't clear it, it is the test user's state.
+- **`verification-servers.mjs` exits 1 with "password authentication failed" (SQLSTATE 28P01) in `logs/verify-backend.log`:** the `DATABASE_URL` host is stale, not necessarily the password. Compare its `ep-…` host with the project's endpoints (Neon MCP `list_postgres_endpoints`); the dev backend should point at the `production` branch's endpoint. Fix the env file by hand; agents can't read it.
+
 ## 1. Start Services
 
-The database is hosted on Sevalla (cloud PostgreSQL) — no Docker or local database setup needed.
+The everyday dev database is hosted on Neon (cloud PostgreSQL) — no local database setup needed. Docker runs on Colima (Homebrew `colima`, `docker`, `docker-compose`, `docker-buildx`) and is used only for the isolated demo stack (`make demo-up` / `demo-test` / `demo-record`, own Postgres on port 5434); start it with `colima start` if `docker info` can't reach the daemon.
+
+Run the demo stack from a checkout inside a directory shared with the Colima VM so Docker can bind-mount `backend/migrations`. Colima shares your home directory by default. If your checkout is outside the shared directories, move it under your home directory or add the checkout path to the active Colima profile’s `mounts` configuration and restart Colima before starting the demo stack.
+
+On Apple silicon with Homebrew's default prefix, Compose and Buildx are installed in `/opt/homebrew/lib/docker/cli-plugins`, which Docker does not search by default. Before running the demo commands, add that absolute path to `cliPluginsExtraDirs` in `~/.docker/config.json`. Keep all existing JSON keys and, if `cliPluginsExtraDirs` already exists, add the path to its array without removing its other entries. Keep the file valid JSON. If the file does not exist, create it with:
+
+```json
+{
+  "cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]
+}
+```
+
+Check plugin discovery with `docker compose version` and `docker buildx version`.
 
 **Check if already running:**
 ```bash
@@ -146,18 +190,10 @@ Also test any frontend GraphQL queries (`src/lib/queries/*.ts`) against the live
 
 ## 4. Evidence Capture
 
-Save screenshots to `/Users/jamesjordan/Downloads/screenshots/` with naming convention:
-- **Prefix:** `sv-` (Self-Verify) — supersedes the old `ccsv-` prefix; `ccsv-` may still appear in older screenshots but new captures use `sv-`
-- **Format:** `sv-{plan}-{description}-{width}.png`
-- **Example:** `sv-01-02-mobile-375px.png`, `sv-01-04-ag-grid-desktop-1280px.png`
-- Use `filePath` parameter on `take_screenshot` to save directly
-- Take full-page screenshots (`fullPage: true`) at mobile (375px), tablet (768px), desktop (1280px)
+What to capture, widths, naming, checking, upload and embedding: [EVIDENCE.md](../.claude/skills/pr-verification/EVIDENCE.md).
 
-**Screenshots vs video:** screenshots are for static layout. **For interactive behavior — hover states, multi-step flows, popovers that open and close, animations — record a video instead**, because a still can't show the interaction itself. Recording, encoding and the GitHub embed recipe (GIF preview linked to the mp4; `<video>` is stripped) are in [tools/video-capture](../tools/video-capture/README.md) and [PR Screenshots](PR_SCREENSHOTS.md#videos). Videos use the same `sv-` prefix, e.g. `sv-bible-video-01-add-psalm-139-1-10-1280px.mp4`.
+## Checking Faro events and response sizes locally
 
-Before creating PR:
-- Screenshots at mobile (375px), tablet (768px), desktop (1280px)
-- For any interactive change: a video of the interaction (see above)
-- Console output showing no errors
-- Verification commands output
-- Upload the `sv-*` screenshots and link them in the PR — see [PR Screenshots](PR_SCREENSHOTS.md)
+- The CSP allows `connect-src` only to `*.grafana.net` and the local API, so point `VITE_FARO_URL` at a same-origin path (`http://localhost:5173/__faro/collect`) and intercept it with Playwright `page.route`.
+- `verification-servers.mjs` passes the shell's `VITE_*` variables to the dev server.
+- The dev server fills the 250-entry resource-timing buffer before API calls: raise it with `performance.setResourceTimingBufferSize` in an init script.

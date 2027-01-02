@@ -1,36 +1,34 @@
 <script lang="ts">
 	/**
-	 * FakePerspectiveEditor — test double for PerspectiveEditor.svelte.
-	 * Avoids driving real Tiptap/ProseMirror from jsdom (not practical to
-	 * simulate typing into a contenteditable reliably) while still letting
-	 * tests exercise a caller's onChange wiring via a plain textarea.
+	 * FakePerspectiveEditor: test double for PerspectivePopover.svelte. It records the content and
+	 * the existing perspective the workspace opened it with, so a test can tell an edit from a
+	 * blank create form without the real form's query client and Clerk context.
 	 */
 	let {
-		value = '',
-		onChange,
-		showPopout = false,
-		onPopout,
-		expanded = false,
-		isMobile = false,
+		contentId,
+		contentName,
+		existingPerspective = null,
+		readOnly = false,
+		byline = '',
 	}: {
-		value?: string;
-		onChange: (html: string) => void;
-		minHeight?: number;
-		placeholder?: string;
-		showPopout?: boolean;
-		onPopout?: () => void;
-		expanded?: boolean;
-		isMobile?: boolean;
+		contentId: number;
+		contentName: string;
+		existingPerspective?: { id: string; review?: string | null } | null;
+		readOnly?: boolean;
+		byline?: string;
+		open?: boolean;
+		onClose?: () => void;
 	} = $props();
 </script>
 
-<textarea
-	aria-label="Comment"
-	data-mobile={isMobile}
-	data-expanded={expanded}
-	{value}
-	oninput={(e) => onChange((e.target as HTMLTextAreaElement).value)}></textarea>
-{#if showPopout}
-	<button type="button" aria-label={expanded ? 'Collapse comment' : 'Expand comment'} onclick={() => onPopout?.()}
-	></button>
-{/if}
+<div
+	data-testid="fake-perspective-editor"
+	data-content-id={contentId}
+	data-existing-id={existingPerspective?.id ?? ''}
+	data-readonly={readOnly}
+>
+	{readOnly ? 'Viewing' : 'Editing'}
+	{contentName}
+	{byline}
+	{existingPerspective?.review ?? ''}
+</div>

@@ -1,5 +1,5 @@
-import { subscribeGraphql } from '$lib/messaging/ws-client.svelte';
-import { ASSISTANT_REPLY_SUBSCRIPTION, type AssistantEvent } from './index';
+import { subscribeGraphql } from '#lib/messaging/ws-client.svelte';
+import { ASSISTANT_REPLY_SUBSCRIPTION, type AssistantEvent } from './subscription';
 
 export type AssistantStatus = 'idle' | 'responding' | 'done' | 'error';
 

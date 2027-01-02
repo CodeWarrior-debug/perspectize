@@ -1,8 +1,22 @@
 /**
  * URL ↔ grid state synchronization utilities.
- * Serializes/deserializes AG Grid filter models to/from URL search params.
+ * Serializes/deserializes AG Grid filter models and sorts to/from URL search params, and turns the
+ * URL filters into the GraphQL ContentFilter input for "All Items" mode. Per-column facts (sort keys,
+ * filter keys and value syntax, server fields) come from the Library column module.
  */
-import { COL_TO_SORT, SORT_TO_COL, COL_TO_FILTER_KEY, NUMBER_RANGE_COLS, DATE_RANGE_COLS } from './grid-config';
+import {
+	COL_TO_FILTER_KEY,
+	COL_TO_SORT,
+	DATE_RANGE_COLS,
+	DAY_DATE_COLS,
+	NUMBER_RANGE_COLS,
+	RETIRED_COL_IDS,
+	SET_FILTER_COLS,
+	libraryColumn,
+	type ContentFilterInput,
+} from './libraryColumns/index';
+import { parseSetValue } from './libraryColumns/filterCodec';
+import { CONTENT_TYPE_OPTIONS, PERSON_FILTER_KEY, parsePersonFilter } from './grid-config';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -12,10 +26,35 @@ import { COL_TO_SORT, SORT_TO_COL, COL_TO_FILTER_KEY, NUMBER_RANGE_COLS, DATE_RA
 export type DataMode = 'all' | 'loaded';
 
 /** Which columns the `q` search box matches against. */
-export type SearchScopeKey = 'title' | 'desc' | 'channel' | 'tags';
+export type SearchScopeKey = 'title' | 'desc' | 'channel' | 'tags' | 'cast' | 'director';
 
-/** All available search scopes — the search box matches everything by default. */
+/** The scopes every view searches by default (and the whole picker outside Movie views). */
 export const ALL_SEARCH_SCOPES: SearchScopeKey[] = ['title', 'desc', 'channel', 'tags'];
+
+/** Extra scopes offered, and on by default, only while the type filter includes MOVIE. */
+export const MOVIE_SEARCH_SCOPES: SearchScopeKey[] = ['cast', 'director'];
+
+const EVERY_SEARCH_SCOPE: SearchScopeKey[] = [...ALL_SEARCH_SCOPES, ...MOVIE_SEARCH_SCOPES];
+
+/**
+ * Type options to offer as one-click switches while the Type filter holds exactly one type: every
+ * other content type, in option order. Empty for no type filter or several types, since a switch
+ * only makes sense from a single-type view.
+ */
+export function otherTypeOptionsWhenOne(filters: Record<string, string>): readonly { value: string; label: string }[] {
+	const selected = (filters.type ?? '')
+		.split(',')
+		.map((t) => t.trim().toLowerCase())
+		.filter(Boolean);
+	if (selected.length !== 1) return [];
+	return CONTENT_TYPE_OPTIONS.filter((option) => option.value !== selected[0]);
+}
+
+/** Scopes offered (and on by default) for a given set of URL filters: Cast/Director join in when `f.type` includes movie. */
+export function searchScopesFor(filters: Record<string, string>): SearchScopeKey[] {
+	const types = (filters.type ?? '').split(',').map((t) => t.trim().toLowerCase());
+	return types.includes('movie') ? EVERY_SEARCH_SCOPE : ALL_SEARCH_SCOPES;
+}
 
 /** One column of a multi-column sort, in priority order (first = primary). */
 export interface SortSpec {
@@ -43,7 +82,7 @@ export const GRID_DEFAULTS: GridParams = {
 	q: '',
 	qFields: ALL_SEARCH_SCOPES,
 	// First load shows YouTube content only. Clearing it is persisted as `f=none`.
-	filters: { type: 'youtube' },
+	filters: { type: 'youtube_video' },
 };
 
 /** Sentinel URL value for "filters explicitly cleared" (distinct from no `f.*` params, which means defaults). */
@@ -81,7 +120,7 @@ function parseSorts(raw: string | null): SortSpec[] {
 		if (dotIdx === -1) continue;
 		const col = part.slice(0, dotIdx);
 		const dir = part.slice(dotIdx + 1);
-		if (!col || (dir !== 'asc' && dir !== 'desc') || seen.has(col)) continue;
+		if (!col || (dir !== 'asc' && dir !== 'desc') || seen.has(col) || RETIRED_COL_IDS.has(col)) continue;
 		seen.add(col);
 		sorts.push({ col, dir });
 		if (sorts.length >= MAX_SORT_COLUMNS) break;
@@ -96,20 +135,9 @@ function serializeSortsForUrl(sorts: SortSpec[]): string {
 	return sorts.length === 0 ? NO_SORT : serializeSorts(sorts);
 }
 
-// ---------------------------------------------------------------------------
-// AG Grid colId ↔ GraphQL ContentSortBy bidirectional maps
-// ---------------------------------------------------------------------------
-//
-// COL_TO_SORT/SORT_TO_COL are re-exported from grid-config.ts, which is the
-// single source of truth for per-column metadata (see COLUMNS/ColumnMeta
-// there) — kept as named exports here since this is the URL/GraphQL codec
-// module callers of sortsToGraphQL etc. already import from.
-
-export { COL_TO_SORT, SORT_TO_COL };
-
 /**
  * Convert a SortSpec[] (URL/AG Grid shape) to the GraphQL `sorts` input list.
- * Unknown colIds (not in COL_TO_SORT) are dropped. Returns undefined for an
+ * Unknown colIds (no server sort) are dropped. Returns undefined for an
  * empty result so callers can omit the variable entirely.
  */
 export function sortsToGraphQL(sorts: SortSpec[]): { field: string; order: 'ASC' | 'DESC' }[] | undefined {
@@ -153,22 +181,26 @@ export function parseGridParams(params: URLSearchParams): GridParams {
 		pageSize:
 			pageSize !== null && !isNaN(Number(pageSize)) && Number(pageSize) > 0 ? Number(pageSize) : GRID_DEFAULTS.pageSize,
 		q: q ?? GRID_DEFAULTS.q,
-		qFields: parseSearchScopes(qf),
+		qFields: parseSearchScopes(qf, searchScopesFor(filters)),
 		filters,
 	};
 }
 
-/** Parse the `qf` URL value into a validated, de-duped list of scope keys. Falls back to "all" when absent, empty, or entirely invalid. */
-function parseSearchScopes(qf: string | null): SearchScopeKey[] {
-	if (!qf) return ALL_SEARCH_SCOPES;
-	const valid = new Set(ALL_SEARCH_SCOPES);
+/**
+ * Parse the `qf` URL value into a validated, de-duped list of scope keys, limited to the scopes
+ * currently offered (`defaults`; hidden Cast/Director scopes are dropped once the Movie filter is gone).
+ * Falls back to "all" when absent, empty, or nothing valid and visible remains.
+ */
+function parseSearchScopes(qf: string | null, defaults: SearchScopeKey[]): SearchScopeKey[] {
+	if (!qf) return defaults;
+	const valid = new Set(defaults);
 	const parsed = qf
 		.split(',')
 		.map((s) => s.trim())
 		.filter((s): s is SearchScopeKey => valid.has(s as SearchScopeKey));
-	// De-dupe while preserving ALL_SEARCH_SCOPES order for a stable serialized form.
+	// De-dupe while preserving canonical order for a stable serialized form.
 	const selected = new Set(parsed);
-	return selected.size > 0 ? ALL_SEARCH_SCOPES.filter((s) => selected.has(s)) : ALL_SEARCH_SCOPES;
+	return selected.size > 0 ? defaults.filter((s) => selected.has(s)) : defaults;
 }
 
 /** Serialize GridParams to URL search string (omitting defaults) */
@@ -180,7 +212,7 @@ export function serializeGridParams(state: GridParams): string {
 	if (state.page !== GRID_DEFAULTS.page) params.set('page', String(state.page));
 	if (state.pageSize !== GRID_DEFAULTS.pageSize) params.set('pageSize', String(state.pageSize));
 	if (state.q !== GRID_DEFAULTS.q) params.set('q', state.q);
-	if (!sameScopes(state.qFields, GRID_DEFAULTS.qFields)) params.set('qf', state.qFields.join(','));
+	if (!sameScopes(state.qFields, searchScopesFor(state.filters))) params.set('qf', state.qFields.join(','));
 
 	if (!filtersEqual(state.filters, GRID_DEFAULTS.filters)) {
 		const entries = Object.entries(state.filters);
@@ -197,31 +229,27 @@ function sameScopes(a: SearchScopeKey[], b: SearchScopeKey[]): boolean {
 	return a.length === b.length && a.every((s) => b.includes(s));
 }
 
+/**
+ * The `f.*` params that have no grid column (just the person filter), so the grid's own filter
+ * model can't carry them. Re-merge these whenever the URL filters are rebuilt from the grid.
+ */
+export function nonGridFilters(filters: Record<string, string>): Record<string, string> {
+	return PERSON_FILTER_KEY in filters ? { [PERSON_FILTER_KEY]: filters[PERSON_FILTER_KEY] } : {};
+}
+
 // ---------------------------------------------------------------------------
-// AG Grid filter model types
+// filterToUrlParams — AG Grid FilterModel → URL f.* params
 // ---------------------------------------------------------------------------
 
 type AGTextFilter = { filterType: 'text'; type: string; filter: string };
 type AGNumberFilter = { filterType: 'number'; type: string; filter?: number; filterTo?: number };
 type AGDateFilter = { filterType: 'date'; type: string; dateFrom?: string; dateTo?: string };
+type AGSetFilter = { filterType: 'set'; values: string[] };
 
-// ---------------------------------------------------------------------------
-// Column mappings: AG Grid colId ↔ URL f.* param key
-// ---------------------------------------------------------------------------
-//
-// COL_TO_FILTER_KEY/NUMBER_RANGE_COLS/DATE_RANGE_COLS are re-exported from
-// grid-config.ts (see COLUMNS there) — see the note above COL_TO_SORT.
-
-export { COL_TO_FILTER_KEY, NUMBER_RANGE_COLS, DATE_RANGE_COLS };
-
-/** URL f.* param key → AG Grid colId */
+/** URL f.* param key → AG Grid colId. */
 const FILTER_KEY_TO_COL: Record<string, string> = Object.fromEntries(
 	Object.entries(COL_TO_FILTER_KEY).map(([col, key]) => [key, col]),
 );
-
-// ---------------------------------------------------------------------------
-// filterToUrlParams — AG Grid FilterModel → URL f.* params
-// ---------------------------------------------------------------------------
 
 /**
  * Convert AG Grid FilterModel to URL f.* params.
@@ -234,9 +262,13 @@ export function filterToUrlParams(filterModel: Record<string, unknown>): Record<
 		const filterKey = COL_TO_FILTER_KEY[colId];
 		if (!filterKey) continue; // unknown column — skip
 
-		const f = raw as AGTextFilter | AGNumberFilter | AGDateFilter;
+		const f = raw as AGTextFilter | AGNumberFilter | AGDateFilter | AGSetFilter;
 
-		if (f.filterType === 'text') {
+		if (f.filterType === 'set') {
+			if (f.values?.length) {
+				result[filterKey] = f.values.join(',');
+			}
+		} else if (f.filterType === 'text') {
 			const textFilter = f as AGTextFilter;
 			if (textFilter.filter) {
 				result[filterKey] = textFilter.filter;
@@ -255,8 +287,9 @@ export function filterToUrlParams(filterModel: Record<string, unknown>): Record<
 			}
 		} else if (f.filterType === 'date') {
 			const dateFilter = f as AGDateFilter;
-			const from = dateFilter.dateFrom ? dateFilter.dateFrom.substring(0, 7) : ''; // YYYY-MM
-			const to = dateFilter.dateTo ? dateFilter.dateTo.substring(0, 7) : '';
+			const len = DAY_DATE_COLS.has(colId) ? 10 : 7; // YYYY-MM-DD for day columns, else YYYY-MM
+			const from = dateFilter.dateFrom ? dateFilter.dateFrom.substring(0, len) : '';
+			const to = dateFilter.dateTo ? dateFilter.dateTo.substring(0, len) : '';
 
 			if (from && to) {
 				result[filterKey] = `${from}..${to}`;
@@ -286,7 +319,13 @@ export function urlParamsToFilter(filters: Record<string, string>): Record<strin
 		const colId = FILTER_KEY_TO_COL[filterKey];
 		if (!colId) continue;
 
-		if (DATE_RANGE_COLS.has(colId)) {
+		if (SET_FILTER_COLS.has(colId)) {
+			// Checkbox list filter (type): "youtube,claim"
+			const values = parseSetValue(value);
+			if (values.length > 0) {
+				result[colId] = { filterType: 'set', values } satisfies AGSetFilter;
+			}
+		} else if (DATE_RANGE_COLS.has(colId)) {
 			// Date range filter
 			const sep = value.indexOf('..');
 			if (sep === -1) {
@@ -350,19 +389,19 @@ export function urlParamsToFilter(filters: Record<string, string>): Record<strin
 				} else if (min !== undefined && !isNaN(min)) {
 					result[colId] = {
 						filterType: 'number',
-						type: 'greaterThan',
+						type: 'greaterThanOrEqual',
 						filter: min,
 					} satisfies AGNumberFilter;
 				} else if (max !== undefined && !isNaN(max)) {
 					result[colId] = {
 						filterType: 'number',
-						type: 'lessThan',
+						type: 'lessThanOrEqual',
 						filter: max,
 					} satisfies AGNumberFilter;
 				}
 			}
 		} else {
-			// Text filter (type, channel, tags, description)
+			// Text filter (channel, tags, description)
 			result[colId] = {
 				filterType: 'text',
 				type: 'contains',
@@ -378,74 +417,20 @@ export function urlParamsToFilter(filters: Record<string, string>): Record<strin
 // GraphQL ContentFilter input
 // ---------------------------------------------------------------------------
 
-/** GraphQL ContentSearchField enum values (backend `schema.graphql`) */
-export type ContentSearchFieldGQL = 'TITLE' | 'DESCRIPTION' | 'CHANNEL_TITLE' | 'TAGS';
-
 /** UI scope key → GraphQL ContentSearchField enum value */
-const SCOPE_TO_GQL_FIELD: Record<SearchScopeKey, ContentSearchFieldGQL> = {
+const SCOPE_TO_GQL_FIELD: Record<SearchScopeKey, NonNullable<ContentFilterInput['searchFields']>[number]> = {
 	title: 'TITLE',
 	desc: 'DESCRIPTION',
 	channel: 'CHANNEL_TITLE',
 	tags: 'TAGS',
+	cast: 'CAST',
+	director: 'DIRECTOR',
 };
-
-/** GraphQL ContentFilter input — defined here so Plan 02 (Wave 1) doesn't depend on Plan 03 */
-export interface ContentFilterInput {
-	contentType?: string;
-	minLengthSeconds?: number;
-	maxLengthSeconds?: number;
-	search?: string;
-	searchFields?: ContentSearchFieldGQL[];
-	minViewCount?: number;
-	maxViewCount?: number;
-	minLikeCount?: number;
-	maxLikeCount?: number;
-	publishedAfter?: string;
-	publishedBefore?: string;
-	channelTitle?: string;
-	tagContains?: string;
-	descriptionSearch?: string;
-	createdAfter?: string;
-	createdBefore?: string;
-	updatedAfter?: string;
-	updatedBefore?: string;
-}
-
-/**
- * Parse a range string into {min, max} numbers.
- * Returns undefined for unparseable values.
- */
-function parseNumberRange(value: string): { min?: number; max?: number } {
-	const sep = value.indexOf('..');
-	if (sep === -1) {
-		const n = Number(value);
-		return isNaN(n) ? {} : { min: n, max: n };
-	}
-	const minStr = value.substring(0, sep);
-	const maxStr = value.substring(sep + 2);
-	const min = minStr ? Number(minStr) : undefined;
-	const max = maxStr ? Number(maxStr) : undefined;
-	return {
-		min: min !== undefined && !isNaN(min) ? min : undefined,
-		max: max !== undefined && !isNaN(max) ? max : undefined,
-	};
-}
-
-/**
- * Parse a range string into {from, to} date strings.
- */
-function parseDateRange(value: string): { from?: string; to?: string } {
-	const sep = value.indexOf('..');
-	if (sep === -1) return { from: value };
-	return {
-		from: value.substring(0, sep) || undefined,
-		to: value.substring(sep + 2) || undefined,
-	};
-}
 
 /**
  * Convert URL f.* params and search string to GraphQL ContentFilter input for server-side mode.
- * Returns undefined if no filters are active.
+ * Each column's own filter rule supplies its fields; a column without a server rule (client-only)
+ * sends nothing. Returns undefined if no filters are active.
  */
 export function urlParamsToGraphQLFilter(
 	filters: Record<string, string>,
@@ -453,7 +438,6 @@ export function urlParamsToGraphQLFilter(
 	searchFields: SearchScopeKey[] = ALL_SEARCH_SCOPES,
 ): ContentFilterInput | undefined {
 	const result: ContentFilterInput = {};
-	let hasAny = false;
 
 	if (search) {
 		result.search = search;
@@ -463,112 +447,24 @@ export function urlParamsToGraphQLFilter(
 		if (!(searchFields.length === 1 && searchFields[0] === 'title')) {
 			result.searchFields = searchFields.map((s) => SCOPE_TO_GQL_FIELD[s]);
 		}
-		hasAny = true;
 	}
 
 	for (const [filterKey, value] of Object.entries(filters)) {
 		if (!value) continue;
 
-		switch (filterKey) {
-			case 'type':
-				result.contentType = value.toUpperCase();
-				hasAny = true;
-				break;
-
-			case 'views': {
-				const { min, max } = parseNumberRange(value);
-				if (min !== undefined) {
-					result.minViewCount = min;
-					hasAny = true;
-				}
-				if (max !== undefined) {
-					result.maxViewCount = max;
-					hasAny = true;
-				}
-				break;
+		if (filterKey === PERSON_FILTER_KEY) {
+			const person = parsePersonFilter(value);
+			if (person) {
+				result.personId = String(person.id);
+				if (person.role) result.personRole = person.role.toUpperCase() as 'CAST' | 'DIRECTOR';
 			}
-
-			case 'likes': {
-				const { min, max } = parseNumberRange(value);
-				if (min !== undefined) {
-					result.minLikeCount = min;
-					hasAny = true;
-				}
-				if (max !== undefined) {
-					result.maxLikeCount = max;
-					hasAny = true;
-				}
-				break;
-			}
-
-			case 'duration': {
-				const { min, max } = parseNumberRange(value);
-				if (min !== undefined) {
-					result.minLengthSeconds = min;
-					hasAny = true;
-				}
-				if (max !== undefined) {
-					result.maxLengthSeconds = max;
-					hasAny = true;
-				}
-				break;
-			}
-
-			case 'date': {
-				const { from, to } = parseDateRange(value);
-				if (from) {
-					result.publishedAfter = from;
-					hasAny = true;
-				}
-				if (to) {
-					result.publishedBefore = to;
-					hasAny = true;
-				}
-				break;
-			}
-
-			case 'channel':
-				result.channelTitle = value;
-				hasAny = true;
-				break;
-
-			case 'tags':
-				result.tagContains = value;
-				hasAny = true;
-				break;
-
-			case 'desc':
-				result.descriptionSearch = value;
-				hasAny = true;
-				break;
-
-			case 'added': {
-				const { from, to } = parseDateRange(value);
-				if (from) {
-					result.createdAfter = from;
-					hasAny = true;
-				}
-				if (to) {
-					result.createdBefore = to;
-					hasAny = true;
-				}
-				break;
-			}
-
-			case 'updated': {
-				const { from, to } = parseDateRange(value);
-				if (from) {
-					result.updatedAfter = from;
-					hasAny = true;
-				}
-				if (to) {
-					result.updatedBefore = to;
-					hasAny = true;
-				}
-				break;
-			}
+			continue;
 		}
+
+		const colId = FILTER_KEY_TO_COL[filterKey];
+		const server = colId ? libraryColumn(colId)?.filter?.server : undefined;
+		if (server) Object.assign(result, server(value));
 	}
 
-	return hasAny ? result : undefined;
+	return Object.keys(result).length > 0 ? result : undefined;
 }

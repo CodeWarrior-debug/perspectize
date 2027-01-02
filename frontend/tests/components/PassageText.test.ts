@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
-import PassageText from '$lib/components/PassageText.svelte';
+import PassageText from '#lib/components/PassageText.svelte';
+import { verseOrdinal } from '#lib/utils/bible.js';
 
 const mocks = vi.hoisted(() => ({
-	mockQueryState: { data: null as unknown, isLoading: false, isError: false },
+	mockQueryState: { data: null as unknown, isPending: false, isError: false },
 	lastOptions: null as any,
+	mutate: vi.fn(),
 }));
 
 vi.mock('@tanstack/svelte-query', () => ({
@@ -12,9 +14,12 @@ vi.mock('@tanstack/svelte-query', () => ({
 		mocks.lastOptions = opts();
 		return mocks.mockQueryState;
 	},
+	// Only the "See <ref> only" prompt (VerseJumpPrompt → useOpenPassage) mutates.
+	createMutation: () => ({ mutate: mocks.mutate, isPending: false }),
+	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
-vi.mock('$lib/queries/client', () => ({ graphqlRequest: vi.fn() }));
-vi.mock('$lib/components/interlinear/OriginalLanguage.svelte', async () => {
+vi.mock('#lib/queries/client.js', () => ({ graphqlRequest: vi.fn() }));
+vi.mock('#lib/components/interlinear/OriginalLanguage.svelte', async () => {
 	const { default: Stub } = await import('../helpers/OriginalLanguageStub.svelte');
 	return { default: Stub };
 });
@@ -33,13 +38,13 @@ function makeVerses(n: number) {
 describe('PassageText', () => {
 	beforeEach(() => {
 		mocks.mockQueryState.data = null;
-		mocks.mockQueryState.isLoading = false;
+		mocks.mockQueryState.isPending = false;
 		mocks.mockQueryState.isError = false;
 		mocks.lastOptions = null;
 	});
 
 	it('shows a loading state', () => {
-		mocks.mockQueryState.isLoading = true;
+		mocks.mockQueryState.isPending = true;
 		render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
 		expect(screen.getByText(/loading passage/i)).toBeInTheDocument();
 	});
@@ -124,12 +129,12 @@ describe('PassageText', () => {
 	});
 
 	it('does not offer the toggle while loading, on error, or above the 150-verse cap', () => {
-		mocks.mockQueryState.isLoading = true;
+		mocks.mockQueryState.isPending = true;
 		const { unmount } = render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
 		expect(screen.queryByRole('button', { name: /original language/i })).not.toBeInTheDocument();
 		unmount();
 
-		mocks.mockQueryState.isLoading = false;
+		mocks.mockQueryState.isPending = false;
 		mocks.mockQueryState.isError = true;
 		const second = render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
 		expect(screen.queryByRole('button', { name: /original language/i })).not.toBeInTheDocument();
@@ -138,5 +143,106 @@ describe('PassageText', () => {
 		mocks.mockQueryState.isError = false;
 		render(PassageText, { props: { startVerseId: 1, endVerseId: 200 } });
 		expect(screen.queryByRole('button', { name: /original language/i })).not.toBeInTheDocument();
+	});
+
+	describe('verse number → "See <ref> only"', () => {
+		beforeEach(() => {
+			mocks.mutate.mockReset();
+			mocks.mockQueryState.data = {
+				passageText: { translation: 'BSB', copyright: COPYRIGHT, verses: makeVerses(3) },
+			};
+		});
+
+		it('clicking a verse number opens a prompt for that verse alone', async () => {
+			render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
+			const verse2 = screen.getByRole('button', { name: 'Verse 2' });
+			expect(verse2).toHaveAttribute('aria-expanded', 'false');
+			await fireEvent.click(verse2);
+			expect(verse2).toHaveAttribute('aria-expanded', 'true');
+			expect(screen.getByRole('dialog', { name: /Genesis 1:2 on its own/ })).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: /See Genesis 1:2 only/ })).toHaveFocus();
+		});
+
+		it("the prompt's button find-or-creates that single verse", async () => {
+			render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Verse 2' }));
+			await fireEvent.click(screen.getByRole('button', { name: /See Genesis 1:2 only/ }));
+			expect(mocks.mutate).toHaveBeenCalledWith(
+				{ bookId: 1, startChapter: 1, startVerse: 2, endChapter: 1, endVerse: 2 },
+				expect.anything(),
+			);
+		});
+
+		it('clicking the same verse number again, pressing Escape, or tapping away closes it', async () => {
+			render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
+			const verse1 = screen.getByRole('button', { name: 'Verse 1' });
+
+			await fireEvent.click(verse1);
+			await fireEvent.click(verse1);
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+			await fireEvent.click(verse1);
+			await fireEvent.keyDown(document, { key: 'Escape' });
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+			expect(verse1).toHaveFocus();
+
+			await fireEvent.click(verse1);
+			await fireEvent.pointerDown(document.body);
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		});
+
+		it('a single-verse passage keeps plain (non-clickable) verse numbers', () => {
+			mocks.mockQueryState.data = {
+				passageText: { translation: 'BSB', copyright: COPYRIGHT, verses: makeVerses(1) },
+			};
+			const { container } = render(PassageText, { props: { startVerseId: 1, endVerseId: 1 } });
+			expect(screen.queryByRole('button', { name: /^Verse/ })).not.toBeInTheDocument();
+			expect(container.querySelector('sup')?.textContent).toBe('1');
+		});
+	});
+
+	describe('verses the BSB omits (empty text)', () => {
+		const matthew1721 = verseOrdinal(40, 17, 21)!;
+
+		beforeEach(() => {
+			mocks.mutate.mockReset();
+		});
+
+		it('keeps an omitted verse number inside a passage and explains the gap in place of its text', () => {
+			mocks.mockQueryState.data = {
+				passageText: {
+					translation: 'BSB',
+					copyright: COPYRIGHT,
+					verses: [
+						{ verseId: 1, chapter: 1, verse: 1, text: 'Verse text 1' },
+						{ verseId: 2, chapter: 1, verse: 2, text: '' },
+						{ verseId: 3, chapter: 1, verse: 3, text: 'Verse text 3' },
+					],
+				},
+			};
+			const { container } = render(PassageText, { props: { startVerseId: 1, endVerseId: 3 } });
+			expect(screen.getByText('omitted in the BSB')).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Verse 2' })).toBeInTheDocument();
+			expect(container.textContent).toContain('Verse text 1');
+			expect(container.textContent).toContain('Verse text 3');
+			expect(screen.queryByRole('link')).not.toBeInTheDocument();
+		});
+
+		it('replaces a passage that is only omitted verses with an explicit state and a Bible Gateway link', () => {
+			mocks.mockQueryState.data = {
+				passageText: {
+					translation: 'BSB',
+					copyright: COPYRIGHT,
+					verses: [{ verseId: matthew1721, chapter: 17, verse: 21, text: '' }],
+				},
+			};
+			render(PassageText, { props: { startVerseId: matthew1721, endVerseId: matthew1721 } });
+			expect(screen.getByText(/omits this verse/i)).toBeInTheDocument();
+			const link = screen.getByRole('link', { name: /read it on bible gateway/i });
+			expect(link.getAttribute('href')).toContain('biblegateway.com');
+			expect(link.getAttribute('href')).toContain('search=Matthew+17%3A21');
+			expect(screen.getByText(/public domain/i)).toBeInTheDocument();
+			expect(screen.queryByRole('button', { name: /show original language/i })).not.toBeInTheDocument();
+		});
 	});
 });

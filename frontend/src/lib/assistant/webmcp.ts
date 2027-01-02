@@ -1,5 +1,5 @@
-import { graphqlRequest } from '$lib/queries/client';
-import { ASSISTANT_TOOLS_QUERY, RUN_ASSISTANT_TOOL_QUERY, type AssistantToolSpec } from '$lib/queries/assistant';
+import { graphqlRequest } from '#lib/queries/client';
+import { ASSISTANT_TOOLS_QUERY, RUN_ASSISTANT_TOOL_QUERY, type AssistantToolSpec } from '#lib/queries/assistant';
 
 /**
  * WebMCP (https://webmachinelearning.github.io/webmcp/) lets a page offer

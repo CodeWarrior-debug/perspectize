@@ -1,21 +1,14 @@
 <script lang="ts">
-	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { useClerkContext } from 'svelte-clerk';
-	import { graphqlRequest } from '$lib/queries/client';
-	import { ME, type MeResponse } from '$lib/queries/users';
-	import { setSelectedUserId, clearUserSelection } from '$lib/stores/userSelection.svelte';
+	import { useAuthState } from '#lib/auth/useAuthState.js';
+	import { queryClient } from '#lib/queries/client.js';
+	import { evictAllExceptViewerIndependentQueries } from '#lib/queries/account/index.js';
+	import { useMe } from '#lib/queries/users/useMe.svelte.js';
+	import { setSelectedUserId, clearUserSelection } from '#lib/stores/userSelection.svelte.js';
 
-	const queryClient = useQueryClient();
-	const clerk = useClerkContext();
+	const auth = useAuthState();
+	const meState = useMe();
 
-	const clerkUserId = $derived(clerk.auth.userId);
-
-	const meQuery = createQuery(() => ({
-		queryKey: ['me', clerkUserId],
-		queryFn: () => graphqlRequest<MeResponse>(ME),
-		enabled: clerk.isLoaded && !!clerkUserId,
-		staleTime: 5 * 60 * 1000,
-	}));
+	const clerkUserId = $derived(auth.userId);
 
 	// Tracks the last clerkUserId we reacted to, so we only clear/resync on an
 	// actual transition (sign-in, sign-out, or account switch on a shared
@@ -23,15 +16,18 @@
 	let lastSyncedClerkUserId: string | null | undefined = undefined;
 
 	$effect(() => {
-		if (!clerk.isLoaded) return;
+		if (!auth.isLoaded) return;
 		const currentId = clerkUserId ?? null;
 		if (currentId === lastSyncedClerkUserId) return;
 
+		const isInitialResolution = lastSyncedClerkUserId === undefined;
 		lastSyncedClerkUserId = currentId;
-		// content.lists(), perspectives.listByUser(), etc. are all user-scoped —
-		// clear everything, not just the me query, so nothing leaks across
-		// accounts on a shared device.
-		queryClient.clear();
+		// Evict every query except the viewer-independent allowlist, not just the me
+		// query, so nothing leaks across accounts on a shared device. The first
+		// resolution isn't an account change and nothing user-scoped is cached yet;
+		// evicting then would detach queries siblings already started (demo mode has
+		// auth loaded at mount, so they'd never recover).
+		if (!isInitialResolution) evictAllExceptViewerIndependentQueries(queryClient);
 
 		if (currentId === null) {
 			clearUserSelection();
@@ -39,8 +35,8 @@
 	});
 
 	$effect(() => {
-		if (clerk.isLoaded && clerkUserId && meQuery.data?.me) {
-			setSelectedUserId(parseInt(meQuery.data.me.id, 10));
+		if (auth.isLoaded && clerkUserId && meState.me) {
+			setSelectedUserId(parseInt(meState.me.id, 10));
 		}
 	});
 </script>

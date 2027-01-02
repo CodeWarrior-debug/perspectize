@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getModelContext, registerWebMCP, type ModelContextLike } from '$lib/assistant/webmcp';
-import { ASSISTANT_TOOLS_QUERY, RUN_ASSISTANT_TOOL_QUERY } from '$lib/queries/assistant';
+import { getModelContext, registerWebMCP, type ModelContextLike } from '#lib/assistant/webmcp';
+import { ASSISTANT_TOOLS_QUERY, RUN_ASSISTANT_TOOL_QUERY } from '#lib/queries/assistant';
 
 type Registered = Parameters<ModelContextLike['registerTool']>[0];
 

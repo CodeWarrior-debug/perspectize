@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { NO_AUTOFILL } from '#lib/utils/noAutofill.js';
 	import XIcon from '@lucide/svelte/icons/x';
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import RatingInput from '$lib/components/RatingInput.svelte';
-	import { FEEL_WHEEL, FAMILY_ORDER, searchExtendedFeelings, type ExtendedFeeling } from '$lib/data/feelings';
+	import RatingInput from '#lib/components/RatingInput.svelte';
+	import { FEEL_WHEEL, FAMILY_ORDER, searchExtendedFeelings, type ExtendedFeeling } from '#lib/data/feelings.js';
 
 	export interface Feeling {
 		emoji: string;
@@ -15,8 +16,11 @@
 
 	let {
 		value = $bindable<Feeling[]>([]),
+		readOnly = false,
 	}: {
 		value?: Feeling[];
+		/** Shows the picked feelings with no way to change them. */
+		readOnly?: boolean;
 	} = $props();
 
 	let searchQuery = $state('');
@@ -42,11 +46,18 @@
 		value = [...value, { emoji, label, intensity: 5000, note: null }];
 	}
 
+	// A newly picked feeling is stored at the neutral 5000, but its stepper must
+	// look unset (grey 5.000, like every other untouched rating) until the user
+	// actually sets an intensity. Feelings that arrive already saved count as set.
+	let touched = $state<string[]>(value.map((f) => f.emoji));
+
 	function removeFeeling(emoji: string) {
 		value = value.filter((f) => f.emoji !== emoji);
+		touched = touched.filter((e) => e !== emoji);
 	}
 
 	function updateIntensity(emoji: string, intensity: number | null) {
+		touched = intensity === null ? touched.filter((e) => e !== emoji) : [...new Set([...touched, emoji])];
 		value = value.map((f) => (f.emoji === emoji ? { ...f, intensity: intensity ?? 5000 } : f));
 	}
 
@@ -59,7 +70,10 @@
 	// around one ring would collide arc-to-arc, so every other item sits on
 	// an outer ring — halves the angular density each ring has to absorb
 	// (36° apart instead of 18°) without shrinking the wheel to fit text.
-	const CENTER = 160;
+	// Coordinates are in a 320-unit square, placed as percentages so the wheel
+	// can shrink to a narrow phone drawer without its outer items overflowing.
+	const SIZE = 320;
+	const CENTER = SIZE / 2;
 	const RADIUS_INNER = 82;
 	const RADIUS_OUTER = 138;
 
@@ -68,23 +82,23 @@
 		const rad = ((angleDeg - 90) * Math.PI) / 180; // -90 so 0deg = top
 		const x = CENTER + radius * Math.cos(rad);
 		const y = CENTER + radius * Math.sin(rad);
-		return `left: ${x}px; top: ${y}px;`;
+		return `left: ${(x / SIZE) * 100}%; top: ${(y / SIZE) * 100}%;`;
 	}
 </script>
 
 <div class="flex flex-col gap-4">
 	<!-- The wheel itself: 20 emoji positioned by angle, alternating inner/outer
 	     ring so each item's always-visible label has room to breathe. -->
-	<div class="relative mx-auto" style="width: 320px; height: 320px;">
+	<div class="relative mx-auto w-full max-w-[320px] aspect-square">
 		{#each FEEL_WHEEL as f, i (f.angle)}
 			{@const selected = isSelected(f.emoji)}
 			<button
 				type="button"
 				class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 transition-transform"
-				class:opacity-40={selected}
-				class:scale-90={selected}
+				class:opacity-40={selected !== readOnly}
+				class:scale-90={selected && !readOnly}
 				style={wheelPosition(f.angle, i % 2)}
-				disabled={atCap && !selected}
+				disabled={readOnly || (atCap && !selected)}
 				onclick={() => (selected ? removeFeeling(f.emoji) : addFeeling(f.emoji, f.label))}
 				aria-pressed={selected}
 				aria-label={f.label}
@@ -99,16 +113,19 @@
 	</div>
 
 	<!-- Search for anything beyond the 20 on the wheel -->
-	<div class="relative">
-		<SearchIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-		<input
-			type="text"
-			bind:value={searchQuery}
-			placeholder="Search more feelings — e.g. nervous"
-			disabled={atCap}
-			class="w-full rounded-md border border-border bg-card pl-8 pr-3 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-		/>
-	</div>
+	{#if !readOnly}
+		<div class="relative">
+			<SearchIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+			<input
+				{...NO_AUTOFILL}
+				type="text"
+				bind:value={searchQuery}
+				placeholder="Search more feelings — e.g. nervous"
+				disabled={atCap}
+				class="w-full rounded-md border border-border bg-card pl-8 pr-3 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+			/>
+		</div>
+	{/if}
 
 	{#if groupedResults.length > 0}
 		<div class="max-h-40 overflow-y-auto rounded-md border border-border">
@@ -138,7 +155,7 @@
 		</div>
 	{/if}
 
-	{#if atCap}
+	{#if atCap && !readOnly}
 		<p class="text-xs text-muted-foreground text-center">Up to {MAX_FEELINGS} feelings per perspective</p>
 	{/if}
 
@@ -152,29 +169,41 @@
 							<span class="text-lg leading-none">{f.emoji}</span>
 							{f.label}
 						</span>
-						<button
-							type="button"
-							onclick={() => removeFeeling(f.emoji)}
-							class="text-muted-foreground hover:opacity-70"
-							aria-label="Remove {f.label}"
-						>
-							<XIcon class="size-3.5" />
-						</button>
+						{#if !readOnly}
+							<button
+								type="button"
+								onclick={() => removeFeeling(f.emoji)}
+								class="text-muted-foreground hover:opacity-70"
+								aria-label="Remove {f.label}"
+							>
+								<XIcon class="size-3.5" />
+							</button>
+						{/if}
 					</div>
 					<RatingInput
 						label="Intensity"
 						name="feeling-{f.emoji}-intensity"
-						bind:value={() => f.intensity, (v) => updateIntensity(f.emoji, v)}
+						bind:value={
+							() => (readOnly || touched.includes(f.emoji) ? f.intensity : null), (v) => updateIntensity(f.emoji, v)
+						}
 						compact
 						trackWidth={110}
+						{readOnly}
 					/>
-					<textarea
-						value={f.note ?? ''}
-						oninput={(e) => updateNote(f.emoji, e.currentTarget.value)}
-						placeholder="Why / nuance / observations…"
-						rows={2}
-						class="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none"
-					></textarea>
+					{#if readOnly}
+						{#if f.note}
+							<p class="text-sm text-foreground whitespace-pre-wrap">{f.note}</p>
+						{/if}
+					{:else}
+						<textarea
+							{...NO_AUTOFILL}
+							value={f.note ?? ''}
+							oninput={(e) => updateNote(f.emoji, e.currentTarget.value)}
+							placeholder="Why / nuance / observations…"
+							rows={2}
+							class="w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+						></textarea>
+					{/if}
 				</div>
 			{/each}
 		</div>

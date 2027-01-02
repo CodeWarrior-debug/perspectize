@@ -1,4 +1,4 @@
-import type { PopoverState } from '$lib/components/CellPopover.svelte';
+import type { PopoverState } from './popoverState';
 import { resolveSpec, displayText, copyText, type CellCtx, type ColTooltipSpec } from './tooltipSpec';
 
 export interface BuildPopoverParams {
@@ -22,7 +22,8 @@ export function buildPopoverState(params: BuildPopoverParams): PopoverState | nu
 	if (spec.mode === 'multi') {
 		const items = spec.items?.(ctx) ?? [];
 		if (items.length === 0) return empty();
-		return { anchor: params.cellEl, mode: 'multi', text: '', copy: null, items };
+		const copyValues = spec.itemCopyValues?.(ctx);
+		return { anchor: params.cellEl, mode: 'multi', text: '', copy: null, items, ...(copyValues && { copyValues }) };
 	}
 	const text = displayText(spec, ctx);
 	if (text.trim() === '') return empty();

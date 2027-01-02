@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { preloadLazy } from '../helpers/warmUp';
 
 const {
 	mockMutate,
@@ -46,21 +47,29 @@ vi.mock('svelte-sonner', () => ({
 	},
 }));
 
-vi.mock('$lib/queries/client', () => ({
+vi.mock('#lib/queries/client.js', () => ({
 	graphqlRequest: vi.fn(),
 }));
+
+// The tests import these inside their bodies; load them once up front so the first
+// test doesn't pay the module transform, which balloons under full-suite load (#728).
+preloadLazy(
+	() => import('#lib/queries/client.js'),
+	() => import('#lib/queries/perspectives/index.js'),
+	() => import('#lib/queries/perspectives/useCreatePerspective.js'),
+);
 
 describe('useCreatePerspective hook', () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		capturedMutationOptions = undefined;
-		const { useCreatePerspective } = await import('$lib/queries/perspectives/useCreatePerspective');
+		const { useCreatePerspective } = await import('#lib/queries/perspectives/useCreatePerspective.js');
 		useCreatePerspective();
 	});
 
 	describe('hook initialization', () => {
 		it('returns a mutation object with mutate method', async () => {
-			const { useCreatePerspective } = await import('$lib/queries/perspectives/useCreatePerspective');
+			const { useCreatePerspective } = await import('#lib/queries/perspectives/useCreatePerspective.js');
 			const mutation = useCreatePerspective();
 			expect(mutation).toBeDefined();
 			expect(mutation.mutate).toBeDefined();
@@ -74,8 +83,8 @@ describe('useCreatePerspective hook', () => {
 		});
 
 		it('calls graphqlRequest with CREATE_PERSPECTIVE and input', async () => {
-			const { graphqlRequest } = await import('$lib/queries/client');
-			const { CREATE_PERSPECTIVE } = await import('$lib/queries/perspectives');
+			const { graphqlRequest } = await import('#lib/queries/client.js');
+			const { CREATE_PERSPECTIVE } = await import('#lib/queries/perspectives/index.js');
 			(graphqlRequest as any).mockResolvedValue({
 				createPerspective: { id: '1', userID: '42', quality: 7500, privacy: 'PUBLIC', createdAt: '', updatedAt: '' },
 			});
@@ -87,7 +96,7 @@ describe('useCreatePerspective hook', () => {
 		});
 
 		it('passes partial input (only quality)', async () => {
-			const { graphqlRequest } = await import('$lib/queries/client');
+			const { graphqlRequest } = await import('#lib/queries/client.js');
 			(graphqlRequest as any).mockResolvedValue({
 				createPerspective: { id: '1', userID: '42', quality: 5000, privacy: 'PUBLIC', createdAt: '', updatedAt: '' },
 			});
@@ -150,8 +159,8 @@ describe('useCreatePerspective hook', () => {
 
 	describe('privacy', () => {
 		it('forwards privacy to the mutation and the optimistic row', async () => {
-			const { graphqlRequest } = await import('$lib/queries/client');
-			const { CREATE_PERSPECTIVE } = await import('$lib/queries/perspectives');
+			const { graphqlRequest } = await import('#lib/queries/client.js');
+			const { CREATE_PERSPECTIVE } = await import('#lib/queries/perspectives/index.js');
 			(graphqlRequest as any).mockResolvedValue({
 				createPerspective: { id: '1', userID: '42', quality: 9000, privacy: 'PRIVATE', createdAt: '', updatedAt: '' },
 			});
@@ -221,17 +230,6 @@ describe('useCreatePerspective hook', () => {
 			);
 		});
 
-		it('invalidates the activity feeds — never patched with a PerspectiveItem, since their row shape and privacy filtering differ', () => {
-			capturedMutationOptions.onSuccess(
-				{ createPerspective: createdRow },
-				{ userID: 42 },
-				{ previous: [], tempId: 'x' },
-			);
-			expect(mockInvalidateQueries).toHaveBeenCalledWith({
-				queryKey: ['app', 'perspectives', 'list', 'activityFeed'],
-			});
-		});
-
 		it("invalidates the created content's listByContent cache (e.g. an open Compare picker), exact", () => {
 			capturedMutationOptions.onSuccess(
 				{ createPerspective: createdRow },
@@ -244,7 +242,7 @@ describe('useCreatePerspective hook', () => {
 			});
 		});
 
-		it('does not patch listByContent or activityFeed with the new row (only invalidates them)', () => {
+		it('does not patch listByContent with the new row (only invalidates it)', () => {
 			capturedMutationOptions.onSuccess(
 				{ createPerspective: createdRow },
 				{ userID: 42 },
@@ -253,7 +251,6 @@ describe('useCreatePerspective hook', () => {
 			for (const call of mockSetQueriesData.mock.calls) {
 				const key = call[0]?.queryKey ?? call[0];
 				expect(key).not.toContain('byContent');
-				expect(key).not.toContain('activityFeed');
 			}
 		});
 
@@ -297,9 +294,50 @@ describe('useCreatePerspective hook', () => {
 			expect(mockToastError).toHaveBeenCalledWith('Please fill in at least one field');
 		});
 
-		it('shows generic message for unknown errors', () => {
-			capturedMutationOptions.onError(new Error('connection timeout'));
-			expect(mockToastError).toHaveBeenCalledWith('Failed to add perspective. Please try again.');
+		it('a duplicate (ALREADY_EXISTS code) shows a non-retryable message, with no Retry action', () => {
+			const err = new Error('you already have a private perspective on this content') as Error & {
+				response: unknown;
+			};
+			err.response = { errors: [{ message: err.message, extensions: { code: 'ALREADY_EXISTS' } }] };
+			capturedMutationOptions.onError(err, { userID: 42, contentID: 10, quality: 7500 });
+			expect(mockToastError).toHaveBeenCalledWith(
+				'You already have a perspective on this content with this privacy setting.',
+			);
+		});
+
+		it('a typed refusal shows its owner message once, with no Retry action', () => {
+			const err = new Error('access denied: you can only modify your own perspectives') as Error & { response: unknown };
+			err.response = { errors: [{ message: err.message, extensions: { code: 'FORBIDDEN' } }] };
+			capturedMutationOptions.onError(err, { userID: 42, contentID: 10, quality: 7500 });
+			expect(mockToastError).toHaveBeenCalledWith('You can only change your own perspectives');
+		});
+
+		it('shows generic message with a Retry action for unknown errors', () => {
+			capturedMutationOptions.onError(new Error('connection timeout'), { userID: 42, contentID: 10, quality: 7500 });
+			expect(mockToastError).toHaveBeenCalledWith('Failed to add perspective.', {
+				duration: Infinity,
+				closeButton: true,
+				action: { label: 'Retry', onClick: expect.any(Function) },
+			});
+		});
+
+		it('Retry re-runs the same mutation with the same input', () => {
+			const input = { userID: 42, contentID: 10, quality: 7500 };
+			capturedMutationOptions.onError(new Error('connection timeout'), input);
+			const opts = mockToastError.mock.calls.at(-1)![1];
+			expect(mockMutate).not.toHaveBeenCalled();
+			opts.action.onClick();
+			expect(mockMutate).toHaveBeenCalledTimes(1);
+			expect(mockMutate).toHaveBeenCalledWith(input);
+		});
+
+		it('validation errors carry no Retry action', () => {
+			for (const m of ['user not found', 'invalid rating: quality 99999', 'at least one field must be provided']) {
+				mockToastError.mockClear();
+				capturedMutationOptions.onError(new Error(m), { userID: 42, contentID: 10, quality: 7500 });
+				expect(mockToastError).toHaveBeenCalledTimes(1);
+				expect(mockToastError.mock.calls[0]).toHaveLength(1);
+			}
 		});
 
 		it('rolls the optimistic insert back from the snapshot', () => {

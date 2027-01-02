@@ -1,0 +1,211 @@
+name: Mutation Testing
+
+# Report-only for now: no score thresholds, so surviving mutants never fail a PR (a red
+# unmutated suite or a Gremlins error does). It surfaces
+# LIVED mutants (code changes no test noticed) on the lines a PR touches. Once a
+# baseline is settled, gate with Gremlins `--threshold-efficacy` and Stryker
+# `thresholds.break` (see docs/superpowers/specs/*-test-hardening-spike.md).
+#
+# Full runs are local only: `make mutate` (backend/) and `pnpm run mutate` (frontend/).
+# CI does the incremental version — PRs mutate only changed lines/files. A full Stryker
+# pass takes ~3h+ on a 4-core machine, so it is NOT run on every push to main; trigger it
+# by hand (workflow_dispatch, on main) to seed Stryker's incremental cache, which later PR
+# runs restore so they don't re-run mutants whose source and tests are unchanged.
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/mutation.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Gremlins (changed lines)
+    # A diff-scoped run is meaningless on a manual dispatch.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # --diff needs origin/main's history to compute changed lines.
+          fetch-depth: 0
+
+      - name: Detect backend Go changes
+        id: changes
+        working-directory: .
+        run: |
+          if git diff --quiet "origin/${{ github.base_ref }}...HEAD" -- 'backend/**/*.go'; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Go
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      # No Postgres service on purpose. Gremlins runs several `go test` processes at once
+      # and the DB-backed tests are not safe to run concurrently against one database
+      # (see the -p 1 note in ci.yml) — a flaky failure would be counted as a KILLED
+      # mutant and inflate the score. The DB tests skip cleanly without DATABASE_URL,
+      # so repositories are measured through their sqlmock tests only.
+      #
+      # The mode (cross-package, schemata) comes from backend/.gremlins.yaml, shared with
+      # `make mutate-diff`. Keep the version in step with backend/Makefile.
+      #
+      # `cache` keeps the map of which tests run which lines between pushes to the same PR.
+      # Nothing warms it on main: a source change invalidates the map of every package that depends on it, and those are
+      # the only packages a --diff run maps, so a PR would reuse almost none of main's map.
+      #
+      # Gremlins runs the unmutated suite first and exits 1 if it is red. A diff with no mutants
+      # exits 0. Exit codes: https://gremlins.dev/0.10/usage/commands/unleash/#exit-codes
+      - name: Run Gremlins on changed lines
+        if: steps.changes.outputs.changed == 'true'
+        uses: go-gremlins/gremlins-action@v2
+        with:
+          version: v0.10.2
+          workdir: backend
+          cache: true
+          args: >-
+            --diff "origin/${{ github.base_ref }}"
+            --output "${{ runner.temp }}/gremlins.json"
+
+      - name: Summarize
+        if: always() && steps.changes.outputs.changed == 'true'
+        run: |
+          report="$RUNNER_TEMP/gremlins.json"
+          {
+            echo '### Gremlins — mutants on changed lines'
+            echo
+            if [ ! -f "$report" ]; then
+              echo '> **No mutation result.** Gremlins stopped before testing any mutant, usually because the'
+              echo '> unmutated test suite is red. See the "Run Gremlins on changed lines" step log.'
+            else
+              echo '```'
+              jq -r '[.files[]? | .file_name as $f | .mutations[] | select(.status == "LIVED" or .status == "TIMED OUT" or .status == "RUN TIMED OUT")
+                | "\(.status) \(.type) at \($f):\(.line):\(.column)"]
+                | if length == 0 then "No LIVED or TIMED OUT mutants." else .[] end' "$report"
+              echo
+              jq -r '[.files[]?.mutations[] | select(.status != "SKIPPED") | .status] | group_by(.)
+                | map("\(.[0]): \(length)") | join(", ")' "$report"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # A run that mutates nothing looks exactly like a clean run (green). If the PR changed
+      # non-test Go source but not one mutant was in scope, say so loudly. Warning only: this
+      # job stays report-only, and a PR that only touches lines Gremlins can't mutate (imports,
+      # constants, struct tags, excluded paths) legitimately has none.
+      - name: Warn if nothing was mutated
+        if: always() && steps.changes.outputs.changed == 'true'
+        working-directory: .
+        run: |
+          src=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- 'backend/**/*.go' \
+            | grep -v -E '_test\.go$|/test/|generated|^backend/cmd/|^backend/internal/perf/' || true)
+          [ -z "$src" ] && exit 0
+          # No report means Gremlins itself failed, which the Summarize step covers.
+          [ -f "$RUNNER_TEMP/gremlins.json" ] || exit 0
+          in_scope=$(jq '[.files[]?.mutations[] | select(.status != "SKIPPED")] | length' "$RUNNER_TEMP/gremlins.json")
+          if [ "$in_scope" -eq 0 ]; then
+            msg="Gremlins found 0 mutants although this PR changes non-test Go source. Check that the diff matched before trusting this green job."
+            echo "::warning title=Gremlins mutated nothing::$msg"
+            { echo; echo "> **Warning:** $msg"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload Gremlins report
+        if: always() && steps.changes.outputs.changed == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: gremlins-report
+          path: ${{ runner.temp }}/gremlins.json
+
+  frontend:
+    name: Stryker (incremental)
+    runs-on: ubuntu-latest
+    # PR runs are small; a manual full run (cache seeding) needs ~3h+.
+    timeout-minutes: 360
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Stryker's incremental file maps each mutant to a result keyed on the source and
+      # test content it was run against; unchanged mutants aren't re-run. A manual full run
+      # on main saves a fresh copy; PRs restore the newest one available to them.
+      - name: Restore Stryker incremental cache
+        uses: actions/cache@v6
+        with:
+          path: frontend/reports/stryker-incremental.json
+          key: stryker-incremental-${{ github.sha }}
+          restore-keys: stryker-incremental-
+
+      - name: Find changed source files
+        id: files
+        if: github.event_name == 'pull_request'
+        run: |
+          # Passing --mutate on the CLI replaces stryker.config.json's list, so the
+          # same exclusions (declaration files, vendored shadcn, assets) are applied here.
+          files=$(git diff --name-only --diff-filter=AM "origin/${{ github.base_ref }}...HEAD" -- 'frontend/src/lib/**/*.ts' \
+            | sed 's#^frontend/##' \
+            | grep -v -E '\.d\.ts$|^src/lib/components/shadcn/|^src/lib/assets/' \
+            | paste -sd, - || true)
+          echo "mutate=$files" >> "$GITHUB_OUTPUT"
+
+      - name: Run Stryker
+        if: github.event_name != 'pull_request' || steps.files.outputs.mutate != ''
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            pnpm exec stryker run --incremental --mutate "${{ steps.files.outputs.mutate }}" 2>&1 | tee "$RUNNER_TEMP/stryker.log"
+          else
+            pnpm run mutate:incremental 2>&1 | tee "$RUNNER_TEMP/stryker.log"
+          fi
+
+      - name: Summarize
+        if: always() && (github.event_name != 'pull_request' || steps.files.outputs.mutate != '')
+        run: |
+          {
+            echo '### Stryker — mutation score'
+            echo
+            echo '```'
+            tail -40 "$RUNNER_TEMP/stryker.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Stryker report
+        if: always() && (github.event_name != 'pull_request' || steps.files.outputs.mutate != '')
+        uses: actions/upload-artifact@v6
+        with:
+          name: stryker-report
+          path: frontend/reports/mutation/
