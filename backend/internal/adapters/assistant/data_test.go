@@ -53,8 +53,25 @@ func (m *memRepo) List(_ context.Context, p domain.PerspectiveListParams) (*doma
 // stubContent names content "Content <id>".
 type stubContent struct{ portservices.ContentService }
 
-func (stubContent) GetByID(_ context.Context, id int) (*domain.Content, error) {
-	return &domain.Content{ID: id, Name: fmt.Sprintf("Content %d", id)}, nil
+func (stubContent) GetByIDs(_ context.Context, ids []int) ([]*domain.Content, error) {
+	out := make([]*domain.Content, len(ids))
+	for i, id := range ids {
+		out[i] = &domain.Content{ID: id, Name: fmt.Sprintf("Content %d", id)}
+	}
+	return out, nil
+}
+
+// fixedContent serves only the given rows and counts lookups.
+type fixedContent struct {
+	portservices.ContentService
+	rows  []*domain.Content
+	err   error
+	calls int
+}
+
+func (f *fixedContent) GetByIDs(context.Context, []int) ([]*domain.Content, error) {
+	f.calls++
+	return f.rows, f.err
 }
 
 func toDomain(rows []datacontract.Row) []*domain.Perspective {
@@ -95,7 +112,7 @@ func (l leakyService) ListPerspectives(context.Context, domain.PerspectiveListPa
 // perspective gets through.
 func TestPerspectiveData_DropsPrivateRowsTheServiceLeaks(t *testing.T) {
 	rows := toDomain(datacontract.Seed())
-	d := NewPerspectiveData(leakyService{rows: rows}, nil)
+	d := NewPerspectiveData(leakyService{rows: rows}, stubContent{})
 	got, err := d.ListPerspectives(context.Background(), jeeves.Viewer{UserID: 1}, jeeves.PerspectiveQuery{ContentID: 10})
 	require.NoError(t, err)
 	require.NotEmpty(t, got)
@@ -142,4 +159,34 @@ type errService struct {
 
 func (errService) ListPerspectives(context.Context, domain.PerspectiveListParams) (*domain.PaginatedPerspectives, error) {
 	return nil, errors.New("db down")
+}
+
+// Content privacy dominates: public perspectives on content the viewer can't
+// read, or that is missing, are hidden. All content loads in one lookup.
+func TestPerspectiveData_HidesUnreadableContent(t *testing.T) {
+	owner, public, private, missing := 2, 10, 11, 12
+	var rows []*domain.Perspective
+	for i, c := range []*int{&public, &private, &missing, &public} {
+		rows = append(rows, &domain.Perspective{ID: i + 1, UserID: 1, ContentID: c, Privacy: domain.PrivacyPublic})
+	}
+	content := &fixedContent{rows: []*domain.Content{
+		{ID: public, Name: "Public", Privacy: domain.PrivacyPublic},
+		{ID: private, Name: "Secret title", Privacy: domain.PrivacyPrivate, AddedByUserID: owner},
+	}}
+	svc := services.NewPerspectiveService(&memRepo{rows: rows}, nil)
+	got, err := NewPerspectiveData(svc, content).ListPerspectives(context.Background(),
+		jeeves.Viewer{UserID: 1}, jeeves.PerspectiveQuery{Mine: true})
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	for _, p := range got {
+		assert.Equal(t, public, p.ContentID)
+	}
+	assert.Equal(t, 1, content.calls, "content loads in one batch")
+}
+
+func TestPerspectiveData_ContentErrorFailsTheAnswer(t *testing.T) {
+	svc := services.NewPerspectiveService(&memRepo{rows: toDomain(datacontract.Seed())}, nil)
+	_, err := NewPerspectiveData(svc, &fixedContent{err: errors.New("db down")}).ListPerspectives(
+		context.Background(), jeeves.Viewer{UserID: 1}, jeeves.PerspectiveQuery{ContentID: 10})
+	assert.Error(t, err)
 }

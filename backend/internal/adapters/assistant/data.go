@@ -2,7 +2,6 @@ package assistant
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -28,9 +27,7 @@ type PerspectiveData struct {
 
 var _ jeeves.PerspectizeData = (*PerspectiveData)(nil)
 
-// NewPerspectiveData builds the data source. content may be nil only in tests
-// that have no content rows: without it the content check and the titles are
-// skipped. Production always wires it.
+// NewPerspectiveData builds the data source. Both services are required.
 func NewPerspectiveData(p portservices.PerspectiveService, c portservices.ContentService) *PerspectiveData {
 	return &PerspectiveData{perspectives: p, content: c}
 }
@@ -73,7 +70,10 @@ func (d *PerspectiveData) ListPerspectives(ctx context.Context, viewer jeeves.Vi
 		return nil, fmt.Errorf("assistant data: list perspectives: %w", err)
 	}
 
-	contents := map[int]*domain.Content{}
+	contents, err := d.loadContents(ctx, res.Items)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]jeeves.Perspective, 0, len(res.Items))
 	for _, p := range res.Items {
 		if !(domain.Audience{Privacy: p.Privacy, OwnerID: p.UserID}).ReadableBy(viewerID) {
@@ -96,11 +96,8 @@ func (d *PerspectiveData) ListPerspectives(ctx context.Context, viewer jeeves.Vi
 			CreatedAt:  p.CreatedAt,
 		}
 		if p.ContentID != nil {
-			c, err := d.loadContent(ctx, contents, *p.ContentID)
-			if err != nil {
-				return nil, err
-			}
-			if c != nil && !c.VisibleTo(viewerID) {
+			c := contents[*p.ContentID]
+			if c == nil || !c.VisibleTo(viewerID) {
 				slog.WarnContext(ctx, "assistant data: dropped a perspective on content the viewer cannot read",
 					"perspective_id", p.ID, "content_id", *p.ContentID, "viewer_id", viewerID)
 				continue
@@ -113,35 +110,35 @@ func (d *PerspectiveData) ListPerspectives(ctx context.Context, viewer jeeves.Vi
 	return out, nil
 }
 
-// loadContent fetches the content a perspective names, once per call. A missing
-// row answers nil, which the caller treats as hidden. Any other error fails the
-// whole answer rather than dropping rows silently. With no content port wired
-// (tests only) it answers nil and the content check is skipped.
-func (d *PerspectiveData) loadContent(ctx context.Context, cache map[int]*domain.Content, id int) (*domain.Content, error) {
-	if c, ok := cache[id]; ok {
-		return c, nil
-	}
-	if d.content == nil {
-		return nil, nil
-	}
-	c, err := d.content.GetByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			cache[id] = nil
-			return nil, nil
+// loadContents fetches the content the perspectives name in one query, keyed by
+// id. A missing row is absent from the map, which the caller treats as hidden.
+func (d *PerspectiveData) loadContents(ctx context.Context, items []*domain.Perspective) (map[int]*domain.Content, error) {
+	byID := map[int]*domain.Content{}
+	var ids []int
+	for _, p := range items {
+		if p.ContentID == nil {
+			continue
 		}
+		if _, seen := byID[*p.ContentID]; !seen {
+			byID[*p.ContentID] = nil
+			ids = append(ids, *p.ContentID)
+		}
+	}
+	if len(ids) == 0 {
+		return byID, nil
+	}
+	rows, err := d.content.GetByIDs(ctx, ids)
+	if err != nil {
 		return nil, fmt.Errorf("assistant data: load content: %w", err)
 	}
-	cache[id] = c
-	return c, nil
+	for _, c := range rows {
+		byID[c.ID] = c
+	}
+	return byID, nil
 }
 
-// contentTitle is the name users see for a content row, or empty when there is
-// no readable content.
+// contentTitle is the name users see for a content row.
 func contentTitle(c *domain.Content) string {
-	if c == nil {
-		return ""
-	}
 	if c.DisplayTitle != nil && *c.DisplayTitle != "" {
 		return *c.DisplayTitle
 	}
