@@ -38,6 +38,6 @@ if [ -z "$MERGE_COUNT" ] || [ "$MERGE_COUNT" -lt 10 ]; then
   exit 0
 fi
 
-CONTEXT="Monthly maintenance routine is due: ${MERGE_COUNT} merges have landed on main since the last recorded run (cutoff ${CUTOFF}), and no routine has been logged for ${CURRENT_MONTH} yet in ROUTINES.md. Invoke the monthly-maintenance skill to run it (branch cleanup, dependabot/security PR merges, graphify update, gsd map-codebase refresh), then record the outcome as a new row in ROUTINES.md."
+CONTEXT="Monthly maintenance routine is due: ${MERGE_COUNT} merges have landed on main since the last recorded run (cutoff ${CUTOFF}), and no routine has been logged for ${CURRENT_MONTH} yet in ROUTINES.md. Invoke the monthly-maintenance skill to run it (branch cleanup, dependabot/security PR merges, graphify update, codebase map refresh), then record the outcome as a new row in ROUTINES.md."
 
 jq -n --arg ctx "$CONTEXT" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}}'

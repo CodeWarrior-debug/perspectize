@@ -50,7 +50,7 @@ perspectize/
 │   └── tests/         # Vitest tests
 ├── .docs/             # Architecture & development guides
 ├── docs/              # Plans and specs (docs/superpowers/)
-└── .planning/         # GSD workflow artifacts (legacy)
+└── .planning/         # Roadmap, plans with IDs, codebase maps
 ```
 
 ## Getting Started

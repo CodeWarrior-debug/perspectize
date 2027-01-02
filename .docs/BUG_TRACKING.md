@@ -10,7 +10,7 @@ Known bugs and technical concerns are tracked **privately** — they are never c
 
 | File | Purpose |
 |------|---------|
-| `.planning/phases/bugs/` | **Persistent GSD phase** for bug fixes — backlog, plans, closed log |
+| `.planning/phases/bugs/` | **Persistent phase** for bug fixes — backlog, plans, closed log |
 | `.planning/codebase/CONCERNS.md` | Technical debt catalog — referenced by phase plans |
 
 These files exist only on developer machines. They are listed in `.gitignore` and are never pushed to the remote.
@@ -23,7 +23,7 @@ Unlike numbered phases (1, 2, 3...) that complete and close, `.planning/phases/b
 .planning/phases/bugs/
 ├── README.md        # Phase overview and triage process
 ├── BACKLOG.md       # Full bug inventory with severity levels
-├── BUG-{id}-PLAN.md # Individual fix plans (standard GSD format)
+├── BUG-{id}-PLAN.md # Individual fix plans (any plan format)
 └── CLOSED.md        # Completed fixes with evidence
 ```
 
@@ -32,7 +32,7 @@ Unlike numbered phases (1, 2, 3...) that complete and close, `.planning/phases/b
 1. **Discover** a bug during development, review, or testing
 2. **Log** it in `.planning/phases/bugs/BACKLOG.md` with severity and location
 3. **Create a GitHub issue** using the bug report template (`.github/ISSUE_TEMPLATE/bug_report.md`) — omit sensitive details like exact file paths, line numbers, or security vulnerability specifics. The issue provides public tracking; the backlog holds the full detail.
-4. **Plan** the fix using a standard GSD plan file (`BUG-{id}-PLAN.md`)
+4. **Plan** the fix in a plan file (`BUG-{id}-PLAN.md`)
 5. **Fix** on a `bugfix/BUGS-{id}-description` branch
 6. **Close** by moving the entry to `CLOSED.md` with PR reference
 

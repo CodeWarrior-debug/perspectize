@@ -46,5 +46,11 @@ A scripted browser walk-through of the demo stack, recorded as evidence.
 **Verification slot**:
 The one machine-wide claim on the shared signed-in browser and dev-server ports.
 
-**Legacy GSD**:
-The older planning system; only used to finish phases already in flight.
+**Plan ID**:
+The number that follows a piece of work from roadmap to merge: phase `26`, plan `26-01`, task `26-01-T3`. Claimed with the `track-work` skill, never picked by hand.
+
+**Plan summary**:
+The `-SUMMARY.md` beside a plan. Merging it is what marks the plan done.
+
+**GSD**:
+The tool that reports on the roadmap, phases and codebase maps. It no longer plans or builds here.

@@ -10,9 +10,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Claude-only. The ops agents each need their own MCP connection, which an omp
-// agent file can't declare. The gsd-* agents serve legacy commands.
+// agent file can't declare.
 const CLAUDE_ONLY = new Set(["figma-designer", "neon-mcp-ops", "sevalla-mcp-ops"]);
-const isClaudeOnly = (name) => CLAUDE_ONLY.has(name) || name.startsWith("gsd-");
+const isClaudeOnly = (name) => CLAUDE_ONLY.has(name);
 
 const TOOLS = { Read: "read", Write: "write", Edit: "edit", Bash: "bash", Grep: "grep", Glob: "glob" };
 

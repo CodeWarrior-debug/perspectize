@@ -3,8 +3,8 @@
 The project subagents in `.claude/agents/`, what each is for, and how to use
 them. omp reads generated copies in `.omp/agents/`: after editing an agent, run
 `node .claude/scripts/omp-agents.mjs` and commit both (CI fails on a stale copy).
-`figma-designer`, `neon-mcp-ops`, `sevalla-mcp-ops` and `gsd-*` exist only in
-Claude Code; the first three each need their own MCP connection. Coding patterns are **not** repeated here. They live in the package
+`figma-designer`, `neon-mcp-ops` and `sevalla-mcp-ops` exist only in
+Claude Code; each needs its own MCP connection. Coding patterns are **not** repeated here. They live in the package
 AGENTS.md files (`backend/AGENTS.md`, `frontend/AGENTS.md`), which every agent
 is told to read first. Keeping one copy is what stops the agents drifting from
 the code.
@@ -45,11 +45,6 @@ spawning a new one.
 | `figma-designer` | Sonnet | Figma links, design-to-code, tokens, Code Connect |
 | `sevalla-mcp-ops` | Haiku | Sevalla deployments, SHAs, logs, env vars, domains, metrics |
 | `neon-mcp-ops` | Sonnet | Only what the `neon` CLI and `psql` don't cover well: slow-query and tuning analysis (index experiments on a temporary branch), Neon platform logs, schema comparison between branches, Neon docs. Read-only on production; never applies migrations. Plain SQL goes through `psql` / `db-perspectize-queries` |
-
-### Legacy (GSD)
-
-`gsd-*` agents serve only the kept GSD commands (`gsd:map-codebase`,
-`gsd:docs-update`, roadmap management). See [PLANNING.md](PLANNING.md).
 
 ### Gaps
 

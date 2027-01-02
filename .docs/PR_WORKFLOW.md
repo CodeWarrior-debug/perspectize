@@ -43,7 +43,7 @@ gh api repos/CodeWarrior-debug/perspectize/pulls/123/comments
 
 **Issues** — use templates from `.github/ISSUE_TEMPLATE/` (feature_request.md or bug_report.md).
 
-**Issues with plans:** include a plan reference and dependencies if present: for new work, the superpowers plan/spec path (`docs/superpowers/plans/{name}-plan.md`); for legacy in-flight work, the GSD plan reference (`.planning/phases/{phase}/{plan}-PLAN.md`) and acceptance criteria from `must_haves.truths`.
+**Issues with plans:** include a plan reference and dependencies if present: the plan ID and path (`26-01`, `.planning/phases/{phase}/{plan}-PLAN.md`), or the path alone for plans written before January 2027 in `docs/superpowers/plans/`. Plans that list `must_haves.truths` get their acceptance criteria from there.
 
 GitHub Projects v2: see [GITHUB_PROJECTS.md](GITHUB_PROJECTS.md).
 

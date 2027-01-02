@@ -47,11 +47,11 @@
 
 **Rating-style numeric fields use the `valid_integer_range` domain (0–10000)** — priority, quality, agreement, importance, confidence. Reuse it for any new "how much" field.
 
-**Commit messages:** Conventional Commits (`feat`, `fix`, `refactor`, `chore`, `docs`, `test`), one logical change per commit. GSD planning files (PLAN.md, CONTEXT.md, RESEARCH.md, ROADMAP.md) use `docs`, e.g. `docs(11,13): create execution plans`.
+**Commit messages:** Conventional Commits (`feat`, `fix`, `refactor`, `chore`, `docs`, `test`), one logical change per commit. Work on a plan uses its ID as the scope: `feat(26-01): read the filter`; the plan file itself is `docs(26-01): ...`.
 
 ## Planning & Execution Workflow
 
-**New work uses obra/superpowers** (`superpowers:writing-plans` → `superpowers:executing-plans` / `superpowers:subagent-driven-development`; plans/specs in `docs/superpowers/`). **GSD is legacy** — only finish in-flight `.planning/phases/` work with its existing plan files; never start new work with it. If no `superpowers:*` skill is listed this session, any plan/spec you write carries the "written without superpowers" banner. Details, spike-doc format, remaining GSD commands: [.docs/PLANNING.md](.docs/PLANNING.md).
+**Superpowers plans and builds; `track-work` gives the plan its ID and status.** Start work that needs a plan with the [track-work skill](.claude/skills/track-work/SKILL.md): it claims a phase number and says where the plan goes (`.planning/phases/26-slug/26-01-PLAN.md`, not `docs/superpowers/plans/`). Specs stay in `docs/superpowers/specs/`. Commits carry the plan ID, and the PR that finishes a plan carries its `-SUMMARY.md`: merging it is what marks the plan done. If no `superpowers:*` skill is listed this session, any plan/spec you write carries the "written without superpowers" banner. Details, spike-doc format, GSD reports: [.docs/PLANNING.md](.docs/PLANNING.md).
 
 ## Resources
 

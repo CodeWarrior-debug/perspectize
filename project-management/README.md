@@ -35,14 +35,14 @@ We do not move existing docs or duplicate them. This folder **owns** the artifac
 |----------|----------|---------------------|
 | Intent | `project-management/intents/<feature>.md` | **Owned here** |
 | Spec | `docs/superpowers/specs/` | Hyperlink |
-| Plan | `docs/superpowers/plans/` | Hyperlink |
+| Plan | `.planning/phases/` (before January 2027: `docs/superpowers/plans/`) | Hyperlink |
 | Diff / PRs | GitHub (**several per intent**) | Hyperlink each PR URL in the intent's Downstream list |
 | Incident record | GitHub issue (bug template); private detail in gitignored `.planning/phases/bugs/` | Hyperlink to the issue only |
 
 **Hyperlink vs. symlink**
 - **Default to relative hyperlinks** (`../docs/superpowers/specs/2026-09-05-foo-design.md`). They render on GitHub, survive Windows checkouts, and cannot silently dangle into a different file.
 - **Use a symlink only** when a tool needs a file to appear at a second path. Symlinks need extra setup on Windows, and GitHub shows them as a bare path instead of rendered content.
-- **Never link into `.planning/`.** It is gitignored, so the link is dead for everyone else. Use a GitHub issue URL instead.
+- **Never link into `.planning/phases/bugs/`.** It is gitignored, so the link is dead for everyone else. Use a GitHub issue URL instead.
 - **External links** (PRs, issues, playbook pages) are fine, but record the title beside the URL so the entry still makes sense if the link rots.
 
 ## Convention for an intent

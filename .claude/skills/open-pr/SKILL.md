@@ -17,6 +17,8 @@ Check the branch with `git branch --show-current`: it follows [Branch Naming](..
 
 For a frontend PR assembled out of order, read the preview rule under [CI](../../../.docs/PR_WORKFLOW.md#ci) before the first push.
 
+If the branch belongs to a plan with an ID (commits like `feat(26-01): ...`), run `node .claude/skills/track-work/track.mjs check`. When this PR finishes the plan, commit its summary first ([track-work](../track-work/SKILL.md)).
+
 **Done when:** every applicable check passes, the work is committed and the summary is reported.
 
 ## 2. Pick the template
