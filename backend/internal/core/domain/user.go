@@ -19,9 +19,16 @@ type UserRole string
 
 const (
 	UserRoleAdmin    UserRole = "ADMIN"
+	UserRoleTester   UserRole = "TESTER"
 	UserRoleSentinel UserRole = "SENTINEL"
 	UserRoleDefault  UserRole = "DEFAULT"
 )
+
+// CanPreview reports whether the role sees features that aren't released to
+// everyone yet: testers and above.
+func (r UserRole) CanPreview() bool {
+	return r == UserRoleTester || r == UserRoleAdmin
+}
 
 // UserOnboarding is thin persistence for the first-run checklist coach.
 // CompletedAt is an ISO-8601 UTC timestamp string when set.

@@ -15,10 +15,13 @@ The outside service that signs people in and vouches for who they are. Perspecti
 The signed-in user's own record. The id 0 in a create request means "derive me from my session".
 
 **Role**:
-What a user may do: admin, default, or sentinel.
+What a user may do: admin, tester, default, or sentinel.
 
 **Admin**:
 A user who may approve imports, close them and run larger batches.
+
+**Tester**:
+A user who sees features before they are released to everyone. No admin rights.
 
 **Sentinel user**:
 A built-in non-person owner: "[deleted]" takes over a deleted user's content and perspectives; "[system]" owns content that predates ownership tracking.

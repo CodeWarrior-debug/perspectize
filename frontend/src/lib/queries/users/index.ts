@@ -36,7 +36,7 @@ export const CREATE_USER = gql`
 	}
 `;
 
-export type UserRole = 'ADMIN' | 'SENTINEL' | 'DEFAULT';
+export type UserRole = 'ADMIN' | 'TESTER' | 'SENTINEL' | 'DEFAULT';
 
 /** Thin onboarding fields from backend `me.onboarding` (completedAt is RFC3339 or null). */
 export interface UserOnboarding {

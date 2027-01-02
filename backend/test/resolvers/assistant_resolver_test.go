@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/auth"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/model"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/adapters/graphql/resolvers"
 	"github.com/CodeWarrior-debug/perspectize/backend/internal/core/domain"
@@ -12,6 +13,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// testerCtx signs in a tester, the lowest role that may use the assistant.
+func testerCtx(userID int) context.Context {
+	return roleCtx(userID, domain.UserRoleTester)
+}
+
+func roleCtx(userID int, role domain.UserRole) context.Context {
+	return auth.WithAuthenticatedUser(context.Background(), &domain.AuthenticatedUser{ID: userID, Role: role})
+}
 
 // fakeAssistant streams scripted events, or returns an error from Ask.
 type fakeAssistant struct {
@@ -77,7 +87,7 @@ func TestAssistantReply_MapsEventsToUnion(t *testing.T) {
 		{Kind: domain.AssistantEventDone, Stop: "end", Citations: []string{"compare.pick-two"}, InputTokens: 100, OutputTokens: 20},
 	}}
 	page := "compare"
-	ch, err := assistantResolver(fake).Subscription().AssistantReply(authedCtx(3),
+	ch, err := assistantResolver(fake).Subscription().AssistantReply(testerCtx(3),
 		model.AssistantAskInput{Message: "How do I compare?", Page: &page})
 	require.NoError(t, err)
 	got := collect(t, ch)
@@ -95,7 +105,7 @@ func TestAssistantReply_ErrorEventAndNilCitations(t *testing.T) {
 	fake := &fakeAssistant{events: []domain.AssistantEvent{
 		{Kind: domain.AssistantEventError, Message: "try again"},
 	}}
-	ch, err := assistantResolver(fake).Subscription().AssistantReply(authedCtx(1), model.AssistantAskInput{Message: "q"})
+	ch, err := assistantResolver(fake).Subscription().AssistantReply(testerCtx(1), model.AssistantAskInput{Message: "q"})
 	require.NoError(t, err)
 	got := collect(t, ch)
 	require.Len(t, got, 1)
@@ -103,7 +113,7 @@ func TestAssistantReply_ErrorEventAndNilCitations(t *testing.T) {
 	assert.Equal(t, "", fake.gotPage, "nil page becomes empty")
 
 	fake2 := &fakeAssistant{events: []domain.AssistantEvent{{Kind: domain.AssistantEventDone, Stop: "end"}}}
-	ch2, err := assistantResolver(fake2).Subscription().AssistantReply(authedCtx(1), model.AssistantAskInput{Message: "q"})
+	ch2, err := assistantResolver(fake2).Subscription().AssistantReply(testerCtx(1), model.AssistantAskInput{Message: "q"})
 	require.NoError(t, err)
 	done := collect(t, ch2)[0].(*model.AssistantDone)
 	assert.NotNil(t, done.Citations, "citations is a non-null list in the schema")
@@ -115,19 +125,19 @@ func TestAssistantReply_Unauthenticated(t *testing.T) {
 }
 
 func TestAssistantReply_Disabled(t *testing.T) {
-	_, err := assistantResolver(nil).Subscription().AssistantReply(authedCtx(1), model.AssistantAskInput{Message: "q"})
+	_, err := assistantResolver(nil).Subscription().AssistantReply(testerCtx(1), model.AssistantAskInput{Message: "q"})
 	assert.ErrorIs(t, err, domain.ErrAssistantDisabled)
 }
 
 func TestAssistantReply_ServiceErrorsPassThrough(t *testing.T) {
 	_, err := assistantResolver(&fakeAssistant{err: domain.ErrAssistantBusy}).Subscription().
-		AssistantReply(authedCtx(1), model.AssistantAskInput{Message: "q"})
+		AssistantReply(testerCtx(1), model.AssistantAskInput{Message: "q"})
 	assert.ErrorIs(t, err, domain.ErrAssistantBusy)
 }
 
 func TestAssistantReply_CancelClosesStream(t *testing.T) {
 	fake := &fakeAssistant{holdOpen: true}
-	ctx, cancel := context.WithCancel(authedCtx(1))
+	ctx, cancel := context.WithCancel(testerCtx(1))
 	ch, err := assistantResolver(fake).Subscription().AssistantReply(ctx, model.AssistantAskInput{Message: "q"})
 	require.NoError(t, err)
 	cancel()
@@ -163,7 +173,7 @@ func toolsResolver(t portservices.AssistantToolService) *resolvers.Resolver {
 }
 
 func TestAssistantTools_ListsSpecs(t *testing.T) {
-	got, err := toolsResolver(&fakeTools{}).Query().AssistantTools(authedCtx(1))
+	got, err := toolsResolver(&fakeTools{}).Query().AssistantTools(testerCtx(1))
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, &model.AssistantToolSpec{Name: "list_perspectives", Description: "Read perspectives.",
@@ -171,7 +181,7 @@ func TestAssistantTools_ListsSpecs(t *testing.T) {
 }
 
 func TestAssistantTools_DisabledIsEmpty(t *testing.T) {
-	got, err := toolsResolver(nil).Query().AssistantTools(authedCtx(1))
+	got, err := toolsResolver(nil).Query().AssistantTools(testerCtx(1))
 	require.NoError(t, err)
 	assert.NotNil(t, got, "a non-null list in the schema")
 	assert.Empty(t, got)
@@ -179,7 +189,7 @@ func TestAssistantTools_DisabledIsEmpty(t *testing.T) {
 
 func TestRunAssistantTool_RunsAsTheSignedInUser(t *testing.T) {
 	fake := &fakeTools{}
-	out, err := toolsResolver(fake).Query().RunAssistantTool(authedCtx(7), "list_perspectives", `{"scope":"mine"}`)
+	out, err := toolsResolver(fake).Query().RunAssistantTool(testerCtx(7), "list_perspectives", `{"scope":"mine"}`)
 	require.NoError(t, err)
 	assert.Equal(t, "result", out)
 	assert.Equal(t, 7, fake.gotUser)
@@ -191,9 +201,48 @@ func TestRunAssistantTool_Errors(t *testing.T) {
 	_, err := toolsResolver(&fakeTools{}).Query().RunAssistantTool(context.Background(), "read_guide", `{}`)
 	assert.ErrorIs(t, err, domain.ErrForbidden)
 
-	_, err = toolsResolver(nil).Query().RunAssistantTool(authedCtx(1), "read_guide", `{}`)
+	_, err = toolsResolver(nil).Query().RunAssistantTool(testerCtx(1), "read_guide", `{}`)
 	assert.ErrorIs(t, err, domain.ErrAssistantToolsDisabled)
 
-	_, err = toolsResolver(&fakeTools{err: domain.ErrAssistantToolUnknown}).Query().RunAssistantTool(authedCtx(1), "x", `{}`)
+	_, err = toolsResolver(&fakeTools{err: domain.ErrAssistantToolUnknown}).Query().RunAssistantTool(testerCtx(1), "x", `{}`)
 	assert.ErrorIs(t, err, domain.ErrAssistantToolUnknown)
+}
+
+// Every assistant entry point is for testers and above, and a refused call
+// never reaches the assistant or a tool.
+func TestAssistant_RoleGate(t *testing.T) {
+	tests := []struct {
+		role    domain.UserRole
+		allowed bool
+	}{
+		{domain.UserRoleAdmin, true},
+		{domain.UserRoleTester, true},
+		{domain.UserRoleDefault, false},
+		{domain.UserRoleSentinel, false},
+		{domain.UserRole(""), false},
+	}
+	for _, tt := range tests {
+		t.Run("role "+string(tt.role), func(t *testing.T) {
+			ctx := roleCtx(4, tt.role)
+			assistant, tools := &fakeAssistant{}, &fakeTools{}
+
+			_, replyErr := assistantResolver(assistant).Subscription().AssistantReply(ctx, model.AssistantAskInput{Message: "q"})
+			_, listErr := toolsResolver(tools).Query().AssistantTools(ctx)
+			_, runErr := toolsResolver(tools).Query().RunAssistantTool(ctx, "read_guide", `{}`)
+
+			if tt.allowed {
+				require.NoError(t, replyErr)
+				require.NoError(t, listErr)
+				require.NoError(t, runErr)
+				assert.Equal(t, 4, assistant.gotUser)
+				assert.Equal(t, 4, tools.gotUser)
+				return
+			}
+			assert.ErrorIs(t, replyErr, domain.ErrForbidden)
+			assert.ErrorIs(t, listErr, domain.ErrForbidden)
+			assert.ErrorIs(t, runErr, domain.ErrForbidden)
+			assert.Zero(t, assistant.gotUser, "the assistant was never asked")
+			assert.Zero(t, tools.gotUser, "no tool ran")
+		})
+	}
 }
