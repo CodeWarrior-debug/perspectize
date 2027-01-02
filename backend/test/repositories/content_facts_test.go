@@ -30,7 +30,8 @@ func TestPublishedSortAndDateFiltersShareOneExpression(t *testing.T) {
 func TestWebPageSiteAndAuthorFiltersReadTheWebPageFact(t *testing.T) {
 	site := "example"
 	siteSQL := listSQL(t, pageOf(10, &domain.ContentFilter{WebPageSiteContains: &site}))
-	assert.Contains(t, siteSQL, "response->>'siteName' ILIKE")
+	// A page that declares no site name is shown (and so matched) by its domain.
+	assert.Contains(t, siteSQL, "content_type = 'web_page' AND COALESCE(NULLIF(response->>'siteName', ''), response->>'domain') ILIKE")
 
 	author := "jane"
 	authorSQL := listSQL(t, pageOf(10, &domain.ContentFilter{WebPageAuthorContains: &author}))
