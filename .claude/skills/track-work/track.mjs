@@ -130,7 +130,12 @@ const currentMilestone = () =>
 		.match(/^---\n([\s\S]*?)\n---/)?.[1]
 		.match(/^milestone:\s*(\S+)/m)?.[1];
 
-const mainBranch = () => gitOrNull(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']) ?? 'origin/main';
+const mainBranch = () => {
+	const head = gitOrNull(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
+	if (head && gitOrNull(['rev-parse', '--verify', '--quiet', head])) return head;
+	const remote = gitOrNull(['ls-remote', '--symref', 'origin', 'HEAD'])?.match(/^ref: refs\/heads\/(\S+)/)?.[1];
+	return `origin/${remote ?? 'main'}`;
+};
 const phaseNumbers = (text, pattern) => [...text.matchAll(pattern)].map((match) => Number(match[1]));
 
 function claimedNumbers() {
@@ -151,7 +156,8 @@ function claim(number, title) {
 function claimNextNumber(title) {
 	const main = mainBranch();
 	try {
-		git(['fetch', '--quiet', 'origin', main.replace(/^origin\//, '')]);
+		const branch = main.replace(/^origin\//, '');
+		git(['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
 	} catch (error) {
 		fail(`could not reach origin: ${String(error.stderr ?? error.message).trim()}`);
 	}
